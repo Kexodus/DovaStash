@@ -213,7 +213,8 @@ namespace dova::editor::render
 		[[nodiscard]] std::optional<PickResult> Pick(DirectX::FXMVECTOR a_origin, DirectX::FXMVECTOR a_dir, const ViewOptions& a_options, bool a_selectableOnly,
 			int a_ignore = -1) const;
 
-		// World-space bounds of a reference (its mesh, or its OBND box) / of everything.
+		// World-space bounds of a reference (its mesh, or its OBND box when the mesh's is far larger: a marker or a
+		// stray node in it) / of everything.
 		[[nodiscard]] std::optional<std::pair<DirectX::XMFLOAT3, DirectX::XMFLOAT3>> Bounds(int a_index) const;
 		// `a_withDisabled` false: initially disabled references never count (they are left out anyway when they are
 		// fewer than three in four).
@@ -228,11 +229,17 @@ namespace dova::editor::render
 		[[nodiscard]] std::vector<std::string> BoundsMismatches(float a_tolerance, std::size_t& a_checked) const;
 		[[nodiscard]] std::size_t      DrawCalls() const noexcept { return _drawCalls; }
 
-		// A camera looking at the whole scene from above at an angle (interiors: through the culled ceilings).
+		// A camera looking at the whole scene from above at an angle (interiors: through the culled ceilings; exteriors:
+		// at the home's containers, the cell when it has none).
 		[[nodiscard]] Camera OverviewCamera(float a_aspect, float a_roofZ = 1e9f, bool a_withDisabled = true) const;  // framed below the roof cut
-		// A camera looking at one reference from where nothing stands in between (tries several directions,
-		// starting with the current one; moves closer when every side is walled in).
-		[[nodiscard]] Camera FrameCamera(const Camera& a_from, int a_index, float a_aspect, const ViewOptions& a_options) const;
+		// World-space box of a reference the scene may not draw (a plaque's activator has no mesh): its OBND turned by
+		// its rotation and scale, axis-aligned after; no OBND: a 64-unit cube at its position.
+		[[nodiscard]] static std::pair<DirectX::XMFLOAT3, DirectX::XMFLOAT3> RefBox(const SceneRef& a_ref);
+		// A camera looking at one reference from where nothing stands in between: first from the room's side (the cell's
+		// middle towards it) at 35 degrees down, then the current direction and around it; moves closer when every side
+		// is walled in. `a_fallback`: the reference's box when the scene draws nothing for it (RefBox).
+		[[nodiscard]] Camera FrameCamera(const Camera& a_from, int a_index, float a_aspect, const ViewOptions& a_options,
+			const std::optional<std::pair<DirectX::XMFLOAT3, DirectX::XMFLOAT3>>& a_fallback = std::nullopt) const;
 
 	private:
 		struct Texture;

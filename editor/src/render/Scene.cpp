@@ -315,11 +315,11 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 					return Rgba(240, 170, 60);
 				}
 			case RefKind::Door:
-				return Rgba(240, 220, 80);
+				return Rgba(200, 200, 200);  // the plan's door gray (ui::detail::ColorOf)
 			case RefKind::Furniture:
 				return Rgba(140, 150, 220);
 			case RefKind::Actor:
-				return Rgba(220, 110, 220);
+				return Rgba(170, 170, 178);  // a gray, no hue: the Master's magenta and a mannequin's pink are not people
 			default:
 				return Rgba(160, 160, 160);
 			}
@@ -1217,6 +1217,30 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 			}
 			return out;
 		}
+
+		// A reference drawn as nothing but its box (a collision-only activator, a marker): the box axis-aligned and at most
+		// 128 units a side around its position, as F frames it (Scene::Bounds) and the selection outlines it. A plaque's
+		// activator OBND covers its whole mount, turned 90 degrees: as is it reads as a diamond filling the view.
+		std::pair<XMFLOAT3, XMFLOAT3> AroundRef(const std::array<XMFLOAT3, 8>& a_corners, const std::array<float, 3>& a_pos)
+		{
+			constexpr float h = 64.0f;
+			XMFLOAT3        lo{ FLT_MAX, FLT_MAX, FLT_MAX }, hi{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+			for (const auto& p : a_corners) {
+				lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+				hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+			}
+			float* l[3] = { &lo.x, &lo.y, &lo.z };
+			float* u[3] = { &hi.x, &hi.y, &hi.z };
+			for (int k = 0; k < 3; ++k) {
+				*l[k] = std::max(*l[k], a_pos[static_cast<std::size_t>(k)] - h);
+				*u[k] = std::min(*u[k], a_pos[static_cast<std::size_t>(k)] + h);
+				if (*l[k] > *u[k]) {  // the box lies off its position: a small one there
+					*l[k] = a_pos[static_cast<std::size_t>(k)] - 16.0f;
+					*u[k] = a_pos[static_cast<std::size_t>(k)] + 16.0f;
+				}
+			}
+			return { lo, hi };
+		}
 	}
 
 	void Scene::Render(ID3D11DeviceContext* a_ctx, RenderTarget& a_target, const Camera& a_camera, const ViewOptions& a_options)
@@ -1346,17 +1370,22 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 			return a_index >= 0 && static_cast<std::size_t>(a_index) < a_options.tint.size() ? a_options.tint[static_cast<std::size_t>(a_index)] : 0u;
 		};
 		auto isMulti = [&](int a_index) { return a_index >= 0 && std::ranges::find(a_options.multi, a_index) != a_options.multi.end(); };
-		// Selection first, then hover, then the overlay colour (added light, so the texture stays readable).
+		// Selection first, then hover, then the overlay colour (added light, so the texture stays readable). The
+		// selection is the theme's `select` (white, EDITOR-UX.md §3.1), never a data hue: a warm yellow read as the
+		// Books, Keys and Door tints. Hover is a quieter gray, so the two stay apart.
 		auto highlightOf = [&](int a_index) -> XMFLOAT4 {
 			if (a_index == a_options.selected || isMulti(a_index)) {
-				return { 0.30f, 0.22f, 0.02f, 0.0f };
+				return { 0.35f, 0.35f, 0.35f, 0.0f };
 			}
 			if (a_index == a_options.hovered) {
-				return { 0.12f, 0.12f, 0.14f, 0.0f };
+				return { 0.08f, 0.08f, 0.08f, 0.0f };
 			}
 			if (const auto t = tintOf(a_index)) {
-				const auto c = ColorF(t);
-				return { c.x * 0.45f, c.y * 0.45f, c.z * 0.45f, 0.0f };
+				// A faded tint (alpha under 255: what the colour mode gives nothing, in its kind's colour) washes faintly.
+				const auto  c = ColorF(t);
+				// Under 0x50: a tint the Colours legend dims while another of its rows is hovered, fainter still.
+				const float k = (t >> 24) < 0x50 ? 0.05f : (t >> 24) < 0xFF ? 0.15f : 0.45f;
+				return { c.x * k, c.y * k, c.z * k, 0.0f };
 			}
 			return noHighlight;
 		};
@@ -1478,11 +1507,18 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		// Lines: selection and hover boxes, markers.
 		std::vector<LineVertex> lines;     // drawn behind walls too: selection, hover
 		std::vector<LineVertex> occluded;  // hidden by what stands in front: markers, see-through boxes
-		auto addBox = [&](std::size_t a_i, std::uint32_t a_color, std::vector<LineVertex>& a_out) {
+		// `a_framed`: the selection or the hover, which an invisible reference gets as F frames it (AroundRef).
+		auto addBox = [&](std::size_t a_i, std::uint32_t a_color, std::vector<LineVertex>& a_out, bool a_framed = false) {
 			const auto& inst = _instances[a_i];
 			const auto& model = *_models[inst.model];
 			const bool  box = inst.model == 0 || model.state.load() != 1;
-			const auto  c = box ? Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld) : Corners(model.bmin, model.bmax, inst.world);
+			auto        c = box ? Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld) : Corners(model.bmin, model.bmax, inst.world);
+			if (a_framed && box && (model.invisible || _desc.refs[a_i].ghost)) {
+				const auto [lo, hi] = AroundRef(c, _desc.refs[a_i].position);
+				for (int k = 0; k < 8; ++k) {
+					c[static_cast<std::size_t>(k)] = { (k & 1) ? hi.x : lo.x, (k & 2) ? hi.y : lo.y, (k & 4) ? hi.z : lo.z };
+				}
+			}
 			static constexpr int edges[12][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
 			for (const auto& e : edges) {
 				for (const int k : e) {
@@ -1497,11 +1533,11 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 				continue;
 			}
 			if (ref.index == a_options.selected || isMulti(ref.index)) {
-				addBox(i, Rgba(255, 230, 120), lines);
+				addBox(i, Rgba(255, 255, 255), lines, true);
 			} else if (ref.index == a_options.hovered) {
-				addBox(i, Rgba(220, 220, 220, 200), lines);
+				addBox(i, Rgba(150, 150, 150, 200), lines, true);
 			} else if (const auto t = tintOf(ref.index)) {
-				addBox(i, (t & 0x00FFFFFF) | 0xE0000000, lines);
+				addBox(i, (t & 0x00FFFFFF) | ((t >> 24) < 0x50 ? 0x30000000u : (t >> 24) < 0xFF ? 0x70000000u : 0xE0000000u), lines);  // a faded tint: a fainter outline (a dimmed one fainter still)
 			} else if ((a_options.showMarkers && ref.selectable) || ((ref.ghost || _models[_instances[i].model]->invisible) && GhostShown(ref))) {
 				addBox(i, (ref.color & 0x00FFFFFF) | 0xC0000000, occluded);
 			}
@@ -1555,6 +1591,7 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		{
 			std::size_t instance;
 			float       t;
+			bool        onTop{ false };  // drawn over everything: nothing in front hides it
 		};
 		std::vector<Hit> hits;
 		// The roof cut: what is above it is not drawn, so it cannot be hit either.
@@ -1602,8 +1639,12 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 					best = tt;
 				}
 			}
-			if (best < FLT_MAX) {
-				hits.push_back({ i, best });
+			// A selectable drawn in its colour over everything (Colours on): its box is what the author sees, so
+			// the box is what a click hits, behind a roof or a wall too.
+			const bool onTop = ref.selectable && ref.index >= 0 && static_cast<std::size_t>(ref.index) < a_options.tint.size() &&
+			                   a_options.tint[static_cast<std::size_t>(ref.index)] != 0;
+			if (best < FLT_MAX || onTop) {
+				hits.push_back({ i, best < FLT_MAX ? best : tBox, onTop });
 			}
 		}
 		if (_terrain && _terrain->state == 1 && a_options.showTerrain) {
@@ -1640,14 +1681,35 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		} else {
 			// What select mode can pick, unless something stands well in front of it (a wall). Clutter lying
 			// on a chest does not hide the chest.
+			// Within that window storage outranks the rest: a plaque's activator mesh in front of its display trigger, a
+			// door frame round a chest, give way to the container or display a template binds.
 			const float front = hits.front().t;
+			const Hit*  other = nullptr;
 			for (const auto& h : hits) {
 				if (h.t > front + 40.0f) {
 					break;
 				}
-				if (h.instance != SIZE_MAX && _desc.refs[h.instance].selectable) {
+				if (h.instance == SIZE_MAX || !_desc.refs[h.instance].selectable) {
+					continue;
+				}
+				const auto kind = _desc.refs[h.instance].kind;
+				if (kind == RefKind::Container || kind == RefKind::Display) {
 					chosen = &h;
 					break;
+				}
+				if (!other) {
+					other = &h;
+				}
+			}
+			if (!chosen) {
+				chosen = other;
+			}
+			if (!chosen) {
+				for (const auto& h : hits) {
+					if (h.onTop) {
+						chosen = &h;
+						break;
+					}
 				}
 			}
 		}
@@ -1669,16 +1731,48 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 			}
 			const auto& inst = _instances[i];
 			const auto& model = *_models[inst.model];
-			const bool  box = inst.model == 0 || model.state.load() != 1;
-			const auto  c = box ? Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld) : Corners(model.bmin, model.bmax, inst.world);
-			XMFLOAT3    lo{ FLT_MAX, FLT_MAX, FLT_MAX }, hi{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
-			for (const auto& p : c) {
-				lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
-				hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+			const auto  aabb = [](const auto& a_corners) {
+				XMFLOAT3 lo{ FLT_MAX, FLT_MAX, FLT_MAX }, hi{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+				for (const auto& p : a_corners) {
+					lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+					hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+				}
+				return std::pair{ lo, hi };
+			};
+			const auto obnd = aabb(Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld));
+			if (inst.model == 0 || model.state.load() != 1) {
+				// Nothing drawn but its box: framed as the selection outlines it (AroundRef), not on a mount-wide OBND.
+				return model.invisible || _desc.refs[i].ghost ? AroundRef(Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld), _desc.refs[i].position) : obnd;
 			}
-			return std::pair{ lo, hi };
+			// The mesh's box, unless it is far larger than the OBND (a plaque's mesh with a marker or a stray node far
+			// out): framed on that, the object would be a speck in a box several times its size.
+			const auto mesh = aabb(Corners(model.bmin, model.bmax, inst.world));
+			const auto volume = [](const std::pair<XMFLOAT3, XMFLOAT3>& a_b) {
+				return std::max(a_b.second.x - a_b.first.x, 1.0f) * std::max(a_b.second.y - a_b.first.y, 1.0f) * std::max(a_b.second.z - a_b.first.z, 1.0f);
+			};
+			const bool hasObnd = std::ranges::any_of(_desc.refs[i].bounds, [](float a_v) { return a_v != 0.0f; });
+			return hasObnd && volume(mesh) > 8.0f * volume(obnd) ? obnd : mesh;
 		}
 		return std::nullopt;
+	}
+
+	std::pair<XMFLOAT3, XMFLOAT3> Scene::RefBox(const SceneRef& a_ref)
+	{
+		const bool hasObnd = std::ranges::any_of(a_ref.bounds, [](float a_v) { return a_v != 0.0f; });
+		if (!hasObnd) {
+			const auto& p = a_ref.position;
+			return { { p[0] - 32.0f, p[1] - 32.0f, p[2] - 32.0f }, { p[0] + 32.0f, p[1] + 32.0f, p[2] + 32.0f } };
+		}
+		const XMMATRIX world = XMMatrixScaling(a_ref.scale, a_ref.scale, a_ref.scale) * RefRotation(a_ref.rotation[0], a_ref.rotation[1], a_ref.rotation[2]) *
+		                       XMMatrixTranslation(a_ref.position[0], a_ref.position[1], a_ref.position[2]);
+		XMFLOAT3 lo{ FLT_MAX, FLT_MAX, FLT_MAX }, hi{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+		for (int k = 0; k < 8; ++k) {
+			XMFLOAT3 p;
+			XMStoreFloat3(&p, XMVector3TransformCoord(XMVectorSet(a_ref.bounds[(k & 1) ? 3 : 0], a_ref.bounds[(k & 2) ? 4 : 1], a_ref.bounds[(k & 4) ? 5 : 2], 1.0f), world));
+			lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+			hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+		}
+		return { lo, hi };
 	}
 
 	std::vector<std::string> Scene::BoundsMismatches(float a_tolerance, std::size_t& a_checked) const
@@ -1884,12 +1978,66 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		}
 		const bool spread = points.size() >= 4;
 		if (terrain) {
-			// An exterior: the whole cell from a sphere's distance (its trees and hills stay in front of the camera).
-			const float radius = std::max(256.0f, 0.5f * std::sqrt((hi.x - lo.x) * (hi.x - lo.x) + (hi.y - lo.y) * (hi.y - lo.y) + (hi.z - lo.z) * (hi.z - lo.z)));
-			const float fov = std::min(cam.fovY, 2.0f * std::atan(tanX));
-			const float back = radius / std::sin(fov * 0.5f);
-			cam.position = { c0.x - f.x * back, c0.y - f.y * back, c0.z - f.z * back };
-			return cam;
+			// An exterior: the home's containers from a sphere's distance, not the whole cell (framed on the cell, the
+			// grounds sit under the tree canopy); a cell with no container: the whole of it. Trees and hills stay in
+			// front of the camera.
+			XMFLOAT3 clo{ FLT_MAX, FLT_MAX, FLT_MAX }, chi{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+			for (const auto* ref : OverviewRefs(a_withDisabled)) {
+				if (ref->kind == RefKind::Container) {
+					clo = { std::min(clo.x, ref->position[0]), std::min(clo.y, ref->position[1]), std::min(clo.z, ref->position[2]) };
+					chi = { std::max(chi.x, ref->position[0]), std::max(chi.y, ref->position[1]), std::max(chi.z, ref->position[2]) };
+				}
+			}
+			const bool     around = clo.x <= chi.x;
+			const XMFLOAT3 lo2 = around ? clo : lo, hi2 = around ? chi : hi;
+			const XMFLOAT3 c1{ (lo2.x + hi2.x) * 0.5f, (lo2.y + hi2.y) * 0.5f, (lo2.z + hi2.z) * 0.5f };
+			const float    span = std::sqrt((hi2.x - lo2.x) * (hi2.x - lo2.x) + (hi2.y - lo2.y) * (hi2.y - lo2.y) + (hi2.z - lo2.z) * (hi2.z - lo2.z));
+			const float    radius = around ? std::max(384.0f, 0.5f * span * 1.15f) : std::max(256.0f, 0.5f * span);  // the containers: a little room around them
+			const float    fov = std::min(cam.fovY, 2.0f * std::atan(tanX));
+			const float    back = radius / std::sin(fov * 0.5f);
+			// A clear line from the containers to the camera: the 8 sides at this pitch, then steeper; the first with no
+			// tree or wall in between (a hit within 128 units is a container itself). None is clear (a home under a canopy):
+			// straight over the highest thing around them, looking down. Meshes still loading hit nothing: the next
+			// overview (Home) looks again.
+			ViewOptions opts;
+			opts.roofZ = a_roofZ;
+			opts.showDisabled = a_withDisabled;
+			constexpr float kSkip = 128.0f;
+			const XMVECTOR  target = XMLoadFloat3(&c1);
+			for (const float pitch : { cam.pitch, -1.25f }) {
+				for (int k = 0; k < 8; ++k) {
+					Camera test = cam;
+					test.yaw = std::numbers::pi_v<float> * 0.25f + static_cast<float>(k) * std::numbers::pi_v<float> * 0.25f;
+					test.pitch = pitch;
+					const XMVECTOR toCam = XMVectorNegate(test.Forward());
+					const auto     hit = Pick(XMVectorAdd(target, XMVectorScale(toCam, kSkip)), toCam, opts, false);
+					if (!hit || hit->distance + kSkip >= back) {
+						XMStoreFloat3(&test.position, XMVectorAdd(target, XMVectorScale(toCam, back)));
+						return test;
+					}
+				}
+			}
+			float top = c1.z;
+			for (std::size_t i = 0; i < _instances.size(); ++i) {
+				const auto& ref = _desc.refs[i];
+				const float dx = ref.position[0] - c1.x, dy = ref.position[1] - c1.y;
+				if (dx * dx + dy * dy > radius * radius || !RefShown(ref, opts)) {
+					continue;
+				}
+				const auto& inst = _instances[i];
+				const auto& model = *_models[inst.model];
+				const bool  box = inst.model == 0 || model.state.load() != 1;
+				for (const auto& p : box ? Corners(_models[0]->bmin, _models[0]->bmax, inst.boxWorld) : Corners(model.bmin, model.bmax, inst.world)) {
+					top = std::max(top, p.z);
+				}
+			}
+			Camera above = cam;
+			above.pitch = -1.35f;
+			XMFLOAT3 fa;
+			XMStoreFloat3(&fa, above.Forward());
+			const float d = std::max(back, (top + 256.0f - c1.z) / std::max(-fa.z, 0.1f));
+			above.position = { c1.x - fa.x * d, c1.y - fa.y * d, c1.z - fa.z * d };
+			return above;
 		}
 		if (!spread) {
 			points.clear();
@@ -1943,9 +2091,13 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		return cam;
 	}
 
-	Camera Scene::FrameCamera(const Camera& a_from, int a_index, float a_aspect, const ViewOptions& a_options) const
+	Camera Scene::FrameCamera(const Camera& a_from, int a_index, float a_aspect, const ViewOptions& a_options,
+		const std::optional<std::pair<XMFLOAT3, XMFLOAT3>>& a_fallback) const
 	{
-		const auto b = Bounds(a_index);
+		auto b = Bounds(a_index);
+		if (!b) {
+			b = a_fallback;
+		}
 		if (!b) {
 			return a_from;
 		}
@@ -1954,40 +2106,128 @@ float4 LinePS(LineOut i) : SV_Target { return i.col; }
 		const float    radius = std::max(24.0f, 0.5f * std::sqrt((hi.x - lo.x) * (hi.x - lo.x) + (hi.y - lo.y) * (hi.y - lo.y) + (hi.z - lo.z) * (hi.z - lo.z)));
 		Camera         cam = a_from;
 		const float    fov = std::min(cam.fovY, 2.0f * std::atan(std::tan(cam.fovY * 0.5f) * a_aspect));
-		const float    want = std::max(radius / std::sin(fov * 0.5f) * 1.2f, 90.0f);
+		// The object across about 60 % of the view, and never closer than about 2.3 m: a plaque keeps the wall and the
+		// floor under it in sight.
+		const float    want = std::max(radius / std::sin(fov * 0.5f) / 0.6f, 160.0f);
 		const XMVECTOR center = XMLoadFloat3(&c);
 
-		// Candidate directions: the current one first, then around the object, level and from above.
+		// Candidate directions: from the room's side first (the cell's middle towards the object, 35 degrees down: the
+		// floor in view, not the void past a cut roof), then the current one, then around the object, level and from above.
 		struct Candidate
 		{
 			float yaw, pitch;
 		};
-		std::vector<Candidate> candidates{ { a_from.yaw, std::clamp(a_from.pitch, -0.9f, 0.2f) } };
+		constexpr float        kRoomPitch = -35.0f * std::numbers::pi_v<float> / 180.0f;
+		std::vector<Candidate> candidates;
+		{
+			const auto [slo, shi] = SceneBounds(false);
+			const float dx = c.x - (slo.x + shi.x) * 0.5f, dy = c.y - (slo.y + shi.y) * 0.5f;
+			candidates.push_back({ dx * dx + dy * dy > 64.0f * 64.0f ? std::atan2(dy, dx) : a_from.yaw, kRoomPitch });
+		}
+		candidates.push_back({ a_from.yaw, std::clamp(a_from.pitch, -0.9f, 0.2f) });
 		for (const float pitch : { -0.30f, -0.65f, -0.05f }) {
 			for (int k = 0; k < 8; ++k) {
 				candidates.push_back({ a_from.yaw + static_cast<float>(k) * std::numbers::pi_v<float> / 4.0f, pitch });
 			}
 		}
-		float  bestRoom = -1.0f;
-		Camera best = cam;
-		for (const auto& cand : candidates) {
-			Camera   test = cam;
-			test.yaw = cand.yaw;
-			test.pitch = cand.pitch;
-			const XMVECTOR back = XMVectorNegate(test.Forward());
-			// How far can the camera go back from the object before something is in the way?
-			float room = want;
-			if (const auto hit = Pick(center, back, a_options, false, a_index)) {
-				room = std::min(room, hit->distance - 12.0f);
+		// Among the clear candidates, the first with something behind the object (a wall, a trunk, a floor within 6 m along
+		// the view): framed against it, not floating in the void past a cut roof. None so near: the clear one with the
+		// nearest backdrop within 30 m (a satchel high in a hollow tree), else the first clear one.
+		// None is clear: the one with the most room, never closer than the object's radius + 8 (the camera always moves).
+		// A second pass, only when no side is clear, lets hits within the object's radius go: its own case or mount (a plaque
+		// in an alcove hits it within 12 units on every side), never a wall the first pass could see past.
+		constexpr float kBackdrop = 6.0f * 70.0f;  // 6 m, at about 70 units to the metre
+		constexpr float kReach = 30.0f * 70.0f;
+		// A backdrop is what the view draws there: a face of a loaded mesh turned to the camera (a wall's back is culled,
+		// so the outside of a trunk seen from within is not one), under the roof cut, not a container's or display's box
+		// (drawn over everything when tinted), or the ground.
+		const bool grid = a_options.roofZ < 1e8f && !a_options.roofGrid.Empty();
+		const auto backdrop = [&](const XMVECTOR& a_dir) {  // how far behind the object, FLT_MAX: none within kReach
+			float    nearest = FLT_MAX;
+			XMFLOAT3 cw, dw;
+			XMStoreFloat3(&cw, center);
+			XMStoreFloat3(&dw, a_dir);
+			for (std::size_t i = 0; i < _instances.size(); ++i) {
+				const auto& ref = _desc.refs[i];
+				const auto& inst = _instances[i];
+				if (ref.index == a_index || !RefShown(ref, a_options) || !RoofCuts(ref) || ref.ghost || inst.model == 0) {
+					continue;
+				}
+				const auto& m = *_models[inst.model];
+				if (m.state.load(std::memory_order_acquire) != 1 || m.invisible) {
+					continue;
+				}
+				const XMMATRIX inv = XMLoadFloat4x4(&inst.inverse);
+				const XMVECTOR o = XMVector3TransformCoord(center, inv);
+				const XMVECTOR d = XMVector3TransformNormal(a_dir, inv);
+				float          tBox = 0.0f;
+				if (!RayBox(o, d, m.bmin, m.bmax, tBox) || tBox > std::min(nearest, kReach)) {
+					continue;
+				}
+				XMFLOAT3 of, df;
+				XMStoreFloat3(&of, o);
+				XMStoreFloat3(&df, d);
+				for (std::size_t t = 0; t + 2 < m.cpuIdx.size(); t += 3) {
+					const auto& a = m.cpuPos[m.cpuIdx[t]];
+					const auto& b = m.cpuPos[m.cpuIdx[t + 1]];
+					const auto& c3 = m.cpuPos[m.cpuIdx[t + 2]];
+					const XMFLOAT3 e1{ b.x - a.x, b.y - a.y, b.z - a.z }, e2{ c3.x - a.x, c3.y - a.y, c3.z - a.z };
+					const XMFLOAT3 n{ e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x };
+					float          tt;
+					if (n.x * df.x + n.y * df.y + n.z * df.z < 0.0f && RayTriangle(of, df, a, b, c3, tt) && tt <= std::min(nearest, kReach)) {
+						const float cut = grid ? a_options.roofGrid.At(cw.x + dw.x * tt, cw.y + dw.y * tt) : a_options.roofZ;
+						if (cw.z + dw.z * tt <= cut) {
+							nearest = tt;
+						}
+					}
+				}
 			}
-			if (room >= want - 1.0f) {
-				XMStoreFloat3(&test.position, XMVectorAdd(center, XMVectorScale(back, want)));
-				return test;
+			if (_terrain && _terrain->state == 1 && a_options.showTerrain) {
+				for (std::size_t t = 0; t + 2 < _terrain->cpuIdx.size(); t += 3) {
+					float tt;
+					if (RayTriangle(cw, dw, _terrain->cpuPos[_terrain->cpuIdx[t]], _terrain->cpuPos[_terrain->cpuIdx[t + 1]], _terrain->cpuPos[_terrain->cpuIdx[t + 2]], tt) &&
+						tt <= std::min(nearest, kReach)) {
+						nearest = tt;
+					}
+				}
 			}
-			if (room > bestRoom) {
-				bestRoom = room;
-				best = test;
-				XMStoreFloat3(&best.position, XMVectorAdd(center, XMVectorScale(back, std::max(room, radius + 8.0f))));
+			return nearest;
+		};
+		float           bestRoom = -FLT_MAX;
+		Camera          best = cam;
+		for (const float skip : { 0.0f, radius }) {
+			std::optional<Camera> firstClear;
+			float                 nearestBehind = FLT_MAX;
+			for (const auto& cand : candidates) {
+				Camera   test = cam;
+				test.yaw = cand.yaw;
+				test.pitch = cand.pitch;
+				const XMVECTOR back = XMVectorNegate(test.Forward());
+				// How far can the camera go back from the object before something is in the way?
+				float room = want;
+				if (const auto hit = Pick(XMVectorAdd(center, XMVectorScale(back, skip)), back, a_options, false, a_index)) {
+					room = std::min(room, hit->distance + skip - 12.0f);
+				}
+				if (room >= want - 1.0f) {
+					XMStoreFloat3(&test.position, XMVectorAdd(center, XMVectorScale(back, want)));
+					const float behind = backdrop(test.Forward());
+					if (behind <= kBackdrop) {
+						return test;
+					}
+					if (!firstClear || behind < nearestBehind) {
+						firstClear = test;
+						nearestBehind = behind;
+					}
+					continue;
+				}
+				if (skip == 0.0f && room > bestRoom) {
+					bestRoom = room;
+					best = test;
+					XMStoreFloat3(&best.position, XMVectorAdd(center, XMVectorScale(back, std::max(room, radius + 8.0f))));
+				}
+			}
+			if (firstClear) {
+				return *firstClear;
 			}
 		}
 		return best;

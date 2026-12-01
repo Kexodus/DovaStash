@@ -142,6 +142,12 @@ namespace dova::editor::home
 	{
 		TemplateCells out;
 		for (const auto& t : a_templates.templates) {
+			// An auto-draft (DESIGN §6.8) is the scan's own guess saved: it never confirms the scan that made it. Read as a
+			// fact it changed the next one (a home's cells joined in another order, other area masters, cells added), so
+			// the same home drafted differently every time its auto-draft was refreshed.
+			if (t.layout.autoDraft) {
+				continue;
+			}
 			for (const auto& c : t.layout.cells) {
 				if (const auto key = a_lo.ParseFormRef(c.cell.ToString())) {
 					out.try_emplace(*key, false);
@@ -652,7 +658,7 @@ namespace dova::editor::home
 				t.displays.push_back(std::move(d));
 			}
 		}
-		t.note = "Draft from Dova Stash Editor: each container takes the item categories listed (see Categories/00_Default.json); ignored ones are never used. "
+		t.note = "Draft from Dova Stash Editor: each container takes the item categories listed (see Categories/00_Default.json); off-limits ones are never used. "
 		         "Anything without a container of its own goes to the master.";
 		t.requiredPlugins = core::ReferencedPlugins(t);
 		return t;
@@ -828,6 +834,9 @@ namespace dova::editor::home
 				dl += (dl.empty() ? "" : ", ") + p;
 			}
 			r.details.push_back(std::format("{:<9} {}  template [{}]  draft [{}]", verdict, t.label.empty() ? t.ref.ToString() : t.label, tl, dl.empty() ? "-" : dl));
+			if (verdict != "same") {
+				r.differences.push_back({ t.label, t.ref, t.categories, mine, d && d->ignored, a_draft.master && *a_draft.master == t.ref });
+			}
 		}
 		for (const auto& c : a_categories.Categories()) {
 			// Leaves only: a group ("weapons") is the sum of its children.

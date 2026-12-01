@@ -57,17 +57,17 @@ namespace dova::editor::ui
 		std::optional<std::string> cell;        // and open one of its cells (EditorID or form ref)
 		std::optional<std::string> screenshot;  // save the window once loading is done, then exit (an in-memory state)
 		std::optional<std::string> state;       // the state file instead of state.json
-		std::optional<std::string> tab;         // 3d, plan (the view); containers, displays, doors, preview (the drawer); template (the inspector)
+		std::optional<std::string> drive;       // off-screen, input from the commands appended to this file (ui/Driver.h)
+		std::optional<std::string> tab;        // 3d, plan (the view); containers, displays, doors, preview (the drawer); template (the inspector)
 		std::optional<std::string> select;      // a reference to select once the cell is open
 		bool                       drafts{ false };  // start "Draft all homes" and show the homes without a template
 		std::optional<std::string> home;        // open the first home whose name contains it
 		std::vector<std::string>   moreHomes;   // then these, each once the previous home's 3D view has loaded (tests)
 		std::optional<std::string> colours;     // "category" or "fill": colour the containers in 3D and on the plan
-		std::optional<std::string> paint;       // turn paint mode on with this category
 		std::vector<std::string>   multi;       // more references to select (multi-select)
 		std::optional<std::string> inspector;   // selection, template, draft or checks: the inspector's panel
 		bool                       palette{ false };  // open the command palette (Ctrl+K)
-		std::optional<std::string> popover;   // open a popover once the window is ready (screenshots): menu, setup, switcher, filter, draftmenu, layers, colours, camera, paintcat, savedrafts (a dialog), categories (the selection's category picker)
+		std::optional<std::string> popover;   // open a popover once the window is ready (screenshots): menu, setup, switcher, filter, draftmenu, layers, colours, camera, savedrafts (a dialog), categories (the selection's category picker)
 		std::optional<std::pair<int, int>> window;    // the window's client size (screenshots at 1280 x 720)
 		int                        timeout{ 180 };    // --screenshot: seconds before it saves what it has and exits 4
 		std::optional<std::string> theme;     // a colour theme for this run (ui/Themes.h); the remembered one stays
@@ -82,9 +82,11 @@ namespace dova::editor::ui
 	// Win32 + Direct3D 11 + Dear ImGui host (Window.cpp). Returns the process exit code.
 	int RunGui(const WorkspaceOptions& a_options, const GuiOptions& a_gui);
 
-	// Colours (Preview.cpp): a category pattern's colour (one hue per top-level group, lighter or darker per
-	// subcategory), RGBA8 as ImGui packs it (IM_COL32).
+	// Colours (Preview.cpp): a category pattern's colour (one hue per top-level group, each subcategory turned round it
+	// by its place among its siblings, darker and lighter by turns), RGBA8 as ImGui packs it (IM_COL32).
 	[[nodiscard]] std::uint32_t CategoryColour(std::string_view a_pattern);
+	// The category ids CategoryColour orders siblings by (EditorApp::LoadCategories gives the loaded set's).
+	void SetCategoryIds(std::vector<std::string> a_ids);
 
 	class EditorApp
 	{
@@ -173,6 +175,8 @@ namespace dova::editor::ui
 			core::PreviewResult         result;
 			long long                   ms{ 0 };
 			std::map<core::FormRef, int> refIndex;  // container/display ref -> index into the open cell's refs (-1: another cell)
+			std::map<core::FormRef, core::FormRef> wonBy;  // a container that receives nothing -> the one that took most of the sample's items in its categories
+			std::set<core::FormRef> displaysFirst;  // a container that receives nothing: the displays took its categories' items (no container did)
 			const void*                 cell{ nullptr };  // the OpenCell it was run in
 		};
 
@@ -210,10 +214,12 @@ namespace dova::editor::ui
 			core::Layout             layout;
 			bool                     dirty{ false };
 			std::string              json;          // SerializeLayout(layout), refreshed on change
+			std::string              cleanJson;     // json the last time it was not dirty (opened or saved): undo back to it is clean again
 			std::vector<std::string> diagnostics;   // ValidateTemplate (+ categories), "error: ..." / "warning: ..."
 			std::string              savedPath;
 			std::string              saveMessage;
 			std::string              filePath;      // opened from a template file (Open a template...)
+			std::vector<std::string> fileProblems;  // entries of that file core could not read (kept and written back as they are)
 		};
 
 		// A command of the palette and the menus.
@@ -237,7 +243,9 @@ namespace dova::editor::ui
 		// `a_keepTemplate`: the template being made follows (another cell of the same home: a door, Back);
 		// otherwise the cell starts a new draft (a home picked from the list).
 		void OpenCellAsync(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell, bool a_remember = true, bool a_keepTemplate = false);
-		void RequestNewHome(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell);  // asks first when the template has unsaved changes
+		// A cell of "All cells...": a home of the rail opens as the rail opens it (its template, In progress); any other cell
+		// starts a new home. Asks first when the template has unsaved changes.
+		void RequestNewHome(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell, const std::string& a_name = {});
 		// A home of the rail: on the template the game offers first (HomeTemplates' order), or on its draft when it
 		// has none, when its draft has unsaved changes, or with `a_draft`.
 		void OpenHome(int a_index, std::optional<esp::FormKey> a_cell = std::nullopt, bool a_draft = false);
@@ -284,10 +292,16 @@ namespace dova::editor::ui
 		// ---- Homes rail (Rail.cpp) ----
 		void DrawRail();
 		void DrawHomeList(bool a_compact, std::string& a_search);  // the rail's list, or the switcher's
-		void DrawAnyCells(int a_mod);  // "All cells..." of the mod under its group
+		void DrawAnyCells(const std::string& a_search, bool a_modMatch);
+		[[nodiscard]] bool AnyCellMatches(const std::string& a_search, bool a_modMatch) const;  // a cell of "All cells..." the search keeps
+		[[nodiscard]] bool AnyCellShown(const home::HomeCandidate& a_cell, const std::string& a_search, bool a_modMatch) const;  // "All cells..." of the mod under its group, filtered by the search
 		void GroupHomes();
 		[[nodiscard]] std::vector<int> VisibleHomes(const std::string& a_search) const;  // rows in list order (keyboard)
 		[[nodiscard]] bool HomeMatches(const home::HomeEntry& a_home, const std::string& a_search, bool a_modMatch) const;
+		[[nodiscard]] bool HomeHiddenEmpty(std::size_t a_index) const;  // no usable chest and no template, the filter not asking for them
+		[[nodiscard]] std::string RescanTip() const;    // Rescan's tooltip, the rail's and Setup's (the last scan's time)
+		[[nodiscard]] std::size_t ListedHomes() const;  // the homes the list can show (the empty ones hidden): the footer's and the start panel's count
+		[[nodiscard]] std::size_t KeptHomes(const std::string& a_search) const;  // of those, the ones the search and the filters keep
 		[[nodiscard]] std::string HomeChip(int a_index, w::Kind* a_kind) const;  // yours / shipped / auto-draft / draft / none
 		[[nodiscard]] bool        HomeHasDraft(int a_index) const;              // the rail's and the title row's "draft"
 		[[nodiscard]] bool        DraftExists() const;                          // the open cell's draft is made (OpenDraft makes it)
@@ -334,6 +348,9 @@ namespace dova::editor::ui
 		// ---- Template editing (Roles.cpp) ----
 		void LoadCategories();
 		void Revalidate(OpenCell& a_cell);
+		// What reading a template file reported as errors (an entry with no "ref", a bad form reference): core keeps
+		// such entries and writes them back, the game skips them. The Checks panel lists them as warnings.
+		[[nodiscard]] static std::vector<std::string> FileProblems(const core::Diagnostics& a_diags);
 		void RequestSave();  // Save / Ctrl+S: asks first when the file exists or the home has a template
 		void DrawSaveButton();  // the title row's and the Template panel's (TitleBar.cpp): filled only with unsaved work
 		[[nodiscard]] bool SaveMakesCopy();  // Save writes a copy: an unchanged template that is not the file Save writes (a shipped one)
@@ -349,7 +366,19 @@ namespace dova::editor::ui
 		[[nodiscard]] std::vector<const home::KnownTemplate*> TemplatesFor(const OpenCell& a_cell) const;  // every known template of the home (all its cells)
 		void                                DrawTemplateList(OpenCell& a_cell);  // Roles.cpp: the home's templates, the open one marked
 		void DrawRoleEditor(OpenCell& a_cell, int a_index);
-		void DrawRemoveButton(OpenCell& a_cell, int a_index);  // "Remove from the template", last in the Selection panel
+		// A container's one role in the template (the Selection panel's Role choices, the bulk editor).
+		enum class ContainerRole
+		{
+			Sorted,      // listed, takes its categories
+			Master,      // the home's catch-all (layout.master)
+			AreaMaster,  // a joined cell's catch-all (cells[].master)
+			Sell,        // listed with sell
+			OffLimits,   // listed with ignored
+			NotListed,   // not in the template
+		};
+		[[nodiscard]] static ContainerRole RoleOf(const core::Layout& a_layout, const core::FormRef& a_ref);
+		// Gives it that role; its label, categories and note are kept for the session, so a role and back loses nothing.
+		void SetContainerRole(OpenCell& a_cell, int a_index, ContainerRole a_role);
 		void MakeMaster(OpenCell& a_cell, int a_index);  // the old master becomes a plain container
 		void MakeAreaMaster(OpenCell& a_cell, int a_index, bool a_on);  // the open joined cell's (cells[].master), or not
 		void DrawTemplate(OpenCell& a_cell);  // the inspector's Template panel
@@ -389,9 +418,10 @@ namespace dova::editor::ui
 		bool                      _railKeys{ false };  // the rail has the keyboard
 		bool                      _railReveal{ false };  // scroll the rail to the cursor (a home was opened)
 		int                       _railRevealFrames{ 0 };  // frames spent scrolling to it (the scroll limit settles over a few)
+		int                       _switcherReveal{ 0 };    // frames left to scroll the title-row switcher to the open home
 		std::set<int>             _collapsedGroups;  // mod indices
 		std::vector<HomeModGroup> _homeGroups;
-		std::vector<bool>         _homeNameClash;  // per home: another home in the scan has its name (the rail adds the EditorID)
+		std::vector<std::string>  _homeNameClash;  // per home: another home in the scan has its name: what tells it apart (EditorID, plugin or form ref), else empty
 		std::vector<PluginScan>   _scans;
 		long long                 _scanMs{ 0 };
 
@@ -409,7 +439,22 @@ namespace dova::editor::ui
 		bool                       _windowApplied{ false };
 
 		std::unique_ptr<OpenCell> _cell;
-		std::vector<std::pair<std::shared_ptr<esp::LoadOrder>, esp::FormKey>> _history;  // cells opened before (Back)
+		// Cells opened before (Back), each with what was selected there (its form ref, empty: nothing): Back selects it again.
+		struct HistoryEntry
+		{
+			std::shared_ptr<esp::LoadOrder> lo;
+			esp::FormKey                    cell;
+			std::string                     selected;
+		};
+		std::vector<HistoryEntry> _history;
+		bool                      _pendingSelectFrame{ true };  // _pendingSelect frames the object (false: Back, which returns to the view as it was)
+		void                      GoBack();                    // opens the last cell of _history, its selection again
+		bool _backSlot{ false };  // Back was used in this home: its place in the title row stays (greyed) so the switcher never slides
+		void ClearHistory()
+		{
+			_history.clear();
+			_backSlot = false;
+		}
 
 		// Workspace layout
 		Panel     _panel{ Panel::Selection };
@@ -419,6 +464,13 @@ namespace dova::editor::ui
 		bool      _paletteOpen{ false };
 		bool      _paletteFocus{ false };
 		std::string _palette;
+		std::string _bulkNote;         // the bulk editor's Note box (Edit.cpp)
+		std::string _categoryFilter;   // the category picker's filter (Roles.cpp), cleared each time it opens
+		bool        _emptyHomesOpen{ false };    // Save drafts: the homes left alone, unfolded
+		bool        _draftDisplaysOpen{ false };  // the Draft panel's Displays fold
+		const void* _draftPanelFor{ nullptr };    // the draft the Draft panel showed last: another one starts at the top
+		std::size_t _bulkNoteSel{ 0 };  // the selection it was filled for: another one starts over
+		std::string _paletteLastQuery;  // last frame's query: any change puts the highlight back on the first row
 		int       _paletteSel{ 0 };
 		UiLayout  _savedUi;
 		float     _titleLeftW{ 0.0f }, _titleRightW{ 0.0f };  // measured last frame
@@ -428,16 +480,20 @@ namespace dova::editor::ui
 		bool        _showAbout{ false };
 		std::string _status;  // the last result (saved, not saved), in the status row
 		double      _statusTime{ 0.0 };
-		bool        _statusBad{ false };
+		w::Kind     _statusKind{ w::Kind::Ok };  // its colour: Ok, Warn (done, with something skipped) or Error (not done)
 		void SetStatus(std::string a_text, bool a_bad = false);
+		void SetStatus(std::string a_text, w::Kind a_kind);
 
 		// Shared selection: the plan, the 3D view and the tables.
-		bool _selectMode{ true };  // false: the 3D view picks anything, the plan's left drag pans
+		bool _selectMode{ true };  // false: the 3D view picks anything (S in 3D)
+		bool _planSelect{ true };  // false: the plan's left drag pans (S in the plan)
+		bool _popupOpenLastFrame{ false };  // a popover was open as the last frame ended: this frame's Esc closed it
 		int  _selectedRef{ -1 };
 		int  _hoveredRef{ -1 };
 
 		// Floor plan state
 		float _zoom{ 1.0f };
+		float _fitZoom{ 0.0f };  // the overview's zoom: the wheel keeps between half and 20 times it
 		float _panX{ 0.0f }, _panY{ 0.0f };
 		float _centerX{ 0.0f }, _centerY{ 0.0f };
 		float _zMin{ 0.0f }, _zMax{ 0.0f }, _zLo{ 0.0f }, _zHi{ 0.0f };
@@ -462,6 +518,8 @@ namespace dova::editor::ui
 		render::Camera                 _camera;
 		render::ViewOptions            _view;
 		bool                           _cameraPending{ true };
+		bool                           _overviewEarly{ false };  // the overview was framed before the meshes loaded: framed again once they have, if untouched
+		render::Camera                 _overviewCamera;          // that early overview
 		bool                           _frameSelection{ false };
 		bool                           _heightCut{ false };  // both views
 		// The roof cut (3D view, interiors): about 3 m above each area's floor, never above the highest container + 120
@@ -502,6 +560,10 @@ namespace dova::editor::ui
 		};
 		StationNames _stationNames;
 		std::string                     _templateAuthor;
+		std::string                     _keepFocus;      // a keep rule a Checks line was clicked for: Keep rules scrolls to its chip
+		int                             _keepFocusFrames{ 0 };  // counts down from kKeepFocusFrames: scrolled to at first, tinted while it lasts
+		static constexpr int            kKeepFocusFrames = 120;
+		std::set<std::string>           _acceptMade;     // containers an accepted suggestion listed (form refs): a reject that empties one takes it out again
 		std::string                     _conflictsEdit;  // the Template panel's "Conflicts" field while it is being typed in
 		bool                            _conflictsActive{ false };
 		bool                            _confirmSave{ false };
@@ -522,8 +584,9 @@ namespace dova::editor::ui
 			int                  home{ -1 };
 			core::AutoDraftCheck check;              // New / Refresh: saved; Person / OtherHome: left alone
 			bool                 reviewed{ false };  // the author changed it: saved as theirs, without the auto-draft mark
-			bool                 empty{ false };     // no container to sort into (no master): left alone
+			bool                 empty{ false };     // no chest the draft could make the master: left alone
 			std::string          fileHome;           // the name its file is saved under (home::TemplateHomeName)
+			bool                 same{ false };      // Refresh, and the auto-draft on disk already says the same: left as it is
 		};
 		std::vector<BulkSaveItem>   _bulkSave;
 		bool                        _confirmRescan{ false };
@@ -537,6 +600,7 @@ namespace dova::editor::ui
 		std::optional<core::Layout> _pendingLayout;    // replaces the draft of the next cell opened
 		bool                        _pendingLayoutDirty{ true };  // false: an opened template file (nothing to save yet)
 		std::string                 _pendingFilePath;
+		std::vector<std::string>    _pendingFileProblems;  // that file's unreadable entries (FileProblems)
 		bool                        _quit{ false };
 		bool                        _unattended{ false };  // --screenshot: errors to stderr and the log, never a message box
 		// Started from MO2: the start-up file work (the start panel's art, the home scan) waits for the first frames, so
@@ -555,6 +619,7 @@ namespace dova::editor::ui
 		void Rescan();
 		void StartBulkDraft();  // "Draft all homes": a draft for every home, on the worker
 		DraftEntry& EnsureDraft(int a_index);
+		void        MarkDraftOpen();  // the open home's draft is what is open now: "drafted" in the start panel's In progress
 		home::HomeDraft* OpenDraft();  // the open home's draft (made when needed)
 		void DraftThisHome();
 		void DraftAgain();
@@ -582,7 +647,7 @@ namespace dova::editor::ui
 		// One template's word, the same in the rail, the title row and the Template panel: auto-draft (Draft all homes
 		// saved it, nobody since), yours (Templates/User, the Dova Stash Templates mod or the mod picked under Save to)
 		// or shipped (with Dova Stash or another mod).
-		// "off" instead when a plugin in its "conflicts" is in the load order (the game does not offer it).
+		// "rebuilt" instead when a plugin in its "conflicts" is in the load order (the game does not offer it).
 		[[nodiscard]] const char* TemplateWord(const home::KnownTemplate& a_template, w::Kind* a_kind = nullptr) const;
 		// The template's "conflicts" plugins that the workspace loads, joined ("" when none): the game does not offer it.
 		[[nodiscard]] std::string LoadedConflict(const core::Layout& a_layout) const;
@@ -600,42 +665,45 @@ namespace dova::editor::ui
 		const home::ArmorSetIndex&        ArmorSets(OpenCell& a_cell);     // its armor sets (built once)
 		int                               _sampleKind{ 0 };
 		std::string                       _samplePattern{ "alchemy.*" };
-		Colours                           _colours{ Colours::None };
+		Colours                           _colours{ Colours::Category };  // on by default: what is listed stands out, and tinted boxes are clickable through the roof
+		std::string                       _legendHover;             // the category legend's row under the pointer (a pattern, or the master's key)
+		int                               _legendHoverFrame{ -2 };  // the frame it was under the pointer: the tints dim the others while it is recent
 		void DrawPreview(OpenCell& a_cell);          // the drawer tab: what each container would receive
 		void DrawPreviewControls(OpenCell& a_cell);  // its sample picker, in the drawer's tab row
+		bool _previewControlsBelow{ false };         // the tab row too short for them: the tab's first line instead
+		bool _previewControlsWouldWrap{ false };     // the same worked out on every tab (the drawer's least height)
 		void RunPreview(OpenCell& a_cell);
 		void DrawPreviewDetails(OpenCell& a_cell, int a_index);
 		void DrawColourLegend(OpenCell& a_cell);  // the Colours popover
 		[[nodiscard]] std::uint32_t ContainerColour(const OpenCell& a_cell, int a_index) const;  // 0: none
 		void UpdateTints(OpenCell& a_cell);
 
-		// ---- Editing helpers (Edit.cpp): undo/redo, multi-select, paint mode, delete ----
+		// ---- Editing helpers (Edit.cpp): undo/redo, multi-select, delete ----
 		std::vector<core::Layout> _undo, _redo;
+		std::size_t               _historyPos{ 0 };  // moves on every step taken, undone or redone (what a view keyed on the layout re-reads by)
 		core::Layout              _lastLayout;
 		std::string               _lastJson;
 		const void*               _undoOwner{ nullptr };
 		std::vector<int>          _multi;  // more selected references (Ctrl+click, box)
-		bool                      _paint{ false };
-		std::string               _paintCategory;
-		std::string               _paintFilter;
 		bool                      _boxing{ false };
 		bool                      _confirmDelete{ false };
+		int                       _confirmTakeOut{ -1 };  // the Template panel's area (t.cells index) the ask is about
+		unsigned int              _lastActiveId{ 0 };     // the field active last frame (TrackUndo: a new field is a new step)
+		std::map<std::string, core::ContainerBinding> _formerBindings;  // a container's entry before a role took it (SetContainerRole)
 		void TrackUndo();
 		void Undo();
 		void Redo();
+		void ResetReviewedWhenClean();  // after an undo or redo back to the file: the draft unreviewed again
 		void ToggleMulti(int a_index);
 		[[nodiscard]] bool IsSelected(int a_index) const;
 		[[nodiscard]] std::vector<int> Selection() const;  // the selected reference and the multi-selection
-		bool PaintAt(OpenCell& a_cell, int a_index);  // paint mode click: toggles the category on the container
-		void SetPaint(bool a_on);
-		void DrawPaintBar(OpenCell& a_cell);       // the toolbar's second half in paint mode
-		bool DrawCategoryList(std::string& a_filter, std::string& a_chosen);  // a searchable category list (paint)
 		void DrawBulkEditor(OpenCell& a_cell);
-		void ClickRef(OpenCell& a_cell, int a_index);  // a click on the plan or in 3D: paint, Ctrl+click, or select
+		void GiveCategoryToSelection(const std::string& a_pattern);  // the palette's category rows: Give all of them
+		void ClickRef(OpenCell& a_cell, int a_index);  // a click on the plan or in 3D: Ctrl+click adds, else select
 		void BoxSelect(const std::vector<int>& a_indices, bool a_add);  // the containers and displays inside a dragged box
 		void RequestDelete();  // Delete: removes the selection from the template (asks when more than one)
 		void DeleteSelection(OpenCell& a_cell);
 		void DrawDeletePopup();
-		std::string _paintMessage;
+		void DrawTakeOutPopup();  // Roles.cpp: take a joined area out of the home (the Areas link, the Doors tab's untick)
 	};
 }

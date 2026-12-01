@@ -156,6 +156,8 @@ TEST_CASE("Draft master: the largest usable chest near the entrance, with the re
 	CHECK_FALSE(plan.masterReason.contains("units"));
 	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring("; one of 4 that can be the master: "));
 	CHECK_FALSE(plan.masterRunnersUp.empty());
+	REQUIRE(plan.masterRunnersUpObjects.size() == plan.masterRunnersUp.size());  // the same runners-up, by object index
+	CHECK(plan.masterRunnersUpObjects.front().first != *plan.master);
 
 	// One candidate: no count.
 	const std::vector<DraftObject> single{ objects[2], door };

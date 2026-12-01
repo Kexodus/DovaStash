@@ -112,8 +112,9 @@ a game launcher or a modding tool's skin; anything with glow, gradients or tinte
 
 ## Typography
 
-- Cinzel capitals tracked 0.30 em: the wordmark and the start panel's title. Jost: headings, body, small,
-  and the section heads (16 px capitals tracked 0.24 em in `gray-2`, the art set's caps style).
+- Cinzel capitals tracked 0.30 em: the wordmark and the start panel's title, and nothing else. Jost: headings,
+  body, small, and the section heads (18 px sentence case in `gray-1`, untracked: the head outranks the 16 px
+  `gray-2` field labels by size and colour, not by capitals).
 - Jost's small x-height makes 18 px body read like 13 px mono; the mono (Cascadia Mono, else Consolas) is for
   form refs and EditorIDs only.
 - Sizes scale with the monitor's DPI times a UI size setting (100 to 250 %), fonts rebuilt at whole pixels.
@@ -143,8 +144,16 @@ translucent floating toolbar over the viewport.
   for form refs.
 - Icons: draw-list primitives, 18 px, 1.5 px strokes, one step quieter than their label; no icon font, no
   emoji, no icon in a tinted box.
-- Section head: tracked capitals in `gray-2`, then a hairline to the right edge. The one divider is the
-  emblem between two hairlines.
+- Section head: sentence case in `gray-1`, then a hairline to the column's right edge (a wrap width stops it
+  with the text, as on the start panel). The one divider is the emblem between two hairlines.
+- A category chip carries a 6 px dot in that category's colour, the tint its containers take in the view and on
+  the plan: the one detail that ties the panels to the home. Category chips name the category, the id in the
+  tooltip.
+- Status dots mark only what asks for something or is yours (`draft`, `auto-draft`, `rebuilt` in `warn`, `yours`
+  in `ok`); `shipped` and `none` are a muted word with no dot, so a rail of shipped homes stays quiet.
+- Shortcuts shown on a control (the start cards, the status row, tooltips) are keycaps.
+- Table cells keep one line and end in "..." at their column's edge; a row carries no icon its Kind column
+  already says.
 
 ## Shapes
 
@@ -157,4 +166,6 @@ None beyond ImGui's hover delays (0.25 s short, 0.5 s normal). Nothing scales, s
 ## Copy
 
 Labels are nouns, buttons are verbs, sentence case throughout, no prefixes, no exclamation marks, no emoji.
+A one-sentence caption, tip, status or dialog line ends without a period; paragraphs of several sentences keep
+theirs.
 Every suggestion and every problem carries its reason in one line, the full story in the tooltip.

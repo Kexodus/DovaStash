@@ -46,7 +46,7 @@ int wmain(int argc, wchar_t** argv)
 		args.push_back(dova::editor::Narrow(argv[i]));
 	}
 	const auto parsed = dova::editor::ParseArgs(args);
-	if (parsed.Headless() || parsed.screenshot) {
+	if (parsed.Headless() || parsed.screenshot || parsed.drive) {
 		dova::editor::UseRunLog();  // the author's editor.log keeps their last session
 	}
 	if (parsed.Headless()) {
@@ -56,7 +56,7 @@ int wmain(int argc, wchar_t** argv)
 		std::fflush(stderr);
 		return rc;
 	}
-	if (parsed.screenshot) {
+	if (parsed.screenshot || parsed.drive) {
 		ConnectConsole(false);  // errors, a timeout, no interactive desktop: stderr too (docs/EDITOR.md §5)
 	}
 	dova::editor::ui::GuiOptions gui;
@@ -64,6 +64,7 @@ int wmain(int argc, wchar_t** argv)
 	gui.cell = parsed.cell;
 	gui.screenshot = parsed.screenshot;
 	gui.state = parsed.state;
+	gui.drive = parsed.drive;
 	gui.tab = parsed.tab;
 	gui.select = parsed.select;
 	gui.drafts = parsed.drafts;
@@ -81,11 +82,10 @@ int wmain(int argc, wchar_t** argv)
 	gui.quick = parsed.quick;
 	gui.window = parsed.window;
 	gui.timeout = parsed.timeout;
-	if (gui.screenshot && !gui.window) {
+	if ((gui.screenshot || gui.drive) && !gui.window) {
 		gui.window = std::pair{ 1600, 900 };  // the guide's figures: the same size on every display
 	}
 	gui.colours = parsed.colours;
-	gui.paint = parsed.paint;
 	gui.multi = parsed.multi;
 	return dova::editor::ui::RunGui(parsed.workspace, gui);
 }

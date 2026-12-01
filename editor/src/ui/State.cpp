@@ -26,9 +26,16 @@ namespace dova::editor::ui
 			return "validated";
 		case HomeStage::Saved:
 			return "saved";
+		case HomeStage::Opened:
+			return "opened";
 		default:
 			return "to do";
 		}
+	}
+
+	int StageRank(HomeStage a_stage)
+	{
+		return a_stage == HomeStage::Opened ? 1 : a_stage == HomeStage::None ? 0 : static_cast<int>(a_stage) + 1;
 	}
 
 	fs::path EditorState::File()
@@ -84,6 +91,7 @@ namespace dova::editor::ui
 				ui.drawerHeight = u.value("drawerHeight", ui.drawerHeight);
 				ui.view = std::clamp(u.value("view", ui.view), 0, 1);
 				ui.textScale = u.value("textScale", ui.textScale);
+				ui.recordOpen = u.value("recordOpen", ui.recordOpen);
 				if (ui.textScale != 0.0f && (ui.textScale < 1.0f || ui.textScale > 2.5f)) {
 					ui.textScale = 0.0f;
 				}
@@ -95,7 +103,7 @@ namespace dova::editor::ui
 				for (const auto& [cell, h] : j["homes"].items()) {
 					HomeRecord r;
 					r.name = h.value("name", std::string{});
-					r.stage = static_cast<HomeStage>(std::clamp(h.value("stage", 0), 0, 4));
+					r.stage = static_cast<HomeStage>(std::clamp(h.value("stage", 0), 0, 5));
 					r.savedPath = h.value("saved", std::string{});
 					r.updated = h.value("updated", std::string{});
 					homes[cell] = std::move(r);
@@ -127,7 +135,7 @@ namespace dova::editor::ui
 		}
 		const UiLayout& u = uiOnDisk ? *uiOnDisk : ui;
 		j["ui"] = { { "railOpen", u.railOpen }, { "railWidth", u.railWidth }, { "inspectorOpen", u.inspectorOpen }, { "inspectorWidth", u.inspectorWidth },
-			{ "drawerOpen", u.drawerOpen }, { "drawerHeight", u.drawerHeight }, { "view", u.view }, { "textScale", u.textScale } };
+			{ "drawerOpen", u.drawerOpen }, { "drawerHeight", u.drawerHeight }, { "view", u.view }, { "textScale", u.textScale }, { "recordOpen", u.recordOpen } };
 		if (!u.theme.empty()) {
 			j["ui"]["theme"] = u.theme;
 		}
@@ -164,10 +172,10 @@ namespace dova::editor::ui
 		if (!a_name.empty()) {
 			r.name = a_name;
 		}
-		if (!a_force && static_cast<int>(a_stage) <= static_cast<int>(r.stage) && a_savedPath.empty()) {
+		if (!a_force && StageRank(a_stage) <= StageRank(r.stage) && a_savedPath.empty()) {
 			return;
 		}
-		if (a_force || static_cast<int>(a_stage) > static_cast<int>(r.stage)) {
+		if (a_force || StageRank(a_stage) > StageRank(r.stage)) {
 			r.stage = a_stage;
 		}
 		if (!a_savedPath.empty()) {

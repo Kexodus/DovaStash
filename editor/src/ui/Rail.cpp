@@ -5,8 +5,10 @@
 // The title row's home switcher draws the same list in compact form.
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
+#include <set>
 #include <unordered_map>
 
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +17,7 @@
 #include <shellapi.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>  // GetActiveID: the rail's search box is the field typing
 
 #include "Util.h"
 #include "ui/App.h"
@@ -40,8 +43,8 @@ namespace dova::editor::ui
 			auto        add = [&](std::size_t a_n, const char* a_one, const char* a_many) {
 				out += std::format("{}{} {}", out.empty() ? "" : " · ", a_n, a_n == 1 ? a_one : a_many);
 			};
-			if (a_form != SummaryForm::Counts) {
-				add(static_cast<std::size_t>(std::max(a_containers, 0)), "chest", "chests");
+			if (a_form != SummaryForm::Counts && a_containers > 0) {  // counts drop their zeros: "2 cells", not "0 chests · 2 cells"
+				add(static_cast<std::size_t>(a_containers), "chest", "chests");
 				if (a_displays > 0 && a_form == SummaryForm::Full) {
 					add(static_cast<std::size_t>(a_displays), "display", "displays");
 				}
@@ -63,13 +66,70 @@ namespace dova::editor::ui
 		if (!_homes || !_ws) {
 			return;
 		}
-		// Two homes of one name (a vanilla home and a mod's copy of it): their rows add the cell's EditorID.
-		std::unordered_map<std::string, int> names;
-		for (const auto& h : _homes->homes) {
-			++names[core::ToLower(h.name)];
+		// Two homes of one name (a vanilla home and a mod's copy of it): their rows add what tells them apart, the cell's
+		// EditorID when each has its own, else the plugin when those differ, else the form ref (never two rows alike).
+		std::unordered_map<std::string, std::vector<std::size_t>> names;
+		for (std::size_t i = 0; i < _homes->homes.size(); ++i) {
+			// The words as a row shows them: case, spaces and punctuation aside ("Highreach House " is "Highreach House").
+			std::string key;
+			for (const char c : _homes->homes[i].name) {
+				if (std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80) {
+					key += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+				}
+			}
+			names[key].push_back(i);
 		}
-		for (const auto& h : _homes->homes) {
-			_homeNameClash.push_back(names[core::ToLower(h.name)] > 1 && !h.editorId.empty());
+		_homeNameClash.assign(_homes->homes.size(), std::string{});
+		for (const auto& [name, group] : names) {
+			if (group.size() < 2) {
+				continue;
+			}
+			const auto distinct = [&](auto a_field) {
+				std::set<std::string> seen;
+				for (const auto i : group) {
+					const auto v = core::ToLower(a_field(_homes->homes[i]));
+					if (v.empty() || !seen.insert(v).second) {
+						return false;
+					}
+				}
+				return true;
+			};
+			const bool byId = distinct([](const home::HomeEntry& h) { return h.editorId; });
+			const bool byPlugin = !byId && distinct([](const home::HomeEntry& h) { return h.plugin; });
+			// EditorIDs of one mod share a start ("AAKingHouse", "AAKingHouseFarmHouse02"): the part after it is what tells
+			// them apart, kept whole on a narrow row with a leading "…" (the Drawer's refs do the same), the tooltip the rest.
+			std::size_t shared = 0;
+			if (byId) {
+				const auto& first = _homes->homes[group.front()].editorId;
+				shared = first.size();
+				for (const auto i : group) {
+					const auto& id = _homes->homes[i].editorId;
+					std::size_t k = 0;
+					while (k < shared && k < id.size() && first[k] == id[k]) {
+						++k;
+					}
+					shared = k;
+				}
+				// A tail of a character or two ("…3") reads as noise: the cut backs off to the word it ends ("…House3").
+				std::size_t least = first.size();
+				for (const auto i : group) {
+					least = std::min(least, _homes->homes[i].editorId.size());
+				}
+				if (least - std::min(shared, least) < 4) {
+					while (shared > 0 && !(first[shared - 1] >= 'A' && first[shared - 1] <= 'Z')) {
+						--shared;
+					}
+					shared = shared > 0 ? shared - 1 : 0;
+				}
+				shared = shared >= 4 ? shared : 0;
+			}
+			for (const auto i : group) {
+				const auto& h = _homes->homes[i];
+				// Neither tells them apart (one plugin's two cells): the local form id alone ("0x00ABC"), the plugin being shared.
+				const auto bar = h.cellRef.rfind('|');
+				_homeNameClash[i] = byId ? (h.editorId.size() > shared && shared > 0 ? "\xE2\x80\xA6" + h.editorId.substr(shared) : h.editorId) :
+				                    byPlugin ? h.plugin : bar != std::string::npos ? h.cellRef.substr(bar + 1) : h.cellRef;
+			}
 		}
 		// Plugin (lower case) -> the mod providing it: the enabled mod with the highest priority (MO2's rule), -1 the game's Data folder.
 		std::unordered_map<std::string, int> owner;
@@ -108,14 +168,59 @@ namespace dova::editor::ui
 		if (_onlyWithoutTemplate && !HomeStatus(a_home).empty()) {
 			return false;
 		}
-		// No usable container and no template: nothing to sort into, hidden unless asked for (or open).
-		if (const auto i = static_cast<std::size_t>(&a_home - _homes->homes.data());
-			!_showEmptyHomes && i < _homes->storage.size() && _homes->storage[i].containers == 0 && HomeStatus(a_home).empty() && !IsOpenHome(static_cast<int>(i))) {
+		if (HomeHiddenEmpty(static_cast<std::size_t>(&a_home - _homes->homes.data()))) {
 			return false;
 		}
 		return a_search.empty() || a_modMatch || IContains(a_home.name, a_search) || IContains(a_home.editorId, a_search) || IContains(a_home.plugin, a_search) ||
 		       IContains(a_home.cellRef, a_search) ||
 		       std::ranges::any_of(a_home.extra, [&](const home::HomeEntry::Extra& e) { return IContains(e.name, a_search) || IContains(e.editorId, a_search); });
+	}
+
+	bool EditorApp::HomeHiddenEmpty(std::size_t a_index) const
+	{
+		// No usable container and no template: nothing to sort into, hidden unless asked for (or open).
+		const auto& homes = _homes->homes;
+		return !_showEmptyHomes && a_index < homes.size() && a_index < _homes->storage.size() && _homes->storage[a_index].containers == 0 &&
+		       HomeStatus(homes[a_index]).empty() && !IsOpenHome(static_cast<int>(a_index));
+	}
+
+	std::string EditorApp::RescanTip() const
+	{
+		return _homes ? std::format("Read the load order again after a change in MO2. Last scan {:.1f} s", static_cast<double>(_homes->ms) / 1000.0)
+		              : std::string("Read the load order again after a change in MO2");
+	}
+
+	std::size_t EditorApp::ListedHomes() const
+	{
+		if (!_homes) {
+			return 0;
+		}
+		std::size_t n = 0;
+		for (std::size_t i = 0; i < _homes->homes.size(); ++i) {
+			n += HomeHiddenEmpty(i) ? 0 : 1;
+		}
+		return n;
+	}
+
+	namespace
+	{
+		bool ModMatches(const Workspace& a_ws, int a_mod, const std::string& a_search);
+	}
+
+	std::size_t EditorApp::KeptHomes(const std::string& a_search) const
+	{
+		// Every home the list would show, collapsed groups counted too (a fold hides rows, it does not filter them).
+		std::size_t n = 0;
+		if (!_homes || !_ws) {
+			return n;
+		}
+		for (const auto& g : _homeGroups) {
+			const bool modMatch = _groupByMod && !a_search.empty() && ModMatches(*_ws, g.mod, a_search);
+			for (const int k : g.homes) {
+				n += HomeMatches(_homes->homes[static_cast<std::size_t>(k)], a_search, modMatch) ? 1 : 0;
+			}
+		}
+		return n;
 	}
 
 	namespace
@@ -202,11 +307,12 @@ namespace dova::editor::ui
 	{
 		const bool mine = a_template.user || (!_state.saveTarget.empty() && core::IEquals(a_template.origin, _state.saveTarget));
 		const bool off = !LoadedConflict(a_template.layout).empty();
-		const auto kind = off || a_template.layout.autoDraft ? w::Kind::Warn : mine ? w::Kind::Ok : w::Kind::Info;
+		// Shipped is the quiet default (no dot): colour marks only a home that asks for something or is yours.
+		const auto kind = off || a_template.layout.autoDraft ? w::Kind::Warn : mine ? w::Kind::Ok : w::Kind::Neutral;
 		if (a_kind) {
 			*a_kind = kind;
 		}
-		return off ? "off" : a_template.layout.autoDraft ? "auto-draft" : mine ? "yours" : "shipped";
+		return off ? "rebuilt" : a_template.layout.autoDraft ? "auto-draft" : mine ? "yours" : "shipped";
 	}
 
 	std::string EditorApp::HomeChip(int a_index, w::Kind* a_kind) const
@@ -223,17 +329,24 @@ namespace dova::editor::ui
 				*a_kind = a_k;
 			}
 		};
+		// The editor's draft is open (Use the draft, or the home opened on it): the title row's word, whatever files the
+		// home has. One rule with the title chip: an empty layout is no draft.
+		if (IsOpenHome(a_index) && _cell && _cell->filePath.empty() && _cell->savedPath.empty() &&
+			(_cell->layout.master || !_cell->layout.containers.empty() || !_cell->layout.displays.empty())) {
+			set(w::Kind::Warn);
+			return "draft";
+		}
 		// Every template of the home names a loaded plugin under "conflicts": the game offers none of them.
 		if (const auto list = HomeTemplates(h); !list.empty() && std::ranges::all_of(list, [&](const home::KnownTemplate* tp) { return !LoadedConflict(tp->layout).empty(); })) {
 			set(w::Kind::Warn);
-			return "off";
+			return "rebuilt";  // a loaded mod rebuilds the home
 		}
 		if (user || stage == HomeStage::Saved) {
 			set(w::Kind::Ok);  // a person's template of yours, or saved this session (it is yours)
 			return "yours";
 		}
 		if (!status.empty()) {
-			set(w::Kind::Info);
+			set(w::Kind::Neutral);  // the quiet default, as "none"
 			return "shipped";
 		}
 		if (autoDraft) {
@@ -252,7 +365,8 @@ namespace dova::editor::ui
 	{
 		// The editor's draft of the home exists (made on opening it or by Draft all homes) or was reviewed.
 		const auto& h = _homes->homes[static_cast<std::size_t>(a_index)];
-		return _homes->entries[static_cast<std::size_t>(a_index)].draft || _state.StageOf(h.cellRef) != HomeStage::None;
+		const auto  stage = _state.StageOf(h.cellRef);
+		return _homes->entries[static_cast<std::size_t>(a_index)].draft || (stage != HomeStage::None && stage != HomeStage::Opened);
 	}
 
 	bool EditorApp::IsOpenHome(int a_index) const
@@ -263,10 +377,12 @@ namespace dova::editor::ui
 		if (_cellDraft == a_index) {
 			return true;
 		}
-		if (_cell->lo != _homes->lo) {
-			return false;
-		}
 		const auto& h = _homes->homes[static_cast<std::size_t>(a_index)];
+		if (_cell->lo != _homes->lo) {
+			// A rescan's new load order: the same home by its form ref, which no load order changes.
+			const auto ref = _cell->lo->ToFormRef(_cell->info.key).ToString();
+			return core::IEquals(h.cellRef, ref) || std::ranges::any_of(h.extra, [&](const home::HomeEntry::Extra& x) { return core::IEquals(x.cellRef, ref); });
+		}
 		return _cell->info.key == h.cell || std::ranges::any_of(h.extra, [&](const home::HomeEntry::Extra& x) { return x.cell == _cell->info.key; });
 	}
 
@@ -281,30 +397,42 @@ namespace dova::editor::ui
 
 	int EditorApp::ActiveFilterCount() const
 	{
-		return (_onlyWithoutTemplate ? 1 : 0) + (_showEmptyHomes ? 1 : 0) + (_onlyEnabled ? 0 : 1) + (_likelyOnly ? 0 : 1) + (_exteriors ? 1 : 0) + (_groupByMod ? 0 : 1);
+		// What hides or adds rows now; Group by mod only orders them, so it is no filter. A greyed toggle (its search or All
+		// cells... listing not there) changes nothing, so it is not counted: the badge matches the lit toggles.
+		const bool search = !_railSearch.empty(), cells = _selectedMod >= -1;
+		return (_onlyWithoutTemplate ? 1 : 0) + (_showEmptyHomes ? 1 : 0) + (search && !_onlyEnabled ? 1 : 0) + (cells && !_likelyOnly ? 1 : 0) + (cells && _exteriors ? 1 : 0);
 	}
 
 	void EditorApp::HomeTooltip(const home::HomeEntry& a_home) const
 	{
-		if (!ImGui::BeginItemTooltip()) {
+		if (w::TipsHeld() || !ImGui::BeginItemTooltip()) {  // as w::Tip: not straight back after the click that opened it
 			return;
 		}
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);  // the tooltips' measure (w::Tip): a long Why: line wraps
 		ImGui::TextUnformatted(a_home.name.c_str());
 		w::Mono((a_home.cellRef + "  " + a_home.editorId).c_str());
 		if (const auto i = static_cast<std::size_t>(&a_home - _homes->homes.data()); i < _homes->storage.size()) {
-			const auto& st = _homes->storage[i];
-			w::IconInline(w::Icon::Container, w::Th().muted);
-			ImGui::SameLine(0.0f, w::Th().gap);
-			ImGui::Text("%d", st.containers);
-			ImGui::SameLine(0.0f, 2.0f * w::Th().pad);
-			w::IconInline(w::Icon::Display, w::Th().muted);
-			ImGui::SameLine(0.0f, w::Th().gap);
-			ImGui::Text("%d", st.displays);
-			ImGui::SameLine(0.0f, 2.0f * w::Th().pad);
-			w::IconInline(w::Icon::Door, w::Th().muted);
-			ImGui::SameLine(0.0f, w::Th().gap);
-			ImGui::Text("%zu", a_home.doors.size());
-			w::Muted("usable chests · displays · load doors");
+			// The counts it has, each with its icon, and their words under them: a zero is left out, not printed.
+			const auto&       st = _homes->storage[i];
+			const std::size_t counts[] = { static_cast<std::size_t>(std::max(st.containers, 0)), static_cast<std::size_t>(std::max(st.displays, 0)), a_home.doors.size() };
+			const w::Icon     icons[] = { w::Icon::Container, w::Icon::Display, w::Icon::Door };
+			const char*       words[] = { "usable chests", "displays", "load doors" };
+			std::string       legend;
+			for (int k = 0; k < 3; ++k) {
+				if (counts[k] == 0) {
+					continue;
+				}
+				if (!legend.empty()) {
+					ImGui::SameLine(0.0f, 2.0f * w::Th().pad);
+				}
+				w::IconInline(icons[k], w::Th().muted);
+				ImGui::SameLine(0.0f, w::Th().gap);
+				ImGui::Text("%zu", counts[k]);
+				legend += (legend.empty() ? "" : " · ") + std::string(words[k]);
+			}
+			if (!legend.empty()) {
+				w::Muted(legend.c_str());
+			}
 			// The home's templates in the game's order, each with its word and where it comes from (the chip is the
 			// first's); without one, what the chip's word stands for.
 			const auto list = HomeTemplates(a_home);
@@ -318,7 +446,11 @@ namespace dova::editor::ui
 				const char* word = TemplateWord(*tp, &kind);
 				w::Coloured(kind, word);
 				ImGui::SameLine(0.0f, w::Th().gap);
-				w::Muted(std::format("{} · {} · {}", tp->layout.name, tp->layout.author.empty() ? "no author" : tp->layout.author, tp->origin).c_str());
+				// Where it comes from only when that is not its author again ("Dova Stash · Dova Stash").
+				const std::string author = tp->layout.author.empty() ? "no author" : tp->layout.author;
+				w::Muted((core::IEquals(author, tp->origin) || tp->origin.empty() ? std::format("{} · {}", tp->layout.name, author)
+				                                                                   : std::format("{} · {} · {}", tp->layout.name, author, tp->origin))
+						.c_str());
 				if (const auto conflict = LoadedConflict(tp->layout); !conflict.empty()) {
 					w::Muted(("Not offered: a mod that rebuilds this home is loaded (" + conflict + ")").c_str());
 				}
@@ -335,6 +467,7 @@ namespace dova::editor::ui
 		if (!a_home.lastPlugin.empty() && !core::IEquals(a_home.lastPlugin, a_home.plugin)) {
 			w::Muted(("Last edited by " + a_home.lastPlugin).c_str());
 		}
+		ImGui::PopTextWrapPos();
 		ImGui::EndTooltip();
 	}
 
@@ -371,6 +504,7 @@ namespace dova::editor::ui
 		w::Tip(file ? PathToUtf8(file->path).c_str() : "No template file yet");
 		if (w::MenuRow("Copy form ref")) {
 			ImGui::SetClipboardText(h.cellRef.c_str());
+			SetStatus("Copied " + h.cellRef);  // as the other copies confirm theirs
 		}
 		ImGui::EndPopup();
 	}
@@ -378,13 +512,16 @@ namespace dova::editor::ui
 	void EditorApp::DrawRail()
 	{
 		const auto&       t = w::Th();
-		const std::string collapsed = _homes ? std::format("{} homes", _homes->homes.size()) : std::string("Homes");
-		if (!w::BeginRail("rail", w::Side::Left, _state.ui.railWidth, _state.ui.railOpen, 200.0f * t.scale, RailMaxWidth(), collapsed.c_str())) {
+		// Under a search, how many it keeps: "2 of 12 homes", as the footer.
+		const std::size_t listedHomes = _homes ? ListedHomes() : 0;
+		const std::size_t keptHomes = _homes && !_railSearch.empty() ? KeptHomes(_railSearch) : listedHomes;
+		const std::string collapsed = !_homes ? std::string("Homes") : keptHomes == listedHomes ? std::format("{} homes", listedHomes) : std::format("{} of {} homes", keptHomes, listedHomes);
+		if (!w::BeginRail("rail", w::Side::Left, _state.ui.railWidth, _state.ui.railOpen, 200.0f * t.scale, RailMaxWidth(), collapsed.c_str(), "homes", "Ctrl+1")) {
 			return;
 		}
 		if (w::BeginPadded("railpad", ImVec2(0, 0), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
 			if (!_ws) {
-				w::EmptyState("No setup", "Pick your MO2 instance or Data folder in the middle panel.");
+				w::EmptyState("No setup", "Pick your MO2 instance or Data folder in the middle panel");
 			} else {
 				if (!_homes && !_homesRequested && !_heldHomes) {
 					ScanHomes();
@@ -399,11 +536,17 @@ namespace dova::editor::ui
 						_bannerClosed = true;
 					}
 				}
-				// Search and filters (the rail focused: Up/Down/Enter walk the list).
-				_railKeys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-				// The funnel's width with its count badge: the badge widens the button, and the rail clips what does not fit.
+				// Search and filters (the rail focused: Up/Down/Enter walk the list). The rail's own windows only (not the
+				// host's, so a field in the drawer or the inspector keeps its Enter and arrows), and no text field but
+				// the rail's search box typing.
+				ImGui::PushID("railsearch");
+				const ImGuiID searchId = ImGui::GetID("##s");  // SearchBox's field
+				ImGui::PopID();
+				_railKeys = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && (!ImGui::GetIO().WantTextInput || ImGui::GetActiveID() == searchId);
+				// The funnel's width with room for a one-digit count at all times: a filter turned on never shrinks the box
+				// or moves the funnel and its open popover under the cursor.
 				const int   filters = ActiveFilterCount();
-				const float filterW = w::PopoverWidth(nullptr, w::Icon::Filter, filters);
+				const float filterW = w::PopoverWidth(nullptr, w::Icon::Filter, 9);
 				if (_railFocusSearch) {
 					ImGui::SetKeyboardFocusHere();
 					_railFocusSearch = false;
@@ -413,17 +556,35 @@ namespace dova::editor::ui
 				if (w::BeginPopover("filter", nullptr, w::Icon::Filter, filters, "Filter")) {
 					w::Check("Only homes without a template", _onlyWithoutTemplate);
 					w::Check("Show homes with no containers", _showEmptyHomes, "Cells found as homes with no usable chest and no template: nothing to sort into");
-					w::Check("Only enabled mods", _onlyEnabled, "Mods without homes found by the search: only the enabled ones");
-					w::Check("Likely homes only", _likelyOnly, "All cells...: a player-house location, owned by the player or its mod's faction, or mannequins where nothing respawns");
-					if (w::Check("Exteriors", _exteriors, "All cells...: exterior cells with containers too (a balcony, a garden)") && _selectedMod >= -1) {
+					w::Check("Group by mod", _groupByMod);
+					// Each acts on a search or an All cells... listing only: greyed on its own condition, its tip saying what
+					// wakes it, never a box that seems to do nothing.
+					w::Spacer(4.0f * t.scale);
+					w::Small("For searches and All cells...");
+					const bool noSearch = _railSearch.empty();
+					const bool noCells = _selectedMod < -1;
+					const auto toggle = [](const char* a_label, bool& a_value, bool a_inert, const char* a_tip, const char* a_why) {
+						ImGui::BeginDisabled(a_inert);
+						const bool flipped = w::Check(a_label, a_value, a_inert ? a_why : a_tip);
+						ImGui::EndDisabled();
+						return flipped;
+					};
+					toggle("Only enabled mods", _onlyEnabled, noSearch, "Mods without homes found by the search: only the enabled ones",
+						"Applies to a search: mods without homes found by it, only the enabled ones");
+					toggle("Likely homes only", _likelyOnly, noCells, "All cells...: a player-house location, owned by the player or its mod's faction, or mannequins where nothing respawns",
+						"Applies to an All cells... listing (right-click a mod)");
+					if (toggle("Exteriors", _exteriors, noCells, "All cells...: exterior cells with containers too (a balcony, a garden)",
+							"Applies to an All cells... listing (right-click a mod)") &&
+						!noCells) {
 						Scan();
 					}
-					w::Check("Group by mod", _groupByMod);
 					w::EndPopover();
 				}
 				// The list, then the footer.
 				const float footerH = ImGui::GetTextLineHeightWithSpacing() + t.gap;
-				ImGui::BeginChild("homelist", ImVec2(0, std::max(ImGui::GetContentRegionAvail().y - footerH, 40.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs);
+				// The list walks with its own Up/Down (DrawHomeList), not ImGui's nav: no nav frame round the whole list.
+				ImGui::BeginChild("homelist", ImVec2(0, std::max(ImGui::GetContentRegionAvail().y - footerH, 40.0f)), ImGuiChildFlags_None,
+					ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoNavFocus);
 				const float listTop = ImGui::GetCursorPosY();
 				DrawHomeList(false, _railSearch);
 				// A search that matches nothing (no home, no mod) says so, with the way back, instead of an empty rail.
@@ -433,7 +594,7 @@ namespace dova::editor::ui
 					ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - t.pad);
 					ImGui::TextUnformatted(std::format("No home or mod matches \"{}\"", _railSearch).c_str());
 					ImGui::PopTextWrapPos();
-					w::Muted("Search by home, mod, plugin or Nexus id.");
+					w::Muted("Search by home, mod, plugin or Nexus id");
 					if (w::LinkButton("Clear the search")) {
 						_railSearch.clear();
 					}
@@ -459,21 +620,27 @@ namespace dova::editor::ui
 					Rescan();
 				}
 				ImGui::EndDisabled();
-				// The scan time is a fact about the last scan, not the homes: it goes in Rescan's tip.
-				w::Tip(_homes ? std::format("Read the load order again after a change in MO2  F5\nLast scan {:.1f} s", static_cast<double>(_homes->ms) / 1000.0).c_str()
-				              : "Read the load order again after a change in MO2  F5");
+				// The scan time is a fact about the last scan, not the homes: it goes in Rescan's tip, with F5 as a key cap.
+				w::TipShortcut(RescanTip().c_str(), "F5");
 				if (_homes) {
 					ImGui::SameLine(0.0f, t.gap);
-					const std::string summary = std::format("{} homes · {} plugins", _homes->homes.size(), _homes->lo ? _homes->lo->PluginCount() : 0);
+					// The homes the list can show (as the start panel counts them), then under a search or a filter how many
+					// of them it keeps: the footer always counts the rows, never the homes hidden for having no chest.
+					const std::size_t listed = ListedHomes();
+					const std::size_t kept = KeptHomes(_railSearch);
+					const std::size_t hidden = _homes->homes.size() - std::min(listed, _homes->homes.size());
+					const std::string homesWord = kept == listed ? std::format("{} homes", listed) : std::format("{} of {} homes", kept, listed);
+					const std::string summary = std::format("{} · {} plugins", homesWord, _homes->lo ? _homes->lo->PluginCount() : 0);
 					// A narrow rail (a large text size): the home count only, the rest in the tooltip.
 					const float right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 30.0f * t.scale;
 					const bool  fits = ImGui::GetCursorScreenPos().x + ImGui::CalcTextSize(summary.c_str()).x <= right;
-					const auto  shown = fits ? summary : std::format("{} homes", _homes->homes.size());
+					const auto  shown = fits ? summary : homesWord;
 					ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImVec2(right, ImGui::GetCursorScreenPos().y + 50.0f), true);
 					w::Muted(shown.c_str());
 					ImGui::PopClipRect();
-					if (!fits) {
-						w::Tip(summary.c_str());
+					const std::string more = hidden > 0 ? std::format("{} more with no usable chest and no template (filter: Show homes with no containers)", hidden) : std::string{};
+					if (!fits || !more.empty()) {
+						w::Tip((fits ? more : more.empty() ? summary : summary + "\n" + more).c_str());
 					}
 				}
 				ImGui::PopFont();
@@ -486,13 +653,7 @@ namespace dova::editor::ui
 	void EditorApp::DrawHomeList(bool a_compact, std::string& a_search)
 	{
 		const auto& t = w::Th();
-		if (a_compact) {
-			if (ImGui::IsWindowAppearing()) {
-				ImGui::SetKeyboardFocusHere();
-			}
-			w::SearchBox("switchsearch", a_search, "Home, mod, plugin, Nexus id");
-			w::Spacer(2.0f * t.scale);
-		}
+		// The switcher (a_compact) draws its search box above the list's child (TitleBar.cpp), so it never scrolls away.
 		if (!_homes) {
 			w::Muted(Busy() ? "Finding homes..." : "No homes yet");
 			return;
@@ -513,8 +674,14 @@ namespace dova::editor::ui
 			} else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
 				_railCursor = pos == visible.end() || pos == visible.begin() ? visible.back() : *(pos - 1);
 				moved = true;
-			} else if ((ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) && pos != visible.end()) {
-				OpenHome(*pos);
+			}
+			if (moved) {
+				ImGui::SetNavCursorVisible(false);  // the row's own outline is the cursor: no nav frame left on the list
+			} else if ((ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) && (pos != visible.end() || !a_search.empty())) {
+				// Typed a name and pressed Enter, no row walked to: the first hit opens (what a search box's Enter means).
+				_railCursor = pos != visible.end() ? *pos : visible.front();
+				OpenHome(_railCursor);
+				ImGui::SetNavCursorVisible(false);  // no nav highlight (and its tooltip) left on whatever takes the focus next
 				if (a_compact) {
 					ImGui::CloseCurrentPopup();
 				}
@@ -538,22 +705,39 @@ namespace dova::editor::ui
 			auto        summary = Summary(st.containers, st.displays, cells, templates, a_compact ? SummaryForm::Counts : SummaryForm::Full);
 			auto        summaryShort = Summary(st.containers, st.displays, cells, templates, a_compact ? SummaryForm::Counts : SummaryForm::Short);
 			auto        counts = Summary(st.containers, st.displays, cells, templates, SummaryForm::Counts);  // narrower still: the cells and templates win
-			if (static_cast<std::size_t>(a_i) < _homeNameClash.size() && _homeNameClash[static_cast<std::size_t>(a_i)]) {
-				// Another home has this name: its cell's EditorID tells them apart, kept down to the narrowest form.
-				summary += " · " + h.editorId;
-				summaryShort += " · " + h.editorId;
-				counts = h.editorId;
+			int         cut = 0;  // counts are left out when they do not fit; what tells rows apart keeps its tail
+			if (static_cast<std::size_t>(a_i) < _homeNameClash.size() && !_homeNameClash[static_cast<std::size_t>(a_i)].empty()) {
+				cut = 1;
+				// Another home has this name: what tells them apart (GroupHomes), kept down to the narrowest form.
+				const auto& apart = _homeNameClash[static_cast<std::size_t>(a_i)];
+				summary += (summary.empty() ? "" : " · ") + apart;  // never a line that begins with the separator
+				summaryShort += (summaryShort.empty() ? "" : " · ") + apart;
+				counts = apart;
+			}
+			if (!a_search.empty() && !IContains(h.name, a_search)) {
+				// Kept for a match the row never shows (its EditorID, plugin or form ref): that text is the summary, so the row
+				// says why it is there.
+				const std::string* why = IContains(h.editorId, a_search) ? &h.editorId : IContains(h.plugin, a_search) ? &h.plugin
+				                         : IContains(h.cellRef, a_search)                                    ? &h.cellRef
+				                                                                                             : nullptr;
+				if (why) {
+					summary = summaryShort = counts = *why;
+					cut = 1;
+				}
 			}
 			ImGui::PushID(a_i);
-			if (w::HomeRow("home", h.name.c_str(), summary.c_str(), summaryShort.c_str(), chip.c_str(), kind, IsOpenHome(a_i), _railCursor == a_i, HomeUnsaved(a_i), false,
-					counts.c_str(), _groupByMod, narrow)) {
+			// One mark for one state: a "draft" status already says not saved, so no unsaved dot beside it.
+			if (w::HomeRow("home", h.name.c_str(), summary.c_str(), summaryShort.c_str(), chip.c_str(), kind, IsOpenHome(a_i), _railCursor == a_i, HomeUnsaved(a_i) && chip != "draft", false,
+					counts.c_str(), _groupByMod, narrow, cut)) {
 				_railCursor = a_i;
 				OpenHome(a_i);
 				if (a_compact) {
 					ImGui::CloseCurrentPopup();
 				}
 			}
-			if (_railCursor == a_i && (moved || (_railReveal && !a_compact))) {
+			if (a_compact && _switcherReveal > 0 && IsOpenHome(a_i) && !moved) {
+				ImGui::SetScrollHereY(0.5f);  // the switcher opens on the open home, centred
+			} else if (_railCursor == a_i && (moved || (_railReveal && !a_compact))) {
 				// A home opened: scroll until its row shows (the scroll limit can take a frame or two to settle).
 				const bool seen = ImGui::IsItemVisible() && _railRevealFrames > 0;
 				ImGui::SetScrollHereY(0.5f);
@@ -587,13 +771,17 @@ namespace dova::editor::ui
 					shown.push_back(i);
 				}
 			}
+			// "All cells..." listed under the group: shown under a search only while one of its cells matches.
 			const bool anyCells = !a_compact && _selectedMod == g.mod;
-			if (shown.empty() && !anyCells) {
+			if (shown.empty() && !(anyCells && (a_search.empty() || AnyCellMatches(a_search, modMatch)))) {
 				continue;
 			}
 			const mo2::Mod* mod = g.mod >= 0 ? &_ws->Mods()[static_cast<std::size_t>(g.mod)] : nullptr;
 			bool            open = !_collapsedGroups.contains(g.mod) || !a_search.empty();
-			const auto      homes = std::format("{} home{}", shown.size(), shown.size() == 1 ? "" : "s");
+			// Under a search, the matches of the group's homes: "2 of 12 homes".
+			const auto groupHomes = static_cast<std::size_t>(std::ranges::count_if(g.homes, [&](int i) { return !HomeHiddenEmpty(static_cast<std::size_t>(i)); }));
+			const auto homes = a_search.empty() || shown.size() >= groupHomes ? std::format("{} home{}", shown.size(), shown.size() == 1 ? "" : "s")
+			                                                                  : std::format("{} of {} homes", shown.size(), groupHomes);
 			const auto      note = mod && mod->nexusId ? std::format("Nexus {} · {}", *mod->nexusId, homes) : homes;
 			ImGui::PushID(g.mod);
 			if (w::GroupHeader("group", ModName(*_ws, g.mod).c_str(), note.c_str(), open, homes.c_str()) && a_search.empty()) {
@@ -614,15 +802,20 @@ namespace dova::editor::ui
 					SelectMod(g.mod);
 				}
 			};
-			if (ImGui::BeginItemTooltip()) {
+			if (!w::TipsHeld() && ImGui::BeginItemTooltip()) {  // as w::Tip: not after a click or a scroll
 				ImGui::TextUnformatted(ModName(*_ws, g.mod).c_str());
 				if (mod && mod->nexusId) {
 					w::Muted(std::format("Nexus {}", *mod->nexusId).c_str());
 				}
 				if (g.mod != -2) {
-					ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-					w::Muted(Join(mod ? mod->plugins : _ws->BasePlugins()).c_str());
-					ImGui::PopTextWrapPos();
+					// One plugin a line, at most five, then how many more: never a wall of names.
+					const auto& plugins = mod ? mod->plugins : _ws->BasePlugins();
+					for (std::size_t k = 0; k < plugins.size() && k < 5; ++k) {
+						w::Muted(plugins[k].c_str());
+					}
+					if (plugins.size() > 5) {
+						w::Muted(std::format("+{} more", plugins.size() - 5).c_str());
+					}
 				}
 				if (cellsMenu) {
 					w::Muted("Right-click: all cells");
@@ -656,7 +849,7 @@ namespace dova::editor::ui
 					ImGui::Unindent(childX);
 					ImGui::PopFont();
 					if (anyCells) {
-						DrawAnyCells(g.mod);
+						DrawAnyCells(a_search, modMatch);
 					}
 				}
 			}
@@ -688,17 +881,31 @@ namespace dova::editor::ui
 				ImGui::Unindent(childX);
 				ImGui::PopFont();
 				if (anyCells) {
-					DrawAnyCells(i);
+					DrawAnyCells(a_search, true);  // the mod matched the search: all its cells
 				}
 				ImGui::PopID();
 			}
 		}
 	}
 
-	void EditorApp::DrawAnyCells(int a_mod)
+	bool EditorApp::AnyCellShown(const home::HomeCandidate& a_cell, const std::string& a_search, bool a_modMatch) const
+	{
+		if (_likelyOnly && !a_cell.Likely()) {
+			return false;
+		}
+		return a_search.empty() || a_modMatch || IContains(a_cell.name, a_search) || IContains(a_cell.editorId, a_search);
+	}
+
+	bool EditorApp::AnyCellMatches(const std::string& a_search, bool a_modMatch) const
+	{
+		return std::ranges::any_of(_scans, [&](const PluginScan& s) {
+			return std::ranges::any_of(s.homes, [&](const home::HomeCandidate& h) { return AnyCellShown(h, a_search, a_modMatch); });
+		});
+	}
+
+	void EditorApp::DrawAnyCells(const std::string& a_search, bool a_modMatch)
 	{
 		const auto& t = w::Th();
-		(void)a_mod;
 		// Under "All cells...": its messages on the link's keyline, the cells' rows from it (their names one padding in).
 		const float indent = std::round(18.0f * t.scale);
 		ImGui::Indent(indent);
@@ -706,6 +913,56 @@ namespace dova::editor::ui
 			w::Muted("Reading the cells...");
 			ImGui::Unindent(indent);
 			return;
+		}
+		// One row a cell: a cell several plugins edit (Skyrim.esm's Hjerim, Update.esm's override of it) is listed once, from
+		// the last of them in load order (the override the game uses), the others named in its tooltip.
+		struct Winner
+		{
+			std::size_t              scan{ 0 };
+			std::vector<std::string> others;  // the earlier plugins with the cell, in load order
+		};
+		std::unordered_map<std::string, Winner> winners;
+		for (std::size_t s = 0; s < _scans.size(); ++s) {
+			for (std::size_t i = 0; i < _scans[s].homes.size(); ++i) {
+				if (!AnyCellShown(_scans[s].homes[i], a_search, a_modMatch)) {
+					continue;
+				}
+				const auto key = core::ToLower(_scans[s].cellRefs[i]);
+				if (const auto it = winners.find(key); it != winners.end()) {
+					it->second.others.push_back(_scans[it->second.scan].plugin);
+					it->second.scan = s;
+				} else {
+					winners.emplace(key, Winner{ s, {} });
+				}
+			}
+		}
+		// A row's words: the cell's name, else its EditorID, each with "(exterior)" outside; a cell with neither (a
+		// worldspace's unnamed grid cell) is its place, "Tamriel (3, -4)", which says exterior by itself.
+		static std::unordered_map<std::string, std::string> places;  // by cell ref: PlaceName reads the cell's record
+		const auto labelOf = [&](const PluginScan& a_scan, std::size_t a_i) {
+			const auto& h = a_scan.homes[a_i];
+			if (!h.name.empty() || !h.editorId.empty()) {
+				return std::format("{}{}", h.name.empty() ? h.editorId : h.name, h.interior ? "" : " (exterior)");
+			}
+			auto it = places.find(a_scan.cellRefs[a_i]);
+			if (it == places.end()) {
+				it = places.emplace(a_scan.cellRefs[a_i], a_scan.lo ? home::PlaceName(*a_scan.lo, h.cell) : a_scan.cellRefs[a_i]).first;
+			}
+			return it->second;
+		};
+		// Never two rows alike: cells of one name (a mod's copy of a vanilla home) name their plugin, and those of one
+		// plugin too (its unnamed cells) their form id after it.
+		std::unordered_map<std::string, int> names, namesInPlugin;
+		for (const auto& [key, w] : winners) {
+			const auto& scan = _scans[w.scan];
+			for (std::size_t i = 0; i < scan.homes.size(); ++i) {
+				if (core::ToLower(scan.cellRefs[i]) == key) {
+					const auto name = core::ToLower(labelOf(scan, i));
+					++names[name];
+					++namesInPlugin[name + "|" + core::ToLower(scan.plugin)];
+					break;
+				}
+			}
 		}
 		int shownTotal = 0;
 		for (std::size_t s = 0; s < _scans.size(); ++s) {
@@ -716,27 +973,63 @@ namespace dova::editor::ui
 			}
 			for (std::size_t i = 0; i < scan.homes.size(); ++i) {
 				const auto& h = scan.homes[i];
-				if (_likelyOnly && !h.Likely()) {
+				if (!AnyCellShown(h, a_search, a_modMatch)) {
 					continue;
+				}
+				const auto win = winners.find(core::ToLower(scan.cellRefs[i]));
+				if (win == winners.end() || win->second.scan != s) {
+					continue;  // a later plugin edits this cell: listed once, from there
 				}
 				++shownTotal;
 				ImGui::PushID(static_cast<int>(i));
-				const auto label = std::format("{}{}", h.name.empty() ? h.editorId : h.name, h.interior ? "" : " (exterior)");
+				const auto label = labelOf(scan, i);
 				const bool open = _cell && _cell->info.key == h.cell && _cell->lo == scan.lo;
-				const auto score = std::format("score {}", h.score);
-				const int  usable = h.containers - h.respawning;
-				if (w::HomeRow("cell", label.c_str(), Summary(usable, h.racks + h.mannequins + h.plaques).c_str(), Summary(usable, 0, 1, 0, SummaryForm::Short).c_str(), score.c_str(),
-						h.Likely() ? w::Kind::Accent : w::Kind::Neutral, open, false, false, !h.Likely()) &&
-					scan.lo) {
-					RequestNewHome(scan.lo, h.cell);
+				const auto lower = core::ToLower(label);
+				std::string apart;
+				if (names[lower] > 1) {
+					apart = scan.plugin;
+					if (namesInPlugin[lower + "|" + core::ToLower(scan.plugin)] > 1) {
+						const auto bar = scan.cellRefs[i].rfind('|');
+						apart += " " + (bar == std::string::npos ? scan.cellRefs[i] : scan.cellRefs[i].substr(bar + 1));
+					}
 				}
-				if (ImGui::BeginItemTooltip()) {
+				// The rail row's storage words: a home of the rail counts as its row does (all its cells), any other cell
+				// what a template can use in it.
+				int containers = h.usable, displays = h.usableDisplays;
+				if (_homes && scan.lo) {
+					const auto ref = scan.lo->Format(h.cell);
+					for (std::size_t k = 0; k < _homes->homes.size() && k < _homes->storage.size(); ++k) {
+						if (core::IEquals(_homes->homes[k].cellRef, ref)) {
+							containers = _homes->storage[k].containers;
+							displays = _homes->storage[k].displays;
+							break;
+						}
+					}
+				}
+				// What tells it apart rides in the summary, as on a home's row: its tail is kept at any width (a status word
+				// would be the first thing a narrow rail drops).
+				auto       summary = Summary(containers, displays);
+				auto       summaryShort = Summary(containers, 0, 1, 0, SummaryForm::Short);
+				if (!apart.empty()) {
+					summary += (summary.empty() ? "" : " · ") + apart;
+					summaryShort += (summaryShort.empty() ? "" : " · ") + apart;
+				}
+				if (w::HomeRow("cell", label.c_str(), summary.c_str(), summaryShort.c_str(), "", w::Kind::Neutral, open, false, false, !h.Likely(),
+						apart.empty() ? nullptr : apart.c_str(), false, -1, apart.empty() ? 0 : 1) &&
+					scan.lo) {
+					RequestNewHome(scan.lo, h.cell, !h.name.empty() ? h.name : !h.editorId.empty() ? h.editorId : label);
+				}
+				if (!w::TipsHeld() && ImGui::BeginItemTooltip()) {
+					ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
 					w::Mono((scan.cellRefs[i] + "  " + h.editorId).c_str());
 					w::Muted(("Why: " + (h.reasons.empty() ? std::string("only containers") : Join(h.reasons))).c_str());
 					w::Muted(scan.plugin.c_str());
-					if (h.overridesOther) {
+					if (!win->second.others.empty()) {
+						w::Muted(std::format("Edits a cell defined by another plugin; also in {}", Join(win->second.others)).c_str());
+					} else if (h.overridesOther) {
 						w::Muted("Edits a cell defined by another plugin");
 					}
+					ImGui::PopTextWrapPos();
 					ImGui::EndTooltip();
 				}
 				ImGui::PopID();
@@ -744,7 +1037,7 @@ namespace dova::editor::ui
 			ImGui::PopID();
 		}
 		if (!Busy() && shownTotal == 0) {
-			w::Muted(_likelyOnly ? "No likely homes (filter: Likely homes only)" : "No cells with containers");
+			w::Muted(!a_search.empty() ? "No cell matches the search" : _likelyOnly ? "No likely homes (filter: Likely homes only)" : "No cells with containers");
 		}
 		ImGui::Unindent(indent);
 	}

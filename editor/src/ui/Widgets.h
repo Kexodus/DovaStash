@@ -111,6 +111,7 @@ namespace dova::editor::ui::w
 	// `a_count` a count after the capitals in small muted text, not tracked ("CONTAINERS  20 accepted of 52"). On a body
 	// too narrow for all of it the hairline goes, then the capitals close up, then the info mark (the head keeps the tooltip).
 	void SectionHead(const char* a_text, const char* a_tooltip = nullptr, const char* a_count = nullptr);
+	bool TipsHeld();  // after a click, until the mouse moves a few pixels: no tip comes back over what the click showed
 	void Tip(const char* a_text);          // tooltip when the last item is hovered (nullptr/empty: nothing)
 	void Spacer(float a_px = 0.0f);        // vertical space (default: 8 px)
 
@@ -127,9 +128,9 @@ namespace dova::editor::ui::w
 	ImU32 Colour(Kind a_kind);
 	void  Chip(const char* a_text, Kind a_kind = Kind::Neutral);           // 24 px pill
 	// A chip to switch on and off (a suggestion to accept): on, a check in the chip's colour before the text in `text` and
-	// a full border; off, the text muted and the border at half strength.
+	// a full border; off, the text muted and the border at half strength. One width either way (the check's room is kept).
 	bool  ChipButton(const char* a_text, Kind a_kind = Kind::Neutral, bool a_active = false);
-	bool  ChipClose(const char* a_text, Kind a_kind = Kind::Neutral);      // chip with an x; true when the x is clicked
+	bool  ChipClose(const char* a_text, Kind a_kind = Kind::Neutral, ImU32 a_dot = 0);  // chip with an x; true when the x is clicked; a_dot: a category's colour
 	bool  Status(const char* a_text, Kind a_kind, float a_height);
 	float StatusWidth(const char* a_text, Kind a_kind);      // a dot and a muted word, as a rail row's status (no pill); true: clicked
 	void  StatusDot(Kind a_kind, const char* a_tooltip = nullptr);         // a 6 px dot on the baseline (unsaved, state)
@@ -192,12 +193,14 @@ namespace dova::editor::ui::w
 	// ---- Buttons ------------------------------------------------------------------------------------
 	// Flat toolbar button; `a_active` draws the accent underline (modes). Width fits the text.
 	bool ToolButton(const char* a_label, bool a_active = false, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr);
+	// A toolbar mode with its icon, as the popover buttons beside it; an empty label draws the icon alone (narrow views).
+	bool ToolToggle(const char* a_id, const char* a_label, Icon a_icon, bool a_active, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr);
 	bool PrimaryButton(const char* a_label, bool a_enabled = true, const char* a_disabledTip = nullptr);  // filled accent (Save)
 	// A ToolButton with a count after the label in muted small text (the drawer's tabs; no pill, EDITOR-UX.md §3.5);
 	// `a_count` < 0: no count. `a_of` >= 0 and not `a_count`: the count reads "count of of" (253 of 297).
 	bool TabButton(const char* a_label, bool a_active, int a_count, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr, int a_of = -1);
 	bool LinkButton(const char* a_label);  // text in accent, underline on hover (navigation only)
-	// A panel's action (the Draft panel's row, the Template footer, empty states): bg2, a 1 px line border, the input
+	// A panel's action (the Draft panel's row, empty states): bg2, a 1 px line border, the input
 	// height, text in `text` (Error: in `error`). `a_width` > 0: that wide, the label wrapped onto more lines when it
 	// does not fit; else as wide as the label.
 	bool Button(const char* a_label, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr, Kind a_kind = Kind::Neutral, float a_width = 0.0f);
@@ -207,9 +210,10 @@ namespace dova::editor::ui::w
 	bool Segmented(const char* a_id, int& a_value, std::span<const char* const> a_labels, std::span<const char* const> a_tooltips = {});
 
 	// ---- Inputs -------------------------------------------------------------------------------------
-	// Search box with the magnifier icon and a clear x; returns true when the text changed.
-	bool SearchBox(const char* a_id, char* a_buf, std::size_t a_size, const char* a_hint, float a_width = -1.0f);
-	bool SearchBox(const char* a_id, std::string& a_text, const char* a_hint, float a_width = -1.0f);
+	// Search box with the magnifier icon and a clear x; returns true when the text changed. `a_lit`: a filter is on that the
+	// box does not show (a table's column filters): the magnifier in accent, so the rows read as filtered.
+	bool SearchBox(const char* a_id, char* a_buf, std::size_t a_size, const char* a_hint, float a_width = -1.0f, bool a_lit = false);
+	bool SearchBox(const char* a_id, std::string& a_text, const char* a_hint, float a_width = -1.0f, bool a_lit = false);
 
 	// A dropdown: ImGui's combo without its filled arrow, a muted chevron at the right instead (text on hover).
 	// Pair with EndCombo only when it returned true, as ImGui::BeginCombo.
@@ -219,7 +223,9 @@ namespace dova::editor::ui::w
 	// ---- Popovers (menus anchored to a button) -----------------------------------------------------
 	// A button (label and/or icon, with a count in accent after it when `a_badge` > 0) that opens a popover below it.
 	// Usage: if (BeginPopover("layers", "Layers", Icon::Layers)) { ...; EndPopover(); }
-	bool BeginPopover(const char* a_id, const char* a_label, Icon a_icon = Icon::ChevronDown, int a_badge = 0, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr);
+	// `a_active`: what it holds is on (a filter typed in it): the button in accent with the underline, as a mode.
+	bool BeginPopover(const char* a_id, const char* a_label, Icon a_icon = Icon::ChevronDown, int a_badge = 0, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr,
+		bool a_active = false);
 	void EndPopover();
 	// The width BeginPopover's button takes with these arguments (a row reserving room for it and its badge).
 	[[nodiscard]] float PopoverWidth(const char* a_label, Icon a_icon = Icon::ChevronDown, int a_badge = 0);
@@ -236,7 +242,9 @@ namespace dova::editor::ui::w
 		Right,
 		Bottom
 	};
-	bool BeginRail(const char* a_id, Side a_side, float& a_size, bool& a_open, float a_minSize, float a_maxSize, const char* a_collapsedText = nullptr);
+	// `a_name` and `a_shortcut` name the panel in the collapse handles' tooltips ("Hide the homes  Ctrl+1").
+	bool BeginRail(const char* a_id, Side a_side, float& a_size, bool& a_open, float a_minSize, float a_maxSize, const char* a_collapsedText = nullptr,
+		const char* a_name = nullptr, const char* a_shortcut = nullptr);
 	void EndRail();
 
 	// A translucent toolbar floating over the viewport (EDITOR-UX.md §2.3) at `a_pos` relative to the
@@ -250,6 +258,10 @@ namespace dova::editor::ui::w
 	// A full-width row in a list that highlights on hover and in accent when selected; returns true on click.
 	// Draw the row's content after it with SameLine() calls, or use `a_label` alone.
 	bool Row(const char* a_id, const char* a_label, bool a_selected, const char* a_right = nullptr, Kind a_rightKind = Kind::Neutral);
+
+	// The buttons of an ask before something that loses work (a modal's last row): the verb first in the error colour,
+	// then the way back in the plain look, always in that order and that look. 1: the verb, 2: the way back or Esc, 0: none.
+	int  ConfirmAsk(const char* a_verb, const char* a_keep = "Cancel");
 
 	// Empty state: a muted heading and a short line, centred in the remaining space.
 	void EmptyState(const char* a_heading, const char* a_text);
@@ -272,10 +284,15 @@ namespace dova::editor::ui::w
 	bool  Toggle(const char* a_label, bool& a_value);              // a small switch, accent when on; true when toggled
 	bool  Slider(const char* a_label, float& a_value, float a_min, float a_max, const char* a_format = "%.2f", bool a_log = false,
 		const char* a_tooltip = nullptr);  // label and value over a thin track, the item width wide; true while it changes
+	// Two thumbs on one track (the Height cut): the item width wide, "lo to hi" right of the track. The pointer sets the
+	// nearer thumb where it is (the track maps to [a_min, a_max]), so dragging away and back ends where it started.
+	bool  RangeSlider(const char* a_id, float& a_lo, float& a_hi, float a_min, float a_max, const char* a_format = "%.1f", const char* a_tooltip = nullptr);
 	// A thin 3 px accent bar after "label done/total" in small muted text (the status row's background work).
 	// `a_total` 0: indeterminate. `a_width`: the bar's width (<= 0: 80 px).
 	void  Progress(const char* a_label, std::size_t a_done, std::size_t a_total, float a_width = 0.0f);
 	void  KeyCap(const char* a_key);  // a small bordered key ("Ctrl+K", "F"), for shortcut hints
+	// The same cap centred on a line of text, so a "/" after it and the words beside it read level with it.
+	void  KeyCapInline(const char* a_key);
 	// A row in a popover menu: label, the shortcut right-aligned in muted. Closes the popup when clicked.
 	bool  MenuRow(const char* a_label, const char* a_shortcut = nullptr, bool a_enabled = true);
 	void  ToolbarDivider();  // a 1 px vertical line between groups in a toolbar or overlay (SameLine first)
@@ -289,6 +306,17 @@ namespace dova::editor::ui::w
 	// A 16 px checkbox / radio button (accent mark on bg2). ImGui's own are as tall as an input (30 px).
 	bool  Check(const char* a_label, bool& a_value, const char* a_tooltip = nullptr);
 	bool  Radio(const char* a_label, int& a_value, int a_option);  // true when it selected `a_option`
+	// One of a few exclusive states (a container's role): radios, each with a muted line under it saying what it
+	// means. An option with `disabledWhy` cannot be picked (unless it is the current one) and says why on hover.
+	struct Choice
+	{
+		const char* label;
+		const char* note{ nullptr };
+		const char* disabledWhy{ nullptr };
+	};
+	bool  Choices(const char* a_id, int& a_value, std::span<const Choice> a_options);
+	// A fold: a chevron and a muted label, the whole row clickable; returns whether it is open (what follows shows).
+	bool  Disclosure(const char* a_label, bool& a_open, const char* a_tooltip = nullptr);
 	// A tooltip with the shortcut shown as a key cap, when the last item is hovered.
 	void  TipShortcut(const char* a_text, const char* a_shortcut);
 	// The widget gallery (ui/WidgetsDemo.cpp): every widget, icon, font and chip kind. DOVASTASH_WIDGETS_DEMO=1.
@@ -302,19 +330,23 @@ namespace dova::editor::ui::w
 	[[nodiscard]] Kind ConfidenceKind(float a_confidence);
 	// A row of the homes rail: name, a muted summary after it, the status at the right (a 6 px dot in its colour and
 	// the word in muted; a Neutral status is the word alone, so "none" stays quiet) and the unsaved dot.
-	// The summary falls back to `a_summaryShort`, then `a_summaryShortest`, when it does not fit, then ends in "...".
+	// The summary falls back to `a_summaryShort`, then `a_summaryShortest`, when it does not fit; then `a_cut` 0 leaves it
+	// out (counts cut to "...chests" say nothing), 1 keeps its tail after an ellipsis ("…FarmHouse02": what tells two
+	// homes apart), 2 cuts its head and keeps its last " · " part ("Dova Sta… · 1.2.3").
 	// `a_selected` (the open home) is drawn in accent, `a_cursor` (keyboard) with an outline. True on a left click;
 	// right-click it with ImGui::BeginPopupContextItem() after. `a_inGroup`: the row sits under a GroupHeader, its name on
 	// the group label's keyline. `a_narrow`: 1 drops the status word (the dot stays, "none" goes), 0 keeps it, -1 lets
 	// the row decide; a list decides once for all its rows (from its width), so the status reads one way down it.
 	bool HomeRow(const char* a_id, const char* a_name, const char* a_summary, const char* a_summaryShort, const char* a_chip, Kind a_chipKind, bool a_selected,
-		bool a_cursor, bool a_unsaved, bool a_dim = false, const char* a_summaryShortest = nullptr, bool a_inGroup = false, int a_narrow = -1);
+		bool a_cursor, bool a_unsaved, bool a_dim = false, const char* a_summaryShortest = nullptr, bool a_inGroup = false, int a_narrow = -1, int a_cut = 0);
 	// A collapsible group heading in a list (a mod): chevron, name, muted note. Toggles `a_open` on click. When the name
 	// would keep fewer than about 12 characters, the note falls back to `a_noteShort`, then to none.
 	bool GroupHeader(const char* a_id, const char* a_label, const char* a_note, bool& a_open, const char* a_noteShort = nullptr);
 	// An accent banner with one action and a close x: 1 when the action is clicked, 2 when closed.
 	int  Banner(const char* a_id, const char* a_text, const char* a_action);
-	void Swatch(std::uint32_t a_colour, const char* a_label);  // a colour square and a label (legends), on Check's keyline
+	// A colour square and a label (legends), on Check's keyline. `a_hoverable`: the row does something under the pointer
+	// (the category legend picks out its containers): it lights as a Row does.
+	void Swatch(std::uint32_t a_colour, const char* a_label, bool a_hoverable = false);
 	// A muted block of mono lines with a copy icon at its right that copies `a_copy`.
 	void RefBlock(const char* a_id, const std::string& a_lines, const std::string& a_copy);
 	// A child with the theme's padding (BeginChild without borders has none). Always pair with EndPadded.
@@ -325,12 +357,13 @@ namespace dova::editor::ui::w
 	// A click that opens or folds a panel moves what is under the cursor, so the second click of a double click
 	// would land on whatever took the panel's place (a table row, the view). Call LayoutClicked() after such a click
 	// (BeginRail/EndRail do for theirs) and ClaimLayoutDoubleClick() once per frame before any item: it takes that
-	// second click, press and release, from every item.
+	// second click, press and release, from every item. It also gives a click that closed a popover (outside it) again to
+	// a text field under the pointer, so one click closes the popover and focuses the field.
 	void LayoutClicked();
 	void ClaimLayoutDoubleClick();
 	// Chip flow: the width a chip takes, and SameLine() when the next item of `a_width` still fits before
 	// `a_rightX` (the row's right edge in screen space, taken before the first item).
-	[[nodiscard]] float ChipWidth(const char* a_text, bool a_close = false, bool a_active = false);  // a_active: a ChipButton that is on
+	[[nodiscard]] float ChipWidth(const char* a_text, bool a_close = false, bool a_active = false, bool a_dot = false);  // a_active: a ChipButton (on or off: one width)
 	void FlowNext(float a_width, float a_rightX);
 	// A centred heading with a muted second line in a fixed area (the viewport while loading).
 	void CentredMessage(ImVec2 a_min, ImVec2 a_max, const char* a_text, const char* a_sub = nullptr);

@@ -81,17 +81,24 @@ namespace dova::editor::ui
 		ImGui::SameLine(0.0f, 3.0f * t.scale);  // with the switcher's 8 px padding and its icon's 1 px side bearing, the icon's ink starts 12 px past the rule
 
 		// Back (the cell opened before), the home switcher, the unsaved dot and the template's status.
-		if (!_history.empty()) {
-			ImGui::BeginDisabled(Busy());
-			if (w::IconButton("back", w::Icon::ChevronLeft, std::format("Back ({})", _history.size()).c_str())) {
-				auto [lo, key] = _history.back();
-				_history.pop_back();
-				OpenCellAsync(lo, key, false, true);
+		// Once used in this home, Back keeps its place (greyed with nothing to go back to): the switcher never slides under
+		// the pointer and a second click lands on Back, not on the switcher.
+		if (!_history.empty() || _backSlot) {
+			ImGui::BeginDisabled(Busy() || _history.empty());
+			// Named by where it goes, as the Doors table names a cell.
+			std::string backTip = "Nothing to go back to";
+			if (!_history.empty()) {
+				const auto& back = _history.back();
+				backTip = back.lo ? "Back to " + home::PlaceName(*back.lo, back.cell) : std::string("Back");
+			}
+			if (w::IconButton("back", w::Icon::ChevronLeft, backTip.c_str()) && !_history.empty()) {
+				GoBack();
 			}
 			ImGui::EndDisabled();
 			ImGui::SameLine(0.0f, 2.0f * t.scale);
 		}
 		std::string homeName = "Open a home";
+		std::string areaId;  // the open area's EditorID, for the switcher's tooltip
 		if (_cell) {
 			homeName = _cellDraft >= 0 && _homes ? _homes->homes[static_cast<std::size_t>(_cellDraft)].name
 			           : !_cell->layout.name.empty() ? _cell->layout.name
@@ -99,7 +106,20 @@ namespace dova::editor::ui
 			                                         : _cell->info.editorId;
 			const bool other = !CellInHome(*_cell);
 			if (other || (_cell->layout.cell && _cell->lo->ToFormRef(_cell->info.key) != *_cell->layout.cell)) {
-				homeName += " · " + (_cell->info.name.empty() ? _cell->info.editorId : _cell->info.name);  // another cell of the home
+				// Another cell of the home by the name the Doors tab gives it: the area's own label ("Grounds"), else its
+				// place name ("Skyrim (-3, -18)"), without the home's name again ("Lakeview Manor, Cellar" -> "Cellar").
+				// The EditorID only in the tooltip.
+				const auto  openRef = _cell->lo->ToFormRef(_cell->info.key);
+				const auto  area = std::ranges::find_if(_cell->layout.cells, [&](const core::HomeCell& c) { return c.cell == openRef; });
+				std::string cellName = area != _cell->layout.cells.end() && !area->label.empty() ? area->label : home::PlaceName(*_cell->lo, _cell->info.key);
+				areaId = _cell->info.editorId;
+				if (cellName.size() > homeName.size() && core::IEquals(cellName.substr(0, homeName.size()), homeName)) {
+					const auto rest = cellName.find_first_not_of(" ,-:", homeName.size());
+					if (rest != std::string::npos) {
+						cellName.erase(0, rest);
+					}
+				}
+				homeName += " · " + cellName;
 			}
 		}
 		// A long name ends in "..." so the row never runs into 3D | Plan and the right group.
@@ -114,21 +134,33 @@ namespace dova::editor::ui
 			}
 			homeName += "...";
 		}
-		if (w::BeginPopover("switcher", (homeName + "###switcher").c_str(), w::Icon::Home, 0, fullName != homeName ? fullName.c_str() : "Homes  (type to filter)")) {
+		const std::string switcherTip = (fullName != homeName ? fullName : std::string("Homes  (type to filter)")) + (areaId.empty() ? "" : "\n" + areaId);
+		if (w::BeginPopover("switcher", (homeName + "###switcher").c_str(), w::Icon::Home, 0, switcherTip.c_str())) {
 			if (ImGui::IsWindowAppearing()) {
 				_switcherSearch.clear();
+				_switcherReveal = 3;  // the open home's row centred, over the frames the list's scroll limit takes to settle
 			}
-			ImGui::BeginChild("switchlist", ImVec2(380.0f * t.scale, 440.0f * t.scale), ImGuiChildFlags_None, ImGuiWindowFlags_None);
+			// The search box above the list, not in it: centring the open home scrolls only the rows, the box stays in sight.
+			if (ImGui::IsWindowAppearing()) {
+				ImGui::SetKeyboardFocusHere();
+			}
+			w::SearchBox("switchsearch", _switcherSearch, "Home, mod, plugin, Nexus id", std::round(380.0f * t.scale));
+			w::Spacer(2.0f * t.scale);
+			const float listH = std::round(440.0f * t.scale - t.inputH - 2.0f * t.scale - 2.0f * ImGui::GetStyle().ItemSpacing.y);
+			ImGui::BeginChild("switchlist", ImVec2(std::round(380.0f * t.scale), listH), ImGuiChildFlags_None, ImGuiWindowFlags_None);
 			DrawHomeList(true, _switcherSearch);
+			const bool scrolled = ImGui::GetScrollY() > 0.0f;
 			ImGui::EndChild();
+			if (scrolled) {
+				// As the rail's list: a row the scroll cuts at the top ends on a hairline under the box.
+				const ImVec2 lmin = ImGui::GetItemRectMin(), lmax = ImGui::GetItemRectMax();
+				const float  top = std::floor(lmin.y) - 1.0f;
+				ImGui::GetWindowDrawList()->AddLine(ImVec2(lmin.x, top), ImVec2(lmax.x, top), t.line);
+			}
+			_switcherReveal = std::max(_switcherReveal - 1, 0);
 			w::EndPopover();
 		}
 		if (_cell) {
-			if (_cell->dirty || AnyUnsaved()) {
-				ImGui::SameLine(0.0f, t.gap);
-				ImGui::SetCursorPosY(y + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5f);
-				w::StatusDot(w::Kind::Warn, _cell->dirty ? "Unsaved changes" : "Reviewed drafts not saved");
-			}
 			// The template's status in one word, the rail's vocabulary: yours, shipped, auto-draft, draft or no template.
 			std::string chip = "no template";
 			w::Kind     kind = w::Kind::Neutral;
@@ -141,25 +173,35 @@ namespace dova::editor::ui
 				chip = "auto-draft";  // the open file, or the home's only template, is Draft all homes' (DESIGN §6.8)
 				kind = w::Kind::Warn;
 			} else if (!_cell->filePath.empty()) {
-				const bool mine = IContains(_cell->filePath, home::kTemplatesMod) || IContains(_cell->filePath, "Templates\\User") || IContains(_cell->filePath, "Templates/User") ||
-				                  (!_state.saveTarget.empty() && IContains(_cell->filePath, "\\mods\\" + _state.saveTarget + "\\"));
+				// A shipped template saved as a copy: the copy is the open one from then on (the Template panel marks it).
+				const auto& openFile = _cell->savedPath.empty() ? _cell->filePath : _cell->savedPath;
+				const bool  mine = IContains(openFile, home::kTemplatesMod) || IContains(openFile, "Templates\\User") || IContains(openFile, "Templates/User") ||
+				                   (!_state.saveTarget.empty() && IContains(openFile, "\\mods\\" + _state.saveTarget + "\\"));
 				chip = mine ? "yours" : "shipped";
-				kind = mine ? w::Kind::Ok : w::Kind::Info;
-			} else if (!_cell->savedPath.empty() && !_cell->dirty) {
-				chip = "yours";
+				kind = mine ? w::Kind::Ok : w::Kind::Neutral;
+			} else if (!_cell->savedPath.empty()) {
+				chip = "yours";  // saved, then changed: still yours, with the unsaved dot (as the rail's row)
 				kind = w::Kind::Ok;
 			} else if (_cell->dirty) {
 				chip = "draft";
 				kind = w::Kind::Warn;
-			} else if (!existing.empty() || autoDraft || (_cellDraft >= 0 && HomeHasDraft(_cellDraft))) {
-				chip = "draft";  // the editor's draft is open, not the home's template (the Template panel opens it)
+			} else if (!existing.empty() || autoDraft || (_cellDraft >= 0 && HomeHasDraft(_cellDraft)) || _cell->layout.master ||
+			           !_cell->layout.containers.empty() || !_cell->layout.displays.empty()) {
+				// The editor's draft is open, not the home's template (the Template panel opens it). Decided by the open
+				// layout too, so a rescan that rebuilds the home list leaves the word alone.
+				chip = "draft";
 				kind = w::Kind::Warn;
 			}
 			// The open template names a loaded plugin under "conflicts": the game does not offer it (DESIGN §6.2).
 			const auto conflict = chip == "draft" || chip == "no template" ? std::string{} : LoadedConflict(_cell->layout);
 			if (!conflict.empty()) {
-				chip = "off";
+				chip = "rebuilt";
 				kind = w::Kind::Warn;
+			}
+			// One mark for one state: the unsaved dot only beside a word that does not say it already ("draft" does).
+			if (_cell->dirty && chip != "draft") {
+				ImGui::SameLine(0.0f, t.gap);  // StatusDot centres itself on the row's text (SameLine keeps the frame's text offset)
+				w::StatusDot(w::Kind::Warn, "Unsaved changes");
 			}
 			ImGui::SameLine(0.0f, t.pad);
 			ImGui::SetCursorPosY(y);
@@ -173,11 +215,11 @@ namespace dova::editor::ui
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			}
 			// The tooltip adds what the word does not say: whose, and which file.
-			const auto& file = !_cell->filePath.empty() ? _cell->filePath : _cell->savedPath;
+			const auto& file = !_cell->savedPath.empty() ? _cell->savedPath : _cell->filePath;
 			auto        tip = chip == "draft"         ? (_cell->dirty                 ? std::string("Changed, not saved yet")
 			                                             : existing.empty() && !autoDraft ? std::string("The editor's draft, not saved yet")
 			                                                                              : "The editor's draft, not saved. This home has " + (existing.empty() ? std::string("an auto-draft") : existing))
-			                  : chip == "off"         ? "Not offered: a mod that rebuilds this home is loaded.\n" + conflict
+			                  : chip == "rebuilt"     ? "Not offered: a mod that rebuilds this home is loaded.\n" + conflict
 			                  : chip == "auto-draft"  ? std::string("Saved by Draft all homes, not by a person: Save makes it yours")
 			                  : chip == "no template" ? std::string("This home has no template yet: Draft suggests one")
 			                  : chip == "shipped"     ? (existing.empty() || !_cell->filePath.empty() ? std::string("Shipped with Dova Stash or a mod") : "This home has " + existing)
@@ -214,11 +256,9 @@ namespace dova::editor::ui
 			const float segW = ImGui::CalcTextSize("3D").x + ImGui::CalcTextSize("Plan").x + 48.0f * t.scale;  // Segmented: 12 px each side
 			float       x = (W - segW) * 0.5f;
 			x = std::max(x, _titleLeftW + t.pad * 1.5f);
-			if (x + segW < rightX - t.pad) {
+			if (_cell && x + segW < rightX - t.pad) {  // no home open: nothing to view
 				ImGui::SetCursorPos(ImVec2(x, y));
-				ImGui::BeginDisabled(!_cell);
 				w::Segmented("view", _state.ui.view, views, tips);
-				ImGui::EndDisabled();
 			}
 		}
 		ImGui::SetCursorPos(ImVec2(std::max(rightX, _titleLeftW + t.pad), y));
@@ -227,8 +267,10 @@ namespace dova::editor::ui
 			DrawDraftMenu();
 			w::EndPopover();
 		}
-		ImGui::SameLine(0.0f, t.gap);
-		DrawSaveButton();
+		if (_cell) {  // no home open: nothing to save
+			ImGui::SameLine(0.0f, t.gap);
+			DrawSaveButton();
+		}
 		ImGui::SameLine(0.0f, t.gap);
 		const bool setupOpen = w::BeginPopover("setup", nullptr, w::Icon::Settings, 0, "Setup");
 		if (setupOpen) {
@@ -270,7 +312,8 @@ namespace dova::editor::ui
 				RequestSave();
 			}
 			if (_cell && errors == 0) {
-				w::Tip(std::format("Save the template  Ctrl+S\n{}", PathToUtf8(TemplatePath(*_cell))).c_str());
+				const bool noName = _cell->layout.author.empty() && _templateAuthor.empty();
+				w::Tip(std::format("Save the template  Ctrl+S\n{}{}", PathToUtf8(TemplatePath(*_cell)), noName ? "\nSave asks for your name" : "").c_str());
 			}
 		} else {
 			const auto      target = TemplatePath(*_cell);
@@ -288,9 +331,18 @@ namespace dova::editor::ui
 	void EditorApp::DrawMainMenu()
 	{
 		const bool busy = Busy();
-		if (w::MenuRow("Open template file...", "Ctrl+O", _ws && !busy)) {
+		if (w::MenuRow("Open a template...", "Ctrl+O", _ws && !busy)) {
 			OpenTemplateFile();
 		}
+		if (w::MenuRow("Save as...", nullptr, _cell != nullptr && !busy)) {
+			SaveTemplateAs(*_cell);
+		}
+		w::Tip("A copy anywhere; the template stays where it is saved");
+		if (w::MenuRow("Copy JSON", nullptr, _cell != nullptr)) {
+			ImGui::SetClipboardText(_cell->json.c_str());
+			SetStatus("The template's JSON is on the clipboard");
+		}
+		ImGui::Separator();
 		if (w::MenuRow("Rescan load order", "F5", _ws != nullptr)) {
 			Rescan();
 		}
@@ -318,28 +370,15 @@ namespace dova::editor::ui
 
 	void EditorApp::DrawDraftMenu()
 	{
-		const bool canEdit = _cell && !Busy();
+		// Accept all, Reject the weak ones and Draft again live in the Draft panel, next to the suggestions they change.
 		if (w::MenuRow("Draft this home", nullptr, _cell != nullptr)) {
 			DraftThisHome();
 		}
-		if (w::MenuRow("Accept all", nullptr, canEdit)) {
-			AcceptAll();
-		}
-		w::Tip("Every suggestion no other container has a stronger claim on");
-		if (w::MenuRow("Reject the weak ones", nullptr, canEdit)) {
-			RejectWeak();
-		}
-		w::Tip("Every suggestion under 50%");
-		if (w::MenuRow("Draft again", nullptr, canEdit)) {
-			DraftAgain();
-		}
-		w::Tip("Make the draft again from the plugins (after editing DraftRules.json)");
-		ImGui::Separator();
 		if (w::MenuRow("Draft all homes", "Ctrl+D", _ws != nullptr)) {
 			StartBulkDraft();
 		}
 		const int saveable = SaveableDrafts();
-		if (w::MenuRow(std::format("Save {} draft{}...", saveable, saveable == 1 ? "" : "s").c_str(), nullptr, saveable > 0)) {
+		if (w::MenuRow(saveable > 0 ? std::format("Save {} draft{}...", saveable, saveable == 1 ? "" : "s").c_str() : "Save drafts...", nullptr, saveable > 0)) {
 			_confirmSaveAll = true;
 		}
 	}
@@ -356,12 +395,10 @@ namespace dova::editor::ui
 
 	void EditorApp::StepTextScale(int a_dir)
 	{
-		// 10 % a step, 100 to 250 %.
+		// To the next 10 % mark, 100 to 250 % (135 goes to 140 or 130). Always a size of its own, not Auto, even at a bound.
 		const float current = w::Th().textScale;
-		const float next = std::clamp(std::round((current + 0.1f * static_cast<float>(a_dir)) * 10.0f) / 10.0f, 1.0f, 2.5f);
-		if (next != current) {
-			SetTextScale(next);
-		}
+		const float mark = a_dir > 0 ? std::ceil((current + 0.001f) * 10.0f) : std::floor((current - 0.001f) * 10.0f);
+		SetTextScale(std::clamp(mark / 10.0f, 1.0f, 2.5f));
 	}
 
 	void EditorApp::PickTheme(const std::string& a_name)
@@ -406,6 +443,7 @@ namespace dova::editor::ui
 		ImGui::PushItemWidth(360.0f * t.scale);
 		w::FieldLabel("MO2 instance or Data folder");
 		ImGui::InputTextWithHint("##mo2", "MO2 instance or Skyrim Data folder", _mo2Path, sizeof(_mo2Path));
+		w::Tip("The folder that holds ModOrganizer.ini, or a game's Data folder without MO2. Browse... picks one");
 		ImGui::SameLine();  // framed controls: parted by the item spacing
 		// Browse... and Export... are stacked in one column beside their fields: one width, one right edge.
 		const float sideW = std::ceil(std::max(w::TextWidth("Browse..."), w::TextWidth("Export...")) + 24.0f * t.scale);  // a framed Button's 12 px sides
@@ -414,6 +452,7 @@ namespace dova::editor::ui
 				std::snprintf(_mo2Path, sizeof(_mo2Path), "%s", p->c_str());
 			}
 		}
+		w::Tip("Pick the MO2 instance folder");
 		if (_ws && _ws->Instance() && !_ws->Instance()->profiles.empty()) {
 			w::FieldLabel("Profile");
 			if (w::BeginCombo("##profile", _ws->Profile().c_str())) {
@@ -425,6 +464,7 @@ namespace dova::editor::ui
 				}
 				w::EndCombo();
 			}
+			w::Tip("The MO2 profile whose mods and load order the editor reads; a change reads them again");
 		}
 		w::FieldLabel("Author");
 		if (ImGui::InputTextWithHint("##author", "Your name (the template folder)", &_templateAuthor)) {
@@ -436,11 +476,14 @@ namespace dova::editor::ui
 				Revalidate(*_cell);
 			}
 		}
+		w::Tip("Written into every template you save, and the name of its folder under Templates");
 		w::FieldLabel("Save templates to");
 		{
 			const auto targets = SaveTargets();
 			auto       name = [](const std::string& a_t) { return a_t.empty() ? std::string(home::kTemplatesMod) + " (its own mod)" : a_t; };
-			if (w::BeginCombo("##target", name(_state.saveTarget).c_str())) {
+			if (targets.size() <= 1) {
+				ImGui::TextUnformatted(name(_state.saveTarget).c_str());  // one place to save: no list to open
+			} else if (w::BeginCombo("##target", name(_state.saveTarget).c_str())) {
 				for (const auto& tg : targets) {
 					if (ImGui::Selectable(name(tg).c_str(), tg == _state.saveTarget)) {
 						_state.saveTarget = tg;
@@ -462,7 +505,11 @@ namespace dova::editor::ui
 				const auto& all = w::AllThemes();
 				std::string picked;
 				auto group = [&](const char* a_head, auto a_pred) {
-					bool headed = false;
+					std::size_t members = 0;
+					for (std::size_t i = 0; i < all.size(); ++i) {
+						members += a_pred(i, all[i]) ? 1 : 0;
+					}
+					bool headed = members < 2;  // one theme: its own row says it, no head repeating its name
 					for (std::size_t i = 0; i < all.size(); ++i) {
 						if (!a_pred(i, all[i])) {
 							continue;
@@ -480,6 +527,7 @@ namespace dova::editor::ui
 					}
 				};
 				group("Dova Stash", [](std::size_t a_i, const w::ThemeColours&) { return a_i == 0; });
+				ImGui::Separator();
 				group("Dark", [](std::size_t a_i, const w::ThemeColours& a_t) { return a_i > 0 && !a_t.user && a_t.dark; });
 				group("Light", [](std::size_t a_i, const w::ThemeColours& a_t) { return a_i > 0 && !a_t.user && !a_t.dark; });
 				group("Yours", [](std::size_t, const w::ThemeColours& a_t) { return a_t.user; });
@@ -488,6 +536,7 @@ namespace dova::editor::ui
 					PickTheme(picked);  // picking the one in effect again reloads its file
 				}
 			}
+			w::Tip("The editor's colours; the 3D view stays dark in every theme");
 			ImGui::SameLine();  // beside its field, the shape of the path row's Browse...
 			if (w::Button("Export...", nullptr, nullptr, w::Kind::Neutral, sideW)) {
 				ExportTheme();
@@ -502,7 +551,8 @@ namespace dova::editor::ui
 			if (!_uiSizeHeld) {
 				_uiSizeDrag = w::Th().textScale * 100.0f;
 			}
-			const bool  isAuto = _state.ui.textScale <= 0.0f;
+			// Auto only when the size in effect is Auto's (a run's --text-size, or a step, is a size of its own).
+			const bool  isAuto = _state.ui.textScale <= 0.0f && std::abs(w::Th().textScale - w::AutoTextScale()) < 0.001f;
 			const bool  moved = w::Slider("UI size", _uiSizeDrag, 100.0f, 250.0f, isAuto ? "Auto · %.0f%%" : "%.0f%%", false, "Everything in the window, on top of Windows' scaling. Ctrl+= and Ctrl+- step it; Ctrl+0 is back to Auto");
 			_uiSizeHeld = ImGui::IsItemActive();
 			if (ImGui::IsItemDeactivatedAfterEdit() || (moved && !_uiSizeHeld)) {
@@ -518,9 +568,10 @@ namespace dova::editor::ui
 		}
 		ImGui::PopItemWidth();
 		w::Spacer();
-		if (w::Button("Rescan", w::Icon::Refresh, w::Kind::Neutral, "Read the load order again after a change in MO2 (F5)")) {  // framed, on the fields' keyline
+		if (w::Button("Rescan", w::Icon::Refresh, w::Kind::Neutral)) {  // framed, on the fields' keyline
 			Rescan();
 		}
+		w::TipShortcut(RescanTip().c_str(), "F5");  // the rail's words and look: the key as a cap
 		if (_ws) {
 			int enabled = 0, total = 0;
 			for (const auto& m : _ws->Mods()) {
@@ -593,10 +644,12 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Change the setup?");
 		}
 		if (ImGui::BeginPopupModal("Change the setup?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("The template or reviewed drafts have unsaved changes.");
+			ImGui::TextUnformatted("The template or reviewed drafts have unsaved changes");
 			w::Muted("Open the other setup and drop them?");
 			w::Spacer();
-			if (ImGui::Button("Drop the changes")) {
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Drop the changes", "Keep editing");
+			if (answer == 1) {
 				auto setup = *std::exchange(_pendingSetup, std::nullopt);
 				if (_cell) {
 					_cell->dirty = false;
@@ -609,8 +662,7 @@ namespace dova::editor::ui
 				ImGui::CloseCurrentPopup();
 				ApplySetup(std::move(setup.first), std::move(setup.second));
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep editing") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_pendingSetup.reset();
 				std::snprintf(_mo2Path, sizeof(_mo2Path), "%s", _setupPathAtOpen.c_str());
 				ImGui::CloseCurrentPopup();
@@ -625,25 +677,57 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Shortcuts");
 			_showShortcuts = false;
 		}
+		// Fits the window (150 % text in a short one): the keys scroll, Close stays in sight.
+		const ImGuiViewport* vp = ImGui::GetMainViewport();
+		const float          maxH = vp->WorkSize.y * 0.8f;
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, maxH));
+		ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 		if (ImGui::BeginPopupModal("Shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			static constexpr const char* keys[][2] = { { "Ctrl+K", "commands" }, { "Ctrl+1 / Ctrl+2 / Ctrl+3", "rail / drawer / inspector" }, { "1 / 2", "3D / plan" },
-				{ "S / P", "select / paint" }, { "C / V", "colours by category / by fill" }, { "F / Home", "frame selection / overview" }, { "L", "layers" },
-				{ "Ctrl+S / Ctrl+O / Ctrl+D", "save / open template / draft all" }, { "Ctrl+Z / Ctrl+Y", "undo / redo" }, { "Ctrl+click, drag", "add to selection, box select" },
+			// Each key a key cap; " / " parts alternatives (one cap each).
+			static constexpr const char* keys[][2] = { { "Ctrl+K", "commands" }, { "Ctrl+F", "find a home" }, { "Up / Down / Enter", "walk the homes rail, open the home" },
+				{ "Ctrl+1 / Ctrl+2 / Ctrl+3", "rail / drawer / inspector" }, { "1 / 2", "3D / plan" }, { "P", "3D: pick anything · plan: left drag pans" },
+				{ "C / V", "colours by category / by fill" }, { "F / Home", "frame selection / overview" }, { "L", "layers" },
+				{ "Ctrl+S / Ctrl+O / Ctrl+D", "save / open template / draft all" }, { "Ctrl+Z / Ctrl+Y", "undo / redo" }, { "Ctrl+click / Drag", "add to selection / box select" },
 				{ "Esc", "close, then clear the selection" }, { "F5", "rescan" }, { "Delete", "remove the selection from the template" },
-				{ "Ctrl+= / Ctrl+- / Ctrl+0", "UI size larger / smaller / auto" },
-				{ "Right mouse + WASD / QE", "fly (3D)" }, { "Alt + drag", "orbit (3D)" } };
+				{ "Ctrl+= / Ctrl+- / Ctrl+0", "UI size larger / smaller / auto" }, { "Right mouse + WASD / QE", "fly (3D)" }, { "Alt+drag", "orbit (3D)" },
+				{ "Middle drag", "pan (3D and plan)" }, { "Right drag", "pan (plan)" } };
+			const auto& t = w::Th();
+			const auto& st = ImGui::GetStyle();
+			// A row is a key cap's height or a text line's, whichever is taller, with the table's cell padding.
+			const float rowH = std::max(t.chipH, ImGui::GetTextLineHeight()) + 2.0f * st.CellPadding.y;
+			const float tableH = static_cast<float>(std::size(keys)) * rowH;
+			const float room = maxH - 2.0f * ImGui::GetFrameHeight() - 2.0f * st.WindowPadding.y - 3.0f * st.ItemSpacing.y - 8.0f * t.scale;
+			ImGui::BeginChild("keylist", ImVec2(0.0f, std::max(std::min(tableH, room), 3.0f * t.rowH)), ImGuiChildFlags_AutoResizeX);
 			if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_SizingFixedFit)) {
 				for (const auto& k : keys) {
 					ImGui::TableNextRow();
 					ImGui::TableNextColumn();
-					w::Mono(k[0]);
+					std::string_view rest = k[0];
+					for (bool first = true; !rest.empty(); first = false) {
+						const auto        cut = rest.find(" / ");
+						const std::string key(rest.substr(0, cut));
+						rest = cut == std::string_view::npos ? std::string_view{} : rest.substr(cut + 3);
+						if (!first) {
+							ImGui::SameLine(0.0f, t.gap);
+							w::Muted("/");
+							ImGui::SameLine(0.0f, t.gap);
+						}
+						w::KeyCapInline(key.c_str());
+					}
 					ImGui::TableNextColumn();
+					// On the caps' middle: the table carries the row's text baseline (KeyCapInline's) into this cell.
 					ImGui::TextUnformatted(k[1]);
+					if (tableH > room) {
+						// The list scrolls: room for the scrollbar after the longest line, so it never runs under it.
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::Dummy(ImVec2(st.ScrollbarSize + t.gap, 0.0f));
+					}
 				}
 				ImGui::EndTable();
 			}
+			ImGui::EndChild();
 			w::Spacer();
-			if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (w::Button("Close", nullptr, "Esc") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::EndPopup();
@@ -654,7 +738,7 @@ namespace dova::editor::ui
 		}
 		if (ImGui::BeginPopupModal("About", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
 			w::Title("Dova Stash Editor");
-			w::Muted("Home templates for Dova Stash, made outside the game.");
+			w::Muted("Home templates for Dova Stash, made outside the game");
 			if (!_categorySource.empty()) {
 				w::Small(std::format("{} categories from {}", _categories.size(), _categorySource).c_str());
 			}
@@ -685,9 +769,23 @@ namespace dova::editor::ui
 		// Left: home · cell, the unsaved dot.
 		if (_cell) {
 			const std::string home = _cellDraft >= 0 && _homes ? _homes->homes[static_cast<std::size_t>(_cellDraft)].name : _cell->layout.name;
+			// The cell by the name the rail and the Template panel give it (its area label, else its in-game name); the
+			// EditorID is in the tooltip. A one-cell home whose cell is named as the home shows the name once.
+			std::string cellLabel = _cell->info.name;
+			const auto  openRef = _cell->lo->ToFormRef(_cell->info.key);
+			for (const auto& c : _cell->layout.cells) {
+				if (c.cell == openRef && !c.label.empty()) {
+					cellLabel = c.label;
+				}
+			}
+			if (cellLabel.empty()) {
+				cellLabel = _cell->info.editorId;
+			}
 			ImGui::TextUnformatted(home.c_str());
-			ImGui::SameLine(0.0f, 0.0f);
-			w::Muted((" · " + _cell->info.editorId).c_str());  // one text space each side, like the middle segment
+			if (cellLabel != home) {
+				ImGui::SameLine(0.0f, 0.0f);
+				w::Muted((" · " + cellLabel).c_str());  // one text space each side, like the middle segment
+			}
 			w::Tip(std::format("{}  {}\n{}, last edited by {}, {} ms", _cell->cellText, _cell->info.editorId, _cell->info.interior ? "interior" : "exterior",
 				_cell->info.lastOverride, _cell->ms)
 					.c_str());
@@ -706,8 +804,11 @@ namespace dova::editor::ui
 		const float mid = _viewportMin.x - ImGui::GetWindowPos().x + t.pad;
 		ImGui::SameLine();
 		ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX() + t.pad, mid));
+		if (!_status.empty() && _statusTime < 0.0) {
+			_statusTime = ImGui::GetTime();
+		}
 		if (!_status.empty() && ImGui::GetTime() - _statusTime < 8.0) {
-			w::Coloured(_statusBad ? w::Kind::Error : w::Kind::Ok, _status.c_str());
+			w::Coloured(_statusKind, _status.c_str());
 			w::Tip(_status.c_str());
 		} else if (_cell) {
 			const int  errors = ErrorCount(*_cell);
@@ -737,8 +838,9 @@ namespace dova::editor::ui
 		}
 
 		// Right: background work, then the one most useful shortcut.
-		const char* hintKey = _cell && _cell->dirty ? "Ctrl+S" : _cell && _paint ? "P" : "Ctrl+K";
-		const char* hintText = _cell && _cell->dirty ? "save" : _cell && _paint ? "paint off" : "commands";
+		const bool  unsavedWork = _cell && (_cell->dirty || (_cell->filePath.empty() && _cell->savedPath.empty()));  // DrawSaveButton's
+		const char* hintKey = unsavedWork ? "Ctrl+S" : "Ctrl+K";
+		const char* hintText = unsavedWork ? "save" : "commands";
 		const float keyW = std::round(std::max(t.chipH, ImGui::CalcTextSize(hintKey).x + 10.0f * t.scale));  // KeyCap's width
 		const float hintW = keyW + t.gap + ImGui::CalcTextSize(hintText).x;
 		float       workW = 0.0f;
@@ -802,14 +904,15 @@ namespace dova::editor::ui
 				ImGui::SetCursorPosX(x);
 				w::Coloured(w::Kind::Warn, miss.c_str());
 				if (ImGui::IsItemHovered()) {
-					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);  // a click always does something: the boxes, else the copy
 				}
 				// Click: the Missing meshes layer (off by default: a mod's missing roofs would hide the home); right-click: copy.
+				// With no mesh missing (textures only) the click copies too, so it is never a dead click.
 				if (ImGui::IsItemClicked() && p.missingModels > 0) {
 					_view.showMissing = !_view.showMissing;
 					SetStatus(_view.showMissing ? "Missing meshes shown as boxes" : "Missing meshes hidden");
 				}
-				if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+				if (ImGui::IsItemClicked(ImGuiMouseButton_Right) || (ImGui::IsItemClicked() && p.missingModels == 0)) {
 					std::string text;
 					const auto  problems = _scene->Problems();
 					for (const auto& line : problems) {
@@ -830,13 +933,13 @@ namespace dova::editor::ui
 						ImGui::Text("%s found but unreadable", counts(p.unreadableModels, p.unreadableTextures).c_str());
 					}
 					w::Muted(p.missingModels > 0 ? "Click: show or hide the boxes · Right-click: copy the list. Changed files in MO2? Rescan (F5)."
-					                             : "Right-click: copy the list. Changed files in MO2? Rescan (F5) reads them again.");
+					                             : "Click: copy the list. Changed files in MO2? Rescan (F5) reads them again.");
 					const auto problems = _scene->Problems();
-					for (std::size_t i = 0; i < problems.size() && i < 30; ++i) {
-						ImGui::BulletText("%s", problems[i].c_str());
+					for (std::size_t i = 0; i < problems.size() && i < 5; ++i) {
+						ImGui::TextUnformatted(problems[i].c_str());
 					}
-					if (problems.size() > 30) {
-						w::Muted(std::format("... {} more", problems.size() - 30).c_str());
+					if (problems.size() > 5) {
+						w::Muted(std::format("+{} more (right-click copies them all)", problems.size() - 5).c_str());
 					}
 					ImGui::EndTooltip();
 				}

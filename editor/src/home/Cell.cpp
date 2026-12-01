@@ -422,15 +422,34 @@ namespace dova::editor::home
 		}
 		std::string s = DisplayWord(a_ref);
 		if (a_ref.rackType) {
-			static constexpr const char* names[] = { "?", "any", "shield", "no dagger or bow", "dagger", "large case" };
+			// What it holds first, in words that tell the kinds apart ("Weapon rack" takes no dagger or bow; "Any rack" anything).
+			static constexpr const char* names[] = { "Rack", "Any rack", "Shield rack", "Weapon rack", "Dagger rack", "Large case rack" };
 			const auto                   t = static_cast<int>(*a_ref.rackType);
-			s += " (";
-			s += (t >= 1 && t <= 5) ? names[t] : "?";
-			s += ")";
+			s = (t >= 1 && t <= 5) ? names[t] : names[0];
 		} else if (!a_ref.displayItems.empty()) {
 			s += " (" + std::to_string(a_ref.displayItems.size()) + " item" + (a_ref.displayItems.size() == 1 ? "" : "s") + ")";
 		}
 		return s;
+	}
+
+	std::string PlaceName(esp::LoadOrder& a_lo, const FormKey& a_cell)
+	{
+		if (auto name = a_lo.FirstCellName(a_cell); !name.empty()) {
+			return name;
+		}
+		const auto* entry = a_lo.FindCell(a_cell);
+		if (!entry) {
+			return a_lo.Format(a_cell);
+		}
+		const auto subs = a_lo.Read(entry->rec);
+		if (const auto xclc = subs.Get(MakeSig("XCLC")); entry->world && !entry->worldPersistent && xclc && xclc->size() >= 8) {
+			const auto* world = a_lo.Find(*entry->world);
+			const auto  worldName = world ? a_lo.FullName(*world, a_lo.Read(*world)) : std::string{};
+			return (worldName.empty() ? RecordLabel(a_lo, *entry->world) : worldName) + " (" + std::to_string(esp::Read<std::int32_t>(*xclc, 0)) + ", " +
+			       std::to_string(esp::Read<std::int32_t>(*xclc, 4)) + ")";
+		}
+		auto edid = a_lo.EditorId(subs);
+		return edid.empty() ? a_lo.Format(a_cell) : edid;
 	}
 
 	std::optional<CellInfo> LoadCell(esp::LoadOrder& a_lo, const FormKey& a_cell, const LoadCellOptions& a_options)
@@ -656,19 +675,18 @@ namespace dova::editor::home
 					const auto gx = static_cast<std::int32_t>(std::floor((*r.teleportPosition)[0] / 4096.0f));
 					const auto gy = static_cast<std::int32_t>(std::floor((*r.teleportPosition)[1] / 4096.0f));
 					link.destinationCell = FindExteriorCell(a_lo, *dest->world, gx, gy);
-					link.destinationLabel = RecordLabel(a_lo, *dest->world) + " (" + std::to_string(gx) + ", " + std::to_string(gy) + ")";
-					if (link.destinationCell) {
-						if (const auto* ext = a_lo.FindCell(*link.destinationCell)) {
-							if (auto edid = a_lo.EditorId(a_lo.Read(ext->rec)); !edid.empty()) {
-								link.destinationLabel += " " + edid;
-							}
-						}
+					// The names players see: the exterior cell's own ("Whiterun"), else its world's at the grid cell ("Skyrim (-3, -17)").
+					std::string name = link.destinationCell ? a_lo.FirstCellName(*link.destinationCell) : std::string{};
+					if (name.empty()) {
+						const auto* world = a_lo.Find(*dest->world);
+						const auto  worldName = world ? a_lo.FullName(*world, a_lo.Read(*world)) : std::string{};
+						name = (worldName.empty() ? RecordLabel(a_lo, *dest->world) : worldName) + " (" + std::to_string(gx) + ", " + std::to_string(gy) + ")";
 					}
+					link.destinationLabel = std::move(name);
 				} else {
 					link.destinationCell = it->second;
 					link.destinationInterior = !dest->world.has_value();
-					const auto edid = a_lo.EditorId(a_lo.Read(dest->rec));
-					link.destinationLabel = edid.empty() ? a_lo.Format(it->second) : edid;
+					link.destinationLabel = PlaceName(a_lo, it->second);
 				}
 				info.doors.push_back(std::move(link));
 			}
@@ -722,6 +740,8 @@ namespace dova::editor::home
 				++h.containers;
 				h.respawning += r.respawns ? 1 : 0;
 			}
+			h.usable += UsableContainer(r) ? 1 : 0;
+			h.usableDisplays += UsableDisplay(r) ? 1 : 0;
 			if (r.display) {
 				switch (*r.display) {
 				case core::DisplayKind::Rack:
@@ -759,7 +779,7 @@ namespace dova::editor::home
 		const int usable = h.containers - h.respawning;
 		if (usable >= 1) {
 			h.score += usable >= 5 ? 2 : 1;
-			h.reasons.push_back(std::to_string(usable) + " usable containers");
+			h.reasons.push_back(std::to_string(usable) + " containers in its main cell that keep their items");
 		}
 		if (h.racks + h.mannequins + h.plaques > 0) {
 			h.score += 1;

@@ -18,10 +18,12 @@ namespace dova::editor::ui
 		Drafted = 1,    // a draft was made and looked at
 		Reviewed = 2,   // the author accepted, rejected or edited something
 		Validated = 3,  // reviewed, and the checks find no problem
-		Saved = 4       // written to a template file
+		Saved = 4,      // written to a template file
+		Opened = 5      // opened on its template, no draft of it open: ranks between None and Drafted (StageRank)
 	};
 
 	[[nodiscard]] const char* HomeStageName(HomeStage a_stage);
+	[[nodiscard]] int         StageRank(HomeStage a_stage);  // the order Advance raises in (Opened after None, before Drafted)
 
 	struct HomeRecord
 	{
@@ -38,11 +40,12 @@ namespace dova::editor::ui
 		float railWidth{ 0.0f };  // 0: the default
 		bool  inspectorOpen{ true };
 		float inspectorWidth{ 0.0f };
-		bool  drawerOpen{ false };
+		bool  drawerOpen{ true };   // EDITOR-UX §2.5: the drawer opens at a third of the height
 		float drawerHeight{ 0.0f };  // a fraction of the window's height; 0: a third (above 1: pixels, an older file)
 		int   view{ 0 };             // 0 3D, 1 plan
 		float textScale{ 0.0f };     // UI size factor on top of the DPI; 0 = Auto (from the monitor)
 		std::string theme;           // the colour theme's name (ui/Themes.h); empty = Dova Stash
+		bool  recordOpen{ false };   // the Selection panel's "Record details" unfolded
 
 		friend bool operator==(const UiLayout&, const UiLayout&) = default;
 	};

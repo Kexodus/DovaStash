@@ -156,7 +156,17 @@ namespace dova::editor::home
 		int                      categories{ 0 }, sameDestination{ 0 };
 		bool                     sameMaster{ false };
 		int                      ignoredInTemplate{ 0 }, ignoredAgree{ 0 };
-		std::vector<std::string> details;  // one line per template container with categories
+		std::vector<std::string> details;  // one line per template container with categories (the command line's report)
+		// The containers that do not agree, for a person to read (the Draft panel's tooltip): the template's label or ref,
+		// and both sides' category patterns (the draft's empty when it gives none, ignores it or makes it the master).
+		struct Difference
+		{
+			std::string              container;
+			core::FormRef            ref;
+			std::vector<std::string> inTemplate, inDraft;
+			bool                     draftIgnores{ false }, draftMaster{ false };
+		};
+		std::vector<Difference> differences;
 	};
 	[[nodiscard]] TemplateComparison CompareToTemplate(const core::Layout& a_draft, const core::Layout& a_template, const core::CategorySet& a_categories);
 

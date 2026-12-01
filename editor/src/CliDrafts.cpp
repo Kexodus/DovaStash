@@ -275,7 +275,7 @@ namespace dova::editor
 				Out("   not saved: this home has a template (--include-templated drafts it anyway, never over a template in the folder)\n");
 			} else if (a_args.saveTo && !draft.layout.master) {
 				++total.leftAlone;
-				Out("   not saved: no container to sort into\n");
+				Out("   not saved: no chest the draft could make the master\n");
 			} else if (a_args.saveTo) {
 				if (a_args.author) {
 					draft.layout.author = *a_args.author;

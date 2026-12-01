@@ -8,29 +8,20 @@
 #include <cmath>
 #include <format>
 #include <numbers>
+#include <optional>
+#include <utility>
 
 #include <imgui.h>
 
 #include "Util.h"
 #include "ui/App.h"
+#include "ui/Common.h"
 
 using namespace DirectX;
 
 namespace dova::editor::ui
 {
-	namespace
-	{
-		std::string RefName(const home::PlacedRef& a_ref)
-		{
-			if (!a_ref.baseName.empty()) {
-				return a_ref.baseName;
-			}
-			if (!a_ref.baseEditorId.empty()) {
-				return a_ref.baseEditorId;
-			}
-			return a_ref.editorId.empty() ? std::string("(unnamed)") : a_ref.editorId;
-		}
-	}
+	using namespace detail;
 
 	void EditorApp::DrawView3D(OpenCell& a_cell, ImVec2 a_size)
 	{
@@ -53,9 +44,35 @@ namespace dova::editor::ui
 		if (_cameraPending) {
 			_camera = _scene->OverviewCamera(aspect, _view.roofZ, _view.showDisabled);
 			_cameraPending = false;
+			_overviewEarly = !_scene->Progress().finished;
+			_overviewCamera = _camera;
+		} else if (_overviewEarly && _scene->Progress().finished) {
+			// An exterior's overview looks for a side no tree hides (Scene::OverviewCamera): with the meshes in, again,
+			// unless the author has moved the camera meanwhile.
+			_overviewEarly = false;
+			const auto& a = _camera.position;
+			const auto& b = _overviewCamera.position;
+			if (a.x == b.x && a.y == b.y && a.z == b.z && _camera.yaw == _overviewCamera.yaw && _camera.pitch == _overviewCamera.pitch) {
+				_camera = _scene->OverviewCamera(aspect, _view.roofZ, _view.showDisabled);
+			}
 		}
 		if (_frameSelection && _selectedRef >= 0 && _scene->Progress().finished) {  // walls must be loaded to look past them
-			_camera = _scene->FrameCamera(_camera, _selectedRef, aspect, _view);
+			// A reference the scene does not draw (a plaque's activator has no mesh): framed on its OBND, else a 64-unit cube.
+			std::optional<std::pair<XMFLOAT3, XMFLOAT3>> fallback;
+			if (static_cast<std::size_t>(_selectedRef) < a_cell.info.refs.size()) {
+				const auto&     r = a_cell.info.refs[static_cast<std::size_t>(_selectedRef)];
+				render::SceneRef s;
+				s.position = r.position;
+				s.rotation = r.rotation;
+				s.scale = r.scale;
+				if (r.hasBounds) {
+					for (std::size_t k = 0; k < 6; ++k) {
+						s.bounds[k] = static_cast<float>(r.bounds[k]);
+					}
+				}
+				fallback = render::Scene::RefBox(s);
+			}
+			_camera = _scene->FrameCamera(_camera, _selectedRef, aspect, _view, fallback);
 			_frameSelection = false;
 		}
 
@@ -96,7 +113,19 @@ namespace dova::editor::ui
 			if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
 				_flySpeed = std::clamp(_flySpeed * std::pow(1.25f, io.MouseWheel), 50.0f, 8000.0f);
 			} else {
-				pos = XMVectorAdd(pos, XMVectorScale(_camera.Forward(), io.MouseWheel * std::max(speed * 0.3f, 24.0f)));
+				// A notch moves a share of the distance to what is under the cursor (else a room's width), whatever the
+				// fly speed: a fast fly never throws the camera through the home. Shift: 4x, Alt: 1/4, as flying.
+				const float    nx = ((io.MousePos.x - origin.x) / size.x) * 2.0f - 1.0f;
+				const float    ny = 1.0f - ((io.MousePos.y - origin.y) / size.y) * 2.0f;
+				const float    tf = std::tan(_camera.fovY * 0.5f);
+				const XMVECTOR ray = XMVector3Normalize(
+					XMVectorAdd(_camera.Forward(), XMVectorAdd(XMVectorScale(_camera.Right(), nx * tf * aspect), XMVectorScale(_camera.Up(), ny * tf))));
+				float ahead = 0.0f;
+				if (const auto hit = _scene->Pick(pos, ray, _view, false)) {
+					ahead = hit->distance;
+				}
+				const float step = (ahead > 0.0f ? std::clamp(0.15f * ahead, 24.0f, 400.0f) : 200.0f) * (io.KeyShift ? 4.0f : 1.0f) * (io.KeyAlt ? 0.25f : 1.0f);
+				pos = XMVectorAdd(pos, XMVectorScale(ray, io.MouseWheel * step));
 			}
 		}
 		if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f)) {
@@ -149,7 +178,7 @@ namespace dova::editor::ui
 			ClickRef(a_cell, _hoveredRef);
 		}
 		// Box selection: a left drag in select mode selects the containers and displays whose middle is inside (Ctrl adds).
-		if (_selectMode && !_paint && active && !io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+		if (_selectMode && active && !io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
 			_boxing = true;
 		} else if (_boxing && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
 			_boxing = false;
@@ -202,17 +231,23 @@ namespace dova::editor::ui
 		if (_boxing) {
 			const ImVec2 a = io.MouseClickedPos[ImGuiMouseButton_Left];
 			const ImVec2 b = io.MousePos;
-			dl->AddRectFilled(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), IM_COL32(255, 230, 120, 40));
-			dl->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), IM_COL32(255, 230, 120, 200));
+			// The plan's box: the select colour at a hairline, filled with the line token at a quarter.
+			dl->AddRectFilled(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), w::WithAlpha(w::Th().line, 0.25f));
+			dl->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), w::Th().select, 0.0f, 0, 1.0f);
 		}
 		dl->PopClipRect();
-		if (_hoveredRef >= 0 && hovered && !looking) {
+		// Only with the pointer over the view itself: never a name left over the drawer or a panel.
+		const bool overView = ImGui::IsWindowHovered() && io.MousePos.x >= origin.x && io.MousePos.y >= origin.y && io.MousePos.x < origin.x + size.x &&
+		                      io.MousePos.y < origin.y + size.y;
+		if (_hoveredRef >= 0 && hovered && overView && !looking) {
 			// The name near the cursor; the details are in the Selection panel.
 			const auto& r = a_cell.info.refs[static_cast<std::size_t>(_hoveredRef)];
 			if (ImGui::BeginTooltip()) {
-				ImGui::TextUnformatted(RefName(r).c_str());
-				if (r.display) {
-					w::Muted(home::DisplayLabel(r).c_str());
+				// One name in every panel (the tables' and the Selection panel's): the template's label first.
+				const auto name = RefLabel(a_cell.layout, a_cell.lo->ToFormRef(r.key), RefTitle(r));
+				ImGui::TextUnformatted(name.c_str());
+				if (r.display && !SameWords(home::DisplayLabel(r), name)) {
+					w::Muted(home::DisplayLabel(r).c_str());  // the kind, when the name does not say it already
 				}
 				for (const auto& d : a_cell.info.doors) {
 					if (d.door == r.key) {

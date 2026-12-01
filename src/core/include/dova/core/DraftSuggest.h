@@ -54,6 +54,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "dova/core/Category.h"
@@ -242,6 +243,7 @@ namespace dova::core
 		std::optional<std::size_t>  master;  // object index
 		std::string                 masterReason;
 		std::vector<std::string>    masterRunnersUp;  // "Wardrobe (score 2.1)"
+		std::vector<std::pair<std::size_t, float>> masterRunnersUpObjects;  // the same, as (object index, score): a UI names them its own way
 		std::vector<DraftContainer> containers;       // every container object, in input order (the master included, without suggestions)
 
 		[[nodiscard]] const DraftContainer* Find(std::size_t a_object) const;

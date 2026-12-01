@@ -3,6 +3,7 @@
 #include "ui/Tables.h"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
@@ -18,35 +19,37 @@ namespace dova::editor::ui
 	namespace
 	{
 		constexpr const char* kContainerColumns[] = { "Container", "Kind", "Role", "Reference", "Height (m)", "Notes" };
-		constexpr const char* kDisplayColumns[] = { "Display", "Kind", "Used", "Reference", "Height (m)" };
+		constexpr const char* kDisplayColumns[] = { "Display", "Kind", "Filled with", "Reference", "Height (m)" };
 		constexpr const char* kDoorColumns[] = { "Leads to", "Cell", "In the home" };
 		constexpr const char* kPreviewColumns[] = { "Container", "Fill", "Items", "What it receives" };
 
 		// The bits match the tags Drawer.cpp and Preview.cpp give their rows; the column is the header that holds the
-		// filter (Role, Notes, Kind, Used, Fill).
+		// filter (Role, Notes, Kind, Filled with, Fill).
 		constexpr QuickFilter kContainerQuick[] = {
 			{ "Master", 1u << 0, 0, 2, "The container for what has no other place" },
 			{ "With categories", 1u << 1, 0, 2, "Containers given categories or items" },
 			{ "No categories", 1u << 2, 0, 2, "Containers in the template with nothing to take" },
-			{ "Ignored", 1u << 3, 0, 2, "Containers the template ignores" },
+			{ "Off-limits", 1u << 3, 0, 2, "Containers never used, not even by learning" },
 			{ "Not listed", 1u << 4, 0, 2, "Containers the template leaves out" },
 			{ "Respawning", 1u << 5, 1, 5, "Containers whose contents respawn" },
 		};
+		// The display kinds keep their bits for --quick; the Kind funnel lists the rows' kinds with their counts instead,
+		// as Containers' does (column -1: in no funnel).
 		constexpr QuickFilter kDisplayQuick[] = {
-			{ "Rack", 1u << 0, 0, 1, "Weapon racks and shield plaques", true },
-			{ "Mannequin", 1u << 1, 0, 1, nullptr, true },
-			{ "Plaque", 1u << 2, 0, 1, "Plaques made for one item", true },
-			{ "Case", 1u << 3, 0, 1, "Display cases", true },
-			{ "Bookshelf", 1u << 4, 0, 1, nullptr, true },
-			{ "Used", 1u << 5, 1, 2, "Displays the template uses" },
-			{ "Unused", 1u << 6, 1, 2, "Displays the template ignores or leaves out" },
+			{ "Rack", 1u << 0, 0, -1, "Weapon racks and shield plaques", true },
+			{ "Mannequin", 1u << 1, 0, -1, nullptr, true },
+			{ "Plaque", 1u << 2, 0, -1, "Plaques made for one item", true },
+			{ "Case", 1u << 3, 0, -1, "Display cases", true },
+			{ "Bookshelf", 1u << 4, 0, -1, nullptr, true },
+			{ "Filled", 1u << 5, 1, 2, "Displays Dova Stash fills" },
+			{ "Not used", 1u << 6, 1, 2, "Displays left alone" },
 		};
 		constexpr QuickFilter kPreviewQuick[] = {
 			{ "Master", 1u << 1, 0, 1, nullptr },
 			{ "Receives items", 1u << 2, 0, 1, "Containers some of the sample goes to" },
 			{ "Receives nothing", 1u << 0, 0, 1, "Containers no item of the sample goes to" },
 		};
-		constexpr int kKindColumn = 1;  // Containers: the objects' kinds (chest, sack, barrel...) filter the Kind column
+		constexpr int kKindColumn = 1;  // Containers and Displays: the objects' kinds (chest, sack, rack...) filter the Kind column
 
 		int CompareNoCase(std::string_view a_lhs, std::string_view a_rhs)
 		{
@@ -101,10 +104,10 @@ namespace dova::editor::ui
 
 		float BoxWidth() { return std::round(170.0f * w::Th().scale); }
 
-		// The Kind column lists the objects' kinds (Containers only: the other tables' rows carry no kind).
+		// The Kind column lists the objects' kinds (Containers and Displays: the other tables' rows carry no kind).
 		bool KindColumn(DrawerTable a_table, const TableView& a_view, int a_column)
 		{
-			return a_table == DrawerTable::Containers && a_column == kKindColumn && !a_view.kindList.empty();
+			return (a_table == DrawerTable::Containers || a_table == DrawerTable::Displays) && a_column == kKindColumn && !a_view.kindList.empty();
 		}
 
 		// A column with a funnel: quick filters some row can match, or the kinds.
@@ -119,10 +122,11 @@ namespace dova::editor::ui
 		// A filter of the column is on.
 		bool FilterOn(DrawerTable a_table, const TableView& a_view, int a_column)
 		{
-			if (KindColumn(a_table, a_view, a_column) && !a_view.kinds.empty()) {
+			const bool kinds = KindColumn(a_table, a_view, a_column);
+			if (kinds && !a_view.kinds.empty()) {
 				return true;
 			}
-			return std::ranges::any_of(TableQuickFilters(a_table), [&](const QuickFilter& q) { return q.column == a_column && (a_view.quick & q.bit) != 0; });
+			return std::ranges::any_of(TableQuickFilters(a_table), [&](const QuickFilter& q) { return (q.column == a_column || (kinds && q.column < 0)) && (a_view.quick & q.bit) != 0; });
 		}
 
 		// The funnel's popover: the column's checks, the kinds (with their row counts) in the Kind column, Clear.
@@ -131,15 +135,31 @@ namespace dova::editor::ui
 		{
 			const auto& t = w::Th();
 			bool        any = false;
-			for (const auto& q : TableQuickFilters(a_table)) {
-				if (q.column != a_column || !Visible(q, a_view)) {
-					continue;
+			// A check shows only its rows; none checked shows them all, so the empty boxes read as "no filter".
+			w::FieldLabel("Show only");
+			{
+				// Each check with its row count on one right edge, as the Kind funnel's kinds.
+				float labelW = 0.0f, countW = 0.0f;
+				for (const auto& q : TableQuickFilters(a_table)) {
+					if (q.column == a_column && Visible(q, a_view)) {
+						labelW = std::max(labelW, ImGui::CalcTextSize(q.label).x);
+						countW = std::max(countW, ImGui::CalcTextSize(std::to_string(a_view.quickCount[std::countr_zero(q.bit)]).c_str()).x);
+					}
 				}
-				bool v = (a_view.quick & q.bit) != 0;
-				if (w::Check(q.label, v, q.tip)) {
-					a_view.quick ^= q.bit;
+				const float right = ImGui::GetCursorPosX() + std::round(24.0f * t.scale + labelW) + t.pad + countW;
+				for (const auto& q : TableQuickFilters(a_table)) {
+					if (q.column != a_column || !Visible(q, a_view)) {
+						continue;
+					}
+					bool v = (a_view.quick & q.bit) != 0;
+					if (w::Check(q.label, v, q.tip)) {
+						a_view.quick ^= q.bit;
+					}
+					const auto count = std::to_string(a_view.quickCount[std::countr_zero(q.bit)]);
+					ImGui::SameLine(right - ImGui::CalcTextSize(count.c_str()).x);
+					w::Muted(count.c_str());
+					any = any || v;
 				}
-				any = any || v;
 			}
 			if (KindColumn(a_table, a_view, a_column)) {
 				// The list scrolls rather than leave the window: below the header to the window's bottom, or above it (a
@@ -147,24 +167,42 @@ namespace dova::editor::ui
 				const ImGuiViewport* vp = ImGui::GetMainViewport();
 				const float          room = a_roomAbove > 0.0f ? a_roomAbove - ImGui::GetCursorPosY() - 1.5f * t.rowH :
 				                                                 vp->WorkPos.y + vp->WorkSize.y - ImGui::GetCursorScreenPos().y - 1.5f * t.rowH;
+				const bool appearing = ImGui::IsWindowAppearing();
 				ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(room, 4.0f * t.rowH)));
 				ImGui::BeginChild("kinds", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
+				if (appearing) {
+					ImGui::SetScrollY(0.0f);  // reopened, it starts at the top again
+				}
+				// A kind picked in another home that has none of it stays listed, "Barrel 0" in muted, so it can be unticked
+				// (the filter would hide every row with no way back from here).
+				auto list = a_view.kindList;
+				for (const auto& k : a_view.kinds) {
+					if (std::ranges::none_of(list, [&](const auto& e) { return core::IEquals(e.first, k); })) {
+						list.emplace_back(k, 0);
+					}
+				}
 				// The counts on one right edge after the widest kind (a check is its 16 px box, 8 px, then the label).
 				float labelW = 0.0f, countW = 0.0f;
-				for (const auto& [kind, n] : a_view.kindList) {
+				for (const auto& [kind, n] : list) {
 					labelW = std::max(labelW, ImGui::CalcTextSize(kind.c_str()).x);
 					countW = std::max(countW, ImGui::CalcTextSize(std::to_string(n).c_str()).x);
 				}
 				const float right = ImGui::GetCursorPosX() + std::round(24.0f * t.scale + labelW) + t.pad + countW;
-				for (const auto& [kind, n] : a_view.kindList) {
+				for (const auto& [kind, n] : list) {
 					const auto it = std::ranges::find_if(a_view.kinds, [&](const std::string& k) { return core::IEquals(k, kind); });
 					bool       on = it != a_view.kinds.end();
-					if (w::Check(std::format("{}##{}", kind, kind).c_str(), on)) {
+					if (n == 0) {
+						ImGui::PushStyleColor(ImGuiCol_Text, t.muted);
+					}
+					if (w::Check(std::format("{}##{}", kind, kind).c_str(), on, n == 0 ? "None in this cell: untick it to show every kind" : nullptr)) {
 						if (on) {
 							a_view.kinds.push_back(kind);
 						} else {
 							a_view.kinds.erase(it);
 						}
+					}
+					if (n == 0) {
+						ImGui::PopStyleColor();
 					}
 					const auto count = std::to_string(n);
 					ImGui::SameLine(right - ImGui::CalcTextSize(count.c_str()).x);
@@ -173,9 +211,15 @@ namespace dova::editor::ui
 				ImGui::EndChild();
 				any = any || !a_view.kinds.empty();
 			}
-			if (any && w::LinkButton("Clear")) {
+			// Clear is always there (greyed with nothing on), so the popover keeps its height from the first frame and a
+			// first check never moves the options under the cursor.
+			ImGui::BeginDisabled(!any);
+			const bool clear = w::LinkButton("Clear");
+			ImGui::EndDisabled();
+			if (any && clear) {
+				const bool kinds = KindColumn(a_table, a_view, a_column);
 				for (const auto& q : TableQuickFilters(a_table)) {
-					if (q.column == a_column) {
+					if (q.column == a_column || (kinds && q.column < 0)) {
 						a_view.quick &= ~q.bit;
 					}
 				}
@@ -197,10 +241,13 @@ namespace dova::editor::ui
 	{
 		const auto&       t = w::Th();
 		const ImGuiStyle& s = ImGui::GetStyle();
-		// A filterable header draws its own name and sort arrow (TableHeader keeps the arrow's room at the cell's right
-		// edge), so the funnel takes that end, 4 px in from the column's rule.
+		// Every header draws its own name and sort arrow (TableHeader keeps the arrow's room at the cell's right edge):
+		// the arrow sits beside the name, and on a filterable column the funnel takes that end, 4 px in from the rule.
 		const float funnel = std::round(14.0f * t.scale);
 		ImGuiTable* table = ImGui::GetCurrentTable();
+		if (table) {
+			table->DisableDefaultContextMenu = true;  // the header's right-click opens ours below, in the popovers' vocabulary
+		}
 		ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
 		int n = 0;
 		for (const char* name : TableColumns(a_table)) {
@@ -243,16 +290,16 @@ namespace dova::editor::ui
 						c.SortDirection == ImGuiSortDirection_Ascending ? ImGuiDir_Up : ImGuiDir_Down, 0.65f);
 				}
 				dl->PopClipRect();
-			} else if (filterable) {
-				// A filterable text column: TableHeader's own label and arrow drawn into an empty clip (the label still sizes
-				// the column), then the name at the cell's left and the sort arrow 4 px after it, clear of the funnel.
+			} else {
+				// A text column: TableHeader's own label and arrow drawn into an empty clip (the label still sizes the
+				// column), then the name at the cell's left and the sort arrow 4 px after it, clear of a funnel.
 				const ImVec2 lp = ImGui::GetCursorScreenPos();
 				ImDrawList*  dl = ImGui::GetWindowDrawList();
 				dl->PushClipRect(lp, lp, false);
 				ImGui::TableHeader(name);
 				dl->PopClipRect();
 				const ImVec2 cmin = ImGui::GetItemRectMin(), cmax = ImGui::GetItemRectMax();
-				dl->PushClipRect(cmin, ImVec2(std::max(cmin.x, cmax.x - funnelW - 6.0f * t.scale), cmax.y), true);  // 2 px clear of the funnel's ink
+				dl->PushClipRect(cmin, ImVec2(std::max(cmin.x, cmax.x - (filterable ? funnelW + 6.0f * t.scale : 0.0f)), cmax.y), true);  // 2 px clear of the funnel's ink
 				dl->AddText(ImVec2(std::floor(lp.x), lp.y), ImGui::GetColorU32(ImGuiCol_Text), name);
 				if (table && column < table->ColumnsCount && table->Columns[column].SortOrder != -1) {
 					const auto& c = table->Columns[column];
@@ -269,8 +316,6 @@ namespace dova::editor::ui
 						c.SortDirection == ImGuiSortDirection_Ascending ? ImGuiDir_Up : ImGuiDir_Down, 0.65f);
 				}
 				dl->PopClipRect();
-			} else {
-				ImGui::TableHeader(name);
 			}
 			if (static_cast<std::size_t>(column) < a_view.headerTips.size() && !a_view.headerTips[static_cast<std::size_t>(column)].empty()) {
 				w::Tip(a_view.headerTips[static_cast<std::size_t>(column)].c_str());
@@ -287,12 +332,28 @@ namespace dova::editor::ui
 			const ImRect  bb(bmin, ImVec2(bmin.x + funnelW, std::max(hmax.y, hmin.y + 1.0f)));
 			const ImGuiID id = ImGui::GetID("funnel");
 			bool          hovered = false, held = false;
+			// Another column's funnel is open: its popup blocks this one, so the click that closes it opens this one too
+			// (one click from funnel to funnel).
+			if (ImGui::IsPopupOpen("filter", ImGuiPopupFlags_AnyPopupId) && !ImGui::IsPopupOpen("filter") && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+				ImGui::IsMouseHoveringRect(bb.Min, bb.Max)) {
+				a_view.openFilter = column;
+			}
 			const bool    pressed = ImGui::ItemAdd(bb, id) && ImGui::ButtonBehavior(bb, id, &hovered, &held);
 			const bool    on = FilterOn(a_table, a_view, column);
 			w::DrawIcon(ImGui::GetWindowDrawList(), w::Icon::Filter, ImVec2(bmin.x, std::floor(hmin.y + (hmax.y - hmin.y - funnel) * 0.5f)), funnel,
 				on ? t.accent : hovered ? t.text : t.muted);
-			if (hovered && !ImGui::IsPopupOpen("filter")) {
-				ImGui::SetTooltip("%s", on ? "Filter on: click to change" : "Filter");
+			// The mouse's only (§3.5): ButtonBehavior is hovered under the nav focus too, which Esc leaves on the funnel.
+			if (hovered && ImGui::IsMouseHoveringRect(bb.Min, bb.Max) && !w::TipsHeld() && !ImGui::IsPopupOpen("filter")) {
+				// Named by its column, as the header reads ("Filter Kind"), the unit left off ("Height (m)").
+				std::string col(name);
+				if (const auto unit = col.find(" ("); unit != std::string::npos) {
+					col.resize(unit);
+				}
+				ImGui::SetTooltip("%s", (on ? "Filter " + col + " on: click to change" : "Filter " + col).c_str());
+			}
+			// The funnel covers the header's right end: a right-click there opens the header's Columns menu all the same.
+			if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+				ImGui::TableOpenContextMenu(column);
 			}
 			if (pressed || a_view.openFilter == column) {
 				a_view.openFilter = -1;
@@ -304,7 +365,15 @@ namespace dova::editor::ui
 			const bool           atRight = bmin.x + funnelW * 0.5f > vp->WorkPos.x + vp->WorkSize.x * 0.5f;
 			const float          below = vp->WorkPos.y + vp->WorkSize.y - hmax.y - 4.0f * t.scale;
 			const float          above = hmin.y - 4.0f * t.scale - vp->WorkPos.y;
-			const bool           up = KindColumn(a_table, a_view, column) && below < 10.0f * t.rowH && above > below;
+			// Up whenever the whole list (its checks, the kinds, the head and Clear) would not fit below and there is more
+			// room above: never a scroll with the view above it free.
+			int checks = 0;
+			for (const auto& q : TableQuickFilters(a_table)) {
+				checks += q.column == column && Visible(q, a_view) ? 1 : 0;
+			}
+			const int   lines = checks + (KindColumn(a_table, a_view, column) ? static_cast<int>(a_view.kindList.size()) : 0) + 2;
+			const float listH = static_cast<float>(lines) * (t.rowH + 4.0f * t.scale) + 2.0f * t.pad;
+			const bool  up = listH > below && above > below;
 			ImGui::SetNextWindowPos(ImVec2(atRight ? bmin.x + funnelW : bmin.x, up ? hmin.y - 4.0f * t.scale : hmax.y + 4.0f * t.scale), ImGuiCond_Always,
 				ImVec2(atRight ? 1.0f : 0.0f, up ? 1.0f : 0.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(t.pad, t.pad));  // the popovers' padding (BeginPopover)
@@ -312,7 +381,8 @@ namespace dova::editor::ui
 			ImGui::PopStyleVar();
 			if (open) {
 				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * t.scale, 4.0f * t.scale));
-				if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) {
+				if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+					!ImGui::GetIO().WantTextInput) {
 					ImGui::CloseCurrentPopup();
 				}
 				DrawColumnFilter(a_view, a_table, column, up ? above : 0.0f);
@@ -320,6 +390,47 @@ namespace dova::editor::ui
 				ImGui::EndPopup();
 			}
 			ImGui::PopID();
+		}
+		// A header's right-click: a check per column that can hide (the first, the name, cannot), then Reset columns. In
+		// place of ImGui's stock menu ("Size column to fit", a Reset submenu with one item).
+		if (table) {
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(t.pad, t.pad));
+			const bool menu = ImGui::TableBeginContextMenuPopup(table);
+			ImGui::PopStyleVar();
+			if (menu) {
+				ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * t.scale, 4.0f * t.scale));
+				if ((table->Flags & ImGuiTableFlags_Hideable) != 0) {
+					w::FieldLabel("Columns");
+					for (int c = 0; c < table->ColumnsCount; ++c) {
+						auto& col = table->Columns[c];
+						if ((col.Flags & (ImGuiTableColumnFlags_NoHide | ImGuiTableColumnFlags_Disabled)) != 0) {
+							continue;
+						}
+						bool on = col.IsUserEnabled;
+						ImGui::PushID(c);
+						// By the table, not ImGui's current one: inside the popup's window there is none (the int overloads
+						// read g.CurrentTable, null here).
+						if (w::Check(ImGui::TableGetColumnName(table, c), on)) {
+							col.IsUserEnabledNextFrame = on;  // what TableSetColumnEnabled does, applied at the next layout
+						}
+						ImGui::PopID();
+					}
+					w::Spacer(2.0f * t.scale);
+				}
+				if (w::LinkButton("Reset columns")) {
+					// Back to the setup: every column shown at the width SetupColumns gives it (an auto-fit would size Kind to
+					// its header); the sort is the table's own, put back next frame (SyncSort).
+					table->IsResetAllRequest = true;
+					a_view.synced = false;
+					ImGui::CloseCurrentPopup();
+				}
+				w::Tip("Every column shown, at its default width");
+				if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::PopStyleVar();
+				ImGui::EndPopup();
+			}
 		}
 	}
 
@@ -407,14 +518,46 @@ namespace dova::editor::ui
 		a_view.total = static_cast<int>(a_rows.size());
 		a_view.present = 0;
 		a_view.kindList.clear();
+		a_view.quickCount.fill(0);
+		// Quick filters: a row needs one chip that is on in every group that has one on.
+		const auto quick = TableQuickFilters(a_table);
+		std::uint32_t groups = 0;
+		std::array<int, 32> groupOfBit;
+		groupOfBit.fill(-1);
+		for (const auto& q : quick) {
+			if (a_view.quick & q.bit) {
+				groups |= 1u << q.group;
+			}
+			groupOfBit[static_cast<std::size_t>(std::countr_zero(q.bit))] = q.group;
+		}
+		const auto words = Words(a_view.filter);
+		// A funnel's counts are what is left under the other columns' filters and the box (a data grid's facets): with
+		// Kind = Rack, Filled with counts the racks. Its own group, or the kinds for the Kind funnel, does not count against it.
 		for (const auto& r : a_rows) {
 			a_view.present |= r.tags;
+			const bool    text = words.empty() || MatchesText(r, a_view.filter);
+			const bool    kindOk = a_view.kinds.empty() || std::ranges::any_of(a_view.kinds, [&](const std::string& k) { return core::IEquals(k, r.kind); });
+			std::uint32_t matched = 0;
+			for (const auto& q : quick) {
+				if ((a_view.quick & q.bit) && (r.tags & q.bit)) {
+					matched |= 1u << q.group;
+				}
+			}
+			for (int b = 0; b < 32; ++b) {
+				if (((r.tags >> b) & 1u) == 0) {
+					continue;
+				}
+				const int           g = groupOfBit[static_cast<std::size_t>(b)];
+				const std::uint32_t need = g >= 0 ? groups & ~(1u << g) : groups;
+				a_view.quickCount[static_cast<std::size_t>(b)] += text && kindOk && (matched & need) == need ? 1 : 0;
+			}
 			if (!r.kind.empty()) {
+				const int  add = text && matched == groups ? 1 : 0;
 				const auto it = std::ranges::find_if(a_view.kindList, [&](const auto& k) { return core::IEquals(k.first, r.kind); });
 				if (it == a_view.kindList.end()) {
-					a_view.kindList.emplace_back(r.kind, 1);
+					a_view.kindList.emplace_back(r.kind, add);
 				} else {
-					++it->second;
+					it->second += add;
 				}
 			}
 		}
@@ -422,17 +565,8 @@ namespace dova::editor::ui
 			const bool ao = a.first == "Other", bo = b.first == "Other";  // the catch-all last
 			return ao != bo ? bo : CompareNoCase(a.first, b.first) < 0;
 		});
-		// Quick filters: a row needs one chip that is on in every group that has one on.
-		const auto quick = TableQuickFilters(a_table);
-		std::uint32_t groups = 0;
-		for (const auto& q : quick) {
-			if (a_view.quick & q.bit) {
-				groups |= 1u << q.group;
-			}
-		}
-		const auto words = Words(a_view.filter);
 		if (groups != 0 || !words.empty() || !a_view.kinds.empty()) {
-			std::erase_if(a_rows, [&](const TableRow& a_row) {
+			const auto hidden = [&](const TableRow& a_row) {
 				if (!a_view.kinds.empty() && std::ranges::none_of(a_view.kinds, [&](const std::string& k) { return core::IEquals(k, a_row.kind); })) {
 					return true;
 				}
@@ -443,9 +577,16 @@ namespace dova::editor::ui
 					}
 				}
 				return matched != groups || !MatchesText(a_row, a_view.filter);
-			});
+			};
+			// The selected row an edit took out of the filter stays where it was, muted (HoldSelectedRow).
+			for (auto& r : a_rows) {
+				r.held = r.index == a_view.held && hidden(r);
+			}
+			std::erase_if(a_rows, [&](const TableRow& a_row) { return !a_row.held && hidden(a_row); });
 		}
-		a_view.shown = static_cast<int>(a_rows.size());
+		// The rows the filters keep: a held row (muted, kept while selected) is not one of them, so "0 of 46" and No row
+		// matches read together with it still listed under the line.
+		a_view.shown = static_cast<int>(std::ranges::count_if(a_rows, [](const TableRow& a_row) { return !a_row.held; }));
 		if (a_view.sort.empty()) {
 			return;
 		}
@@ -472,26 +613,223 @@ namespace dova::editor::ui
 		});
 	}
 
-	float FilterBarWidth(const TableView& a_view)
+	void CellText(const char* a_text, ImU32 a_colour)
 	{
-		const auto& t = w::Th();
-		float       width = BoxWidth();
-		if (const auto count = CountText(a_view); !count.empty()) {
-			width += w::TextWidth(count.c_str()) + t.gap;
+		const float  avail = ImGui::GetContentRegionAvail().x;
+		const ImVec2 ts = ImGui::CalcTextSize(a_text);
+		ImGui::PushStyleColor(ImGuiCol_Text, a_colour);
+		if (ts.x <= avail) {
+			ImGui::TextUnformatted(a_text);
+		} else {
+			const ImVec2 p = ImGui::GetCursorScreenPos();
+			ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), p, ImVec2(p.x + avail, p.y + ts.y), p.x + avail, a_text, nullptr, &ts);
+			ImGui::Dummy(ImVec2(avail, ts.y));
 		}
-		return width;
+		ImGui::PopStyleColor();
 	}
 
-	void DrawFilterBar(TableView& a_view, DrawerTable a_table)
+	namespace
+	{
+		int g_revealUntil = -1;  // the frame up to which a selected row out of view scrolls into it (TrackSelectedRow)
+	}
+
+	void TrackSelectedRow(DrawerTable a_table, const std::vector<TableRow>& a_rows, int a_selected, std::size_t a_edits)
+	{
+		static std::pair<int, std::ptrdiff_t> last[static_cast<int>(DrawerTable::Count_)];
+		static std::size_t                    lastEdits[static_cast<int>(DrawerTable::Count_)]{};
+		const auto at = std::ranges::find_if(a_rows, [&](const TableRow& r) { return r.index == a_selected; });
+		const std::pair<int, std::ptrdiff_t> now{ a_selected, at == a_rows.end() ? -1 : at - a_rows.begin() };
+		auto& seen = last[static_cast<int>(a_table)];
+		auto& seenEdits = lastEdits[static_cast<int>(a_table)];
+		// A new selection (or one that was filtered out and is back) is brought into sight, and so is the selected row an
+		// edit moved (its role changed: the sort takes it elsewhere); a sort or a filter that only moves the row leaves the
+		// scroll where the author put it.
+		const bool edited = now.first == seen.first && now.second != seen.second && a_edits != seenEdits;
+		const bool fresh = now.first != seen.first || (seen.second < 0 && now.second >= 0) || edited;
+		seen = now;
+		seenEdits = a_edits;
+		if (fresh && a_selected >= 0 && at != a_rows.end()) {
+			g_revealUntil = ImGui::GetFrameCount() + 2;  // the scroll lands on the next frame
+		}
+	}
+
+	void HoldSelectedRow(TableView& a_view, const std::vector<TableRow>& a_rows, int a_selected)
+	{
+		// Decided when the selection changes: held only if the filters showed it then (a row picked in the view that the
+		// filters hide stays hidden).
+		if (a_selected != a_view.heldFor) {
+			a_view.heldFor = a_selected;
+			const auto at = std::ranges::find_if(a_rows, [&](const TableRow& r) { return r.index == a_selected; });
+			a_view.held = a_selected >= 0 && at != a_rows.end() && !at->held ? a_selected : -1;
+		}
+	}
+
+	void ScrollTopOnNewCell(TableView& a_view, const void* a_cell)
+	{
+		if (a_view.shownFor != a_cell) {
+			a_view.shownFor = a_cell;
+			ImGui::SetScrollY(0.0f);
+		}
+	}
+
+	bool BeginDrawerTable(DrawerTable a_table, const char* a_id, int a_columns, ImGuiTableFlags a_flags)
+	{
+		// Without a scrollbar the table is a scrollbar narrower, so its columns keep the width they have with one (as a
+		// stable gutter): the last frame's state decides, a frame's lag at the most when the bar comes or goes.
+		static bool bar[static_cast<int>(DrawerTable::Count_)]{};
+		bool&       had = bar[static_cast<int>(a_table)];
+		const float sb = ImGui::GetStyle().ScrollbarSize;
+		const float wide = ImGui::GetContentRegionAvail().x;
+		if (!ImGui::BeginTable(a_id, a_columns, a_flags, ImVec2(had || wide <= sb + 1.0f ? 0.0f : std::floor(wide - sb), 0.0f))) {
+			return false;
+		}
+		if (const ImGuiTable* tb = ImGui::GetCurrentTable(); tb && tb->InnerWindow && tb->InnerWindow != tb->OuterWindow) {
+			had = tb->InnerWindow->ScrollbarY;
+		}
+		return true;
+	}
+
+	bool RowSelectable(const char* a_text, bool a_selected, ImGuiSelectableFlags a_flags, const char* a_muted)
+	{
+		const auto&  t = w::Th();
+		const ImVec2 p = ImGui::GetCursorScreenPos();
+		const float  avail = ImGui::GetContentRegionAvail().x;
+		const bool   pressed = ImGui::Selectable("##row", a_selected, a_flags);
+		if (a_selected && ImGui::GetFrameCount() <= g_revealUntil && !ImGui::IsItemVisible()) {
+			ImGui::SetScrollHereY(0.5f);  // it moved under the sort, or was picked in a view: brought into sight
+		}
+		const ImVec2 ts = ImGui::CalcTextSize(a_text);
+		if (a_selected) {
+			// Selected reads apart from hovered: the 2 px bar at the row's left over its full height, as the rail's rows.
+			const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
+			ImGui::GetWindowDrawList()->AddRectFilled(rmin, ImVec2(rmin.x + std::round(2.0f * t.scale), rmax.y), t.accent);
+		}
+		// The word goes when it would leave the name under three font sizes: the name is what the row is.
+		const float  wordW = a_muted && *a_muted ? ImGui::CalcTextSize(a_muted).x + t.gap : 0.0f;
+		const bool   word = wordW > 0.0f && avail - wordW >= std::min(ts.x, 3.0f * ImGui::GetFontSize());
+		const float  room = std::max(0.0f, avail - (word ? wordW : 0.0f));
+		ImDrawList*  dl = ImGui::GetWindowDrawList();
+		ImGui::RenderTextEllipsis(dl, p, ImVec2(p.x + room, p.y + ts.y), p.x + room, a_text, nullptr, &ts);
+		if (word) {
+			dl->AddText(ImVec2(std::floor(p.x + std::min(ts.x, room) + t.gap), p.y), t.muted, a_muted);
+		}
+		return pressed;
+	}
+
+	namespace
+	{
+		// The bar in `a_room`: "N of M" kept while the box can narrow for it (down to 90 px), else the box alone.
+		struct BarLayout
+		{
+			float countW{ 0.0f };  // the count and the gap after it; 0: no count
+			float boxW{ 0.0f };
+		};
+		BarLayout LayoutBar(const TableView& a_view, float a_room)
+		{
+			const auto& t = w::Th();
+			const float least = std::round(90.0f * t.scale);
+			BarLayout   l;
+			if (const auto count = CountText(a_view); !count.empty() && a_room - (w::TextWidth(count.c_str()) + t.gap) >= least) {
+				l.countW = w::TextWidth(count.c_str()) + t.gap;
+			}
+			l.boxW = std::clamp(a_room - l.countW, least, BoxWidth());
+			return l;
+		}
+	}
+
+	float FilterBarWidth(const TableView& a_view, float a_room)
+	{
+		const auto l = LayoutBar(a_view, a_room);
+		return l.countW + l.boxW;
+	}
+
+	std::string FilterSummary(const TableView& a_view, DrawerTable a_table)
+	{
+		std::string out;
+		const auto  add = [&](const std::string& a_part) { out += (out.empty() ? "" : ", ") + a_part; };
+		for (const auto& q : TableQuickFilters(a_table)) {
+			if (a_view.quick & q.bit) {
+				add(q.label);
+			}
+		}
+		for (const auto& k : a_view.kinds) {
+			add(k);
+		}
+		if (const auto words = std::string(a_view.filter); !Words(words).empty()) {
+			add("\"" + words + "\"");
+		}
+		return out;
+	}
+
+	bool AnyFilter(const TableView& a_view)
+	{
+		return a_view.quick != 0 || !a_view.kinds.empty() || !Words(a_view.filter).empty();
+	}
+
+	void ClearFilters(TableView& a_view)
+	{
+		a_view.quick = 0;
+		a_view.kinds.clear();
+		a_view.filter.clear();
+	}
+
+	void DrawFilterBar(TableView& a_view, DrawerTable a_table, float a_room)
 	{
 		const auto& t = w::Th();
 		ImGui::PushID(TableName(a_table));
-		if (const auto count = CountText(a_view); !count.empty()) {
+		const float least = std::round(90.0f * t.scale);
+		if (a_room < least) {
+			// No room for a box (150 % text, a narrow window): a magnifier at the row's end that opens it, in accent while
+			// a filter is on, so the chevron after it stays in the drawer.
+			// The count ("12 of 64") before it while rows are hidden, when the row has room for both.
+			const float       bw = w::PopoverWidth("", w::Icon::Search);
+			const auto        count = CountText(a_view);
+			const float       countW = count.empty() ? 0.0f : ImGui::CalcTextSize(count.c_str()).x + t.gap;
+			const bool        showCount = countW > 0.0f && a_room >= bw + countW;
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, std::floor(a_room - bw - (showCount ? countW : 0.0f))));
+			if (showCount) {
+				ImGui::AlignTextToFramePadding();
+				w::Muted(count.c_str());
+				ImGui::SameLine(0.0f, t.gap);
+			}
+			const std::string tip = a_view.filter.empty() ? std::string("Filter rows") : "Filter rows: " + a_view.filter;
+			if (w::BeginPopover("filterbtn", "", w::Icon::Search, 0, tip.c_str(), nullptr, AnyFilter(a_view))) {
+				if (ImGui::IsWindowAppearing()) {
+					ImGui::SetKeyboardFocusHere();  // the box's text field
+				}
+				w::SearchBox("filter", a_view.filter, "Filter rows", BoxWidth());
+				// The count on the box's row, right-aligned in room kept for the longest it can read: typing never moves
+				// the box or resizes the popover.
+				{
+					ImGui::SameLine(0.0f, t.gap);
+					const auto   shown = CountText(a_view);
+					const float  room = ImGui::CalcTextSize(std::format("{} of {}", a_view.total, a_view.total).c_str()).x;
+					const ImVec2 at = ImGui::GetCursorScreenPos();
+					ImGui::Dummy(ImVec2(room, t.inputH));
+					if (!shown.empty()) {
+						const ImVec2 ts = ImGui::CalcTextSize(shown.c_str());
+						ImGui::GetWindowDrawList()->AddText(ImVec2(std::floor(at.x + room - ts.x), std::floor(at.y + (t.inputH - ts.y) * 0.5f)), t.muted, shown.c_str());
+					}
+				}
+				// The first Esc clears the text, the next closes: the popup sees Esc once the field has let it go.
+				if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive() && a_view.filter.empty()) {
+					ImGui::CloseCurrentPopup();
+				}
+				w::EndPopover();
+			}
+			ImGui::PopID();
+			return;
+		}
+		// Short of room (the Where items go controls share the row): the box narrows for the count, down to 90 px; only
+		// then does the count go (LayoutBar, which FilterBarWidth places by).
+		const auto l = LayoutBar(a_view, a_room);
+		if (l.countW > 0.0f) {
 			ImGui::AlignTextToFramePadding();
-			w::Muted(count.c_str());
+			w::Muted(CountText(a_view).c_str());
 			ImGui::SameLine(0.0f, t.gap);
 		}
-		w::SearchBox("filter", a_view.filter, "Filter rows", BoxWidth());
+		// The magnifier in accent while any filter is on, a column's funnel too: the rows read as filtered from the box.
+		w::SearchBox("filter", a_view.filter, "Filter rows", l.boxW, AnyFilter(a_view));
 		ImGui::PopID();
 	}
 

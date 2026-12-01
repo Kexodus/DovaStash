@@ -42,7 +42,7 @@
       </div>
       <div>
         <h2>The homes in the pictures</h2>
-        <p>Whitepeak Tower, Aldamar and Lakeview Manor, in a load order of about 300 plugins. Your homes and numbers will differ; the steps are the same.</p>
+        <p>Whitepeak Tower, Aldamar and Lakeview Manor (and one chest from Legacy of the Dragonborn), in a load order of about 1,900 plugins. Your homes and numbers will differ; the steps are the same.</p>
       </div>
     </div>
   </div>
@@ -57,7 +57,7 @@
     <div class="how">
       <div class="step"><div class="ic" data-icon="any_home" data-px="76"></div><h3>Open a home</h3><p>Every home of your load order, under the mod that adds it.</p></div>
       <div class="arrow"><svg width="54" height="12" viewBox="0 0 54 12"><path d="M0 6 H52 M46 1 L52 6 L46 11"/></svg></div>
-      <div class="step"><div class="ic" data-icon="chest" data-px="76"></div><h3>Set up the chests</h3><p>Click it in 3D or on the plan: master, categories, or ignored.</p></div>
+      <div class="step"><div class="ic" data-icon="chest" data-px="76"></div><h3>Set up the chests</h3><p>Click it in 3D or on the plan and pick its role: master, sorted, off-limits.</p></div>
       <div class="arrow"><svg width="54" height="12" viewBox="0 0 54 12"><path d="M0 6 H52 M46 1 L52 6 L46 11"/></svg></div>
       <div class="step"><div class="ic" data-icon="templates" data-px="76"></div><h3>Check and save</h3><p>The same checks the game runs, then one file in its own mod.</p></div>
     </div>
@@ -70,7 +70,7 @@
         <ul>
           <li>which container is the <b>master</b>, where anything without a place goes,</li>
           <li>which <b>categories</b> each other container takes (potions, ingots, books&hellip;),</li>
-          <li>which containers to <b>ignore</b> (ones that respawn or belong to someone),</li>
+          <li>which containers are <b>off-limits</b> (ones that respawn or belong to someone),</li>
           <li>which racks, mannequins and shelves to fill.</li>
         </ul>
       </div>
@@ -130,13 +130,13 @@
     <p class="lede">Everything happens in one window: your homes on the left, the home in the middle, its details on the right. Before you open a home, the middle shows the start panel.</p>
     <figure data-fig="start"></figure>
     <ol class="legend">
-      <li><b>Title row.</b> <span class="ui">&equiv;</span> menu, the home you have open, <span class="ui">3D | Plan</span>, <span class="ui">Draft</span>, <span class="ui">Save</span> and <span class="ui">&#9881;</span> Setup (MO2 folder, profile, author).</li>
+      <li><b>Title row.</b> <span class="ui">&equiv;</span> menu, the home you have open, <span class="ui">Draft</span> and <span class="ui">&#9881;</span> Setup (MO2 folder, profile, author). With a home open, <span class="ui">3D | Plan</span> and <span class="ui">Save</span> join them.</li>
       <li><b>Homes rail.</b> Every home of your load order, under its mod (chapter 04).</li>
       <li><b>Start panel.</b> Your setup, how many homes have a template, and three ways in: <span class="ui">Open a home</span>, <span class="ui">Draft all homes</span>, <span class="ui">Open a template&hellip;</span></li>
       <li><b>Inspector.</b> <span class="ui">Selection</span>, <span class="ui">Template</span>, <span class="ui">Draft</span> and <span class="ui">Checks</span> for the open home.</li>
       <li><b>Status row.</b> Home and cell, errors and warnings, what is loading, and one useful key.</li>
     </ol>
-    <p class="small">With a home open, a drawer under it holds the wide tables (<span class="ui">Containers</span>, <span class="ui">Displays</span>, <span class="ui">Doors</span>, <span class="ui">Where items go</span>), and <kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, home or container by typing. Click the emblem for the start panel again: <span class="ui">In progress</span> lists each home you opened, with its stage. Click one to carry on.</p>
+    <p class="small">With a home open, a drawer under the view holds the wide tables (<span class="ui">Containers</span>, <span class="ui">Displays</span>, <span class="ui">Doors</span>, <span class="ui">Where items go</span>), and <kbd>Ctrl</kbd> <kbd>K</kbd> finds any command, home or container by typing. Click the emblem for the start panel again: <span class="ui">In progress</span> lists each home you opened, with its stage. Click one to carry on.</p>
 
     <h2>Stages</h2>
     <div class="stages">
@@ -163,8 +163,8 @@
         <ol class="legend one">
       <li><b>Search.</b> Part of the home or mod name, a plugin, or the Nexus id (<code>92177</code> is Whitepeak Tower).</li>
       <li><b>Filter</b>: only homes without a template, only enabled mods, and more. A number shows how many are on.</li>
-      <li><b>The mod</b> with its Nexus id.</li>
-      <li><b>The home</b>: its chests and displays, and a chip: <i>none</i>, <i>shipped</i>, <i>yours</i>, <i>drafted</i> or <i>saved</i>. Click it to open it.</li>
+      <li><b>The mod</b>; hover it for its Nexus id.</li>
+      <li><b>The home</b>: its chests and displays, and its status, a dot and a word: <i>shipped</i>, <i>yours</i>, <i>auto-draft</i>, <i>draft</i>, <i>rebuilt</i> (a loaded mod rebuilds it) or <i>none</i>. Click it to open it.</li>
       <li><b>All cells&hellip;</b> of this mod, for a home that is not listed (right-click a mod group; a link under the open home's group).</li>
       <li><b>Rescan</b> (<kbd>F5</kbd>) and what the last scan read.</li>
         </ol>
@@ -196,15 +196,15 @@
     <figure data-fig="view3d"></figure>
     <ol class="legend">
       <li><b>The home.</b> Hover anything to see its name; click to select it.</li>
-      <li><b>Inspector.</b> With nothing selected: <span class="ui">Make the nearest chest the master</span>, <span class="ui">Draft this home</span>, <span class="ui">Open the containers list</span>.</li>
-      <li><b>Hint line</b>: the controls for the mode you are in.</li>
-      <li><b>Select</b> picks what a template can use; <kbd>S</kbd> lets it pick anything. <b>Paint</b>: chapter 07.</li>
-      <li><b>Layers</b> (<kbd>L</kbd>). Hide structure, people, disabled upgrades or effects. <b>Height cut</b> shows one floor of a tower.</li>
-      <li><b>Colours</b> (chapter 10) and <b>Camera</b>: <b>Overview</b> (<kbd>Home</kbd>), <b>Frame</b> (<kbd>F</kbd>), speed, light.</li>
+      <li><b>Inspector.</b> With nothing selected it says how to select, and offers the one step the template still lacks: <span class="ui">Use the nearest chest</span> when it has no master, <span class="ui">Open the draft</span> when nothing takes a category.</li>
+      <li><b>Hint line</b>: the controls for the moment.</li>
+      <li><b>Layers</b> (<kbd>L</kbd>). Hide structure, people, disabled upgrades or effects. <b>Height cut</b> shows one floor of a tower. The whole home is drawn at first; untick <b>Roof</b> to see an interior's rooms from above.</li>
+      <li><b>Colours</b> (chapter 10), <i>by category</i> from the start, and <b>Camera</b>: <b>Overview</b> (<kbd>Home</kbd>), <b>Frame</b> (<kbd>F</kbd>), speed, light.</li>
+      <li><b>Pick anything</b> (<kbd>P</kbd>): clicks pick walls and clutter too, not only what a template can use.</li>
       <li><b>3D | Plan</b> (<kbd>1</kbd> <kbd>2</kbd>), in the title row.</li>
     </ol>
     <div class="note"><span class="k">What the colours mean</span>
-      <p>Things you cannot see in game but a template can use, such as hidden chests and rack triggers, are drawn as see-through boxes: green containers, red respawning containers, blue weapon racks, magenta mannequins, orange plaques and cases, yellow doors, lavender furniture. A gray checker is a texture the editor could not find; it does not matter for the template.</p>
+      <p>Things you cannot see in game but a template can use, such as hidden chests and rack triggers, are drawn as see-through boxes: green containers, red respawning containers, blue weapon racks, magenta mannequins, orange plaques and cases, light gray doors, lavender furniture, gray people. A gray checker is a texture the editor could not find; it does not matter for the template.</p>
     </div>
   </div>
 </section>
@@ -216,11 +216,10 @@
     <p class="lede">Press <span class="ui">Plan</span> in the title row (<kbd>2</kbd>). The plan draws every object's footprint from above, north up. It is the fastest way to find a room or pick something that is hard to reach in 3D. Plan and 3D view share one selection.</p>
     <figure data-fig="plan"></figure>
     <ol class="legend">
-      <li><b>Select</b> and <b>Paint</b>, as in the 3D view.</li>
       <li><b>Layers</b>: as in 3D, effects and triggers off at first, and <b>Height cut</b>: the lowest and highest heights shown. Narrow it to see one floor.</li>
       <li><b>Colours</b> and <b>Camera</b>, as in the 3D view. <kbd>Home</kbd> fits the whole home in view.</li>
       <li><b>The selection</b>, marked on the plan.</li>
-      <li><b>Scale bar</b>, in game units.</li>
+      <li><b>Scale bar</b>, in metres.</li>
       <li><b>North.</b></li>
     </ol>
     <div class="cols">
@@ -228,7 +227,7 @@
         <h2>On the plan</h2>
         <ul>
           <li>Mouse wheel zooms, right or middle drag pans.</li>
-          <li>Left click selects, left drag draws a box. Press <kbd>S</kbd> to make left drag pan instead.</li>
+          <li>Left click selects, left drag draws a box. Press <kbd>P</kbd> to make left drag pan instead.</li>
           <li>Hover a footprint to see its name.</li>
         </ul>
       </div>
@@ -243,23 +242,30 @@
 <!-- ================================================================== 9 containers -->
 <section class="page">
   <div class="body">
-    <header class="chapter-head" data-no="06" data-title="Setting up containers" data-sub="Master, categories, ignore, notes"></header>
-    <p class="lede">Click a container in 3D, on the plan or in the drawer's <span class="ui">Containers</span> tab. The inspector's <span class="ui">Selection</span> panel shows what it is, its reference and base object, then, under <span class="ui">Role</span>, its job in the template.</p>
+    <header class="chapter-head" data-no="06" data-title="Setting up containers" data-sub="Role, categories, label, notes"></header>
+    <p class="lede">Click a container in 3D, on the plan or in the drawer's <span class="ui">Containers</span> tab. The inspector's <span class="ui">Selection</span> panel shows its picture, name and kind, then its <span class="ui">Role</span> in the template, then what that role needs.</p>
     <figure data-fig="select3d"></figure>
     <div class="cols wide-right">
       <figure data-fig="rolePane"></figure>
       <div>
         <ol class="legend one">
-          <li><b>Make master</b>: this container takes everything without a place of its own, and is the hotkey&rsquo;s target. A home has one master; the old one becomes a plain container.</li>
+          <li><b>Role</b>: one choice, with a line under each that says what it does (below).</li>
+          <li><b>Categories</b> it takes. <span class="ui">Add a category</span> lists them by name, the id muted at the right, the ones it has ticked. Type to filter; <kbd>Enter</kbd> adds the first match. <span class="ui">&times;</span> on a chip removes one.</li>
           <li><b>Label</b>: the name players see. It starts as the game's name.</li>
-          <li><b>Ignored</b>: Dova Stash never uses it.</li>
-          <li><b>Categories</b> it takes. <span class="ui">+ add</span> opens the category tree; <span class="ui">&times;</span> on a chip removes one.</li>
           <li><b>Note</b> for people who read the file.</li>
-          <li><b>Remove from the template</b>: it is no longer listed (unlisted containers stay unused).</li>
+          <li><b>Record details</b>, folded: reference, base object, mesh, scripts.</li>
         </ol>
+        <table class="t" style="margin-top:12px">
+          <tr><td>Sorted</td><td>Takes the categories below.</td></tr>
+          <tr><td>Master</td><td>Takes what has no place of its own; the hotkey's chest. A home has one: the old master goes back to what it was.</td></tr>
+          <tr><td>Area master</td><td>Only in a joined cell: the master for this area, while the home's is out of reach.</td></tr>
+          <tr><td>Sell chest</td><td>What lands here is sold when the player says so.</td></tr>
+          <tr><td>Off-limits</td><td>Never used, not even by learning.</td></tr>
+          <tr><td>Not listed</td><td>Left to the player: learning can still use it.</td></tr>
+        </table>
       </div>
     </div>
-    <div class="note"><span class="k">Choosing the master</span><p>Pick a large chest near the front door that never respawns. It is the home&rsquo;s inbox: whatever has no container of its own ends up there. The master&rsquo;s role shows a <i>master</i> chip and offers <span class="ui">Not the master</span>.</p></div>
+    <div class="note"><span class="k">Choosing the master</span><p>Pick a large chest near the front door that never respawns. It is the home&rsquo;s inbox: whatever has no container of its own ends up there. Switch a role and back, and its label, categories and note come back.</p></div>
   </div>
 </section>
 
@@ -269,24 +275,24 @@
     <h2>Categories</h2>
     <p>Categories come from Dova Stash's category files, the same ones the game uses. They form a tree: <code>alchemy.potions</code>, <code>misc.ores_ingots</code>, <code>weapons.staves</code>. A name ending in <code>.*</code> takes the whole group, so <code>weapons.*</code> takes every weapon. When two containers take the same items, the more exact category wins.</p>
 
-    <h2>Ignore what is not safe</h2>
+    <h2>Make what is not safe off-limits</h2>
     <div class="cols wide-right">
       <figure data-fig="ignored"></figure>
       <div>
         <ol class="legend one">
-          <li><b>Respawns.</b> Containers that reset lose what you put in them. The editor marks them <i>respawns</i> (red in the 3D view and on the plan) and never makes one the master.</li>
-          <li><b>Ignored</b> is ticked.</li>
+          <li><b>Respawns.</b> Containers that reset lose what you put in them. The editor marks them <i>respawns</i> (red in the 3D view and on the plan) and greys <i>Sorted</i>, <i>Master</i>, <i>Area master</i> and <i>Sell chest</i>; hover one for why.</li>
+          <li><b>Off-limits</b> is the role.</li>
           <li><b>The reason</b> goes in the note, so other players know why.</li>
         </ol>
-        <p style="margin-top:12px">Ignore containers that respawn, belong to someone else, or disappear with a house upgrade. The draft (chapter 09) does this for you and writes the reason.</p>
+        <p style="margin-top:12px">Make containers off-limits when they respawn, belong to someone else, or disappear with a house upgrade. The draft (chapter 09) does this for you and writes the reason.</p>
       </div>
     </div>
 
     <h2>Every container in one table: the drawer</h2>
     <figure data-fig="containers"></figure>
     <ol class="legend">
-      <li><b>Role</b>: its categories, <i>no categories</i>, <i>ignored</i> or <i>not listed</i>.</li>
-      <li><b>Reference</b>. Click a row to select it; double-click to look at it in 3D. Hidden chests you cannot click are reachable here. Click a header to sort by that column (<kbd>Shift</kbd>: add one); the chips and <span class="ui">Filter rows</span> box at the tab row's right narrow the list (<i>Ignored</i>, <i>Respawning</i>, a <i>Kind</i> such as sack).</li>
+      <li><b>Role</b>: its categories, <i>master</i>, <i>sell chest</i>, <i>off-limits</i>, <i>not listed</i> or <i>no categories</i>.</li>
+      <li><b>Reference</b>. Click a row to select it; double-click to look at it in 3D. Hidden chests you cannot click are reachable here. Click a header to sort by that column (<kbd>Shift</kbd>: add one). A funnel in a header filters by that column (<i>Kind</i> such as sack, <i>Role</i>, <i>Notes</i>: respawning); the <span class="ui">Filter rows</span> box at the tab row's right finds any text.</li>
     </ol>
     <div class="note"><span class="k">Good to know</span><p>A container with no categories still matters: it stays empty, and its items go to the master. In <span class="ui">Where items go</span> (chapter 10) it shows as <i>receives nothing</i>. <kbd>Ctrl</kbd> <kbd>2</kbd> opens or folds the drawer; drag its top edge to make it taller.</p></div>
   </div>
@@ -295,27 +301,9 @@
 <!-- ================================================================== 11 faster editing -->
 <section class="page">
   <div class="body">
-    <header class="chapter-head" data-no="07" data-title="Faster editing" data-sub="Paint mode, multi-select, undo and redo"></header>
-    <h2>Paint mode</h2>
-    <p>Press <kbd>P</kbd> (or <span class="ui">Paint</span> in the toolbar), pick a category, then click containers, racks and mannequins to give it to them. Click again to take it away. The master, respawning and ignored containers tell you why they cannot be painted.</p>
-    <figure data-fig="paint"></figure>
-    <ol class="legend">
-      <li><b>Paint</b> on: the paint bar, with the category to paint, <span class="ui">Pick another</span> and <span class="ui">Done</span>.</li>
-      <li><b>By category</b> colours; the key is under <span class="ui">Colours</span>.</li>
-      <li><b>Click a container</b> to give it the category; click again to take it away.</li>
-      <li><b>Hint line</b>: what a click does now. <kbd>P</kbd> or <kbd>S</kbd> stops painting.</li>
-    </ol>
-    <div class="note"><span class="k">Tip</span><p>Paint a room at a time: narrow <span class="ui">Layers</span> &rsaquo; <span class="ui">Height cut</span> to one floor, pick a category, and click every chest that should take it. Painted containers change colour at once, so you see what is left. While painting, <kbd>Ctrl</kbd> <kbd>K</kbd> and a few letters pick the next category.</p></div>
-    <h2>Undo and redo</h2>
-    <p>Every change to the template can be undone: <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes, <kbd>Ctrl</kbd> <kbd>Y</kbd> (or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>) redoes, or use <span class="ui">Undo</span> and <span class="ui">Redo</span> in the <span class="ui">&equiv;</span> menu. A text field counts as one step once you leave it. The editor keeps 200 steps, also while you move between the home's cells.</p>
-  </div>
-</section>
-
-<!-- ================================================================== 12 multi-select -->
-<section class="page" data-chapter="Faster editing">
-  <div class="body">
+    <header class="chapter-head" data-no="07" data-title="Faster editing" data-sub="Multi-select, undo and redo"></header>
     <h2>Multi-select</h2>
-    <p><kbd>Ctrl</kbd> + click adds or removes one object, in 3D, on the plan or in the drawer's tables. Drag a box to select every container and display inside it (hold <kbd>Ctrl</kbd> to add). <kbd>Esc</kbd> clears the selection; <kbd>Delete</kbd> takes it out of the template.</p>
+    <p><kbd>Ctrl</kbd> + click adds or removes one object, in 3D, on the plan or in the drawer's tables. Drag a box to select every container and display inside it (hold <kbd>Ctrl</kbd> to add). <kbd>Esc</kbd> clears the selection; <kbd>Delete</kbd> takes it out of the template (it asks when there is more than one).</p>
     <div class="cols">
       <figure data-fig="multi3d"></figure>
       <figure data-fig="multiPane"></figure>
@@ -323,14 +311,17 @@
     <ol class="legend">
       <li><b>Three sacks</b>, each in its own frame.</li>
       <li><b>How many</b> are selected, by kind.</li>
-      <li><b>Categories of the selection</b>, with how many have each (1 of 3). <span class="ui">x</span> takes it from all.</li>
+      <li><b>Categories of the selection</b>, with how many have each (1 of 3); these sacks have none yet. <span class="ui">&times;</span> takes one from all.</li>
       <li><b>Give all of them</b> a category, or <span class="ui">Clear their categories</span>.</li>
-      <li><b>Ignore all</b> or <b>Use all</b>.</li>
+      <li><b>Role</b>: <span class="ui">All off-limits</span>, or <span class="ui">All sorted</span> again (a respawning one stays off-limits).</li>
       <li><b>One note</b> for all of them (<span class="ui">Set on all</span>).</li>
       <li><b>Clear the selection</b> (<kbd>Esc</kbd>).</li>
     </ol>
+    <div class="note"><span class="k">Tip</span><p>Set up a room at a time: narrow <span class="ui">Layers</span> &rsaquo; <span class="ui">Height cut</span> to one floor, drag a box over the sacks, and <span class="ui">Give all of them</span> <code>alchemy.ingredients</code>. With colours <i>by category</i> they change colour at once, so you see what is left.</p></div>
+    <h2>Undo and redo</h2>
+    <p>Every change to the template can be undone: <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes, <kbd>Ctrl</kbd> <kbd>Y</kbd> (or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>) redoes, or use <span class="ui">Undo</span> and <span class="ui">Redo</span> in the <span class="ui">&equiv;</span> menu. A text field counts as one step once you leave it. The editor keeps 200 steps, also while you move between the home's cells. Undo back to the start and the unsaved dot goes.</p>
     <h2>Unsaved changes</h2>
-    <p>While a template has changes that are not saved, a dot follows the home's name in the title row, in the status row and in the rail, and the chip next to its name reads <i>draft</i>. Opening another home keeps them: the dot stays on its row until you save. Closing the window asks first.</p>
+    <p>While a template has changes that are not saved, a dot follows the home's name in the title row, in the status row and in the rail, and the word next to its name reads <i>draft</i>. Opening another home keeps its draft: the dot stays on its row until you save. A template you opened from a file asks first: <span class="ui">Save and open</span>, <span class="ui">Drop the changes</span> or <span class="ui">Keep editing</span>. Closing the window asks too.</p>
   </div>
 </section>
 
@@ -338,13 +329,13 @@
 <section class="page">
   <div class="body">
     <header class="chapter-head" data-no="08" data-title="Displays" data-sub="Racks, mannequins, plaques and bookshelves"></header>
-    <p class="lede">Racks, mannequins, plaques, display cases and bookshelves are <b>displays</b>. Dova Stash fills the ones the template uses with your best gear. Nothing is ever taken off a display.</p>
+    <p class="lede">Racks, mannequins, plaques, display cases and bookshelves are <b>displays</b>. Dova Stash fills the ones whose role is <i>Filled</i> with your best gear. Nothing is ever taken off a display.</p>
     <figure data-fig="mannequin"></figure>
     <ol class="legend">
       <li><b>The mannequin</b>, selected.</li>
       <li><b>Rack triggers</b>, drawn as blue see-through boxes so you can click them.</li>
-      <li><b>Display: mannequin</b> and the script that makes it one.</li>
-      <li><b>Use this display</b>: Dova Stash fills it. Untick to leave it alone.</li>
+      <li><b>Mannequin</b>: its name, which here is also its kind. The script that makes it one is under <span class="ui">Record details</span>.</li>
+      <li><b>Role</b>: <i>Filled</i>, Dova Stash puts the best fitting things on it, or <i>Not used</i>, left alone.</li>
       <li><b>Armor set</b>: <i>Auto</i> wears your most complete set; pick one (type to search every set of your load order) and it wears only that set, filling up as you get its pieces.</li>
       <li><b>Categories</b>, for <i>Auto</i> only. Empty: any set.</li>
     </ol>
@@ -355,15 +346,15 @@
       </div>
       <div>
         <ol class="legend one">
-          <li><b>Kind</b> of rack: any weapon, no daggers or bows, daggers, or a shield.</li>
-          <li><b>Use this display.</b></li>
-          <li><b>Categories</b>: <code>armor.shields</code> here; a bow rack could take <code>weapons.bows</code>.</li>
-          <li><b>Empty</b> means any weapon that fits the rack.</li>
+          <li><b>Kind</b> of rack, under its name: any weapon, no daggers or bows, daggers, or a shield.</li>
+          <li><b>Filled</b>: its role.</li>
+          <li><b>Categories</b>: <i>Shields</i> (<code>armor.shields</code>) here; a bow rack could take <code>weapons.bows</code>.</li>
+          <li><b>Add a category</b>. With none, any weapon that fits the rack goes up.</li>
         </ol>
         <h3>Plaques and display cases</h3>
         <p class="small">Each keeps what its own script was made for, such as a dragon priest mask. The editor lists those items for you.</p>
         <h3>Bookshelves</h3>
-        <p class="small">Listed in the drawer's <span class="ui">Displays</span> tab with the racks and plaques. Give one categories (skill books, spell tomes, notes) or leave it empty for the books most worth showing.</p>
+        <p class="small">Listed in the drawer's <span class="ui">Displays</span> tab with the racks and plaques; its <span class="ui">Filled with</span> column shows the categories, <i>best fit</i> or <i>not used</i>. Give one categories (skill books, spell tomes, notes) or leave it empty for the books most worth showing.</p>
       </div>
     </div>
   </div>
@@ -380,13 +371,13 @@
         <ol class="legend one">
       <li><b>Accept all</b>, <b>Reject the weak ones</b> (under 50%), <b>Draft again</b> (from the home's plugins).</li>
       <li><b>The master</b> and why it was chosen. Hover it for the whole reason and the next best.</li>
-      <li><b>Suggested categories</b> per container, as chips with a confidence. Click a chip to accept or reject it; hover it to read its reason. Click a container's name to find it in the view.</li>
+      <li><b>Suggested categories</b> per container, as chips with a confidence. Click a chip to accept or reject it; an accepted one shows a check. Hover it to read its reason. Click a container's name to find it in the view.</li>
       <li><b>How many</b> containers got a suggestion. <b>Displays</b> the draft uses are folded at the end; problems are in the <span class="ui">Checks</span> panel.</li>
         </ol>
       </div>
     </div>
     <h2>Colours and confidence</h2>
-    <p><b>Green</b>: the container's name says so. <b>Yellow</b>: a crafting station or items nearby. <b>Orange</b>: a weaker hint, such as the kind of furniture. The number is the confidence. Each category goes to one container and is accepted from 50%; the chips left off are the alternatives (<i>Potion Basket has it with 93%</i>).</p>
+    <p>The colour is the confidence, and the key is under the <span class="ui">Containers</span> head. <b>Green</b>, 75% and up: usually the container's name says so. <b>Yellow</b>, 50 to 74%: a crafting station or items nearby. <b>Orange</b>, under 50%: a weaker hint, such as the kind of furniture. Each category goes to one container and is accepted from 50%; the chips left off are the alternatives (<i>Potion Basket has it with 93%</i>).</p>
     <p>The Draft panel works on the template itself: a chip you accept is a category of that container at once, in the <span class="ui">Selection</span> panel, the checks and <span class="ui">Where items go</span>. <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back.</p>
   </div>
 </section>
@@ -401,8 +392,8 @@
         <p class="small"><kbd>Ctrl</kbd> <kbd>D</kbd> (or <span class="ui">Draft all homes</span> in the <span class="ui">Draft</span> menu, or on the start panel) drafts every home of your load order at once. The status row shows the progress; you can keep working.</p>
         <ol class="legend one">
           <li><b>Search and filter</b>: <span class="ui">Only homes without a template</span> finds the ones still to do.</li>
-          <li><b>Save N drafts&hellip;</b> saves every draft of a home without a template at once, after one question, as <i>auto-drafts</i>: it never overwrites a template someone made, and saving one yourself makes it yours. In game an auto-draft is offered only where no template someone made fits.</li>
-          <li><b>Every home</b> with its chip: <i>drafted</i> once it has a draft. Open one to review it in the <span class="ui">Draft</span> panel.</li>
+          <li><b>Save all&hellip;</b> in the banner (or <span class="ui">Save N drafts&hellip;</span> in the <span class="ui">Draft</span> menu) saves every draft of a home without a template at once, after one question, as <i>auto-drafts</i>: it never overwrites a template someone made, and saving one yourself makes it yours. In game an auto-draft is offered only where no template someone made fits.</li>
+          <li><b>Every home</b> with its status: <i>draft</i> once it has a draft. Open one to review it in the <span class="ui">Draft</span> panel.</li>
         </ol>
       </div>
     </div>
@@ -425,7 +416,7 @@
     <h2>Reviewing a draft</h2>
     <ol class="steps">
       <li>Open the home from the rail and pick the <span class="ui">Draft</span> panel.</li>
-      <li>Read the master and its reason. If it is wrong, select another container and press <span class="ui">Make master</span>.</li>
+      <li>Read the master and its reason. If it is wrong, select another container and pick <span class="ui">Master</span> in its <span class="ui">Role</span> list.</li>
       <li>Go down the containers. Click the chips that fit on, the others off. <span class="ui">Reject the weak ones</span> clears the low ones in one go.</li>
       <li>Finish in the same window: rename labels, set up displays, check <span class="ui">Where items go</span>.</li>
       <li>Press <span class="ui">Save</span> (<kbd>Ctrl</kbd> <kbd>S</kbd>). Or review several homes and save them all with <span class="ui">Save N drafts&hellip;</span> (homes without a template only): each keeps its draft while you open the next.</li>
@@ -443,11 +434,10 @@
     <ol class="legend">
       <li><b>Sample</b>: <i>Typical haul</i>, <i>One category</i>, or <i>Every item in the load order</i>.</li>
       <li><b>Run again</b> (<kbd>R</kbd>).</li>
-      <li><b>Colours</b> for the 3D view and the plan: <span class="ui">By fill</span>, <span class="ui">By category</span>.</li>
       <li><b>Summary</b>: how much goes to containers, the master and displays.</li>
       <li><b>The master</b>: what has no other place. Here, nothing.</li>
       <li><b>Fill</b> and item counts, per category.</li>
-      <li><b>Receives nothing</b>, and why: give it categories or ignore it. The <i>Receives nothing</i> chip at the tab row's right shows only these; a header click sorts by any column.</li>
+      <li><b>Receive nothing</b>: how many containers get no items; each one's row says why. Give them categories or make them off-limits. The <i>Fill</i> column's funnel shows only these (<i>Receives nothing</i>); a header click sorts by any column.</li>
     </ol>
     <h2>Samples</h2>
     <table class="t">
@@ -478,10 +468,10 @@
           <li><b>The master</b>, in magenta.</li>
         </ol>
         <h3>By category</h3>
-        <p>Press <span class="ui">By category</span> (<kbd>C</kbd>) to colour each container by its first category instead, one hue per group: you see at a glance where the alchemy, the weapons and the materials live.</p>
+        <p>The view starts <span class="ui">By category</span> (<kbd>C</kbd>): each container takes the colour of its first category, one hue per group, so you see at a glance where the alchemy, the weapons and the materials live.</p>
+        <figure data-fig="catLegend"></figure>
       </div>
     </div>
-    <figure data-fig="catLegend"></figure>
   </div>
 </section>
 
@@ -494,7 +484,7 @@
     <ol class="legend">
       <li><b>Double-click</b> a row to open the cell behind the door (a click selects the door). The template comes along; <span class="ui">Back</span> (&lsaquo; in the title row) returns.</li>
       <li><b>In the home</b>: tick to make that cell part of this home.</li>
-      <li><b>Where it leads</b>: another interior, or the exterior cells around the home.</li>
+      <li><b>Leads to</b>, by the names players see: another interior (<i>Lakeview Manor, Cellar</i>) or the exterior cells around the home (<i>Skyrim (-3, -18)</i>). A joined area's label comes first (<i>Grounds: Skyrim (-3, -18)</i>).</li>
     </ol>
     <div class="cols">
       <div>
@@ -507,14 +497,14 @@
       </div>
       <div>
         <h2>One file per home</h2>
-        <p>However many cells, the home is saved as one template. Its cells are listed in the <span class="ui">Template</span> panel with their names (<i>Cellar</i>, <i>Grounds</i>), which players see in game; &times; takes one out.</p>
+        <p>However many cells, the home is saved as one template. Its cells are listed in the <span class="ui">Template</span> panel with their names (<i>Cellar</i>, <i>Grounds</i>), which players see in game. <span class="ui">Take this area out of the home</span>, under each, takes one out.</p>
         <p>Exteriors open with their terrain and the cells around them, so you can find the forge outside.</p>
       </div>
     </div>
     <figure data-fig="draftsCells"></figure>
     <ol class="legend">
       <li><b>The shipped template</b> and how far the draft agrees with it.</li>
-      <li><b>Containers of every cell</b>, 348 over the two. One in another cell says so; click it to open that cell.</li>
+      <li><b>Containers of every cell</b>, 356 over the three. One in another cell says so; click it to open that cell.</li>
     </ol>
   </div>
 </section>
@@ -528,26 +518,20 @@
       <div>
         <figure data-fig="template"></figure>
         <figure data-fig="templateSave"></figure>
-      </div>
-      <div>
-        <ol class="legend one">
-          <li><b>Name, Author, Version, Priority, Note.</b> Your author name is remembered. Above them, <span class="ui">This home's templates</span> lists every template the home has (shipped, yours, other authors'), the open one marked; click another to open it.</li>
-          <li><b>Summary</b>: master, containers with categories, ignored, displays, plugins required.</li>
-          <li><b>Cells</b> of the home.</li>
-          <li><b>Keep rules</b> for this home: what players always or never keep on them, and how many of a category. None: their own rules apply.</li>
-          <li><b>Save</b> (<kbd>Ctrl</kbd> <kbd>S</kbd>) into the Templates mod (<span class="ui">Save to</span>, above the footer, picks another), <b>Save as&hellip;</b> a copy anywhere, <b>Copy JSON</b>.</li>
-        </ol>
-        <p class="small"><b>Checks</b> lists the problems, errors first: click one to select the object. Fix every error before you share; <span class="ui">Save</span> waits until there are none. Under <span class="ui">Still to do</span> it lists what the template lacks, such as containers without a role.</p>
-      </div>
-    </div>
-    <div class="cols">
-      <div>
         <h2>Where it goes</h2>
         <p>Into a mod of its own, <b>Dova Stash Templates</b>, created when missing:</p>
         <p><span class="path">mods\Dova Stash Templates\SKSE\Plugins\DovaStash\Templates\&lt;Home&gt;\&lt;Author&gt;.json</span></p>
         <p>Never MO2's overwrite folder, so cleaning overwrite cannot delete it.</p>
       </div>
       <div>
+        <ol class="legend one">
+          <li><b>Name, Author, Version, Priority, Note.</b> Your author name is remembered. Above them, when the home has more than one, <span class="ui">This home's templates</span> lists them (shipped, yours, other authors'), the open one marked; click another to open it.</li>
+          <li><b>Summary</b>: master, containers with categories, off-limits, displays, plugins required. <b>Conflicts</b>: mods that rebuild this home; the template is not offered while one is loaded.</li>
+          <li><b>Areas</b>: the home's cells, each with the name players see, where its leftovers go, and <span class="ui">Take this area out of the home</span>.</li>
+          <li><b>Keep rules</b> for this home: what players always or never keep on them, and quotas, how many of a category (<i>Restock</i> also tops them up to that many). None: their own rules apply.</li>
+          <li><b>Save to</b>: the mod <span class="ui">Save</span> writes into, its path in the tooltip. <span class="ui">Save</span> is the title row's (<kbd>Ctrl</kbd> <kbd>S</kbd>); <span class="ui">Save as&hellip;</span> a copy anywhere and <span class="ui">Copy JSON</span> are in the <span class="ui">&equiv;</span> menu.</li>
+        </ol>
+        <p class="small"><b>Checks</b> lists the problems, errors first: click one to select the object. Fix every error before you share; <span class="ui">Save</span> waits until there are none. Under <span class="ui">Still to do</span> it lists what the template lacks, such as containers without a role.</p>
         <h2>Then</h2>
         <ol class="steps">
           <li>In MO2, press <kbd>F5</kbd> and enable <span class="ui">Dova Stash Templates</span> (first save only).</li>
@@ -570,8 +554,8 @@
       <div><h3>I cannot click a chest.</h3><p>It may be hidden or behind a wall. Select it in the drawer's <span class="ui">Containers</span> tab, or turn off <span class="ui">Structure</span> under <span class="ui">Layers</span>.</p></div>
       <div><h3>Where is that button?</h3><p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> and type what you want: a command, a home, a container.</p></div>
       <div><h3>Some surfaces are a gray checker.</h3><p>The editor could not find that texture. It does not affect the template.</p></div>
-      <div><h3>Make master is grayed out.</h3><p>That container respawns. Its contents can vanish, so it can never be the master; ignore it.</p></div>
-      <div><h3>A container &ldquo;receives nothing&rdquo;.</h3><p>It has no categories, or none of the sample matches them. Give it categories, or ignore it.</p></div>
+      <div><h3>Master is greyed out in the Role list.</h3><p>That container respawns: what is stored there can disappear, so it can never be the master. Hover the choice for the reason, and make it <i>Off-limits</i>.</p></div>
+      <div><h3>A container &ldquo;receives nothing&rdquo;.</h3><p>It has no categories, or none of the sample matches them. Give it categories, or make it <i>Off-limits</i>.</p></div>
       <div><h3>My template does not show up in game.</h3><p>Press <kbd>F5</kbd> in MO2 and enable <span class="ui">Dova Stash Templates</span>. Then fix any errors in its <span class="ui">Checks</span> panel.</p></div>
       <div><h3>I saved over a template by mistake.</h3><p>The old file is next to it as a <span class="path">.bak</span>. Rename it back to <span class="path">.json</span>.</p></div>
       <div><h3>Can it break my game?</h3><p>No. It never edits plugins or game files. It only writes template files into its own mod.</p></div>
@@ -610,7 +594,7 @@
           <tr><td>Wheel</td><td>Zoom</td></tr>
           <tr><td>Right or middle drag</td><td>Pan</td></tr>
           <tr><td>Left click</td><td>Select</td></tr>
-          <tr><td><kbd>S</kbd>, then left drag</td><td>Pan</td></tr>
+          <tr><td><kbd>P</kbd>, then left drag</td><td>Pan</td></tr>
         </table>
         <h2>Tables and homes rail</h2>
         <table class="t keys">
@@ -620,11 +604,11 @@
         </table>
       </div>
       <div>
-        <h2>Selecting and painting</h2>
+        <h2>Selecting</h2>
         <table class="t keys">
           <tr><td><kbd>Ctrl</kbd> + click &middot; left drag</td><td>Add or remove one &middot; box select (<kbd>Ctrl</kbd> adds)</td></tr>
           <tr><td><kbd>Esc</kbd> &middot; <kbd>Delete</kbd></td><td>Clear the selection &middot; take it out of the template</td></tr>
-          <tr><td><kbd>P</kbd> &middot; <kbd>S</kbd></td><td>Paint mode &middot; back to Select (3D: pick anything)</td></tr>
+          <tr><td><kbd>P</kbd></td><td>Pick anything (3D) &middot; left drag pans (plan), on or off</td></tr>
           <tr><td><kbd>C</kbd> &middot; <kbd>V</kbd> &middot; <kbd>L</kbd></td><td>Colours by category &middot; by fill &middot; Layers</td></tr>
         </table>
         <h2>The window</h2>

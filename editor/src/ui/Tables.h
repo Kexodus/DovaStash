@@ -5,6 +5,7 @@
 // column; FilterAndSort gives the rows to draw in order. Each row keeps its own index (a reference, a door, a
 // preview container), so selection, Ctrl+click and double-click never depend on the row's position.
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -53,6 +54,7 @@ namespace dova::editor::ui
 		std::vector<TableCell> cells;        // one per column
 		std::uint32_t          tags{ 0 };    // the quick filters it matches (bits)
 		std::string            kind;         // the object's kind (its base name) for the Kind popover; empty: none
+		bool                   held{ false };  // FilterAndSort: the filters hide it, kept as the selected row (draw it muted)
 	};
 
 	struct SortKey
@@ -87,6 +89,11 @@ namespace dova::editor::ui
 		int                  shown{ 0 }, total{ 0 };  // rows after the filters, rows in all (last frame: "N of M")
 		int                  openFilter{ -1 };        // a column whose funnel opens on the next header draw (--popover kind: 1)
 		std::vector<std::string> headerTips;          // per column, the header's tooltip (empty: none); the table sets it each frame
+		bool                 narrow{ false };         // last frame: the drawer too narrow for Reference and Notes (Drawer.cpp)
+		std::array<int, 32>  quickCount{};            // per quick filter bit: the rows that match it (last frame), the funnels' counts
+		int                  held{ -1 };              // the selected row's index while the filters would hide it after an edit (HoldSelectedRow)
+		int                  heldFor{ -2 };           // the selection `held` was decided for
+		const void*          shownFor{ nullptr };     // the cell the table last showed: another starts at the top
 	};
 
 	// The table's column headers (TableSetupColumn uses them; --sort names them) and quick filters.
@@ -100,12 +107,31 @@ namespace dova::editor::ui
 	// Call between TableSetupColumn and the rows: the first time it gives `a_view.sort` to ImGui's table, afterwards
 	// it takes the header clicks into it.
 	void SyncSort(TableView& a_view);
+	// BeginTable for a drawer table that scrolls: the rows' width never changes with the scrollbar (a filter that brings
+	// it or takes it away would slide the headers and their funnels under the pointer), the scrollbar's room kept free.
+	bool BeginDrawerTable(DrawerTable a_table, const char* a_id, int a_columns, ImGuiTableFlags a_flags);
 	// The header row (TableHeadersRow) with the table's filters in it: a column with quick filters (and the Kind
 	// column of Containers, with the objects' kinds) ends in a funnel, accent while a filter of its is on, that opens
 	// the checks. The columns in `a_rightMask` (bit n: column n) are right-aligned, as their cells are: numbers sit
 	// on one right edge (EDITOR-UX.md §3.5), the sort arrow at the name's left. Draw those cells with RightText.
 	void TableHeaders(DrawerTable a_table, TableView& a_view, std::uint32_t a_rightMask);
 	void RightText(const char* a_text);
+	// A cell's text on one line in `a_colour`, cut with "..." at the column's edge rather than running under the next
+	// column (the row's tooltip and the Selection panel have all of it).
+	void CellText(const char* a_text, ImU32 a_colour);
+	// A row's first cell: the whole row selects, and its name is cut with "..." at the column's edge, as CellText.
+	// `a_muted` (a door's "interior", the master's "master") follows the name in muted, a gap after it; the name is cut
+	// first, so the word keeps its room, unless that would leave the name under three font sizes: then the word goes.
+	bool RowSelectable(const char* a_text, bool a_selected, ImGuiSelectableFlags a_flags, const char* a_muted = nullptr);
+	// After FilterAndSort: when the selected row (`a_selected`, a ref index) is a new one, its RowSelectable scrolls it into
+	// view if it is out of it, and so does the selected row an edit moves (`a_edits`: the undo history's position, which
+	// every edit, undo and redo moves). A sort or a filter that only moves it leaves the scroll alone (the top stays in sight).
+	void TrackSelectedRow(DrawerTable a_table, const std::vector<TableRow>& a_rows, int a_selected, std::size_t a_edits = 0);
+	// After FilterAndSort: the selected row the filters showed when it was selected stays in the table (FilterAndSort keeps
+	// it, `held`) until the selection changes, so an edit that takes it out of the filter never loses it from sight.
+	void HoldSelectedRow(TableView& a_view, const std::vector<TableRow>& a_rows, int a_selected);
+	// After BeginDrawerTable: a table showing another cell than last frame starts scrolled to its top.
+	void ScrollTopOnNewCell(TableView& a_view, const void* a_cell);
 	// Drops the rows the box and the quick filters hide, then sorts the rest stably by `a_view.sort` (the rows come
 	// in the table's own order). Updates the view's counts.
 	void FilterAndSort(TableView& a_view, std::vector<TableRow>& a_rows, DrawerTable a_table);
@@ -114,8 +140,12 @@ namespace dova::editor::ui
 
 	// The tab row's right side: "N of M" when rows are hidden, then the box (the filters are in the headers). Width
 	// first (to right-align it), then Draw at the cursor.
-	[[nodiscard]] float FilterBarWidth(const TableView& a_view);
-	void                DrawFilterBar(TableView& a_view, DrawerTable a_table);
+	[[nodiscard]] float FilterBarWidth(const TableView& a_view, float a_room);  // what DrawFilterBar draws in `a_room`
+	void                DrawFilterBar(TableView& a_view, DrawerTable a_table, float a_room);  // a_room: the width it may take
+	// What hides the rows, in the funnels' words ("Plaque, \"moth\""), and the way back (an empty table's link).
+	[[nodiscard]] std::string FilterSummary(const TableView& a_view, DrawerTable a_table);
+	void                      ClearFilters(TableView& a_view);
+	[[nodiscard]] bool        AnyFilter(const TableView& a_view);  // a quick filter, a kind or words in the box: rows may be hidden
 
 	// The command line: "--sort table:column[:desc]" (column by header or number from 1) and "--quick chip".
 	struct SortArg

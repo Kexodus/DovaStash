@@ -168,6 +168,7 @@ namespace dova::editor::ui
 		// Room for the floating toolbar at the top and the hint line at the bottom.
 		const float top = w::Th().toolbarH + 2.0f * w::Th().pad, bottom = 2.0f * w::Th().rowH;
 		_zoom = std::min(a_size.x * 0.88f / w, std::max(a_size.y - top - bottom, 100.0f) * 0.88f / h);
+		_fitZoom = _zoom;
 		_panX = 0.0f;
 		_panY = (top - bottom) * 0.5f;
 		_fitSize = a_size;
@@ -203,7 +204,7 @@ namespace dova::editor::ui
 
 		// Pan / zoom
 		if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f) ||
-										 (!_selectMode && !_paint && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f)))) {
+										 (!_planSelect && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f)))) {
 			_panX += io.MouseDelta.x;
 			_panY += io.MouseDelta.y;
 			_planMoved = _planMoved || io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f;
@@ -211,7 +212,10 @@ namespace dova::editor::ui
 		if (hovered && io.MouseWheel != 0.0f) {
 			const float dx = (io.MousePos.x - center.x - _panX) / _zoom;
 			const float dy = -(io.MousePos.y - center.y - _panY) / _zoom;
-			_zoom = std::clamp(_zoom * std::pow(1.2f, io.MouseWheel), 0.005f, 50.0f);
+			// From half the overview (the home whole, with room round it) to 20 times it (a chest fills a good part of
+			// the view): never a dot of a home or one container's corner.
+			const float fit = _fitZoom > 0.0f ? _fitZoom : _zoom;
+			_zoom = std::clamp(_zoom * std::pow(1.2f, io.MouseWheel), fit * 0.5f, fit * 20.0f);
 			_panX = io.MousePos.x - center.x - dx * _zoom;
 			_panY = io.MousePos.y - center.y + dy * _zoom;
 			_planMoved = true;
@@ -276,7 +280,9 @@ namespace dova::editor::ui
 					if (layer == Layer::Structure || layer == Layer::Furniture || layer == Layer::Effect || layer == Layer::Other) {
 						dl->AddPolyline(hit.pts, 4, col, ImDrawFlags_Closed, 1.0f);
 					} else {
-						dl->AddConvexPolyFilled(hit.pts, 4, (col & 0x00FFFFFF) | 0x90000000);
+						// A tint the Colours legend dims while one of its rows is hovered (ContainerColour: alpha under 0x50)
+						// fills faintly, so the hovered category's containers stand out.
+						dl->AddConvexPolyFilled(hit.pts, 4, (col & 0x00FFFFFF) | ((col >> 24) < 0x50 ? 0x28000000u : 0x90000000u));
 						dl->AddPolyline(hit.pts, 4, col, ImDrawFlags_Closed, 1.5f);
 					}
 				} else {
@@ -297,6 +303,11 @@ namespace dova::editor::ui
 			const ImVec2 m = io.MousePos;
 			const Hit*   best = nullptr;
 			for (const auto& h : hits) {
+				// Hover and click see what the 3D view's click picks (what a template can use, the doors and furniture),
+				// never a wall or clutter under it; a selection made in 3D still shows its ring (below).
+				if (h.layer != Layer::Container && h.layer != Layer::Display && h.layer != Layer::Door && h.layer != Layer::Furniture) {
+					continue;
+				}
 				bool inside = false;
 				if (h.poly) {
 					float sign = 0.0f;
@@ -333,25 +344,28 @@ namespace dova::editor::ui
 				}
 				// The name near the cursor; the details are in the Selection panel.
 				if (ImGui::BeginTooltip()) {
-					ImGui::TextUnformatted(RefTitle(r).c_str());
-					if (r.display) {
-						w::Muted(home::DisplayLabel(r).c_str());
+					// One name in every panel (the 3D view's too): the template's label first.
+					const auto name = RefLabel(a_cell.layout, a_cell.lo->ToFormRef(r.key), RefShownName(r));
+					ImGui::TextUnformatted(name.c_str());
+					if (r.display && !SameWords(home::DisplayLabel(r), name)) {
+						w::Muted(home::DisplayLabel(r).c_str());  // the kind, when the name does not say it already
 					}
 					ImGui::EndTooltip();
 				}
-				if ((_selectMode || _paint) && clicked) {
+				if (_planSelect && clicked) {
 					ClickRef(a_cell, best->index);
 				}
-			} else if (_selectMode && clicked && !io.KeyCtrl) {
+			} else if (_planSelect && clicked && !io.KeyCtrl) {
 				Select(-1);
 			}
 		}
 		// Box selection: a left drag in select mode selects the containers and displays inside (Ctrl adds).
-		if (_selectMode && !_paint && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && !io.KeyAlt) {
+		if (_planSelect && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left) && !io.KeyAlt) {
 			const ImVec2 a = io.MouseClickedPos[ImGuiMouseButton_Left];
 			const ImVec2 b = io.MousePos;
-			dl->AddRectFilled(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), IM_COL32(255, 230, 120, 40));
-			dl->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), IM_COL32(255, 230, 120, 200));
+			// The box in the selection's colour: a hairline, filled with the line token at a quarter (the 3D view's too).
+			dl->AddRectFilled(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), w::WithAlpha(w::Th().line, 0.25f));
+			dl->AddRect(ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y)), w::Th().select, 0.0f, 0, 1.0f);
 			_boxing = true;
 		} else if (_boxing && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
 			_boxing = false;
@@ -366,12 +380,14 @@ namespace dova::editor::ui
 			}
 			BoxSelect(inside, io.KeyCtrl);
 		}
+		// Every selected object in the select colour (one colour for the selection); the primary (the Selection
+		// panel's) adds the wider ring below.
 		for (const auto& h : hits) {
 			if (h.index != _selectedRef && IsSelected(h.index)) {
 				if (h.poly) {
-					dl->AddPolyline(h.pts, 4, IM_COL32(255, 230, 120, 255), ImDrawFlags_Closed, 2.5f);
+					dl->AddPolyline(h.pts, 4, w::Th().select, ImDrawFlags_Closed, 2.0f);
 				}
-				dl->AddCircle(h.at, 7.0f, IM_COL32(255, 230, 120, 255), 0, 2.0f);
+				dl->AddCircle(h.at, 7.0f, w::Th().select, 0, 2.0f);
 			}
 		}
 		if (_selectedRef >= 0) {

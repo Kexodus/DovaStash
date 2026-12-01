@@ -9,10 +9,13 @@
 // checks) and a home with an exterior cell, the floor heights are measured from (ui::detail::FloorOf), and the
 // home finder on hand-made plugins (home::FindAllHomes: a cell a template names stays a home after an override; a
 // hall's Grounds outside joined, the world's own chest there left out of its draft), and Hearthfire's built rooms in a
-// draft (home::BuildDraftObjects: listed, keyed by their room).
+// draft (home::BuildDraftObjects: listed, keyed by their room), and the Colours legend's swatches over the shipped
+// categories (ui::CategoryColour: siblings apart by ΔE 12).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <iterator>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -30,10 +33,12 @@
 #include <d3d11.h>
 
 #include "data/Assets.h"
+#include "dova/core/Category.h"
 #include "data/DataFiles.h"
 #include "esp/Bsa.h"
 #include "home/Drafts.h"
 #include "home/RefChecks.h"
+#include "home/TemplateFile.h"
 #include "Util.h"
 #include "mo2/Instance.h"
 #include "render/Dds.h"
@@ -43,6 +48,12 @@
 
 namespace fs = std::filesystem;
 using namespace dova::editor;
+
+namespace dova::editor::ui  // ui/App.h (Preview.cpp): the Colours legend's swatches
+{
+	[[nodiscard]] std::uint32_t CategoryColour(std::string_view a_pattern);
+	void                        SetCategoryIds(std::vector<std::string> a_ids);
+}
 namespace core = dova::core;
 
 namespace
@@ -499,13 +510,26 @@ namespace
 			"checks: a cell of the home not read reports nothing missing");
 	}
 
-	// Heights: the lowest containers that are together, not a lone one a mod parked lower, nor one far out of the home.
+	// Heights: the lowest floor of the home that holds two or more, not a lone container a mod parked lower, nor
+	// anything parked far out of the home; a tall home's floors all count. Out of the home: far from every other one.
 	void FloorTests()
 	{
-		const auto f = ui::detail::FloorOf(std::vector<float>{ 5000.0f, 100.0f, 120.0f, 300.0f, -500.0f, 400.0f, -3000.0f });
+		auto f = ui::detail::FloorOf(std::vector<float>{ 5000.0f, 100.0f, 120.0f, 300.0f, -800.0f, 400.0f, -4000.0f });
 		Check(f.base == 100.0f, std::format("floor: the lowest pair, not a lone container ({})", f.base));
-		Check(f.Outside(-3000.0f) && !f.Outside(-500.0f), "floor: far from the median is out of the home");
 		Check(std::abs(f.Metres(240.0f) - 2.0f) < 1e-4f, "floor: 70 units to the metre");
+		// A 34 m tower (Aldamar): floors 10 to 12 m apart, one home; the lowest reads 0.
+		const auto tall = ui::detail::FloorOf(std::vector<float>{ 2400.0f, 0.0f, 50.0f, 300.0f, 1000.0f, 1050.0f, 1700.0f, 1750.0f });
+		Check(tall.base == 0.0f, std::format("floor: a tall home's lowest floor ({})", tall.base));
+		// Its smithy 31 m of stair under the rooms (2200 units): still one home, measured from the smithy.
+		const auto stair = ui::detail::FloorOf(std::vector<float>{ -1300.0f, -1250.0f, -1150.0f, 1030.0f, 1040.0f, 1100.0f, 1140.0f });
+		Check(stair.base == -1300.0f, std::format("floor: a long stair keeps one home ({})", stair.base));
+		f.points = { { 0.0f, 0.0f, 100.0f }, { 50.0f, 0.0f, 120.0f }, { 0.0f, 0.0f, -4000.0f }, { 1000.0f, 0.0f, 1500.0f } };
+		Check(f.OutsideAt({ 0.0f, 0.0f, -4000.0f }), "floor: far from every other one is out of the home");
+		Check(!f.OutsideAt({ 0.0f, 0.0f, 100.0f }) && !f.OutsideAt({ 1000.0f, 0.0f, 1500.0f }), "floor: within reach of another is in the home");
+		// A parked group far below has neighbours, but no floor of the home: its stack is not the home's.
+		f.points.push_back({ 0.0f, 50.0f, -4000.0f });
+		Check(f.OutsideAt({ 0.0f, 0.0f, -4000.0f }) && f.OutsideAt({ 0.0f, 50.0f, -4000.0f }), "floor: a parked pair far below is out of the home");
+		Check(f.lo == -800.0f && f.hi == 400.0f, std::format("floor: the home's stack spans -800 to 400 ({} to {})", f.lo, f.hi));
 	}
 
 	// Plugin records for the home finder's fixture (uncompressed, not localized).
@@ -859,6 +883,49 @@ namespace
 		Check(!ui::detail::NoHomeOpenError(false, false, "no MO2 instance found"), "no instance, nothing asked: the start panel");
 	}
 
+	// The Colours legend (ui::CategoryColour): over the shipped categories, no two of one group (siblings and the group
+	// itself) closer than ΔE 12 (CIE76), so Potions and Poisons are never one green.
+	void CategoryColourTests()
+	{
+		const auto file = fs::path(__FILE__).parent_path().parent_path().parent_path() / L"dist" / L"Data" / L"SKSE" / L"Plugins" / L"DovaStash" / L"Categories" / L"00_Default.json";
+		std::ifstream in(file, std::ios::binary);
+		const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		core::Diagnostics diags;
+		const auto        defs = core::ParseCategoryText(text, "00_Default.json", diags);
+		Check(defs.size() > 30, std::format("colours: the shipped categories read ({})", defs.size()));
+		std::vector<std::string> ids;
+		for (const auto& d : defs) {
+			ids.push_back(d.id);
+		}
+		ui::SetCategoryIds(ids);
+		const auto lab = [](std::uint32_t a_col) {
+			const auto lin = [](float u) { return u > 0.04045f ? std::pow((u + 0.055f) / 1.055f, 2.4f) : u / 12.92f; };
+			const float r = lin(static_cast<float>(a_col & 0xFF) / 255.0f), g = lin(static_cast<float>((a_col >> 8) & 0xFF) / 255.0f),
+						b = lin(static_cast<float>((a_col >> 16) & 0xFF) / 255.0f);
+			const float x = (0.4124f * r + 0.3576f * g + 0.1805f * b) / 0.95047f, y = 0.2126f * r + 0.7152f * g + 0.0722f * b,
+						z = (0.0193f * r + 0.1192f * g + 0.9505f * b) / 1.08883f;
+			const auto  f = [](float t) { return t > 0.008856f ? std::cbrt(t) : 7.787f * t + 16.0f / 116.0f; };
+			return std::array<float, 3>{ 116.0f * f(y) - 16.0f, 500.0f * (f(x) - f(y)), 200.0f * (f(y) - f(z)) };
+		};
+		float       closest = 1e9f;
+		std::string pair;
+		for (std::size_t i = 0; i < ids.size(); ++i) {
+			for (std::size_t j = i + 1; j < ids.size(); ++j) {
+				if (ids[i].substr(0, ids[i].find('.')) != ids[j].substr(0, ids[j].find('.'))) {
+					continue;
+				}
+				const auto  a = lab(ui::CategoryColour(ids[i])), b = lab(ui::CategoryColour(ids[j]));
+				const float d = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+				if (d < closest) {
+					closest = d;
+					pair = ids[i] + " / " + ids[j];
+				}
+			}
+		}
+		Check(closest >= 12.0f, std::format("colours: no two of a group closer than ΔE 12 (closest {:.1f}: {})", closest, pair));
+		Check(ui::CategoryColour("alchemy.potions") != ui::CategoryColour("alchemy.poisons"), "colours: Potions and Poisons differ");
+	}
+
 	// MO2's own list of instances (nxmhandler.ini): the Skyrim ones with a ModOrganizer.ini, not Enderal's or Fallout's.
 	void RegisteredInstancesTests(const fs::path& a_dir)
 	{
@@ -889,6 +956,36 @@ namespace
 	}
 }
 
+namespace
+{
+	// Saving a template: a file of the same words is found (a bulk save leaves it alone), a changed one is backed up.
+	void SaveTests(const fs::path& a_dir)
+	{
+		const auto   base = a_dir / L"save";
+		core::Layout l;
+		l.name = "Test Home";
+		l.author = "Tester";
+		l.cell = core::FormRef{ "Skyrim.esm", 0x50 };
+		l.master = core::FormRef{ "Skyrim.esm", 0x100 };
+		const auto first = home::SaveTemplateFile(base, l, { .autoDraft = true, .onlyOverAutoDrafts = true });
+		Check(first.ok && !first.replaced && first.version == "1.0.0", std::format("save: a new auto-draft, version 1.0.0 ({})", first.error));
+		Check(home::SameAsFile(first.path, l, true), "save: the auto-draft on disk says the same as the draft");
+		Check(!home::SameAsFile(first.path, l, false), "save: a person's save of it is not the same (the mark goes)");
+		auto changed = l;
+		changed.note = "another note";
+		Check(!home::SameAsFile(first.path, changed, true), "save: a changed draft is not the same");
+		Check(!home::SameAsFile(base / L"missing.json", l, true), "save: no file, nothing the same");
+		const auto second = home::SaveTemplateFile(base, changed, { .autoDraft = true, .onlyOverAutoDrafts = true });
+		std::error_code ec;
+		Check(second.ok && second.replaced && second.version == "1.0.1" && fs::exists(second.backup, ec),
+			std::format("save: the changed draft goes over its auto-draft: backup, version 1.0.1 ({} {})", second.version, second.error));
+		const auto mine = home::SaveTemplateFile(base, changed, {});
+		Check(mine.ok && mine.version == "1.0.2", std::format("save: a person's save over it, version 1.0.2 ({})", mine.version));
+		const auto bulk = home::SaveTemplateFile(base, changed, { .autoDraft = true, .onlyOverAutoDrafts = true });
+		Check(!bulk.ok && bulk.skipped, "save: a bulk save never replaces a template someone made");
+	}
+}
+
 int main()
 {
 	wchar_t temp[MAX_PATH]{};
@@ -914,7 +1011,9 @@ int main()
 	GroundsTests(dir);
 	HearthfireRoomTests(dir);
 	OpenHomeTests();
+	CategoryColourTests();
 	RegisteredInstancesTests(dir);
+	SaveTests(dir);
 	fs::remove_all(dir, ec);
 	std::printf("%d of %d checks passed\n", g_checks - g_failed, g_checks);
 	return g_failed == 0 ? 0 : 1;

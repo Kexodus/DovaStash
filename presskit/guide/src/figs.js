@@ -14,224 +14,211 @@ window.FIGS = {
     src: "start.png", width: 600,
     caption: "The window before a home is open: the homes rail, the start panel with the homes in progress, and the inspector.",
     callouts: [
-      { box: [4, 4, 1596, 36], c: "tl" },
-      { box: [4, 44, 274, 872], c: "tr" },
-      { box: [392, 100, 1262, 505], c: "tr" },
-      { box: [1270, 44, 1596, 872], c: "tr" },
-      { box: [4, 878, 1596, 898], c: "tl" }
+      { box: [4, 4, 1596, 38], c: "tl" },
+      { box: [6, 50, 312, 864], c: "tr" },
+      { box: [404, 112, 1214, 500], c: "tr" },
+      { box: [1228, 50, 1596, 864], c: "tr" },
+      { box: [4, 876, 1596, 897], c: "tl" }
     ]
   },
   mods: {
-    src: "homes-by-mod.png", size: [1600, 300], crop: [0, 44, 400, 216],
-    caption: "The homes rail, searched by Nexus id: the mod, its home and the last scan.",
+    src: "homes-by-mod.png", size: [1600, 300], crop: [0, 44, 320, 216], width: 280,
+    caption: "The homes rail, searched by Nexus id, with Whitepeak Tower open: the mod, its home and the last scan.",
     callouts: [
-      { box: [16, 52, 228, 78], at: [330, 65] },
-      { box: [237, 55, 257, 75], at: [330, 95] },
-      { box: [16, 88, 262, 104], at: [330, 125] },
-      { box: [16, 116, 258, 136], at: [330, 155] },
-      { box: [16, 145, 70, 157], at: [330, 185] },
-      { box: [16, 240, 172, 254], at: [330, 215] }
+      { box: [16, 56, 260, 87], c: "tl" },
+      { box: [272, 63, 294, 83], c: "tr" },
+      { box: [18, 98, 294, 115], c: "tl" },
+      { box: [16, 124, 298, 152], c: "bl" },
+      { box: [32, 163, 82, 178], c: "r" },
+      { box: [16, 234, 178, 252], c: "r" }
     ]
   },
   view3d: {
-    src: "view3d-overview.jpg", crop: [280, 0, 1320, 860],
-    caption: "A home open in the 3D view (Whitepeak Tower, from above), with the viewport's toolbar: Select, Paint, Layers, Colours, Camera.",
+    src: "view3d-overview.jpg", crop: [320, 0, 1280, 834],
+    caption: "A home open in the 3D view (Whitepeak Tower), with the viewport's toolbar: Layers, Colours, Camera, Pick anything.",
     callouts: [
-      { box: [560, 80, 990, 720], c: "tl" },
-      { box: [1285, 100, 1583, 250], c: "tr" },
-      { box: [286, 824, 745, 840], c: "r" },
-      { box: [288, 48, 382, 74], c: "bl" },
-      { box: [398, 48, 470, 74], c: "bl" },
-      { box: [484, 48, 658, 74], c: "bl" },
-      { box: [758, 6, 842, 32], c: "r" }
+      { box: [512, 100, 968, 778], c: "tr" },
+      { box: [1234, 100, 1590, 160], c: "tr" },
+      { box: [328, 803, 900, 826], c: "r" },
+      { box: [337, 58, 413, 83], c: "bl" },
+      { box: [427, 58, 605, 83], c: "bl" },
+      { box: [624, 58, 698, 83], c: "bl" },
+      { box: [757, 7, 841, 37], c: "r" }
     ]
   },
   plan: {
-    src: "floor-plan.png", crop: [280, 40, 1320, 810],
+    src: "floor-plan.png", crop: [320, 44, 1280, 790],
     caption: "The floor plan: the same home seen from above, north up. The selected satchel is marked on the plan and open in the Selection panel.",
     callouts: [
-      { box: [288, 48, 382, 74], c: "bl" },
-      { box: [398, 48, 470, 74], c: "bl" },
-      { box: [484, 48, 658, 74], c: "bl" },
-      { box: [940, 280, 975, 310], c: "tr" },
-      { box: [286, 795, 486, 808], c: "tr" },
-      { box: [1236, 44, 1252, 60], c: "bl" }
+      { box: [337, 58, 413, 83], c: "bl" },
+      { box: [427, 58, 605, 83], c: "bl" },
+      { box: [937, 285, 961, 309], c: "tr" },
+      { box: [330, 770, 462, 792], c: "tr" },
+      { box: [1196, 53, 1210, 67], c: "bl" }
     ]
   },
   select3d: {
-    src: "view3d-select.jpg", crop: [500, 88, 1100, 440],
-    caption: "Selected in 3D: the potion basket gets a yellow frame and the Selection panel opens on the right, its mesh next to its name.",
+    src: "view3d-select.jpg", crop: [540, 98, 1060, 330],
+    caption: "Selected in 3D: the potion basket gets a yellow frame and the Selection panel opens on the right, its picture next to its name and kind.",
     callouts: []
   },
   rolePane: {
-    src: "view3d-select.jpg", crop: [1278, 285, 316, 303], width: 294,
+    src: "view3d-select.jpg", crop: [1228, 216, 364, 556], width: 205,
     caption: "A container's role in the Selection panel.",
     callouts: [
-      { box: [1285, 318, 1357, 341], c: "r" },
-      { box: [1285, 350, 1583, 392], c: "tr" },
-      { box: [1285, 399, 1345, 416], c: "r" },
-      { box: [1285, 423, 1583, 490], c: "tr" },
-      { box: [1285, 499, 1583, 560], c: "tr" },
-      { box: [1285, 568, 1386, 580], c: "r" }
+      { box: [1236, 244, 1584, 484], c: "tr" },
+      { box: [1236, 506, 1584, 584], c: "tr" },
+      { box: [1236, 598, 1584, 648], c: "tr" },
+      { box: [1236, 662, 1584, 732], c: "tr" },
+      { box: [1238, 750, 1334, 766], c: "r" }
     ]
   },
   ignored: {
-    src: "role-ignored.jpg", crop: [1278, 90, 316, 420], width: 270,
-    caption: "A respawning urn: the draft already ignores it, with the reason as its note.",
+    src: "role-ignored.jpg", crop: [1228, 96, 364, 544], width: 188,
+    caption: "A respawning chest (Legacy of the Dragonborn): the draft already made it off-limits, with the reason as its note.",
     callouts: [
-      { box: [1388, 137, 1442, 151], c: "r" },
-      { box: [1285, 412, 1345, 428], c: "r" },
-      { box: [1285, 452, 1583, 498], c: "tr" }
+      { box: [1340, 126, 1398, 140], c: "r" },
+      { box: [1236, 395, 1420, 434], c: "r" },
+      { box: [1236, 580, 1584, 632], c: "tr" }
     ]
   },
   containers: {
-    src: "containers-table.png", crop: [0, 648, 1600, 228],
+    src: "containers-table.png", crop: [320, 580, 900, 150],
     caption: "The drawer's Containers tab lists every container with its role; click a row to select it.",
     callouts: [
-      { box: [387, 712, 760, 874], c: "tr" },
-      { box: [768, 712, 1138, 874], c: "tr" }
-    ]
-  },
-  paint: {
-    src: "paint.jpg", crop: [280, 40, 1320, 810], width: 620,
-    caption: "Paint mode with alchemy.potions picked: the paint bar takes the toolbar's place. Colours switch to “by category” while you paint.",
-    callouts: [
-      { box: [288, 48, 630, 74], c: "bl" },
-      { box: [955, 248, 985, 275], c: "tr" },
-      { box: [680, 360, 860, 520], c: "tl" },
-      { box: [286, 824, 590, 840], c: "r" }
+      { box: [638, 624, 814, 728], c: "tr" },
+      { box: [818, 624, 914, 728], c: "tr" }
     ]
   },
   multi3d: {
-    src: "multi-select.jpg", crop: [370, 170, 560, 620], width: 300,
+    src: "multi-select.jpg", crop: [372, 160, 566, 632], width: 180,
     caption: "Three sacks selected at once.",
-    callouts: [ { box: [380, 180, 920, 780], c: "tl" } ]
+    callouts: [ { box: [382, 172, 930, 786], c: "tl" } ]
   },
   multiPane: {
-    src: "multi-select.jpg", crop: [1278, 88, 316, 410], width: 300,
+    src: "multi-select.jpg", crop: [1228, 96, 364, 440], width: 180,
     caption: "The Selection panel edits them together.",
     callouts: [
-      { n: 2, box: [1285, 92, 1440, 130], c: "br" },
-      { n: 3, box: [1285, 176, 1320, 190], c: "r" },
-      { n: 4, box: [1285, 196, 1583, 272], c: "tr" },
-      { n: 5, box: [1285, 318, 1395, 343], c: "r" },
-      { n: 6, box: [1285, 385, 1583, 456], c: "tr" },
-      { n: 7, box: [1285, 477, 1368, 490], c: "r" }
+      { n: 2, box: [1236, 102, 1418, 142], c: "br" },
+      { n: 3, box: [1236, 184, 1266, 198], c: "r" },
+      { n: 4, box: [1236, 212, 1584, 300], c: "tr" },
+      { n: 5, box: [1236, 340, 1404, 374], c: "r" },
+      { n: 6, box: [1236, 410, 1584, 494], c: "tr" },
+      { n: 7, box: [1236, 511, 1336, 526], c: "r" }
     ]
   },
   mannequin: {
-    src: "mannequin.jpg", crop: [280, 80, 1320, 520],
+    src: "mannequin.jpg", crop: [320, 104, 1280, 444],
     caption: "A mannequin selected in Whitepeak Tower. The blue see-through boxes are weapon-rack triggers.",
     callouts: [
-      { box: [590, 130, 980, 640], c: "tr" },
-      { box: [282, 220, 520, 620], c: "tl" },
-      { box: [1388, 114, 1462, 130], c: "r" },
-      { box: [1285, 342, 1380, 360], c: "r" },
-      { box: [1285, 448, 1583, 482], c: "tr" },
-      { box: [1285, 490, 1583, 555], c: "tr" }
+      { box: [592, 130, 974, 672], c: "tr" },
+      { box: [322, 222, 568, 598], c: "tl" },
+      { box: [1340, 102, 1408, 118], c: "r" },
+      { box: [1236, 244, 1584, 334], c: "tr" },
+      { box: [1236, 355, 1584, 406], c: "tr" },
+      { box: [1236, 420, 1584, 492], c: "tr" }
     ]
   },
   rackKind: {
-    src: "rack.jpg", crop: [1278, 88, 316, 102], width: 294,
+    src: "rack.jpg", crop: [1228, 96, 364, 54], width: 294,
     caption: "A shield rack: its kind decides what fits.",
-    callouts: [ { box: [1388, 114, 1468, 130], c: "r" } ]
+    callouts: [ { box: [1238, 125, 1330, 141], c: "r" } ]
   },
   rack: {
-    src: "rack.jpg", crop: [1278, 340, 316, 190], width: 294,
+    src: "rack.jpg", crop: [1228, 180, 364, 206], width: 294,
     caption: null,
     callouts: [
-      { n: 2, box: [1285, 355, 1380, 372], c: "r" },
-      { n: 3, box: [1285, 468, 1366, 486], c: "r" },
-      { n: 4, box: [1285, 494, 1583, 518], c: "tr" }
+      { n: 2, box: [1236, 188, 1470, 228], c: "tr" },
+      { n: 3, box: [1236, 299, 1308, 342], c: "r" },
+      { n: 4, box: [1236, 347, 1584, 378], c: "tr" }
     ]
   },
   draftsPane: {
-    src: "drafts.png", crop: [1270, 44, 330, 476], width: 294,
+    src: "drafts.png", crop: [1228, 94, 364, 480], width: 294,
     caption: "The Draft panel for Aldamar: its master and each container's suggestions.",
     callouts: [
-      { box: [1290, 96, 1530, 114], c: "bl" },
-      { box: [1285, 165, 1583, 210], c: "tr" },
-      { box: [1285, 363, 1583, 400], c: "tr" },
-      { box: [1285, 228, 1440, 242], c: "r" }
+      { box: [1236, 100, 1546, 134], c: "bl" },
+      { box: [1236, 172, 1570, 228], c: "tr" },
+      { box: [1236, 350, 1400, 508], c: "tr" },
+      { box: [1344, 240, 1506, 254], c: "r" }
     ]
   },
   draftsList: {
-    src: "drafts.png", crop: [0, 44, 280, 216], width: 240,
-    caption: "The homes rail after Draft all homes: a drafted chip per home and the Save N drafts… banner.",
+    src: "drafts.png", crop: [0, 44, 320, 260], width: 240,
+    caption: "The homes rail after Draft all homes: draft beside each home and the banner that saves them.",
     callouts: [
-      { box: [16, 100, 262, 126], c: "bl" },
-      { box: [16, 56, 258, 84], c: "br" },
-      { box: [16, 205, 252, 226], c: "bl" }
+      { box: [16, 104, 298, 136], c: "bl" },
+      { box: [16, 56, 298, 96], c: "br" },
+      { box: [16, 156, 292, 240], c: "bl" }
     ]
   },
   draftsCells: {
-    src: "drafts-multicell.png", crop: [1270, 44, 330, 216], width: 330,
-    caption: "Lakeview Manor's Draft panel: one home over two cells, compared with its shipped template.",
+    src: "drafts-multicell.png", crop: [1228, 94, 364, 252], width: 245,
+    caption: "Lakeview Manor's Draft panel: one home over three cells, compared with its shipped template.",
     callouts: [
-      { box: [1285, 124, 1500, 136], c: "br" },
-      { box: [1285, 246, 1440, 260], c: "r" }
+      { box: [1236, 100, 1560, 188], c: "br" },
+      { box: [1344, 326, 1512, 340], c: "r" }
     ]
   },
   preview: {
-    src: "preview.png", crop: [0, 250, 1600, 625],
+    src: "preview.png", crop: [320, 500, 900, 372],
     caption: "Where items go for Aldamar's draft, with the typical haul, under the home.",
     callouts: [
-      { box: [360, 650, 524, 673], c: "bl" },
-      { box: [540, 655, 590, 668], c: "bl" },
-      { box: [612, 655, 715, 668], c: "bl" },
-      { box: [8, 688, 370, 700], c: "tl" },
-      { box: [8, 737, 740, 750], c: "tr" },
-      { box: [436, 713, 612, 874], c: "tr" },
-      { box: [380, 688, 465, 700], c: "br" }
+      { box: [677, 582, 874, 613], c: "tl" },
+      { box: [883, 582, 960, 613], c: "tl" },
+      { box: [334, 622, 770, 640], c: "tl" },
+      { box: [334, 676, 900, 696], c: "tr" },
+      { box: [538, 648, 742, 868], c: "bl" },
+      { box: [775, 622, 936, 640], c: "r" }
     ]
   },
   fill3d: {
-    src: "preview-3d-fill.jpg", crop: [280, 76, 1320, 470],
-    caption: "Colours by fill in 3D. The master, a barrel by the door, is selected; the green box beside it gets a few items.",
+    src: "preview-3d-fill.jpg", crop: [320, 52, 1280, 560],
+    caption: "Colours by fill in 3D. The master, a barrel, is selected; the green box beside it gets a few items.",
     callouts: [
-      { box: [480, 80, 620, 270], c: "br" },
-      { box: [290, 400, 760, 540], c: "tl" },
-      { box: [500, 130, 1040, 540], c: "tr" },
-      { box: [1285, 385, 1583, 428], c: "tr" }
+      { box: [428, 180, 676, 300], c: "br" },
+      { box: [340, 466, 640, 608], c: "tl" },
+      { box: [684, 142, 1032, 606], c: "tr" },
+      { box: [1236, 496, 1584, 544], c: "tr" }
     ]
   },
   planFill: {
-    src: "plan-fill.png", crop: [480, 76, 560, 380], width: 330,
+    src: "plan-fill.png", crop: [420, 46, 580, 424], width: 330,
     caption: "The same colours on the floor plan.",
     callouts: [
-      { box: [480, 80, 620, 270], c: "br" },
-      { box: [795, 410, 845, 432], c: "tr" }
+      { box: [428, 180, 676, 300], c: "br" },
+      { box: [914, 272, 940, 306], c: "tr" }
     ]
   },
   catLegend: {
-    src: "colours-category.jpg", crop: [478, 176, 700, 130],
+    src: "colours-category.jpg", crop: [422, 204, 336, 324], width: 165,
     caption: "Colours by category: each container takes its first category's colour, one hue per group.",
     callouts: []
   },
   doors: {
-    src: "doors.png", crop: [0, 648, 1600, 150],
+    src: "doors.png", crop: [320, 575, 900, 170],
     caption: "The drawer's Doors tab for Lakeview Manor: the cellar and the two exterior cells around it.",
     callouts: [
-      { box: [1528, 716, 1560, 730], c: "l" },
-      { box: [1425, 714, 1445, 780], c: "tl" },
-      { box: [8, 714, 840, 780], c: "tr" }
+      { box: [748, 682, 1086, 706], c: "l" },
+      { box: [1094, 624, 1160, 736], c: "tl" },
+      { box: [334, 652, 560, 736], c: "tr" }
     ]
   },
   template: {
-    src: "template.png", crop: [1270, 44, 330, 486], width: 230,
-    caption: "The Template panel: details, summary and cells.",
+    src: "template.png", size: [1600, 1200], crop: [1228, 98, 364, 512], width: 170,
+    caption: "The Template panel: details and summary.",
     callouts: [
-      { box: [1285, 130, 1570, 352], c: "tr" },
-      { box: [1285, 362, 1570, 410], c: "tr" },
-      { box: [1285, 430, 1570, 528], c: "tr" }
+      { box: [1236, 128, 1584, 445], c: "tr" },
+      { box: [1236, 456, 1584, 604], c: "tr" }
     ]
   },
   templateSave: {
-    src: "template.png", crop: [1270, 630, 330, 150], width: 230,
-    caption: "Keep rules, and the Save footer.",
+    src: "template.png", size: [1600, 1200], crop: [1228, 612, 364, 506], width: 170,
+    caption: "Areas, keep rules, and where Save writes.",
     callouts: [
-      { n: 4, box: [1285, 668, 1575, 740], c: "tr" },
-      { n: 5, box: [1285, 752, 1470, 776], c: "tr" }
+      { n: 3, box: [1236, 618, 1584, 870], c: "tr" },
+      { n: 4, box: [1236, 955, 1584, 1038], c: "tr" },
+      { n: 5, box: [1236, 1076, 1400, 1114], c: "tr" }
     ]
   }
 };

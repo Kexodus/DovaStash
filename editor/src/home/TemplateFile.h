@@ -43,6 +43,10 @@ namespace dova::editor::home
 		bool                  skipped{ false };  // onlyOverAutoDrafts: a file someone made is there (`error` says which)
 	};
 
+	// True when the file at `a_path` already says what saving `a_template` there would write, the version aside
+	// (`a_autoDraft`: the mark it would be saved with). A bulk save leaves such a file alone: no backup, no new version.
+	[[nodiscard]] bool SameAsFile(const std::filesystem::path& a_path, const core::Layout& a_template, bool a_autoDraft);
+
 	// `a_template`'s version, requires and autoDraft mark are updated to what was written.
 	SaveResult SaveTemplateFile(const std::filesystem::path& a_base, core::Layout& a_template, const SaveOptions& a_options, std::string_view a_home = {});
 }

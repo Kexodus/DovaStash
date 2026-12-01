@@ -61,6 +61,17 @@ namespace dova::editor::home
 			return {};
 		}
 
+		// The mod the editor saves into, "Dova Stash Templates". Tests and driven sessions give it a folder of their
+		// own (DOVASTASH_EDITOR_TEMPLATES = a folder standing in for the mod), so a save never lands in the instance.
+		fs::path OwnTemplatesMod(const Workspace& a_ws)
+		{
+			wchar_t env[1024]{};
+			if (const auto n = ::GetEnvironmentVariableW(L"DOVASTASH_EDITOR_TEMPLATES", env, 1024); n > 0 && n < 1024) {
+				return fs::path(env);
+			}
+			return a_ws.Instance()->modsDir / PathFromUtf8(kTemplatesMod);
+		}
+
 		std::string OriginOf(const Workspace& a_ws, const fs::path& a_root)
 		{
 			for (const auto& m : a_ws.Mods()) {
@@ -124,7 +135,7 @@ namespace dova::editor::home
 		std::error_code                                         ec;
 		auto                                                    roots = DovaRoots(a_ws, L"Templates");
 		if (a_ws.Instance()) {
-			const auto mine = a_ws.Instance()->modsDir / PathFromUtf8(kTemplatesMod);
+			const auto mine = OwnTemplatesMod(a_ws);
 			if (std::ranges::find(roots, mine) == roots.end() && fs::exists(mine / kDovaDir / L"Templates", ec)) {
 				roots.push_back(mine);
 			}
@@ -187,7 +198,7 @@ namespace dova::editor::home
 	fs::path SaveBase(const Workspace& a_ws)
 	{
 		if (a_ws.Instance()) {
-			return a_ws.Instance()->modsDir / PathFromUtf8(kTemplatesMod);
+			return OwnTemplatesMod(a_ws);
 		}
 		return a_ws.DataDir();
 	}

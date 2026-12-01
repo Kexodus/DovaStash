@@ -24,6 +24,20 @@ namespace dova::editor::home
 		return a_base / L"SKSE" / L"Plugins" / L"DovaStash" / L"Templates";
 	}
 
+	bool SameAsFile(const fs::path& a_path, const core::Layout& a_template, bool a_autoDraft)
+	{
+		core::Diagnostics diags;
+		const auto        old = core::LoadLayoutFile(a_path, "old", diags);
+		if (!old) {
+			return false;
+		}
+		core::Layout out = a_template;
+		out.autoDraft = a_autoDraft;
+		out.requiredPlugins = core::ReferencedPlugins(out);
+		out.version = old->version;
+		return core::SerializeLayout(out) == core::SerializeLayout(*old);
+	}
+
 	SaveResult SaveTemplateFile(const fs::path& a_base, core::Layout& a_template, const SaveOptions& a_options, std::string_view a_home)
 	{
 		SaveResult      r;

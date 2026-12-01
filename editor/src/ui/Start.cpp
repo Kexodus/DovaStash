@@ -30,7 +30,7 @@ namespace dova::editor::ui
 				return w::Kind::Info;
 			case HomeStage::Drafted:
 				return w::Kind::Warn;
-			default:
+			default:  // to do, opened: the quiet word, no dot
 				return w::Kind::Neutral;
 			}
 		}
@@ -128,7 +128,8 @@ namespace dova::editor::ui
 				templated += HomeStatus(h).empty() ? 0 : 1;
 			}
 			// The plugin count and read time are the rail footer's (Rescan); not repeated here.
-			w::Heading(std::format("{} player homes, {} with templates", _homes->homes.size(), templated).c_str());
+			// The rail's count: the homes it lists (those with no usable chest and no template are hidden there).
+			w::Heading(std::format("{} player homes, {} with templates", ListedHomes(), templated).c_str());
 		} else {
 			w::Heading("Finding the player homes...");
 		}
@@ -137,7 +138,7 @@ namespace dova::editor::ui
 		// 3. Three cards.
 		const bool  row = colW >= 560.0f * t.scale;
 		const float cw = row ? (colW - 2.0f * t.pad) / 3.0f : colW;  // parted by the item spacing, not the inline gap
-		const char* bodies[] = { "Find it in the rail: name, mod or Nexus id.", "Masters and categories, with reasons.", "Shipped, or a layout saved in game." };
+		const char* bodies[] = { "Find it in the rail by name, mod or Nexus id", "Masters and categories, with reasons", "Shipped, or a layout saved in game" };
 		int         lines = 1;  // the most any card wraps to: the row shares one bottom edge, with no empty line under it
 		for (const char* b : bodies) {
 			lines = std::max(lines, w::CardBodyLines(b, cw));
@@ -167,12 +168,16 @@ namespace dova::editor::ui
 				rows.emplace_back(cell, &r);
 			}
 			std::ranges::sort(rows, [](const auto& a, const auto& b) { return a.second->updated > b.second->updated; });
-			// Sized to its rows: the start panel scrolls, the table never does.
-			if (ImGui::BeginTable("todo", 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp, ImVec2(colW, 0.0f))) {
+			// Sized to its rows: the start panel scrolls, the table never does. Saved to only once some home was saved: no
+			// empty column.
+			const bool saved = std::ranges::any_of(rows, [](const auto& a_row) { return !a_row.second->savedPath.empty(); });
+			if (ImGui::BeginTable("todo", saved ? 4 : 3, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp, ImVec2(colW, 0.0f))) {
 				ImGui::TableSetupColumn("Home", ImGuiTableColumnFlags_WidthStretch, 0.32f);
 				ImGui::TableSetupColumn("Stage", ImGuiTableColumnFlags_WidthFixed, 80.0f * t.scale);
 				ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthFixed, 120.0f * t.scale);
-				ImGui::TableSetupColumn("Saved to", ImGuiTableColumnFlags_WidthStretch, 0.68f);
+				if (saved) {
+					ImGui::TableSetupColumn("Saved to", ImGuiTableColumnFlags_WidthStretch, 0.68f);
+				}
 				ImGui::TableHeadersRow();
 				for (const auto& [cell, r] : rows) {
 					ImGui::TableNextRow();
@@ -191,15 +196,39 @@ namespace dova::editor::ui
 					}
 					const ImVec2 ns = ImGui::CalcTextSize(name);
 					ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), np, ImVec2(np.x + nw, np.y + ns.y), np.x + nw, name, nullptr, &ns);
+					// Two homes of one name (a mod's Breezehome beside the game's): the plugin tells them apart.
+					const bool twin = !r->name.empty() && std::ranges::count_if(rows, [&](const auto& a_row) { return a_row.second->name == r->name; }) > 1;
+					if (const float px = np.x + ns.x + t.gap; twin && px + 3.0f * ImGui::GetFontSize() < np.x + nw) {
+						const std::string plugin = cell.substr(0, cell.find('|'));
+						const ImVec2      ps = ImGui::CalcTextSize(plugin.c_str());
+						ImGui::PushStyleColor(ImGuiCol_Text, t.muted);
+						ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(px, np.y), ImVec2(np.x + nw, np.y + ps.y), np.x + nw, plugin.c_str(), nullptr, &ps);
+						ImGui::PopStyleColor();
+					}
 					w::Tip((r->name.empty() ? cell : r->name + "\n" + cell).c_str());
 					ImGui::PopID();
 					ImGui::TableNextColumn();
 					w::Status(HomeStageName(r->stage), StageKind(r->stage), ImGui::GetTextLineHeight());  // dot and word, as the rail
 					ImGui::TableNextColumn();
 					w::Muted(r->updated.c_str());
-					ImGui::TableNextColumn();
-					w::Muted(r->savedPath.c_str());
-					w::Tip(r->savedPath.c_str());
+					// One line like every row: the mod it went to and the file, the whole path in the tooltip.
+					if (saved && ImGui::TableNextColumn() && !r->savedPath.empty()) {
+						const auto& sp = r->savedPath;
+						const auto  last = sp.find_last_of("\\/");
+						// The mod: the folder that holds SKSE\Plugins\DovaStash; a file saved elsewhere, its own folder.
+						auto lower = core::ToLower(sp);
+						std::ranges::replace(lower, '/', '\\');
+						auto end = lower.find("\\skse\\plugins\\dovastash\\");
+						if (end == std::string::npos) {
+							end = last;
+						}
+						const auto from = end == std::string::npos || end == 0 ? std::string::npos : sp.find_last_of("\\/", end - 1);
+						const auto shown = last == std::string::npos                  ? sp
+						                   : from == std::string::npos || from >= end ? sp.substr(last + 1)
+						                                                              : sp.substr(from + 1, end - from - 1) + " · " + sp.substr(last + 1);
+						w::Muted(shown.c_str());
+						w::Tip(sp.c_str());
+					}
 				}
 				ImGui::EndTable();
 			}

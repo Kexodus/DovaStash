@@ -7,8 +7,8 @@
 What the window looks like (layout, look, keys): `docs/EDITOR-UX.md`. This file says what the editor does.
 
 Status: **M0 built; M2 (3D view) first slice built: textured 3D view with select mode, role editor and saving (part of
-M1); M1.5 built: bulk drafts with smart suggestions (§3.4) and the "where items go" preview (§3.5); start panel, paint
-mode, multi-select and undo (§3.6, §3.7); one-workspace UI built (title row, homes rail, viewport, inspector, drawer,
+M1); M1.5 built: bulk drafts with smart suggestions (§3.4) and the "where items go" preview (§3.5); start panel,
+multi-select and undo (§3.6, §3.7); one-workspace UI built (title row, homes rail, viewport, inspector, drawer,
 status row, command palette; EDITOR-UX.md)** · Code: `editor/` · Executable: `DovaStashEditor.exe` · Build: preset
 `editor` (docs/BUILDING.md) · Try it: §9 *How to test the editor yourself*
 
@@ -46,14 +46,14 @@ one workspace.
 +-------------------------------------------------------------------------------------------------+
 | [≡] ◆ Dova Stash Editor | < Whitepeak Tower v (yours) •    [3D | Plan]       [Draft v] [Save] [⚙] |  title row
 +--------------------+-------------------------------------------------------+--------------------+
-| [⌕ 92177       ][▽]| [Select|Paint] [Layers v] [Colours v] [Camera v]      | Selection Template |  inspector
+| [⌕ 92177       ][▽]| [Layers v] [Colours v] [Camera v] [Pick anything]    | Selection Template |  inspector
 | v Whitepeak Tower  |                                                       | Draft  Checks      |
 |   - Dawnguard 92177|                                                       |--------------------|
 |  Whitepeak Tower   |                 3D view or floor plan                 | Potion Basket      |
 |  89 chests · 170   |                                                       | Container          |
-|  displays   (yours)|                                                       | ◆ ROLE             |
-|  All cells...      |                                                       |  Make master       |
-|                    |  Right mouse: look · WASD: fly · Drag: box · F: frame |  Label, Categories |
+|  displays   (yours)|                                                       | Role ───────────── |
+|  All cells...      |                                                       |  (o) Sorted        |
+|                    |  Drag: box · F: frame selection · Home: overview      |  Label, Categories |
 | Rescan  125 homes  |                                                       |                    |
 +--------------------+-------------------------------------------------------+--------------------+
 | Containers 52 · Displays 170 · Doors 3 · Where items go                                     ^    |  drawer
@@ -62,21 +62,24 @@ one workspace.
 +-------------------------------------------------------------------------------------------------+
 ```
 
-- **Title row:** `≡` menu (Open template file..., Rescan load order, Draft all homes, Save N drafts..., Undo, Redo,
+- **Title row:** `≡` menu (Open a template..., Save as..., Copy JSON, Rescan load order, Undo, Redo,
   Commands..., Shortcuts..., About), the emblem (the start panel), *Back* to the cell opened before, the **home
   switcher** (the rail's list in compact form, type to filter) with the unsaved dot and the template's chip (*no
   template*, *shipped*, *yours*, *auto-draft*: the template file open; *draft*: the editor's draft open, changed or
-  not, also when the home has a template), `3D | Plan` (keys `1`/`2`), *Draft* ▾ (Draft this home, Accept all,
-  Reject the weak ones, Draft again, Draft all homes, Save N drafts...), *Save* (Ctrl+S; disabled while the checks
-  find errors) and `⚙` *Setup* (MO2 instance, profile, author, save target, theme, UI size, Rescan; closing applies;
+  not, also when the home has a template; *rebuilt*: a loaded mod rebuilds the home, so the game offers none of its
+  templates), `3D | Plan` (keys `1`/`2`), *Draft* ▾ (Draft this home, Draft all homes, Save N drafts...; *Accept
+  all*, *Reject the weak ones* and *Draft again* are in the Draft panel, next to the suggestions), *Save* (Ctrl+S, the
+  one Save; disabled while the checks find errors; with no home open neither *3D | Plan* nor *Save* shows) and `⚙` *Setup* (MO2 instance, profile, author, save target, theme, UI size, Rescan; closing applies;
   *Theme* picks the window's colours: Dova Stash, the default, or a dark or light palette inspired by xEdit's UI
   themes, or one of your own files, EDITOR-UX.md §3.1).
 - **Homes rail** (left, Ctrl+1; collapses to a strip): the home list (step 2).
-- **Viewport** (centre): the 3D view or the plan, never both, with a floating toolbar: *Select* / *Paint* (`S` /
-  `P`), *Layers* ▾ (`L`: the layers, the height cut and, in an interior's 3D view, *Roof*), *Colours* ▾ (none, by
-  category, by fill, `C` / `V`, with the legend), *Camera* ▾ (overview, frame, fly speed, light, *Pick anything* /
-  *Left drag pans*). A view narrower than 900 px shows the toolbar as icons, the names in the tooltips. Paint mode
-  puts the paint bar in place of Layers, Colours and Camera. A hint line at the bottom names the controls of the
+- **Viewport** (centre, over the drawer): the 3D view or the plan, never both, with a floating toolbar: *Layers* ▾
+  (`L`: the layers, the height cut and, in an interior's 3D view, *Roof*), *Colours* ▾ (none, by category, by fill,
+  `C` / `V`, with the legend; *by category* from the start, so what the template lists stands out and its boxes can
+  be clicked through the roof), *Camera* ▾ (overview, frame, fly speed, light), and a toggle: in 3D *Pick anything*
+  (`P`: clicks pick walls and clutter too, not only what a template can use), in the plan *Left drag pans* (`P`: a
+  left drag pans instead of box selecting); each view keeps its own.
+  A view too narrow for the labelled toolbar (measured from its labels at the UI size) shows it as icons, the names in the tooltips. A hint line at the bottom names the controls of the
   moment (a narrow view drops whole pairs from its end). With no home open the viewport shows the start panel (§3.6).
 - **Roof cut** (3D view, interiors): per area, so a cave below the built rooms opens too. The home is split into
   512-unit squares (`render::RoofGrid`); each is cut 2 m above its own floor, the lowest container, piece of
@@ -87,32 +90,36 @@ one workspace.
   untick *Roof* for the cut, or `--layers -roof`. The log names the squares and the heights at each open. The highest container
   counts among those there from the start (initially disabled ones may be stored above the rooms).
   `--render-cell <cell> --roof-cut` draws the same cut (Wuth Rein's lower cave: §9).
-- **Inspector** (right, Ctrl+3): four panels. *Selection*: what is selected (its own mesh as a picture, the
-  reference and base record in one block), its role (§3.1) and *Where its items go* (§3.5); a multi-selection gets
-  the bulk editor (§3.7); empty: *Make the nearest chest the master*, *Draft this home*, *Open the containers list*.
-  *Template*: header, cells, keep rules, save target, *Save* / *Save as...* / *Copy JSON* (*Save* as the title row's:
-  filled only with unsaved work, else *Save* or *Save a copy*; the notes wrap, up to 5 lines). *Draft*: the review of
+- **Inspector** (right, Ctrl+3; the full height, the drawer stays under the viewport): four panels. *Selection*:
+  what is selected (its own mesh as a picture, its name and kind), its *Role* (§3.1), *Where its items go* (§3.5),
+  then *Record details* folded (the reference, base record, mesh, position and scripts; it stays as you leave it); a
+  multi-selection gets the bulk editor (§3.7); empty: how to select, and the one next step the template needs (no
+  master: *Use the nearest chest*; no categories: *Open the draft*). *Template*: the home's templates (when there is
+  more than one, or the open one is not it), header, areas, keep rules, *Save to* (the file's path in its tooltip);
+  saving is the title row's *Save*, *Save as...* and *Copy JSON* are in the ≡ menu (the notes wrap, up to 5 lines). *Draft*: the review of
   this home's draft (§3.4). *Checks*: the problems, then what the template still lacks. Selecting switches to
   Selection, *Draft this home* to Draft, a click on the status row's problem count to Checks.
 - **Drawer** (bottom, Ctrl+2; drag to resize): *Containers* · *Displays* · *Doors* · *Where items go*, the wide
   tables, with counts on the tabs: the usable ones (the rail's count, for this cell), the count alone; in a home of
   more than one cell the tooltip gives the home's figure (`252 here · 253 in the home`), and in any home how many
   more this cell has that respawn, are someone else's or go with an upgrade. Every column sorts: click its header (again: descending, a third time: the
-  table's own order), Shift+click adds a column; *ignored*, *not listed* and *no categories* sort after real
+  table's own order), Shift+click adds a column; *off-limits*, *not listed* and *no categories* sort after real
   categories, the master first. Containers opens in its own order: the master, with categories, without, ignored,
   not listed, those that start disabled last in each. The filters sit in the column headers, a funnel each
   (Containers: *Kind* lists the kinds, chest, sack, barrel, satchel, bookshelf...; *Role* has *Master*, *With
-  categories*, *No categories*, *Ignored*, *Not listed*; *Notes* has *Respawning*; Displays: *Kind* has their kinds,
-  *Used* has *Used*, *Unused*; Where items go: *Fill* has *Master*, *Receives items*, *Receives nothing*; one of a
-  column's set is enough, columns combine; the funnel is white while a filter of its is on). At the tab row's right: a *Filter rows* box (every word must
-  be in some column; Esc clears it), always shown, with "N of M" when rows are hidden. Sort and filters last for
+  categories*, *No categories*, *Off-limits*, *Not listed*; *Notes* has *Respawning*; Displays: *Kind* has their kinds,
+  *Filled with* has *Filled*, *Not used*; Where items go: *Fill* has *Master*, *Receives items*, *Receives nothing*; one of a
+  column's set is enough, columns combine, the popover headed *Show only*; the funnel is white while a filter of its is on). At the tab row's right: a *Filter rows* box (every word must
+  be in some column; Esc clears it), always shown, with "N of M" when rows are hidden (where it has no room, a
+  magnifier that opens it, accent while a filter is on). Sort and filters last for
   the session, per table. The tables
   speak words: categories by their names (*Swords*, *Books (all)* for `books.*`; the ids in the tooltip and found by
   the filter), scripts as what they do (*bookshelf*, *Hearthfire build*, *critter spawn*, *beehive*; the script
-  names in the tooltip), *Height (m)* in metres (70 units) above the cell's floor: its lowest containers there from
-  the start that stand together (another within 400 units above; one a mod left alone below them does not count),
-  leaving out any more than 2000 units from the median (a container a mod parked far below the home reads a muted
-  *outside* in Height, in the Containers and Displays tables alike, once: Notes do not repeat it). *Where items go* and the Draft panel's chips name categories the same way, and every panel names a
+  names in the tooltip), *Height (m)* in metres (70 units) above the cell's floor (`FloorOf`: the heights of the
+  containers and displays there from the start part into floors at gaps over 600 units, floors within 3000 units make
+  a stack, the stack with the most is the home and its lowest floor of two or more is the floor, so one a mod left
+  alone below does not count; a container an activator opens is measured at that front, not at its hidden chest); a container more than 2000 units from every other one in 3D, or more than 3000 units
+  above or below the home's stack (a mod parked it, or a group of them, far below the home) reads a muted *outside* in Height, in the Containers and Displays tables alike, once: Notes do not repeat it. *Where items go* and the Draft panel's chips name categories the same way, and every panel names a
   container the same way: the template's label (a landmark, `Barrel (by the grindstone)`) first, else the game's
   name (the Draft panel adds the height, `Barrel · 1.3 m`, when two still share a name).
 - **Status row:** home · cell and the unsaved dot; `errors · warnings` (click: Checks); background work (scan,
@@ -121,7 +128,7 @@ one workspace.
   mod or archive the mesh comes from, so a mod's missing file reads as that mod's; a click shows or hides the
   missing meshes' boxes, a right-click copies the list); one shortcut for the moment.
 - **Command palette** (Ctrl+K): commands, homes (opens), the open home's containers and displays (selects and frames),
-  categories in paint mode (sets the brush), each with its key.
+  each with its key.
 
 The rail's, inspector's and drawer's sizes, which are open, and the view persist in `state.json` (§3.6). The
 drawer's height is kept as a share of the window's, so a smaller window keeps its view: the drawer takes at most
@@ -136,7 +143,7 @@ floor bites the inspector gives way down to 30% of the width (never under its 28
    highest priority that has the plugin, as MO2 resolves it, in MO2's order (`Nexus 65088 · 2 homes`, muted; a mod name that would keep fewer than about 12 characters drops the Nexus id, then the count, and the tooltip has both); *Game Data folder*
    holds the base game, the DLCs and Creation Club. A row is the home's name, its storage (containers a template can
    use · displays, over its cells: not respawning, nobody else's, not removed by an upgrade; `--draft-all` prints the
-   same *usable containers*), a status word (*yours*, *shipped*, *auto-draft*, *draft*, *none*; *off* when every template of the home names a plugin of the load order under `conflicts`, so the game offers none), how many cells and templates it
+   same *usable containers*), a status word (*yours*, *shipped*, *auto-draft*, *draft*, *none*; *rebuilt* when every template of the home names a plugin of the load order under `conflicts`, so the game offers none), how many cells and templates it
    has when more than one (`2 cells · 3 templates`; the cells of the template it opens on when it has one, so a
    Hearthfire home counts its Grounds: `3 cells`) and the unsaved dot. One search box takes part of a home or mod name, a plugin, or a Nexus id (`92177` finds Whitepeak Tower);
    the filter popover (the count of filters on, after the funnel) has *Only homes without a template*, *Show homes with no
@@ -146,7 +153,7 @@ floor bites the inspector gives way down to 30% of the width (never under its 28
    change in MO2, next to the scan summary (`125 homes · 309 plugins`; the last scan's time in
    *Rescan*'s tooltip).
 3. **Or any cell of a mod.** For a home the scan misses (owned by a faction, an exterior), *All cells...* (a mod
-   group's right-click menu, or the link under the open home's group) loads the mod's plugins with their masters and scores every cell they define or edit (§3.2). Likely
+   group's right-click menu, or the link under the open home's group) loads the mod's plugins with their masters and scores every cell they define or edit (§3.2), each cell once (the last plugin in load order that edits it). Likely
    homes are listed first, their evidence (player-house location, player owned, never resets, containers,
    displays) in the tooltip; *Likely homes only* and *Exteriors* from the filter apply.
 4. **Open its cells.** A click opens the home (every cell of a multi-cell home, §3.3) in the viewport, on its
@@ -160,10 +167,11 @@ floor bites the inspector gives way down to 30% of the width (never under its 28
 5. **Select.** A click in the plan or the 3D view selects the object under the cursor: containers first, then
    displays, doors, furniture, people, structure; Ctrl+click adds, a drag boxes. The Selection panel shows what it is and
    lets the author give it a role (§3.1). The drawer's tables (Containers, Displays) select the same objects, so a
-   hidden chest is reachable even when it cannot be clicked. `S` toggles *Pick anything* (3D: walls and clutter
+   hidden chest is reachable even when it cannot be clicked. `P` toggles *Pick anything* (3D: walls and clutter
    too) or *Left drag pans* (plan).
-6. **Assign.** Master, categories, label, note, ignored; displays on/off with categories, items, armor set. In
-   the Selection panel, by paint mode (§3.7), or by accepting the draft's suggestions in the Draft panel (§3.4).
+6. **Assign.** A container's role (one choice: sorted, master, area master, sell chest, off-limits, not listed), its
+   categories, label and note; a display filled or not used, with categories, items, armor set. In the Selection
+   panel (several at once with multi-select, §3.7), or by accepting the draft's suggestions in the Draft panel (§3.4).
 7. **Validate.** Continuous: core's `ValidateTemplate` and `ValidateLayoutCategories`, plus the plugin-aware
    checks of `esm_dump.py check` in its words (`home::CheckTemplateRefs` over the home's cells the editor has read):
    the master, each area master (`cells[].master`), container and display is *a reference in* the home's cells, a container *is not a container* or
@@ -175,12 +183,12 @@ floor bites the inspector gives way down to 30% of the width (never under its 28
    covers every cell of a template whose cells all resolve) (`set` is
    an ARMO, `requires` complete, §5.6). A container with the respawn flag in a cell whose encounter zone
    never resets counts as usable, as the plugin rules it (DESIGN §9): the tables note *respawn flag, cell never
-   resets*, the Selection panel a *respawn flag* chip, and drafts give it categories. The status row counts errors and warnings; the Checks panel
+   resets*, the Selection panel a *respawns* chip in the warn hue (the error hue is for one that respawns), and drafts give it categories. The status row counts errors and warnings; the Checks panel
    lists them, errors first, each by the container's name (the form ref in its tooltip, no `template:` nor `containers[N]`), a click selects the object, and under *Still to do* what the template lacks (no
    master, 35 containers without a role, `12 containers not listed (4 more come with upgrades)`, *containers in this cell* in a home of more than one cell since it counts the open cell alone: a click shows them
    in the Containers tab, quick filter *Not listed*; for a shipped or saved template that line sits under a quieter
    *Not listed*). A template whose `conflicts` names a plugin of the load order gets a warning first, *Not offered in
-   game: <plugin> rebuilds this home*, and the title's word is *off*; its reference checks follow as information,
+   game: <plugin> rebuilds this home*, and the title's word is *rebuilt*; its reference checks follow as information,
    not errors (they describe the rebuild), so *Save a copy* still works.
 8. **Save.** *Save* (title row, Template panel, Ctrl+S) into `Data/SKSE/Plugins/DovaStash/Templates/<Home>/<Author>.json`
    of a mod chosen by the author (§4.4): under MO2 a "Dova Stash Templates" mod by default (created when missing),
@@ -207,10 +215,10 @@ worth sharing: open the saved setup, rename the labels, add notes, drop the lear
 | `requires` | Computed (`core::ReferencedPlugins`), never typed |
 | `conflicts` (mods that rebuild the home, DESIGN §6.2) | Template panel, *Conflicts*: plugin file names, comma-separated, under *Requires*; kept as they are otherwise |
 | `cell` | The home's main cell (found in steps 2-3) |
-| `cells` (multi-cell homes, DESIGN §6.7, `core::HomeCells`) | Cells joined from the drawer's Doors tab or the Selection panel (*Add this cell to the home*), listed in the Template panel with `label` and *Area master: <name>* (or *none*); a home of the rail opens with the cells its draft found. `master` (the area's catch-all while the home's master is out of reach): *Make this area's master* on a container of a joined cell (Selection panel; *Not the area master* undoes it, the old one becomes a plain container), role *area master* in the Containers tab, never counted as *not listed*; the draft suggests one per joined cell (the master rule over that cell alone, none when its containers all come later, as in a Hearthfire cellar), and *List this cell's containers* sets it when the cell has none. A cell's `note` is kept as it is |
-| `master` | *Make master* on a container; the draft suggests one with its reason (§3.4: the largest usable chest near the entrance) |
-| `containers[]`: `label`, `note`, `categories`, `forms`, `ignored`, `sell` | Selection panel: label (default: the game name), note, category picker (tree from the loaded `Categories/*.json`, wildcards `weapons.*`), fixed item bindings (item search over the load order), *Ignore* with a reason note, *Sell chest* (DESIGN §8.8; hidden on an ignored container) |
-| `displays[]`: `kind`, `label`, `note`, `categories`, `items`, `set`, `ignored` | Selection panel on a rack, mannequin, plaque, case or bookshelf: *Use this display*, categories (only those it can hold, `core::DisplayCategoryChoices` by the display's kind and rack type: weapon categories for a weapon rack, shields for a shield rack, daggers for a dagger display, worn armor for mannequins, books for bookshelves; one already listed that it can't hold shows as a warning chip and in Checks), `items` prefilled from the plaque's script, `set` picked from the armor-set index (`home/ArmorSets.*`: `core::BuildArmorSets` over the load order's ARMO built as the DLL's `game::ArmorIndex`, enchanted copies left out, tempering recipes as families; *Auto* or a set, searchable by set, plugin or piece; with a set chosen the mannequin's categories are hidden, as the set decides) |
+| `cells` (multi-cell homes, DESIGN §6.7, `core::HomeCells`) | Cells joined from the drawer's Doors tab or the Selection panel (*Add this cell to the home*), listed in the Template panel with `label`, where its leftovers go, and *Take this area out of the home*; a home of the rail opens with the cells its draft found. `master` (the area's catch-all while the home's master is out of reach): *Area master* in the *Role* list of a container of a joined cell (Selection panel; another role undoes it, and the container gets back the entry it had), role *area master* in the Containers tab, never counted as *not listed*; the draft suggests one per joined cell (the master rule over that cell alone, none when its containers all come later, as in a Hearthfire cellar), and *List this cell's containers* sets it when the cell has none. A cell's `note` is kept as it is |
+| `master` | *Master* in a container's *Role* list (the old master gets back the entry it had before, or a plain one); the draft suggests one with its reason (§3.4: the largest usable chest near the entrance) |
+| `containers[]`: `label`, `note`, `categories`, `forms`, `ignored`, `sell` | Selection panel: *Role*, one choice with a line under each: *Sorted* (takes its categories), *Master*, *Area master* (a joined cell's container), *Sell chest* (`sell`, DESIGN §8.8; empty, it gets `misc.clutter`), *Off-limits* (`ignored`: never used, not even by learning), *Not listed* (no entry: learning may use it); a respawning container offers only the last two, the others say why on hover. Then label (default: the game name), note, the category picker (names first, the ids muted at the right, the ones already there ticked; a filter, Enter takes the first match, a typed pattern such as `weapons.*` when nothing matches), fixed item bindings (item search over the load order) |
+| `displays[]`: `kind`, `label`, `note`, `categories`, `items`, `set`, `ignored` | Selection panel on a rack, mannequin, plaque, case or bookshelf: *Role* *Filled* or *Not used* (`ignored`, its settings kept), categories (only those it can hold, `core::DisplayCategoryChoices` by the display's kind and rack type: weapon categories for a weapon rack, shields for a shield rack, daggers for a dagger display, worn armor for mannequins, books for bookshelves; one already listed that it can't hold shows as a warning chip and in Checks), `items` prefilled from the plaque's script, `set` picked from the armor-set index (`home/ArmorSets.*`: `core::BuildArmorSets` over the load order's ARMO built as the DLL's `game::ArmorIndex`, enchanted copies left out, tempering recipes as families; *Auto* or a set, searchable by set, plugin or piece; with a set chosen the mannequin's categories are hidden, as the set decides; sets of one piece are listed only when the filter looks for one) |
 | `keep` (`inherit`, `always`, `never`, `quotas`) | Template panel, *Keep rules*: none (the player's own rules apply) until *Add keep rules*; then *Also the player's global rules* (`inherit`), *Always keep* and *Never keep* (category, form ref, `equipped`, `favorited`, `quest`; × removes), *Quotas* (a category, how many, and *Restock*: also top the player up to that many, DESIGN §8.7; on for a new quota), *Remove keep rules*. The same vocabulary as the panel's keep-rule editor; quotas by keywords or forms are kept as they are |
 | `replaces` (retired templates this one takes over, DESIGN §6.7) | Kept as it is |
 | Unknown keys, unparsed entries | Kept untouched (core preserves them) |
@@ -270,10 +278,13 @@ cell (a double click on the tab's row or on the door in 3D,
 rail opens with the cells its draft joined (the home finder's door graph, §3.4). Picking another home in the rail
 keeps this home's unsaved draft (its row keeps the dot; *Save N drafts...* and the quit guard cover it); a template
 opened from a file asks first. In a cell that is not part of the home the Selection panel offers *Add this cell to
-the home*; the Template panel lists the cells (*Main*, *Joined*; *open* marks the one shown) with their labels, × leaves
-the home, and *List this cell's containers* adds every container of the open cell at once (the draft's rules:
-respawning, scripted and upgrade-removed containers ignored). Each joined cell shows its area master there; the
-Selection panel's *Make this area's master* sets it (§3.1).
+the home*; the Template panel's *Areas* section lists the cells by their game names (*main area*, *joined*; *open now*
+marks the one shown; the form ref in a tooltip) with the label players see (*Grounds*), × takes an area out of the
+home, and *List this cell's containers* adds every container of the open cell at once (the draft's rules:
+respawning, scripted and upgrade-removed containers ignored). Each joined area says where its leftovers go (*Leftovers
+here go to X*, or that they wait for the main area's master); a container's *Role* › *Area master* in the Selection panel sets it
+(§3.1). Under *This cell* the facts read as a sentence (*Owned by nobody. Its containers never reset.*), the raw
+EditorID, location, keywords and encounter zone in a tooltip.
 
 ### 3.4 Bulk drafts and smart suggestions (built)
 
@@ -290,7 +301,8 @@ hall and its cellar), and storage behind a home's door that nothing respawns in 
 faction-owned `LocTypePlayerHouse` cell counts as nobody else's), and so do the grounds outside (§3.3: *Grounds*;
 read from the home plugin's own records, so the scan stays fast). The main cell is a template's `cell`, else the one
 whose name is not "cellar", "basement", "cave"..., then the best score. Status per home (the rail's chip): *none*, *shipped* (Dova Stash's or another
-mod's), *yours* (`Templates/User`, the "Dova Stash Templates" mod, the mod picked under *Save to*, overwrite; also a template saved this session), from every `Templates/**.json` of the
+mod's), *yours* (`Templates/User`, the "Dova Stash Templates" mod, the mod picked under *Save to* (never the Dova Stash mod itself, which an update replaces; with one target the
+panel shows its name, no list), overwrite; also a template saved this session), from every `Templates/**.json` of the
 merged Data folder (`home::LoadTemplateIndex`); *auto-draft* (only a file *Save N drafts...* wrote, nobody saved it
 since), *draft* (a draft not saved). The title row and the Template panel use the same words; the counts are words in the row's summary, never "+N".
 
@@ -361,7 +373,7 @@ rules skipped).
 - The draft is validated with core (`ValidateTemplate`, `ValidateLayoutCategories`), shown in the Checks panel.
 
 **Review** is the inspector's **Draft** panel for the open home (*Draft* ▾ > *Draft this home*, the rail's right-click
-*Draft*, the Selection panel's empty state, `--inspector draft`). At the top *Accept all* (every suggestion no other
+*Draft*, the Selection panel's empty state when nothing takes a category yet, `--inspector draft`). At the top *Accept all* (every suggestion no other
 container has a stronger claim on), *Reject the weak ones* (under 50%), *Draft again* (from the plugins, after
 editing `DraftRules.json`; asks when the template has changes). Then the master with the first clause of its reason
 (the whole reason and the runners-up in the tooltip; *Use this one* when the template uses another), and per
@@ -373,7 +385,7 @@ accepted is quieter (muted text, a fainter border). A click on a container's nam
 the home opens that cell). Rows of the same name are told apart, in turn: the cell (*Cellar*, *Grounds*), the wing
 (a Hearthfire room: *Storage room*), the nearest station (*by the oven*), the side (*west*/*east* or *south*/*north*
 along the tied rows' long axis, as the plan shows it, north up), then the height above the cell's floor and, only
-while two still match (two alternatives built in one spot), a number. The draft's displays are a folded list at the end. For a home that has a template: how many categories go to
+while two still match (two alternatives built in one spot), *(second)*, *(third)* after the first, the shipped templates' words. The draft's displays are a folded list at the end. For a home that has a template: how many categories go to
 the same container and whether the master is the same (details in the tooltip), worded by what is compared (*The
 draft and shipped*; with a template open, *This template and shipped*, then *The draft and shipped* on a second
 line). With a template open, *Use the draft* is a plain button above *The draft and this template: N of M categories
@@ -381,18 +393,21 @@ the same*.
 The review **edits the template being made directly**: an accepted chip is the category in the Selection panel, the
 preview and the checks at once, and undo covers it. *Save* (Ctrl+S) writes it into the "Dova Stash Templates" mod and
 asks first when the file exists (backup, version raised) or the home already has a template. Switching homes in the
-rail keeps each home's draft; *Save N drafts...* (≡ or *Draft* ▾ menu, the banner after *Draft all homes*) saves the
+rail keeps each home's draft; *Save N drafts...* (*Draft* ▾ menu, the banner after *Draft all homes*) saves the
 drafts of homes without a template after one confirmation listing new files and refreshed auto-drafts. Headless: `--draft-all [--only <text>] [--compare] [--save-to <folder>] [--base-game]` (§5.6).
 
 **Auto-drafts** (DESIGN §6.8). What *Save N drafts...* and `--draft-all --save-to` write is marked `"autoDraft": true`
 (a draft the author reviewed first is saved as theirs, without it), so a bulk save never overwrites anyone's template:
 before writing, `core::ScanTemplateFiles` reads the destination's `Templates/` and `core::CheckAutoDraftTarget` allows
-a missing file or that home's own earlier auto-draft (refreshed: `.bak`, version raised); `home::SaveTemplateFile`
-reads the target again just before writing. A file without the mark (hand-made, downloaded, an auto-draft saved since),
+a missing file or that home's own earlier auto-draft (refreshed: `.bak`, version raised; one that already says what
+the draft says, the version aside, is left as it is: `home::SameAsFile`, counted as *already saved* in the dialog and
+*unchanged* in the status row); `home::SaveTemplateFile` reads the target again just before writing. An auto-draft
+never confirms the scan that made it: `home::TemplateCellsOf` skips it, so the homes are found, and drafted, the same
+way whether or not their auto-drafts are on disk. A file without the mark (hand-made, downloaded, an auto-draft saved since),
 one that cannot be read, and any home with a template someone made anywhere in the destination are left alone. Two
 homes of the same name: the second goes under its main cell's EditorID (`Templates/Keep (YngolKeep02)/`), and so
 does a home whose folder another home's auto-draft already holds. A draft with no master (no usable container) is
-not written (*N homes left alone: no container to sort into*); the rail's *Save N drafts...* counts as the dialog
+not written (*N homes left alone: no chest the draft could make the master*, each home's reason muted after its name: *no container*, *8 containers, all respawn*); the rail's *Save N drafts...* counts as the dialog
 does. The dialog lists the homes left alone by name
 (the file in the tooltip) and the command line prints a *not saved* line for each. A home whose only template is an
 auto-draft counts as without one (the rail's *auto-draft* chip, the *Only homes without a template* filter). Opening
@@ -425,12 +440,16 @@ displays the template uses, as Deposit fills them first) over a **sample**: *Typ
 loot, base game items first: 112 stacks, 266 items), *One category* (every item of the load order in a pattern), or
 *Every item in the load order* (one of each; `esp::BuildItemCatalog` reads the 12,763 playable items of the test
 profile in about 30 ms). It shows per container what it would receive (its category, or each category's count when it takes from several;
-the items in a tooltip), the containers that receive nothing (and why: no categories, or nothing of the sample in them), what falls to the
+the items in a tooltip), the containers that receive nothing (and why: no categories, nothing of the sample in them, *its items go to Chest first*: the container that
+took most of them, a link in the Selection panel, or *its items go on the displays first*), what falls to the
 master, what goes on displays, and stacks with nowhere to go (no master). It re-runs by itself when the template
-changes; *Run again* (R) runs it by hand, the sample picker sits in the tab's own row (the run time in *Run again*'s tooltip). **Colours**
-(both the 3D view and the plan; the toolbar's *Colours* ▾ with the legend, `C` / `V`, or *By category* / *By fill* in
-the tab's row): *by fill* (*Receives nothing*, *A few (under 20)*, *Many (20 or more)*, *Master*, the sample named in the legend's
-head) or *by category* (each container in its first category's colour, one hue per group); under *Other* the
+changes; *Run again* (R) runs it by hand, the sample picker sits in the tab's own row (the tab's first line when
+the row has no room for it; the run time in *Run again*'s tooltip). **Colours**
+(both the 3D view and the plan; the toolbar's *Colours* ▾ with the legend, `C` / `V`; the tab's row has no copy of
+them): *by fill* (*Receives nothing*, *A few (under 20)*, *Many (20 or more)*, *Master*, the sample named in the legend's
+head) or *by category* (each container in its first category's colour, one hue per group, a group's subcategories
+24° apart around it, lighter and darker by turns, so siblings stay apart; hovering a legend row lights it and dims
+the other categories' tints); under *Other* the
 popover names what the plan still draws in its own colours in that mode (displays the mode leaves uncoloured, doors,
 furniture). The table shows the master as its name with a muted *master* after it. Selecting a container shows its predicted items in the Selection panel
 (*Where its items go*). Headless: `--preview <cell> [--sample haul|all|<pattern>] [--draft]`.
@@ -458,24 +477,21 @@ are files in `%LOCALAPPDATA%\DovaStashEditor\Themes\` (EDITOR-UX.md §3.1).
 
 ### 3.7 Editing helpers (built)
 
-- **Paint mode** (P, or *Paint* in the viewport's toolbar): the paint bar replaces *Layers*, *Colours* and *Camera*
-  (the category's colour and chip, *Pick another* ▾, *Done*); click containers (and racks, mannequins) to give them the
-  category, a second click takes it away. The master, respawning and ignored containers say why they are not painted.
-  Turning it on switches the colours to *by category*, so you see what you paint. P, S, Esc or *Done* return to Select.
-  In the command palette, typing a category sets the brush.
 - **Multi-select**: Ctrl+click adds or removes a reference (3D, plan, the drawer's tables), a box drag selects the
   containers and displays inside (Ctrl adds). The Selection panel then edits them together: the categories any of them
   has (with how many, a click takes one away from all), *Give all of them* a category, *Clear their categories*,
-  *Ignore all* / *Use all*, a note *Set on all*, *Clear the selection*. Esc clears the selection; Delete removes the
+  *Role* *All sorted* / *All off-limits* (a respawning one stays off-limits), a note *Set on all*, *Clear the selection*. Esc closes an open popover first, then clears the selection; Delete removes the
   selection from the template (asks when more than one).
 - **Undo/redo** for every change to the template (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, and *Undo*/*Redo* in the ≡ menu; a
   text field is one step once it loses focus; 200 steps, kept while the template moves between the home's cells).
+  Undoing back to what was opened or last saved clears the unsaved dot.
 - **Unsaved changes**: a dot after the home's name in the title row and in the status row, and on the rail's row of
   every home whose reviewed draft is not saved; the title row's status reads *draft*. Switching homes keeps each home's draft;
-  closing the window asks first (the open template or reviewed drafts), and so does a rescan that would drop them.
+  a template opened from a file asks first (*Save and open*, *Drop the changes*, *Keep editing*; *Save and open* is
+  greyed with the reason while the checks find errors or no author name is set); closing the window asks first (the open template or reviewed drafts), and so does a rescan that would drop them.
 - **Command palette** (Ctrl+K, or *Commands...* in the ≡ menu): one field over the viewport. Typing matches commands
-  first ("save", "draft", "overview", "layers off"), then homes (opens), the open home's containers and displays
-  (selects and frames), and in paint mode categories (sets the brush); each shows its key. Esc closes.
+  first ("save", "draft", "overview", "layers off", each layer by name: "roof" finds *Hide the roof*), then homes (opens), the open home's containers and displays
+  (selects and frames); each shows its key. Esc closes.
 
 ---
 
@@ -521,7 +537,7 @@ editor/src/
   ui/Roles.cpp        the role editor (Selection panel) and the Template panel (header, cells, keep rules, save)
   ui/Drafts.cpp       homes and drafts: the scan, "Draft all homes", the Draft panel (review), Save N drafts
   ui/Preview.cpp      the "Where items go" tab, container colours and legend
-  ui/Edit.cpp         undo/redo, multi-select and the bulk editor, paint mode
+  ui/Edit.cpp         undo/redo, multi-select and the bulk editor
   ui/Theme.cpp, Widgets.*, Icons.cpp, Art.*   the look (EDITOR-UX.md §3): tokens, embedded fonts, widgets, drawn icons,
                       optional art from the player's install and mesh thumbnails
   ui/Themes.*         the colour themes: Dova Stash, the built-in dark and light ones, the player's theme files
@@ -635,7 +651,7 @@ by the main thread, and the hold keeps the main thread's own start-up out of the
 **M1 — 2D floor plan (first version in the scaffold).** Top-down, north up. Each reference is drawn from
 data already in the plugins: position, Z rotation, scale, and the base record's object bounds (OBND) as a
 footprint. Structure (statics) as faint outlines gives the room shapes; containers green (respawning
-red), racks blue, mannequins magenta, plaques/cases/bookshelves orange, doors yellow, furniture lavender. Wheel zoom,
+red), racks blue, mannequins magenta, plaques/cases/bookshelves orange, doors light gray (no category's hue), furniture lavender, people gray. Wheel zoom,
 right/middle-drag pan, a scale bar in metres (1, 2, 5, 10 or 20 m, whichever fits), a height range to isolate one floor of a tower, layer toggles, hover
 tooltips, click-to-select. **Layers** (the *Layers* popover, `L`), one rule for the plan and the 3D view
 (`home::LayerOf`): *Structure* (statics, clutter, loose items, plants, candles and lanterns), *Containers*,
@@ -691,16 +707,20 @@ scene lighting to balance them); *Light* sets how bright the editor's light is.
   worldspace when the cell has none (walled cities such as Whiterun), and the 8 cells around it drawn as
   surroundings (not selectable).
 - **Camera** (controls in §9): fly with the right mouse button held (mouse look, WASD, Q/E), wheel, middle-button
-  pan, Alt + left orbit, F frames the selection (it looks for a side where no wall is in the way, once the walls
-  have loaded), Home goes back to the overview. The overview frames the home, not strays: initially disabled
+  pan, Alt + left orbit, F frames the selection (first from the room's side, the cell's middle towards it, 35
+  degrees down so the floor is in view, the object across about 60 % of the view; then any side where no wall is in
+  the way, once the walls have loaded; a reference with no mesh, a plaque's activator, on its OBND, else a 64-unit
+  cube; a mesh whose box is far larger than its OBND on the OBND), Home goes back to the overview. The overview frames the home, not strays: initially disabled
   references are left out when at least one in four is enabled (always, with *Disabled* off), then only the
   largest group of references 1024 units apart or closer counts (the one with the most containers; prefabs stored
   outside the rooms are not the home). It is fitted as that group lies on screen from the overview's direction: its
   2nd to 98th percentile across and up the view, padded for the meshes, takes about 85 % of the viewport's tighter
-  dimension, centred (an exterior: the whole cell, as before).
+  dimension, centred (an exterior: its containers with a little room around them, not the whole cell, whose tree
+  canopy hid the grounds; the whole cell when it has none).
 - **Select** (the toolbar's *Select*): a ray against each reference's bounds, then its triangles. It picks what a
   template can use (containers, displays, doors, furniture); a wall in front still blocks, clutter lying on a
-  chest does not (anything within 40 units in front). *Pick anything* (S, or the *Camera* popover) picks walls and
+  chest does not (anything within 40 units in front), and in that window a container or display wins over the furniture
+  or door around it (a weapon plaque's activator in front of its display). *Pick anything* (P, or the *Camera* popover) picks walls and
   clutter too. Hover shows the name, reference and
   where a door leads; a double click on a door opens the cell behind it (*Back* returns).
 - Not needed: Havok collision, Papyrus, lighting accuracy, LOD, normal maps.
@@ -797,8 +817,8 @@ the user's own game and mod files at run time and never ships or extracts Bethes
    is read. The window takes the same cell flags plus `--home <text>` (an exact cell EditorID first, else the first home whose name contains it), `--tab
    3d|plan` (the view), `--tab containers|displays|doors|preview` (the drawer on that tab), `--tab template` or
    `--inspector selection|template|draft|checks` (the inspector's panel), `--select <ref>` / `--multi <ref>`,
-   `--paint <category>`, `--colours category|fill|none`, `--palette` (the command palette open), `--popover <id>` (`menu`,
-   `setup`, `switcher`, `filter`, `kind`, `draftmenu`, `layers`, `colours`, `camera`, `paintcat`, `templates` (the
+   `--colours category|fill|none`, `--palette` (the command palette open), `--popover <id>` (`menu`,
+   `setup`, `switcher`, `filter`, `kind`, `draftmenu`, `layers`, `colours`, `camera`, `templates` (the
    title's template list), `categories` (the selection's category picker); `savedrafts` is the *Save N
    drafts...* dialog, with `--drafts` once the bulk draft is done), `--layers <names>` (layers
    on, or off with a leading `-`, comma separated: `structure`, `containers`, `displays`, `doors`, `furniture`,
@@ -816,7 +836,7 @@ the user's own game and mod files at run time and never ships or extracts Bethes
    `DOVASTASH_EDITOR_STATE` does. A screenshot run is unattended: its first log line names the Windows session and
    whether the desktop is visible; without an interactive desktop (session 0: a service, some agents' shells) it
    draws off-screen (a message-only window for the Win32 backend, no swap chain: the frames go to a texture of
-   `--window` size, 1600x900 by default) and saves the same image; a window run without `--screenshot` there prints
+   `--window` size, 1600x900 by default) and saves the same image; a window run with neither `--screenshot` nor `--drive` there prints
    *No interactive desktop: run from the user's session, or add --screenshot* and exits 3 at once; an
    error goes to stderr and the log (exit 1), never a message box; a home asked for (`--home`, `--cell`, `--mod`,
    `--drafts`, `--select`) that cannot open is one too: *error: no home matches <text>*, or without an instance
@@ -825,8 +845,17 @@ the user's own game and mod files at run time and never ships or extracts Bethes
    ended 30 s later, exit 4 too). A Dear ImGui error (a misused ImGui call: in the window, the red *Message from Dear
    ImGui* box) is logged once per message as *imgui error: ...* in every run, the author's too; a screenshot run with
    any exits 5 (*error: N Dear ImGui error(s), see the log*), so the design judge and smoke tests cannot pass over one.
+   `--drive <file>` runs the window off-screen (as a screenshot run, `--window` size) and plays the commands appended
+   to `<file>`, one per line: `click`/`dclick`/`rclick x y [ctrl] [shift] [alt]` (the modifiers held around the
+   click: Ctrl+click adds to the selection), `move x y`, `down`/`up x y [button]`, `drag x1 y1 x2 y2 [button] [ctrl]
+   [shift] [alt]` (Alt+drag orbits), `wheel n [x y]`, `key <name> [ctrl] [shift] [alt]`, `hold <name> <frames>`, `type <text>`, `wait
+   <frames>`, `idle` (until no job runs), `shot <png>` and `quit`; each `shot` is acknowledged in `<file>.ack`. A
+   driven run never opens a file dialog and keeps its state in memory unless `DOVASTASH_EDITOR_STATE` says where;
+   `DOVASTASH_EDITOR_TEMPLATES` names a folder that stands in for the "Dova Stash Templates" mod (saved to and read
+   back), so a test can save without touching the instance; it
+   is how a design pass uses the editor (select, change roles, move between cells) rather than judging stills.
    `--draft-all` drafts every home of the active load order and prints its usable containers (the rail's count), its
-   templates (*off: <plugin> loaded* when a plugin under `conflicts` is loaded; `--compare` skips those), the master with its reason and each container's
+   templates (*off: <plugin> loaded* when a plugin under `conflicts` is loaded, the window's *rebuilt*; `--compare` skips those), the master with its reason and each container's
    accepted and rejected suggestions (`--verbose`: every reason); `--compare` measures the drafts against the existing
    templates (§3.4; a container the template ignores agrees when the draft ignores it too, or lists it only as a
    display, as a scripted bookshelf); every path prints with Windows separators; `--save-to <folder> [--author <name>]` saves the drafts of homes without a template as
@@ -834,8 +863,8 @@ the user's own game and mod files at run time and never ships or extracts Bethes
    (`--include-templated`: also homes with a template elsewhere); `--base-game` reads only the game's own plugins. `--preview <cell> [--sample haul|all|<pattern>]
    [--draft]` prints where items go per container. Window smoke tests: `--gui` alone (start panel), `--gui --drafts`
    (Draft all homes started, the rail showing the homes without a template; with `--home <home>`, or `--only`, that
-   home's Draft panel), `--gui --home <home> --tab preview`, `--inspector checks`, `--colours fill|category`, `--paint
-   <category>`, `--multi <ref>`, `--palette`, `--popover setup`, `--window 1280x720` (the smallest layout).
+   home's Draft panel), `--gui --home <home> --tab preview`, `--inspector checks`, `--colours fill|category`,
+   `--multi <ref>`, `--palette`, `--popover setup`, `--window 1280x720` (the smallest layout).
    Exit codes: 0 done; 2 a bad command line (an unknown flag, or a value the window does not know, e.g. `error:
    unknown --tab bogus (3d, plan, ...)`, for `--tab`, `--inspector`, `--popover`, `--colours`, `--layers`,
    `--theme`); 1 a command that failed (`--cell NoSuchCell`) or a `--home` that matches no home (`error: no home
@@ -853,7 +882,7 @@ the user's own game and mod files at run time and never ships or extracts Bethes
 | 3D effort (NIF variants, skinned actors, alpha, performance) | Plan first; 3D static meshes only; placeholders for actors |
 | Template schema moving (multi-cell, new display fields) | Core owns the schema; the editor edits `core::Layout`, unknown keys survive |
 | MO2 quirks (usvfs, profiles with local settings, non-portable instances) | Detection with fallbacks; read-only on MO2's files; `--mo2`/`--profile` overrides |
-| Two programs to ship | Decided: in the main zip (one download, per the release policy; §8). The exe sits in the mod folder and MO2 runs it from there |
+| Two programs to ship | Decided: in the main zip (one download, per the release policy; §8), from the release that first ships the editor; 1.0.0 does not (owner, 2026-11-27: the editor is not part of that release or its Nexus page). The exe sits in the mod folder and MO2 runs it from there |
 
 ---
 
@@ -863,7 +892,7 @@ the user's own game and mod files at run time and never ships or extracts Bethes
 |---|---|---|
 | **M0** (done) | Scaffold: MO2 instance and mods with Nexus ids, plugin reader, home finder, cell facts, displays, door links, 2D plan with select mode, tables, draft template, headless commands, preset `editor` | done |
 | **M1** (partly built) | The template editor on the plan: roles in the Selection panel (master, categories with the category tree, label, note, ignored, fixed items; displays with categories, items, armor set), open existing templates and layouts, keep rules editor, Checks panel (core + ported `check`), save into the "Dova Stash Templates" mod with backup and version, multi-cell homes from the door graph as one file per home, automatic floors, undo/redo, whole-load-order loader as the default with the *home plugin + masters only* toggle, golden tests | 3-4 weeks |
-| **M1.5** (built) | What goes where: `ItemInfo` from item records, category engine and planner preview per container (§3.5); bulk drafts with smart suggestions (§3.4); start panel, paint mode, multi-select, undo (§3.6, §3.7); the one-workspace UI (EDITOR-UX.md). Left: tuning the draft rules against more homes | done |
+| **M1.5** (built) | What goes where: `ItemInfo` from item records, category engine and planner preview per container (§3.5); bulk drafts with smart suggestions (§3.4); start panel, multi-select, undo (§3.6, §3.7); the one-workspace UI (EDITOR-UX.md). Left: tuning the draft rules against more homes | done |
 | **M2** (first slice built) | 3D view: archives + loose files, NIF meshes, DDS textures, D3D11 renderer, free-fly and orbit camera, ray picking, selection shared with the plan, terrain and surroundings for exteriors. Built: all of it (own readers instead of nifly/DirectXTex, §4.5), plus the role editor and saving from M1. Left: instancing (not needed so far), normal maps / specular, LOD meshes for far exteriors, water planes, alternate textures (MODS), heads for mannequins, joining a door's cell to the home (`cells`) from the 3D view | 1-2 weeks left |
 | **M3** (optional) | Live link with the running game (crosshair pick, send template to game); MO2 right-click tool plugin | 1-2 weeks |
 
@@ -876,7 +905,7 @@ Taken with the user after M0; the sections above are written to match.
 | # | Decision | Where it lands |
 |---|---|---|
 | 1 | **Selecting objects**: by clicking on the 2D floor plan now; a Creation Kit style 3D view with the same select mode next (M2). A live link to the running game stays optional (M3), undecided | §2 step 5, §4.5, §4.6 |
-| 2 | **Shipping**: the editor ships **inside the main Dova Stash zip** (the one-zip release rule: one download, short notes, no side downloads). `DovaStashEditor.exe` lives in the mod folder; MO2 runs it from there (§4.8) | §6, §4.8, the release checklist (BUILDING.md, Release) |
+| 2 | **Shipping**: the editor ships **inside the main Dova Stash zip** (the one-zip release rule: one download, short notes, no side downloads). `DovaStashEditor.exe` lives in the mod folder; MO2 runs it from there (§4.8). **Not in 1.0.0** (owner, 2026-11-27): the editor stays out of that release and of every press kit text and image until a later release ships it; `DovaStash_package` stages no `Tools/` folder until then | §6, §4.8, the release checklist (BUILDING.md, Release) |
 | 3 | **Default save target under MO2**: a dedicated **"Dova Stash Templates" mod** (created when missing), never overwrite by default, so clearing overwrite cannot delete a template. Another mod can be picked (*Save to* in the Template panel or the Setup popover) | §2 step 8, §4.4 |
 | 4 | **Which plugins**: the **whole load order by default** (the home as the player sees it, patches included), with a toggle *Home plugin + masters only* (the home as its mod ships it). M0 only has the second; M1 adds the first and flips the default | §4.3, §7 (M1) |
 | 5 | **Multi-cell homes**: saved as **one file per home** (`cell` + `cells`), never one file per cell. The shipped multi-cell homes are one template each; the retired cellar and gallery files are named in `replaces`, and an untouched setup made from one is taken in (DESIGN §6.7) | §3.3, §4.4 |
@@ -934,7 +963,7 @@ Pick it in MO2's run list and press *Run*. Outside MO2 it works the same from a 
 | 3D view | F / Home | frame the selection / overview |
 | Floor plan | wheel, right or middle drag, left click | zoom, pan, select (*Left drag pans*: left drag pans too) |
 | 3D view, plan | Ctrl + click / left drag | add to or remove from the selection / box select (Ctrl: add) |
-| 3D view, plan | S / P / C / V / L | *Pick anything* (3D) or *Left drag pans* (plan), in paint mode back to Select / paint mode on or off / colours by category / colours by fill (the preview) / the Layers popover |
+| 3D view, plan | P / C / V / L | *Pick anything* (3D) or *Left drag pans* (plan) on or off / colours by category / colours by fill (the preview) / the Layers popover |
 | Drawer tables | click / Ctrl + click / double click | select / add to the selection / select and frame it in the 3D view (*Doors*: open the cell behind the door) |
 | Drawer tables | header click / Shift + header click / *Filter rows*, Esc | sort by the column (again: descending, then the table's order) / add the column to the sort / filter the rows, clear the box |
 | Homes rail | Up/Down, Enter / right-click | walk the list, open the home / Open, Draft, Open in Explorer, Copy form ref |
@@ -951,14 +980,14 @@ Pick it in MO2's run list and press *Run*. Outside MO2 it works the same from a 
    by mod. Type `92177` in the rail's search and click *Whitepeak Tower*: the tower shows in 3D from above while
    meshes load (progress in the status row).
 2. Hold the right mouse button and fly in with W; let go and roll the wheel. *Layers* ▾ (L): tick *Only between*
-   under *Height cut* and narrow the range to see one floor. Press Home to get the overview back. In an interior
+   under *Height cut* and narrow the range (in metres above the floor, as *Height (m)*) to see one floor. Press Home to get the overview back. In an interior
    the whole home is drawn; untick *Layers* ▾ › *Roof* for the roof cut (a cave shows its rooms, not its rock):
    about 2 m above each area's floor, never above the highest container, only containers and displays are drawn.
-3. Hover a weapon rack (a blue see-through box shows its trigger): the tooltip names it. Click it: it turns
-   yellow and the Selection panel on the right shows it; tick *Use this display* and add a category (*Add a category*,
-   e.g. `weapons.bows`). Press F to frame it.
+3. Hover a weapon rack (a blue see-through box shows its trigger): the tooltip names it. Click it: it gets a
+   white frame and the Selection panel on the right shows it; its *Role* is *Filled* or *Not used*; add a category (*Add
+   a category*, type `bows`, Enter). Press F to frame it.
 4. Press 2 (plan): the same rack is selected there. Click a chest on the plan, press 1 and F: the camera finds it.
-   In the Selection panel press *Make master* or add categories.
+   In the Selection panel pick its *Role* (*Master*, or *Sorted* and add categories).
 5. *Template* panel: type your name as *Author*. The status row says `0 errors · ...`; click it for the Checks panel
    (the same checks the DLL runs, and what is still to do). Press *Save* (Ctrl+S). It is written to the "Dova Stash
    Templates" mod: `mods\Dova Stash Templates\SKSE\Plugins\DovaStash\Templates\Whitepeak Tower\<Author>.json`. In
@@ -968,9 +997,9 @@ Pick it in MO2's run list and press *Run*. Outside MO2 it works the same from a 
 7. Drawer, *Where items go*: the typical haul against your template: which chest gets what, which get nothing, what
    falls to the master. Press V: the chests in the view above are coloured (grey: nothing, green: a few, orange:
    many, magenta: the master; the key is in *Colours* ▾). Click one: the Selection panel lists its items.
-8. Press P (paint), *Pick another* ▾ `alchemy.ingredients`, click two satchels: they turn green (*by category*). S
-   returns to Select. Ctrl+Z takes it back, Ctrl+Y redoes it. Drag a box over a row of chests: the Selection panel
-   edits them together.
+8. Drag a box over a row of satchels: the Selection panel edits them together; *Give all of them* `alchemy.ingredients`
+   and they take its colour (*by category*). Ctrl+Z takes it back, Ctrl+Y redoes it; undo back to the start and the
+   unsaved dot goes.
 9. Ctrl+D (*Draft all homes*): progress in the status row, then a *draft* chip on every home and a *Save N
    drafts...* banner over the rail. Open a home without a template and pick the *Draft* panel: its master with the
    reason, each container's suggestions as chips (hover for why). Click a chip off, another on: the Selection panel

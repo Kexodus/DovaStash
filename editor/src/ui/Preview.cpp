@@ -5,10 +5,14 @@
 // preview re-runs by itself whenever the template changes.
 
 #include <algorithm>
+#include <cfloat>
 #include <chrono>
 #include <format>
+#include <utility>
+#include <vector>
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include "Util.h"
 #include "home/Preview.h"
@@ -28,8 +32,26 @@ namespace dova::editor::ui
 		constexpr std::uint32_t kPreviewNothing = 1u << 0;  // the quick filters (ui/Tables.cpp): Receives nothing, Master, Receives items
 		constexpr std::uint32_t kPreviewMaster = 1u << 1;
 		constexpr std::uint32_t kPreviewItems = 1u << 2;
+		constexpr std::string_view kLegendMaster = "*master";  // the legend's Master row under the pointer (no category has that id)
 
 		std::string RefName(const home::PlacedRef& a_ref) { return a_ref.baseName.empty() ? a_ref.baseEditorId : a_ref.baseName; }
+	}
+
+	// A preview container's name, as the other panels give it (detail::RefLabel: the template's landmark label first).
+	template <class Cell>  // EditorApp::OpenCell
+	static std::string PreviewName(const Cell& a_cell, const core::FormRef& a_ref)
+	{
+		for (const auto& r : a_cell.info.refs) {
+			if ((r.IsContainer() || r.display) && a_cell.lo->ToFormRef(r.key) == a_ref) {
+				return detail::RefLabel(a_cell.layout, a_ref, RefName(r));
+			}
+		}
+		return detail::RefLabel(a_cell.layout, a_ref, a_ref.ToString());
+	}
+
+	namespace
+	{
+		std::vector<std::string> g_categoryIds;  // SetCategoryIds: the loaded set's ids, sorted (the siblings' order)
 	}
 
 	std::uint32_t CategoryColour(std::string_view a_pattern)
@@ -48,15 +70,47 @@ namespace dova::editor::ui
 				h = x;
 			}
 		}
-		// Subcategories: lighter or darker by a hash of the rest, so siblings differ.
-		const auto   rest = a_pattern.size() > top.size() ? a_pattern.substr(top.size()) : std::string_view{};
-		std::uint32_t hash = 2166136261u;
-		for (const char c : rest) {
-			hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
+		const auto rest = a_pattern.size() > top.size() ? a_pattern.substr(top.size()) : std::string_view{};
+		if (rest.empty() || rest == ".*") {
+			return IM_COL32(h.r, h.g, h.b, 255);  // the group itself: its hue
 		}
-		const float k = rest.empty() || rest == ".*" ? 1.0f : 0.72f + static_cast<float>(hash % 7) * 0.09f;
-		auto        ch = [&](std::uint8_t v) { return static_cast<int>(std::clamp(static_cast<float>(v) * k, 30.0f, 255.0f)); };
-		return IM_COL32(ch(h.r), ch(h.g), ch(h.b), 255);
+		// Subcategories by their place among their siblings (the group's second-level ids, sorted): the n-th of N turns
+		// (n - (N-1)/2) * 24 degrees round the group's hue, darker and lighter by turns (0.80, 1.20), so no two siblings
+		// share a swatch (Potions and Poisons were one green by a hash): ΔE 12 at least within a group, the shipped set
+		// checked by the editor's tests. An id the set does not have keeps the group's hue, lighter or darker by a hash.
+		const auto        second = rest.substr(1, rest.find('.', 1) == std::string_view::npos ? std::string_view::npos : rest.find('.', 1) - 1);
+		const std::string sub = std::string(top) + "." + std::string(second);
+		std::vector<const std::string*> siblings;
+		for (const auto& id : g_categoryIds) {
+			if (id.size() > top.size() + 1 && id.starts_with(top) && id[top.size()] == '.' && id.find('.', top.size() + 1) == std::string::npos) {
+				siblings.push_back(&id);
+			}
+		}
+		const auto at = std::ranges::find_if(siblings, [&](const std::string* a_id) { return *a_id == sub; });
+		float      r = h.r / 255.0f, g = h.g / 255.0f, b = h.b / 255.0f;
+		float      hu = 0.0f, sa = 0.0f, va = 0.0f;
+		ImGui::ColorConvertRGBtoHSV(r, g, b, hu, sa, va);
+		if (at != siblings.end()) {
+			const auto  n = static_cast<float>(at - siblings.begin());
+			const auto  count = static_cast<float>(siblings.size());
+			hu = std::fmod(hu + (n - (count - 1.0f) * 0.5f) * (24.0f / 360.0f) + 1.0f, 1.0f);
+			va = std::min(1.0f, va * (static_cast<int>(n) % 2 == 0 ? 0.80f : 1.20f));
+		} else {
+			std::uint32_t hash = 2166136261u;
+			for (const char c : rest) {
+				hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
+			}
+			va = std::clamp(va * (0.72f + static_cast<float>(hash % 7) * 0.09f), 0.12f, 1.0f);
+		}
+		ImGui::ColorConvertHSVtoRGB(hu, sa, va, r, g, b);
+		auto ch = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+		return IM_COL32(ch(r), ch(g), ch(b), 255);
+	}
+
+	void SetCategoryIds(std::vector<std::string> a_ids)
+	{
+		std::ranges::sort(a_ids);
+		g_categoryIds = std::move(a_ids);
 	}
 
 	std::uint32_t EditorApp::ContainerColour(const OpenCell& a_cell, int a_index) const
@@ -69,21 +123,30 @@ namespace dova::editor::ui
 			return 0;
 		}
 		const auto ref = a_cell.lo->ToFormRef(r.key);
+		// What the mode gives no colour is still drawn, faded in its kind's colour (the plan's and the legend's "Other"):
+		// in 3D a tint is also its outline over walls and ceilings, so an untinted chest would vanish under a cellar's roof.
+		// The faded alpha (under 255) tells the 3D view to wash and outline it faintly.
+		const auto faded = [&] { return (detail::ColorOf(r, detail::LayerOf(r)) & 0x00FFFFFF) | 0x50000000; };
 		if (_colours == Colours::Category) {
+			// A legend row under the pointer (DrawColourLegend) keeps its own tint and dims the others to 30%.
+			const bool picking = _legendHoverFrame >= ImGui::GetFrameCount() - 1;
+			const auto lit = [&](std::uint32_t a_col, std::string_view a_key) -> std::uint32_t {
+				return !picking || a_key == std::string_view(_legendHover) ? a_col : (a_col & 0x00FFFFFF) | 0x4D000000;
+			};
 			if (a_cell.layout.IsAnyMaster(ref)) {
-				return kMasterColour;
+				return lit(kMasterColour, kLegendMaster);
 			}
 			if (const auto* b = a_cell.layout.FindContainer(ref); b && !b->ignored && !b->categories.empty()) {
-				return CategoryColour(b->categories.front());
+				return lit(CategoryColour(b->categories.front()), b->categories.front());
 			}
 			if (const auto* d = a_cell.layout.FindDisplay(ref); d && !d->ignored && !d->categories.empty()) {
-				return CategoryColour(d->categories.front());
+				return lit(CategoryColour(d->categories.front()), d->categories.front());
 			}
-			return 0;
+			return faded();
 		}
 		if (_colours == Colours::Fill && _preview && _preview->cell == &a_cell) {
 			if (r.display) {
-				return std::ranges::any_of(_preview->result.onDisplays, [&](const core::PreviewDisplay& d) { return d.ref == ref; }) ? kFillLight : 0;
+				return std::ranges::any_of(_preview->result.onDisplays, [&](const core::PreviewDisplay& d) { return d.ref == ref; }) ? kFillLight : faded();
 			}
 			switch (home::FillOf(_preview->result, ref, kHeavyAt)) {
 			case home::Fill::Empty:
@@ -95,7 +158,7 @@ namespace dova::editor::ui
 			case home::Fill::Master:
 				return kFillMaster;
 			default:
-				return 0;
+				return faded();
 			}
 		}
 		return 0;
@@ -127,7 +190,7 @@ namespace dova::editor::ui
 		// By fill, the head names the sample the fills are of (Where items go).
 		const std::string sampleName = _sampleKind == 0 ? "Typical haul" : _sampleKind == 1 ? CategoryText(_samplePattern) : "Every item";
 		const bool        fill = _colours == Colours::Fill;
-		w::SectionHead("Legend", fill ? "The sample (Where items go)" : nullptr, fill ? sampleName.c_str() : nullptr);
+		w::SectionHead("Legend", fill ? "Colours show where the sample's items land" : nullptr, fill ? sampleName.c_str() : nullptr);
 		// The plan's own colours (Common.h ColorOf); in a colour mode the containers and displays it does not colour fade.
 		const ImU32 container = detail::ColorOf(home::PlacedRef{}, detail::Layer::Container);
 		const ImU32 rack = IM_COL32(80, 190, 230, 255), mannequin = IM_COL32(220, 110, 220, 255), plaque = IM_COL32(240, 170, 60, 255);
@@ -147,14 +210,45 @@ namespace dova::editor::ui
 					used.push_back(c.categories.front());
 				}
 			}
-			w::Swatch(kMasterColour, "Master");
+			// By name (the Master stays first, above them): a legend of 30 is read by looking a name up.
+			std::ranges::sort(used, {}, [this](const std::string& a_pattern) { return CategoryText(a_pattern); });
+			// A row under the pointer (its square or its name) picks out its containers: ContainerColour dims the rest.
+			const auto pick = [&](std::uint32_t a_col, const std::string& a_label, std::string_view a_key) {
+				const ImVec2 from = ImGui::GetCursorScreenPos();
+				w::Swatch(a_col, a_label.c_str(), true);
+				// The tooltips' flags (w::Tip): a key pressed before (C, Esc) must not hand the hover to the nav cursor.
+				constexpr ImGuiHoveredFlags kOver = ImGuiHoveredFlags_NoNavOverride | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem;
+				if (ImGui::IsItemHovered(kOver) || (ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+														ImGui::IsMouseHoveringRect(from, ImGui::GetItemRectMax()))) {
+					_legendHover = a_key;
+					_legendHoverFrame = ImGui::GetFrameCount();
+				}
+			};
+			pick(kMasterColour, "Master", kLegendMaster);
+			// Two columns past six, three past 24 (Lakeview has 34), so a home with many categories keeps the popover
+			// inside the view.
+			const int  columns = used.size() > 24 ? 3 : 2;
+			const bool twoColumns = used.size() > 6 && ImGui::BeginTable("catlegend", columns, ImGuiTableFlags_SizingFixedFit);
 			for (const auto& u : used) {
-				w::Swatch(CategoryColour(u), CategoryText(u).c_str());
-				w::Tip(u.c_str());
+				if (twoColumns) {
+					ImGui::TableNextColumn();
+				}
+				pick(CategoryColour(u), CategoryText(u), u);
+				if (u.ends_with(".*")) {
+					// A group's swatch: what it stands for in words, not its pattern.
+					const auto name = CategoryText(u.substr(0, u.size() - 2));
+					w::Tip(std::format("All categories under {}", name).c_str());
+				}
+			}
+			if (twoColumns) {
+				ImGui::EndTable();
 			}
 			if (used.empty()) {
 				w::Muted("No container has categories yet");
 			}
+		} else if (_state.ui.view == 0) {
+			// The 3D view draws its textures with no tint: no swatches that colour nothing.
+			w::Muted("No tints in 3D");
 		} else {
 			w::Swatch(container, "Container");
 			w::Swatch(IM_COL32(230, 70, 60, 255), "Respawning container");
@@ -165,7 +259,8 @@ namespace dova::editor::ui
 			w::Swatch(furniture, "Furniture, activators");
 		}
 		if (_colours != Colours::None) {
-			// What else the plan draws in colour in this mode: the rest in their own colours, faded when the mode gives them none.
+			// What else is drawn in colour in this mode: the rest faded in their kind's colour (ContainerColour), in both
+			// views; the doors and the furniture in theirs on the plan only (the 3D view tints storage alone).
 			w::SectionHead("Other");
 			if (!fill) {
 				w::Swatch(faded(container), "Container, no category");
@@ -173,8 +268,10 @@ namespace dova::editor::ui
 			w::Swatch(faded(rack), fill ? "Weapon rack, nothing goes up" : "Weapon rack, no category");
 			w::Swatch(faded(mannequin), fill ? "Mannequin, nothing goes up" : "Mannequin, no category");
 			w::Swatch(faded(plaque), fill ? "Plaque, case, bookshelf, nothing goes up" : "Plaque, case, bookshelf, no category");
-			w::Swatch(door, "Door");
-			w::Swatch(furniture, "Furniture, activators");
+			if (_state.ui.view == 1) {
+				w::Swatch(door, "Door");
+				w::Swatch(furniture, "Furniture, activators");
+			}
 		}
 	}
 	const esp::ItemCatalog& EditorApp::Catalog(OpenCell& a_cell)
@@ -217,6 +314,53 @@ namespace dova::editor::ui
 				p.refIndex[a_cell.lo->ToFormRef(r.key)] = static_cast<int>(i);
 			}
 		}
+		// A container that receives nothing although the sample has items in its categories: another container won them
+		// (a stronger category, an explicit item, the earlier binding). The table and the Selection panel name that one.
+		std::vector<const core::ContainerBinding*> bare;
+		for (const auto& c : p.result.byContainer) {
+			if (const auto* b = c.master || !c.items.empty() ? nullptr : a_cell.layout.FindContainer(c.ref); b && !b->categories.empty()) {
+				bare.push_back(b);
+			}
+		}
+		if (!bare.empty()) {
+			std::vector<const core::FormRef*> went(p.items.size(), nullptr);  // per sample item: the container its stack went to
+			for (const auto& c : p.result.byContainer) {
+				for (const auto& e : c.items) {
+					went[e.item] = &c.ref;
+				}
+			}
+			std::vector<bool> shown(p.items.size(), false);  // per sample item: a display took it
+			for (const auto& d : p.result.onDisplays) {
+				if (d.item < shown.size()) {
+					shown[d.item] = true;
+				}
+			}
+			std::vector<std::map<core::FormRef, std::int32_t>> took(bare.size());
+			std::vector<bool>                                  onDisplays(bare.size(), false);
+			for (std::size_t i = 0; i < p.items.size(); ++i) {
+				if (!went[i] && !shown[i]) {
+					continue;
+				}
+				const auto ids = _categorySet->MatchAll(p.items[i]);
+				for (std::size_t k = 0; k < bare.size(); ++k) {
+					const bool in = std::ranges::any_of(bare[k]->categories, [&](const std::string& a_pattern) {
+						return std::ranges::any_of(ids, [&](const std::string& a_id) { return core::CategoryPatternMatches(a_pattern, a_id); });
+					});
+					if (in && went[i]) {
+						took[k][*went[i]] += p.items[i].count;
+					} else if (in) {
+						onDisplays[k] = true;
+					}
+				}
+			}
+			for (std::size_t k = 0; k < bare.size(); ++k) {
+				if (!took[k].empty()) {
+					p.wonBy[bare[k]->ref] = std::ranges::max_element(took[k], {}, [](const auto& a_e) { return a_e.second; })->first;
+				} else if (onDisplays[k]) {
+					p.displaysFirst.insert(bare[k]->ref);
+				}
+			}
+		}
 		p.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
 		_preview = std::move(p);
 	}
@@ -227,8 +371,18 @@ namespace dova::editor::ui
 		if (!_categorySet) {
 			return;
 		}
-		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
 		const char* kinds[] = { "Typical haul", "One category", "Every item" };
+		// In the tab row, 11 font sizes; opening the body (no room in the tab row), as wide as its longest word and the
+		// chevron, so the summary's head fits after Run again.
+		float sampleW = ImGui::GetFontSize() * 11.0f;
+		if (_previewControlsBelow) {
+			sampleW = 0.0f;
+			for (const char* k : kinds) {
+				sampleW = std::max(sampleW, w::TextWidth(k));
+			}
+			sampleW += 2.0f * ImGui::GetStyle().FramePadding.x + 1.5f * ImGui::GetFontSize();
+		}
+		ImGui::SetNextItemWidth(std::round(sampleW));
 		if (w::BeginCombo("##sample", kinds[std::clamp(_sampleKind, 0, 2)])) {
 			for (int k = 0; k < 3; ++k) {
 				if (ImGui::Selectable(kinds[k], k == _sampleKind)) {
@@ -237,37 +391,100 @@ namespace dova::editor::ui
 			}
 			w::EndCombo();
 		}
-		w::Tip("Typical haul: a handful of each kind of loot (base game items first)\nOne category: every item of the load order in it\nEvery item: one of each playable item");
+		w::Tip("Typical haul: a handful of each kind of loot (base game items first)\nOne category: every item of the load order in it\nEvery item: one of each that a player can carry");
 		if (_sampleKind == 1) {
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-			if (w::BeginCombo("##samplecat", _samplePattern.c_str(), ImGuiComboFlags_HeightLarge)) {
+			// The category picker's look (Roles.cpp CategoryEditor): the name in the frame, the list name first with the id
+			// muted at the right, Filter by name (Enter takes the first match), opened at the current choice.
+			const std::string current = CategoryText(_samplePattern);
+			// The list wider than the field, so a name keeps its id beside it.
+			// No taller than the room above or below the field (where the popup opens), and the rows' height taken from
+			// it, so the popup never scrolls as a whole: the filter stays in sight and only the rows scroll.
+			const ImGuiViewport* vp = ImGui::GetMainViewport();
+			const ImGuiStyle&    style = ImGui::GetStyle();
+			const float          fieldY = ImGui::GetCursorScreenPos().y;
+			const float          room = std::max(vp->WorkPos.y + vp->WorkSize.y - (fieldY + ImGui::GetFrameHeight()), fieldY - vp->WorkPos.y) -
+			                   2.0f * style.DisplaySafeAreaPadding.y;
+			const float gapH = std::round(4.0f * w::Th().scale);  // between the filter and the rows: a row cut at the list's top edge is not under the field
+			const float rowsH = std::max(ImGui::GetTextLineHeightWithSpacing() * 4.0f,
+				std::min(ImGui::GetTextLineHeightWithSpacing() * 18.0f, room - ImGui::GetFrameHeightWithSpacing() - gapH - style.ItemSpacing.y - 2.0f * style.WindowPadding.y - 2.0f));
+			ImGui::SetNextWindowSizeConstraints(ImVec2(std::max(ImGui::CalcItemWidth(), ImGui::GetFontSize() * 20.0f), 0.0f),
+			                                    ImVec2(FLT_MAX, std::max(room, ImGui::GetFrameHeightWithSpacing() * 6.0f)));
+			if (w::BeginCombo("##samplecat", current.c_str(), ImGuiComboFlags_HeightLarge)) {
+				static std::string filter;
+				static int         settle = 0;  // frames left to scroll to the current choice: the popup's scroll limit settles late
+				static bool        snap = false;  // then the scroll goes to whole rows, once
+				const bool         appearing = ImGui::IsWindowAppearing();
+				if (appearing) {
+					ImGui::SetKeyboardFocusHere();
+					filter.clear();
+					settle = 3;
+					snap = true;
+				}
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				const bool enter = ImGui::InputTextWithHint("##filter", "Filter by name", &filter, ImGuiInputTextFlags_EnterReturnsTrue);
+				if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+					ImGui::CloseCurrentPopup();
+				}
+				const auto& t = w::Th();
+				bool        first = true;
+				// The rows scroll under the filter, which stays in sight.
+				ImGui::Dummy(ImVec2(0.0f, gapH));
+				ImGui::BeginChild("rows", ImVec2(0.0f, rowsH));
 				for (const auto& c : _categories) {
-					const bool group = c.match.Empty();
-					const auto pattern = group ? c.id + ".*" : c.id;
-					if (ImGui::Selectable(std::format("{}  {}", pattern, c.name).c_str(), pattern == _samplePattern)) {
+					if (!filter.empty() && !IContains(c.id, filter) && !IContains(c.name, filter)) {
+						continue;
+					}
+					const auto pattern = c.match.Empty() ? c.id + ".*" : c.id;
+					if (enter && first) {
+						_samplePattern = pattern;
+						ImGui::CloseCurrentPopup();
+					}
+					first = false;
+					ImGui::PushID(pattern.c_str());
+					const ImVec2 p = ImGui::GetCursorScreenPos();
+					const bool   chosen = pattern == _samplePattern;
+					if (ImGui::Selectable("##row", chosen, 0, ImVec2(0.0f, ImGui::GetTextLineHeight()))) {
 						_samplePattern = pattern;
 					}
+					if (chosen && settle > 0 && filter.empty()) {
+						ImGui::SetScrollHereY(0.5f);
+					}
+					ImDrawList*       dl = ImGui::GetWindowDrawList();
+					const float       right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+					const float       nameX = p.x + static_cast<float>(core::CategoryDepth(c.id) - 1) * 12.0f * t.scale;
+					const std::string name = CategoryText(pattern);
+					dl->AddText(ImVec2(nameX, p.y), t.text, name.c_str());
+					const float idW = ImGui::CalcTextSize(pattern.c_str()).x;
+					if (nameX + ImGui::CalcTextSize(name.c_str()).x + 16.0f * t.scale < right - idW) {
+						dl->AddText(ImVec2(right - idW, p.y), t.disabled, pattern.c_str());
+					}
+					ImGui::PopID();
 				}
+				if (first) {
+					w::Muted("Nothing matches");
+				}
+				// Centred on the current choice, the list would start on a part of a row: once settled, whole rows.
+				if (snap && settle == 0) {
+					const float pitch = ImGui::GetTextLineHeightWithSpacing();
+					ImGui::SetScrollY(std::round(ImGui::GetScrollY() / pitch) * pitch);
+					snap = false;
+				}
+				ImGui::EndChild();
+				settle = std::max(settle - 1, 0);
 				w::EndCombo();
 			}
+			w::Tip(_samplePattern.c_str());
 		}
 		ImGui::SameLine();  // framed controls: parted by the item spacing
 		// The run time is the tip's: it says nothing about where items go.
-		const std::string runTip = _preview ? std::format("Run the planner again ({} ms)\nDova Stash's own planner: explicit items, categories, then the master; and the displays planner", _preview->ms) :
+		const std::string runTip = _preview ? std::format("Run the planner again ({} ms)\nItems, then categories, then the master; displays last", _preview->ms) :
 		                                      std::string("Run the planner again");
 		if (w::Button("Run again", runTip.c_str(), "R")) {
 			RunPreview(*_cell);
 		}
-		// The Colours popover's order (None, By category, By fill).
-		ImGui::SameLine();
-		if (w::ToolButton("By category", _colours == Colours::Category, "Colour the containers by category", "C")) {
-			_colours = _colours == Colours::Category ? Colours::None : Colours::Category;
-		}
-		ImGui::SameLine(0.0f, 2.0f);
-		if (w::ToolButton("By fill", _colours == Colours::Fill, "Colour the containers by fill", "V")) {
-			_colours = _colours == Colours::Fill ? Colours::None : Colours::Fill;
-		}
+		// Colours stay in the viewport's toolbar (C / V): one place per action, and the row keeps room for the filter.
 	}
 
 	void EditorApp::DrawPreview(OpenCell& a_cell)
@@ -281,12 +498,21 @@ namespace dova::editor::ui
 			ImGui::Unindent(inset);
 			return;
 		}
+		// The tab row has no room for the sample picker and Run again (DrawDrawer): they open the body, on the keyline,
+		// and the summary's head follows them on their line when it fits, so the table keeps its rows.
+		const bool below = _previewControlsBelow;
+		const auto controls = [&] {
+			if (below) {
+				DrawPreviewControls(a_cell);
+			}
+		};
 		const bool stale = !_preview || _preview->cell != &a_cell || _preview->json != a_cell.json || _preview->kind != _sampleKind || _preview->pattern != _samplePattern;
 		if (stale) {
 			RunPreview(a_cell);  // fast: the planner over a few hundred (or thousand) stacks
 		}
 		if (!_preview || _preview->cell != &a_cell) {
 			ImGui::Indent(inset);
+			controls();
 			w::Muted("Running...");
 			ImGui::Unindent(inset);
 			return;
@@ -299,27 +525,106 @@ namespace dova::editor::ui
 		const auto empty = std::ranges::count_if(p.result.byContainer, [](const core::PreviewContainer& c) { return !c.master && c.items.empty(); });
 		if (p.items.empty()) {
 			ImGui::Indent(inset);
-			w::Coloured(w::Kind::Warn, "The sample is empty: no item of the loaded plugins is in that category.");
+			controls();
+			w::Coloured(w::Kind::Warn, "The sample is empty: no item of the loaded plugins is in that category");
 			ImGui::Unindent(inset);
 			return;
 		}
 		ImGui::Indent(inset);
-		ImGui::Text("%d items in %zu stacks:", copies, p.items.size());
-		ImGui::SameLine(0.0f, 0.0f);  // one text space after the colon, like the spaces around each dot
-		w::Muted(std::format(" {} by category or item · {} to the master · {} on displays", p.result.toContainers, p.result.toMaster, p.result.onDisplays.size()).c_str());
-		// The coloured segments continue the muted line with no item gap: the separator is spaced by text spaces,
-		// the same gap as the dots inside the muted segment.
+		const std::string head = std::format("{} items in {} stacks:", copies, p.items.size());
+		const std::string breakdown =
+			std::format("{} by category or item · {} to the master · {} on displays", p.result.toContainers, p.result.toMaster, p.result.onDisplays.size());
+		// The Role list's word for "by category or item", when the whole breakdown does not fit its line (150 % text).
+		const std::string brief = std::format("{} sorted · {} to the master · {} on displays", p.result.toContainers, p.result.toMaster, p.result.onDisplays.size());
+		// The coloured segments after it: containers, not items (the unit is said, since the rest of the line counts items).
+		std::vector<std::pair<w::Kind, std::string>> segments;
 		if (empty > 0) {
-			ImGui::SameLine(0.0f, 0.0f);
-			// Containers, not items: the unit is said, since the rest of the line counts items.
-			w::Coloured(w::Kind::Warn, empty == 1 ? " · 1 container receives nothing" : std::format(" · {} containers receive nothing", empty).c_str());
+			segments.emplace_back(w::Kind::Warn, empty == 1 ? std::string("1 container receives nothing") : std::format("{} containers receive nothing", empty));
 		}
 		if (!p.result.noDestination.empty()) {
-			ImGui::SameLine(0.0f, 0.0f);
-			w::Coloured(w::Kind::Error, std::format(" · {} stacks have nowhere to go (no master)", p.result.noDestination.size()).c_str());
+			segments.emplace_back(w::Kind::Error, std::format("{} stacks have nowhere to go (no master)", p.result.noDestination.size()));
 		} else if (!a_cell.layout.master) {
-			ImGui::SameLine(0.0f, 0.0f);
-			w::Coloured(w::Kind::Error, " · no master: what no container takes stays with the player");
+			segments.emplace_back(w::Kind::Error, "no master: what no container takes stays with the player");
+		}
+		const float avail = ImGui::GetContentRegionAvail().x;
+		const float dot = w::TextWidth(" · ");
+		const auto  restWidth = [&](const std::string& a_breakdown) {
+			float width = w::TextWidth(a_breakdown.c_str());
+			for (const auto& [kind, text] : segments) {
+				width += dot + w::TextWidth(text.c_str());
+			}
+			return width;
+		};
+		const float headW = w::TextWidth(head.c_str());
+		bool        oneLine = false;
+		if (below) {
+			const float from = ImGui::GetCursorScreenPos().x;
+			DrawPreviewControls(a_cell);
+			const float gap = 2.0f * w::Th().pad;
+			if (avail - (ImGui::GetItemRectMax().x - from) - gap >= headW) {
+				ImGui::SameLine(0.0f, gap);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted(head.c_str());
+			} else {
+				ImGui::TextUnformatted(head.c_str());
+			}
+		} else {
+			oneLine = headW + w::TextWidth(" ") + restWidth(breakdown) <= avail;
+			ImGui::TextUnformatted(head.c_str());
+		}
+		float used = 0.0f;  // the width taken on the breakdown's line (when it has its own)
+		if (oneLine) {
+			ImGui::SameLine(0.0f, 0.0f);  // one text space after the colon, like the spaces around each dot
+			w::Muted((" " + breakdown).c_str());
+		} else {
+			// Too narrow for one line: the breakdown under the head, in the brief words when that keeps it one line.
+			const bool full = restWidth(breakdown) <= avail || restWidth(brief) > avail;
+			const auto& text = full ? breakdown : brief;
+			used = w::TextWidth(text.c_str());
+			if (used <= avail) {
+				w::Muted(text.c_str());
+			} else {
+				w::MutedWrapped(text.c_str());
+				used = avail;
+			}
+			if (!full) {
+				w::Tip(breakdown.c_str());
+			}
+		}
+		// The coloured segments continue the muted line with no item gap: the separator is spaced by text spaces,
+		// the same gap as the dots inside the muted segment. One that does not fit starts a line of its own, no dot.
+		// "N containers receive nothing" is a link: it lists them (the Fill funnel's Receives nothing).
+		const auto showNothing = [&] {
+			auto& view = Table(DrawerTab::Preview);
+			view.quick = (view.quick & ~0x7u) | 0x1u;  // the Fill column: Receives nothing alone (Tables.cpp kPreviewQuick)
+		};
+		for (const auto& [kind, text] : segments) {
+			const float sw = w::TextWidth(text.c_str());
+			const bool  link = kind == w::Kind::Warn;
+			if (oneLine || used + dot + sw <= avail) {
+				ImGui::SameLine(0.0f, 0.0f);
+				if (link) {
+					w::Muted(" · ");
+					ImGui::SameLine(0.0f, 0.0f);
+					if (w::LinkButton(text.c_str())) {
+						showNothing();
+					}
+					w::Tip("List them (Fill: Receives nothing)");
+				} else {
+					w::Coloured(kind, (" · " + text).c_str());
+				}
+				used += dot + sw;
+			} else {
+				if (link) {
+					if (w::LinkButton(text.c_str())) {
+						showNothing();
+					}
+					w::Tip("List them (Fill: Receives nothing)");
+				} else {
+					w::ColouredWrapped(kind, text.c_str());
+				}
+				used = std::min(sw, avail);
+			}
 		}
 		ImGui::Unindent(inset);
 
@@ -340,15 +645,20 @@ namespace dova::editor::ui
 		});
 		auto&                 view = Table(DrawerTab::Preview);
 		std::vector<TableRow> rows;
+		// A row is keyed by its reference index (another cell's: a negative one of its own), as the other tables, so the
+		// selected row a rerun moves is still known as the selection (HoldSelectedRow).
+		std::unordered_map<int, std::size_t> orderOf;
 		for (std::size_t k = 0; k < order.size(); ++k) {
 			const auto* c = order[k];
 			const auto  it = p.refIndex.find(c->ref);
 			const int   index = it == p.refIndex.end() ? -1 : it->second;
 			// The name the other panels use (detail::RefLabel: the template's landmark label first).
+			// One in another area of the home (the master, seen from the grounds): its name there, never the bare form ref.
 			const std::string name =
-				detail::RefLabel(a_cell.layout, c->ref, index >= 0 ? RefName(a_cell.info.refs[static_cast<std::size_t>(index)]) : c->ref.ToString());
+				index >= 0 ? detail::RefLabel(a_cell.layout, c->ref, RefName(a_cell.info.refs[static_cast<std::size_t>(index)])) : HomeRefName(a_cell, c->ref);
 			TableRow row;
-			row.index = static_cast<int>(k);
+			row.index = index >= 0 ? index : -2 - static_cast<int>(k);
+			orderOf[row.index] = k;
 			row.cells.resize(5);  // [4]: not a column; the category ids, for the filter
 			row.cells[0].text = c->master ? name + " master" : name;  // drawn as the name and a muted "master"; the filter finds the word
 			// Fill: by its colour (nothing, a few, many, the master), then by items.
@@ -357,16 +667,19 @@ namespace dova::editor::ui
 			row.cells[2] = { std::to_string(c->total), static_cast<double>(c->total) };
 			if (c->items.empty()) {
 				const auto* b = a_cell.layout.FindContainer(c->ref);
+				const auto  won = p.wonBy.find(c->ref);
 				row.cells[3] = Grouped(c->master                                        ? "nothing falls to the master"
-				                       : b && b->categories.empty() && b->forms.empty() ? "nothing: no categories (give it some, or ignore it)"
-				                                                                        : "nothing of the sample is in its categories",
+				                       : b && b->categories.empty() && b->forms.empty() ? "nothing: no categories (give it some, or set it Off-limits)"
+				                       : won != p.wonBy.end()                           ? std::format("nothing: its items go to {} first", PreviewName(a_cell, won->second))
+				                                                                        : p.displaysFirst.contains(c->ref)               ? std::string("nothing: its items go on the displays first")
+				                                                                        : std::string("nothing of the sample is in its categories"),
 					1);
 			} else {
 				std::vector<std::pair<std::string, std::int32_t>> per(c->perCategory.begin(), c->perCategory.end());
 				std::ranges::sort(per, [](const auto& a, const auto& b) { return a.second > b.second; });
 				// One category: its name alone (the Items column has its count). Two or more: each with its share.
 				for (const auto& [cat, n] : per) {
-					const std::string label = cat.empty() ? "(no category)" : CategoryText(cat);
+					const std::string label = cat.empty() ? "no category" : CategoryText(cat);
 					row.cells[3].text += per.size() == 1 ? label : std::format("{}{} {}", row.cells[3].text.empty() ? "" : ", ", label, n);
 					row.cells[4].text += (row.cells[4].text.empty() ? "" : ", ") + cat;
 				}
@@ -374,50 +687,94 @@ namespace dova::editor::ui
 			row.tags = c->master ? kPreviewMaster : c->items.empty() ? kPreviewNothing : kPreviewItems;
 			rows.push_back(std::move(row));
 		}
-		if (ImGui::BeginTable("preview", 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_Resizable | kSortableTable)) {
+		// A narrow drawer (as the Containers table's, under 40 font sizes) gives the fill bar less and the name more.
+		const bool narrow = ImGui::GetContentRegionAvail().x < 40.0f * ImGui::GetFontSize();
+		if (BeginDrawerTable(DrawerTable::Preview, "preview", 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_Resizable | kSortableTable)) {
 			ImGui::TableSetupScrollFreeze(0, 1);
 			const auto columns = TableColumns(DrawerTable::Preview);
-			ImGui::TableSetupColumn(columns[0], ImGuiTableColumnFlags_WidthStretch, 0.3f);
-			ImGui::TableSetupColumn(columns[1], ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending, ImGui::GetFontSize() * 7.0f);
+			ImGui::TableSetupColumn(columns[0], ImGuiTableColumnFlags_WidthStretch, narrow ? 0.45f : 0.3f);
+			ImGui::TableSetupColumn(columns[1], ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending, ImGui::GetFontSize() * (narrow ? 4.0f : 7.0f));
 			ImGui::TableSetupColumn(columns[2], ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending, ImGui::GetFontSize() * 3.0f);
-			ImGui::TableSetupColumn(columns[3], ImGuiTableColumnFlags_WidthStretch, 0.7f);
+			ImGui::TableSetupColumn(columns[3], ImGuiTableColumnFlags_WidthStretch, narrow ? 0.55f : 0.7f);
 			SyncSort(view);
 			FilterAndSort(view, rows, DrawerTable::Preview);
+			HoldSelectedRow(view, rows, _selectedRef);  // the selected row an edit (or its undo) takes out of the filters stays, muted
 			TableHeaders(DrawerTable::Preview, view, 1u << 2);  // Items: right-aligned
 			for (const auto& row : rows) {
-				const auto* c = order[static_cast<std::size_t>(row.index)];
+				const auto* c = order[orderOf[row.index]];
 				const auto  it = p.refIndex.find(c->ref);
 				const int   index = it == p.refIndex.end() ? -1 : it->second;
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
 				ImGui::PushID(c->ref.ToString().c_str());
 				const auto colour = c->master ? kFillMaster : c->total == 0 ? kFillEmpty : c->total >= kHeavyAt ? kFillHeavy : kFillLight;
-				if (c->total == 0 && !c->master) {
-					ImGui::PushStyleColor(ImGuiCol_Text, w::Th().warn);
+				const bool textColour = row.held || (c->total == 0 && !c->master);
+				if (textColour) {
+					ImGui::PushStyleColor(ImGuiCol_Text, row.held ? w::Th().muted : w::Th().warn);
 				}
 				const std::string_view shown = c->master ? std::string_view(row.cells[0].text).substr(0, row.cells[0].text.size() - 7) : std::string_view(row.cells[0].text);
 				// The Containers table's row: the kind icon, then the name (a container of another cell keeps the
 				// icon's room, so the names share one keyline).
-				if (index >= 0) {
-					w::IconInline(detail::IconOf(a_cell.info.refs[static_cast<std::size_t>(index)]), w::Th().muted);
+				// A container of another cell of the home has its icon too, from that cell as read for the checks.
+				const home::PlacedRef* placed = index >= 0 ? &a_cell.info.refs[static_cast<std::size_t>(index)] : nullptr;
+				for (std::size_t k = 0; !placed && k < a_cell.homeCells.size(); ++k) {
+					for (const auto& r : a_cell.homeCells[k].refs) {
+						if (a_cell.lo->ToFormRef(r.key) == c->ref) {
+							placed = &r;
+							break;
+						}
+					}
+				}
+				// Else from the home's draft, which has read every cell: the icon, and the cell a double-click opens (as the
+				// Doors tab does), named as the Doors tab names it ("Grounds").
+				std::optional<esp::FormKey> otherCell;
+				if (index < 0 && _cellDraft >= 0 && _homes && static_cast<std::size_t>(_cellDraft) < _homes->entries.size()) {
+					if (const auto* d = _homes->entries[static_cast<std::size_t>(_cellDraft)].draft.get()) {
+						for (const auto& cell : d->cells) {
+							for (const auto& r : cell.refs) {
+								if (!otherCell && _homes->lo->ToFormRef(r.key) == c->ref) {
+									placed = placed ? placed : &r;
+									otherCell = cell.key;
+								}
+							}
+						}
+					}
+				}
+				// Read on hover only (a job may be reading the load order): the area's label, else its place name.
+				const auto otherName = [&]() -> std::string {
+					const auto ref = _homes->lo->ToFormRef(*otherCell);
+					const auto area = std::ranges::find_if(a_cell.layout.cells, [&](const core::HomeCell& h) { return h.cell == ref; });
+					return area != a_cell.layout.cells.end() && !area->label.empty() ? area->label : Busy() ? std::string("that cell") : home::PlaceName(*_homes->lo, *otherCell);
+				};
+				if (placed) {
+					w::IconInline(detail::IconOf(*placed), w::Th().muted);
 				} else {
 					ImGui::Dummy(ImVec2(w::Th().iconSize, ImGui::GetTextLineHeight()));
 				}
 				ImGui::SameLine(0.0f, w::Th().gap);
-				if (ImGui::Selectable(std::string(shown).c_str(), index >= 0 && IsSelected(index),
-						ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick) &&
-					index >= 0) {
-					TableRowClick(index);
+				// Cut with "..." at the column's edge, as the other tables; the master's word keeps its room. A cut name has
+				// the whole of it on hover.
+				const float nameRoom = ImGui::GetContentRegionAvail().x - (c->master ? ImGui::CalcTextSize("master").x + w::Th().gap : 0.0f);
+				const bool  nameCut = ImGui::CalcTextSize(std::string(shown).c_str()).x > nameRoom + 0.5f;
+				if (RowSelectable(std::string(shown).c_str(), index >= 0 && IsSelected(index), ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick,
+						c->master ? "master" : nullptr)) {
+					if (index >= 0) {
+						TableRowClick(index);
+					} else if (otherCell && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !Busy()) {
+						_pendingSelect = c->ref.ToString();  // selected once its cell is open
+						OpenCellAsync(_homes->lo, *otherCell, true, true);
+					}
 				}
-				if (c->total == 0 && !c->master) {
+				if (textColour) {
 					ImGui::PopStyleColor();
 				}
-				if (c->master) {
-					ImGui::SameLine(0.0f, w::Th().gap);
-					w::Muted("master");
-				}
-				if (index < 0) {
-					w::Tip("In another cell of the home: open that cell to see it");
+				if (row.held) {
+					w::Tip("No longer matches the filter: it stays while it is selected");
+				} else if (index < 0 && ImGui::IsItemHovered()) {
+					const std::string where = otherCell ? std::format("Double-click: open {} to see it", otherName()) : std::string("In another cell of the home: open that cell to see it");
+					w::Tip(nameCut ? (std::string(shown) + "\n" + where).c_str() : where.c_str());
+				} else if (index >= 0 && nameCut) {
+					w::Tip(std::string(shown).c_str());
 				}
 				ImGui::PopID();
 				ImGui::TableNextColumn();
@@ -425,7 +782,7 @@ namespace dova::editor::ui
 				const float  wdt = ImGui::GetContentRegionAvail().x;
 				const float  h = std::round(12.0f * w::Th().scale);  // whole pixels, centred on the line
 				const float  y0 = pos.y + std::floor((ImGui::GetTextLineHeight() - h) * 0.5f);
-				ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, y0), ImVec2(pos.x + wdt, y0 + h), w::Th().bg3, w::Th().radius);
+				ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, y0), ImVec2(pos.x + wdt, y0 + h), w::Th().line, w::Th().radius);  // not bg3: a hovered row keeps its track
 				// Nothing: the track alone (a zero-width rounded rect still draws its corner arcs).
 				if (c->total > 0) {
 					ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x, y0),
@@ -436,18 +793,48 @@ namespace dova::editor::ui
 				RightText(row.cells[2].text.c_str());
 				ImGui::TableNextColumn();
 				if (c->items.empty()) {
-					w::Muted(row.cells[3].text.c_str());
+					CellText(row.cells[3].text.c_str(), w::Th().muted);
+					if (ImGui::CalcTextSize(row.cells[3].text.c_str()).x > ImGui::GetItemRectSize().x + 0.5f) {
+						w::Tip(row.cells[3].text.c_str());  // only when the cell cuts it: never the cell's words again
+					}
 				} else {
-					ImGui::TextUnformatted(row.cells[3].text.c_str());
+					CellText(row.cells[3].text.c_str(), w::Th().text);
 					if (ImGui::BeginItemTooltip()) {
-						for (std::size_t k = 0; k < c->items.size() && k < 25; ++k) {
+						// Under one heading per category (or per reason, for items with none), in the order they come; 20 lines
+						// at the most, then how many more. The heading says the category once, not on every line.
+						ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+						std::vector<std::pair<std::string, std::vector<std::size_t>>> groups;
+						for (std::size_t k = 0; k < c->items.size(); ++k) {
 							const auto& e = c->items[k];
-							ImGui::Text("%s x%d  (%s%s)", p.items[e.item].name.c_str(), e.count, std::string(core::DestinationReasonName(e.reason)).c_str(),
-								e.category.empty() ? "" : (": " + CategoryText(e.category)).c_str());
+							auto        heading = e.category.empty() ? std::string(core::DestinationReasonName(e.reason)) : CategoryText(e.category);
+							auto        g = std::ranges::find_if(groups, [&](const auto& a_g) { return a_g.first == heading; });
+							if (g == groups.end()) {
+								groups.push_back({ std::move(heading), {} });
+								g = groups.end() - 1;
+							}
+							g->second.push_back(k);
 						}
-						if (c->items.size() > 25) {
-							w::Muted(std::format("... {} more", c->items.size() - 25).c_str());
+						std::size_t lines = 0, shownItems = 0;
+						for (const auto& [heading, items] : groups) {
+							if (lines >= 20) {
+								break;
+							}
+							w::Muted(heading.c_str());
+							++lines;
+							for (const auto k : items) {
+								if (lines >= 20) {
+									break;
+								}
+								const auto& e = c->items[k];
+								ImGui::Text("  %s x%d", p.items[e.item].name.c_str(), e.count);
+								++lines;
+								++shownItems;
+							}
 						}
+						if (shownItems < c->items.size()) {
+							w::Muted(std::format("+{} more", c->items.size() - shownItems).c_str());
+						}
+						ImGui::PopTextWrapPos();
 						ImGui::EndTooltip();
 					}
 				}
@@ -464,6 +851,14 @@ namespace dova::editor::ui
 	{
 		if (!_preview || _preview->cell != &a_cell) {
 			return;
+		}
+		// An edit since the last run (a category given in this panel, with the drawer on another tab): run it again,
+		// so this never shows where the items went before the edit.
+		if (_preview->json != a_cell.json || _preview->kind != _sampleKind || _preview->pattern != _samplePattern) {
+			RunPreview(a_cell);
+			if (!_preview || _preview->cell != &a_cell) {
+				return;
+			}
 		}
 		const auto& r = a_cell.info.refs[static_cast<std::size_t>(a_index)];
 		const auto  ref = a_cell.lo->ToFormRef(r.key);
@@ -486,14 +881,33 @@ namespace dova::editor::ui
 		}
 		if (c->items.empty()) {
 			w::Coloured(w::Kind::Warn, c->master ? "Nothing falls to the master" : "Nothing from this sample");
+			if (const auto won = _preview->wonBy.find(ref); won != _preview->wonBy.end()) {
+				// Its categories' items are in the sample: another container takes them first. The link selects it.
+				const auto other = _preview->refIndex.find(won->second);
+				w::Muted("Its items go to");
+				ImGui::SameLine(0.0f, w::TextWidth(" "));
+				const std::string name = PreviewName(a_cell, won->second);
+				if (other != _preview->refIndex.end() && other->second >= 0) {
+					if (w::LinkButton(name.c_str())) {
+						Select(other->second, true);
+					}
+					w::Tip("Select it");
+				} else {
+					ImGui::TextUnformatted(name.c_str());
+				}
+				ImGui::SameLine(0.0f, w::TextWidth(" "));
+				w::Muted("first");
+			} else if (_preview->displaysFirst.contains(ref)) {
+				w::Muted("Its items go on the displays first");
+			}
 			return;
 		}
 		ImGui::Text("%d items%s", c->total, c->master ? " with no other place" : "");
 		std::vector<std::pair<std::string, std::int32_t>> per(c->perCategory.begin(), c->perCategory.end());
 		std::ranges::sort(per, [](const auto& a, const auto& b) { return a.second > b.second; });
 		for (const auto& [cat, n] : per) {
-			w::Swatch(CategoryColour(cat), cat.empty() ? "(no category)" : CategoryText(cat).c_str());
-			w::Tip(cat.c_str());
+			w::Swatch(CategoryColour(cat), cat.empty() ? "No category" : CategoryText(cat).c_str());
+			w::Tip(cat.empty() ? "Not sorted by any category" : cat.c_str());
 			ImGui::SameLine();
 			w::Muted(std::to_string(n).c_str());
 		}

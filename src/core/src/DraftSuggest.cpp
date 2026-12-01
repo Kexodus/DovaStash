@@ -1015,6 +1015,7 @@ namespace dova::core
 			plan.masterReason = std::move(why);
 			for (std::size_t i = 1; i < candidates.size() && i < 4; ++i) {
 				plan.masterRunnersUp.push_back(std::format("{} (score {:.2f} vs {:.2f})", Title(a_objects[candidates[i].object]), candidates[i].score, best.score));
+				plan.masterRunnersUpObjects.emplace_back(candidates[i].object, static_cast<float>(candidates[i].score));
 			}
 		} else {
 			plan.masterReason = "No usable container: every one respawns, has a script, belongs to someone else or appears later. Pick one by hand.";

@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
+#include <format>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -308,7 +309,7 @@ namespace dova::editor::ui::w
 			return hit.pressed;
 		}
 
-		bool ChipImpl(const char* a_text, Kind a_kind, bool a_active, bool a_button, bool a_close, bool* a_closeClicked)
+		bool ChipImpl(const char* a_text, Kind a_kind, bool a_active, bool a_button, bool a_close, bool* a_closeClicked, ImU32 a_dot = 0)
 		{
 			const Theme& t = Th();
 			const ImU32  col = Colour(a_kind);
@@ -322,8 +323,11 @@ namespace dova::editor::ui::w
 			const bool   toggle = a_button && !a_close;
 			const bool   check = toggle && a_active;
 			const float  checkS = std::round(12.0f * t.scale);
-			const float  checkW = check ? checkS + 4.0f * t.scale : 0.0f;
-			const ImVec2 size(std::round(ts.x + 2.0f * padX + checkW + closeW - (a_close ? 3.0f * t.scale : 0.0f)), h);
+			// The check's room is kept off too (the text centred in it), so switching a chip never moves the ones after it.
+			const float  checkW = toggle ? checkS + 4.0f * t.scale : 0.0f;
+			// A category's colour as a 6 px dot before the text: the tint its containers take in the view and on the plan.
+			const float  dotW = a_dot ? 12.0f * t.scale : 0.0f;
+			const ImVec2 size(std::round(ts.x + 2.0f * padX + checkW + dotW + closeW - (a_close ? 3.0f * t.scale : 0.0f)), h);
 			// Centre the chip on a framed line (an input): text tops align with SameLine'd frames and text.
 			const float baseline = (h - ts.y) * 0.5f;
 			Hit         hit;
@@ -357,6 +361,12 @@ namespace dova::editor::ui::w
 			if (check) {
 				DrawIcon(dl, Icon::Check, ImVec2(tx - 1.0f * t.scale, std::round(bb.Min.y + (h - checkS) * 0.5f)), checkS, col);
 				tx += checkW;
+			} else if (toggle) {
+				tx += std::round(checkW * 0.5f);
+			}
+			if (a_dot) {
+				dl->AddCircleFilled(ImVec2(std::round(tx + 3.0f * t.scale), std::floor(bb.Min.y + h * 0.5f) + 0.5f), 3.0f * t.scale, a_dot, 16);
+				tx += dotW;
 			}
 			Text(dl, font, ImVec2(tx, bb.Min.y + (h - ts.y) * 0.5f), textCol, a_text, end);
 			bool closeHit = false;
@@ -382,15 +392,19 @@ namespace dova::editor::ui::w
 
 		struct RailState
 		{
-			Side   side;
-			float* size;
-			bool*  open;
-			float  minSize, maxSize;
+			Side        side;
+			float*      size;
+			bool*       open;
+			float       minSize, maxSize;
+			std::string name;      // "homes": the chevron's tooltip says "Hide the homes"
+			const char* shortcut;  // its key cap ("Ctrl+1")
 		};
 		std::vector<RailState> g_rails;
 		int                    g_overlayDepth = 0;
 		double                 g_layoutClickUntil = -1.0;  // LayoutClicked: a double click's second click is taken until then
 		bool                   g_layoutClickHeld = false;   // that second click is down: its release is taken too
+		int                    g_replayClickFrame = -1;     // the frame a click that closed a popover is given again (ClaimLayoutDoubleClick)
+		ImVec2                 g_replayClickPos{};
 	}
 
 	// ---- Text ----
@@ -499,12 +513,52 @@ namespace dova::editor::ui::w
 	static float              g_headEndY = -1.0f;
 	static int                g_headFrame = -1;
 
+	// A click (a tab, a header) leaves the pointer where it was: its tip would come straight back over the rows the
+	// click just showed, and a wheel scrolls other rows under a tip that stays. Tips wait until the mouse moves a few
+	// pixels after a click or a scroll.
+	bool TipsHeld()
+	{
+		static bool   held = false;
+		static ImVec2 at;
+		const ImGuiIO& io = ImGui::GetIO();
+		if (io.MouseClicked[ImGuiMouseButton_Left] || io.MouseClicked[ImGuiMouseButton_Right] || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f) {
+			held = true;
+			at = io.MousePos;
+		} else if (held && (std::abs(io.MousePos.x - at.x) > 3.0f || std::abs(io.MousePos.y - at.y) > 3.0f)) {
+			held = false;
+		}
+		return held;
+	}
+
+	namespace
+	{
+
+		// A tooltip on the tips' 28 em measure (TipWith's), for a hover the caller tests itself (a head's info mark).
+		void WrappedTooltip(const char* a_text)
+		{
+			if (TipsHeld()) {
+				return;
+			}
+			if (ImGui::BeginTooltip()) {
+				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+				ImGui::TextUnformatted(a_text);
+				ImGui::PopTextWrapPos();
+				ImGui::EndTooltip();
+			}
+		}
+	}
+
 	void SectionHead(const char* a_text, const char* a_tooltip, const char* a_count)
 	{
 		const Theme& t = Th();
-		ImFont*      font = t.smallFont ? t.smallFont : ImGui::GetFont();
-		const float  tracking = std::round(font->LegacySize * 0.24f);  // the art set's caps tracking
-		const float  avail = ImGui::GetContentRegionAvail().x;
+		// Sentence case in the body size and text colour, untracked (the unslop pass): the tracked capitals stay the
+		// wordmark's, and the head outranks the small grey field labels under it by size and colour.
+		ImFont*      font = ImGui::GetFont();
+		const float  tracking = 0.0f;
+		// The hairline stops where the column's text does (a wrap width, as the start panel's), not at the window edge.
+		const ImGuiWindow* cur = ImGui::GetCurrentWindowRead();
+		const float        avail = cur->DC.TextWrapPos > 0.0f ? std::min(ImGui::GetContentRegionAvail().x, ImGui::CalcWrapWidthForPos(cur->DC.CursorPos, cur->DC.TextWrapPos)) :
+		                                                        ImGui::GetContentRegionAvail().x;
 		const float  h = std::round(font->LegacySize + 2.0f * t.scale);
 		// A head parts its section from the one above; as a window's first item the window's padding is that space.
 		const ImGuiWindow* win = ImGui::GetCurrentWindowRead();
@@ -528,8 +582,8 @@ namespace dova::editor::ui::w
 		// Too long for the body (a long count at a large text size): the hairline goes first, then the capitals close
 		// up to a third of their tracking, then the info mark goes and the head itself carries the tooltip. The words
 		// are the last to clip.
-		const float wide = Tracked(nullptr, font, ImVec2(), 0, a_text, tracking, true);
-		const float gaps = tracking > 0.0f ? (wide - Tracked(nullptr, font, ImVec2(), 0, a_text, 0.0f, true)) / tracking : 0.0f;
+		const float wide = Tracked(nullptr, font, ImVec2(), 0, a_text, tracking, false);
+		const float gaps = tracking > 0.0f ? (wide - Tracked(nullptr, font, ImVec2(), 0, a_text, 0.0f, false)) / tracking : 0.0f;
 		const float countW = hasCount ? 6.0f * t.scale + cs.x : 0.0f;
 		auto        fit = [&](float a_rest) {  // the tracking that fits beside a_rest, a third of the usual at least
 			const float over = wide + a_rest - avail;
@@ -541,7 +595,7 @@ namespace dova::editor::ui::w
 			mark = false;
 			track = fit(countW);
 		}
-		const float tw = Tracked(dl, font, ImVec2(tx, bb.Min.y + (h - font->LegacySize) * 0.5f), t.muted, a_text, track, true);
+		const float tw = Tracked(dl, font, ImVec2(tx, bb.Min.y + (h - font->LegacySize) * 0.5f), t.text, a_text, track, false);
 		float       x0 = std::round(tx + tw + 8.0f * t.scale);
 		if (hasCount) {
 			// The count as the drawer's tabs draw theirs: small, muted, not tracked.
@@ -550,7 +604,7 @@ namespace dova::editor::ui::w
 		}
 		if (a_tooltip && *a_tooltip && !mark) {
 			if (ImGui::IsMouseHoveringRect(bb.Min, bb.Max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
-				ImGui::SetTooltip("%s", a_tooltip);
+				WrappedTooltip(a_tooltip);
 			}
 		} else if (a_tooltip && *a_tooltip) {
 			const float  is = std::round(12.0f * t.scale);
@@ -558,7 +612,7 @@ namespace dova::editor::ui::w
 			const bool   over = ImGui::IsMouseHoveringRect(bb.Min, ImVec2(ip.x + is, bb.Max.y)) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
 			DrawIcon(dl, Icon::Info, ip, is, over ? t.text : t.muted);
 			if (over) {
-				ImGui::SetTooltip("%s", a_tooltip);
+				WrappedTooltip(a_tooltip);
 			}
 			x0 = ip.x + is + 6.0f * t.scale;
 		}
@@ -571,11 +625,28 @@ namespace dova::editor::ui::w
 		g_headFrame = ImGui::GetFrameCount();
 	}
 
+	namespace
+	{
+		// A tooltip's text, wrapped at about 28 em so a long line never runs over the controls beside its item. Hover
+		// only: a keyboard-nav highlight left on an item (a home opened with Enter) never raises its tip.
+		void TipWith(const char* a_text, ImGuiHoveredFlags a_flags)
+		{
+			const bool held = TipsHeld();  // first: a click on this item holds its own tip
+			if (held || !a_text || !*a_text || !ImGui::IsItemHovered(a_flags | ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_NoNavOverride)) {
+				return;
+			}
+			if (ImGui::BeginTooltip()) {
+				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+				ImGui::TextUnformatted(a_text);
+				ImGui::PopTextWrapPos();
+				ImGui::EndTooltip();
+			}
+		}
+	}
+
 	void Tip(const char* a_text)
 	{
-		if (a_text && *a_text && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("%s", a_text);
-		}
+		TipWith(a_text, ImGuiHoveredFlags_None);
 	}
 
 	void TipShortcut(const char* a_text, const char* a_shortcut)
@@ -585,20 +656,39 @@ namespace dova::editor::ui::w
 		if (!hasText && !hasKey) {
 			return;
 		}
-		if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+		const bool held = TipsHeld();
+		if (held || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_NoNavOverride)) {
 			return;
 		}
 		if (ImGui::BeginTooltip()) {
-			if (hasText) {
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(a_text);
-			}
-			if (hasKey) {
-				if (hasText) {
-					ImGui::SameLine(0.0f, Th().pad);
-				}
+			// The cap right after the first line, both on one middle (the cap stands taller than a text line: the line goes
+			// down by half the difference); the lines after it under them. A first line too long for the 28 em measure
+			// wraps, and the cap goes under it.
+			const Theme&           t = Th();
+			const std::string_view text = hasText ? std::string_view(a_text) : std::string_view{};
+			const auto             nl = text.find('\n');
+			const std::string      first(text.substr(0, nl));
+			const float            wrapW = ImGui::GetFontSize() * 28.0f;
+			ImGui::PushTextWrapPos(wrapW);
+			if (hasKey && !first.empty() && ImGui::CalcTextSize(first.c_str()).x + t.pad + TextSize(t.smallFont ? t.smallFont : ImGui::GetFont(), a_shortcut).x + 10.0f * t.scale <= wrapW) {
+				const float off = std::max(0.0f, std::round((t.chipH - ImGui::GetTextLineHeight()) * 0.5f));
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + off);
+				ImGui::TextUnformatted(first.c_str());
+				ImGui::SameLine(0.0f, t.pad);
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() - off);
 				KeyCap(a_shortcut);
+			} else {
+				if (!first.empty()) {
+					ImGui::TextUnformatted(first.c_str());
+				}
+				if (hasKey) {
+					KeyCap(a_shortcut);
+				}
 			}
+			if (nl != std::string_view::npos) {
+				ImGui::TextUnformatted(text.data() + nl + 1, text.data() + text.size());
+			}
+			ImGui::PopTextWrapPos();
 			ImGui::EndTooltip();
 		}
 	}
@@ -639,10 +729,10 @@ namespace dova::editor::ui::w
 		return ChipImpl(a_text, a_kind, a_active, true, false, nullptr);
 	}
 
-	bool ChipClose(const char* a_text, Kind a_kind)
+	bool ChipClose(const char* a_text, Kind a_kind, ImU32 a_dot)
 	{
 		bool close = false;
-		ChipImpl(a_text, a_kind, false, false, true, &close);
+		ChipImpl(a_text, a_kind, false, false, true, &close, a_dot);
 		return close;
 	}
 
@@ -713,6 +803,19 @@ namespace dova::editor::ui::w
 	{
 		FlatSpec s;
 		s.label = a_label;
+		s.active = a_active;
+		s.tooltip = a_tooltip;
+		s.shortcut = a_shortcut;
+		return FlatButton(s);
+	}
+
+	bool ToolToggle(const char* a_id, const char* a_label, Icon a_icon, bool a_active, const char* a_tooltip, const char* a_shortcut)
+	{
+		FlatSpec s;
+		s.label = a_label && *a_label ? a_label : nullptr;
+		s.id = a_id;
+		s.hasIcon = true;
+		s.icon = a_icon;
 		s.active = a_active;
 		s.tooltip = a_tooltip;
 		s.shortcut = a_shortcut;
@@ -797,11 +900,14 @@ namespace dova::editor::ui::w
 		bool       hovered = false, held = false;
 		const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
 		ImDrawList* dl = ImGui::GetWindowDrawList();
-		const ImU32 col = hovered ? t.text : t.accent;
+		// Under BeginDisabled (a Clear with nothing to clear): the disabled text, as MarkItem greys its label.
+		const bool  disabled = (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+		const ImU32 col = disabled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : hovered ? t.text : t.accent;
 		Text(dl, font, bb.Min, col, a_label, end);
+		// Underlined at rest too, faintly, so a link never reads as body text beside it; full strength on hover.
+		const float y = std::floor(bb.Max.y);
+		dl->AddRectFilled(ImVec2(bb.Min.x, y - 1.0f), ImVec2(bb.Max.x, y), hovered ? col : WithAlpha(col, 0.45f));
 		if (hovered) {
-			const float y = std::floor(bb.Max.y);
-			dl->AddRectFilled(ImVec2(bb.Min.x, y - 1.0f), ImVec2(bb.Max.x, y), col);
 			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 		}
 		return pressed;
@@ -912,13 +1018,15 @@ namespace dova::editor::ui::w
 		const ImVec2 origin = win->DC.CursorPos;
 		const ImRect group(origin, origin + ImVec2(total, h));
 		dl->AddRectFilled(group.Min, group.Max, t.bg2, t.radius);
-		bool  changed = false;
-		float x = origin.x;
+		// Inside BeginDisabled (the inspector with no home open): every label in the disabled gray, no fill, no click.
+		const bool disabled = (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+		bool       changed = false;
+		float      x = origin.x;
 		for (std::size_t i = 0; i < a_labels.size(); ++i) {
 			if (i > 0) {
 				ImGui::SameLine(0.0f, 0.0f);
 			}
-			const bool active = static_cast<int>(i) == a_value;
+			const bool active = !disabled && static_cast<int>(i) == a_value;
 			Hit        hit;
 			ImGui::PushID(static_cast<int>(i));
 			const bool visible = Item("seg", ImVec2(widths[i], h), hit, ImGui::GetStyle().FramePadding.y);
@@ -930,12 +1038,12 @@ namespace dova::editor::ui::w
 				                                                       : ImDrawFlags_RoundCornersNone;
 				if (active) {
 					dl->AddRectFilled(hit.bb.Min, hit.bb.Max, t.bg3, t.radius, corners);
-				} else if (hit.hovered) {
+				} else if (hit.hovered && !disabled) {
 					dl->AddRectFilled(hit.bb.Min, hit.bb.Max, Mix(t.bg3, t.bg2, 0.5f), t.radius, corners);
 				}
 				const char*  end = LabelEnd(a_labels[i]);
 				const ImVec2 ts = TextSize(font, a_labels[i], end);
-				const ImU32  col = active ? t.accent : hit.hovered ? t.text : t.muted;
+				const ImU32  col = disabled ? (t.disabled ? t.disabled : t.muted) : active ? t.accent : hit.hovered ? t.text : t.muted;
 				const ImVec2 tp(hit.bb.Min.x + (widths[i] - ts.x) * 0.5f, hit.bb.Min.y + (h - ts.y) * 0.5f);
 				// A label that ends in a number ("Checks 2") carries an alert count: the figure in the warn colour
 				// whatever the segment's state, the same hue the status row gives that warning (§3.5).
@@ -949,14 +1057,14 @@ namespace dova::editor::ui::w
 				if (i < a_tooltips.size()) {
 					Tip(a_tooltips[i]);
 				}
-				if (hit.pressed && !active) {
+				if (hit.pressed && !active && !disabled) {
 					a_value = static_cast<int>(i);
 					changed = true;
 				}
 			}
 			x += widths[i];
 			// Divider between two inactive segments.
-			if (i + 1 < a_labels.size() && !active && static_cast<int>(i + 1) != a_value) {
+			if (i + 1 < a_labels.size() && !active && (disabled || static_cast<int>(i + 1) != a_value)) {
 				const float dx = std::floor(x);
 				dl->AddRectFilled(ImVec2(dx, origin.y + 6.0f * t.scale), ImVec2(dx + 1.0f, origin.y + h - 6.0f * t.scale), t.line);
 			}
@@ -968,7 +1076,7 @@ namespace dova::editor::ui::w
 
 	// ---- Inputs ----
 
-	bool SearchBox(const char* a_id, char* a_buf, std::size_t a_size, const char* a_hint, float a_width)
+	bool SearchBox(const char* a_id, char* a_buf, std::size_t a_size, const char* a_hint, float a_width, bool a_lit)
 	{
 		const Theme& t = Th();
 		ImGuiWindow* win = ImGui::GetCurrentWindow();
@@ -980,7 +1088,7 @@ namespace dova::editor::ui::w
 		const float  h = t.inputH;
 		const float  is = 14.0f * t.scale;
 		const float  iconW = std::round(8.0f * t.scale + is + 6.0f * t.scale);
-		const float  clearW = h;
+		const float  clearW = std::round(18.0f * t.scale);  // the 10 px close icon and 4 px each side: the rest is the text's
 		const ImVec2 p = win->DC.CursorPos;
 		ImDrawList*  dl = ImGui::GetWindowDrawList();
 		dl->AddRectFilled(p, p + ImVec2(w, h), t.bg2, t.radius);
@@ -992,10 +1100,11 @@ namespace dova::editor::ui::w
 		ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.muted);
 		ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));  // the box's own border is the focus ring
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, ImGui::GetStyle().FramePadding.y));
+		// 2 px inside the field: a glyph the scroll cuts sits in the field's clip, not at its edge.
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, ImGui::GetStyle().FramePadding.y));
 		// A hint wider than the box drops its last ", part" until it fits ("Home, mod, plugin"), else "Search": never cut mid-word.
 		std::string hint = a_hint ? a_hint : "";
-		const float hintW = w - iconW - clearW;
+		const float hintW = w - iconW - clearW - 4.0f;
 		while (!hint.empty() && ImGui::CalcTextSize(hint.c_str()).x > hintW) {
 			const auto comma = hint.rfind(',');
 			if (comma == std::string::npos) {
@@ -1009,7 +1118,7 @@ namespace dova::editor::ui::w
 		ImGui::PopStyleColor(5);
 		const bool active = ImGui::IsItemActive();
 		const bool hovered = ImGui::IsItemHovered();
-		DrawIcon(dl, Icon::Search, ImVec2(p.x + 8.0f * t.scale, std::round(p.y + (h - is) * 0.5f)), is, active || a_buf[0] ? t.text : t.muted);
+		DrawIcon(dl, Icon::Search, ImVec2(p.x + 8.0f * t.scale, std::round(p.y + (h - is) * 0.5f)), is, a_lit ? t.accent : active || a_buf[0] ? t.text : t.muted);
 		ImGui::SameLine(0.0f, 0.0f);
 		if (a_buf[0]) {
 			Hit hit;
@@ -1035,11 +1144,11 @@ namespace dova::editor::ui::w
 		return changed;
 	}
 
-	bool SearchBox(const char* a_id, std::string& a_text, const char* a_hint, float a_width)
+	bool SearchBox(const char* a_id, std::string& a_text, const char* a_hint, float a_width, bool a_lit)
 	{
 		char buf[512]{};
 		std::snprintf(buf, sizeof(buf), "%s", a_text.c_str());
-		const bool changed = SearchBox(a_id, buf, sizeof(buf), a_hint, a_width);
+		const bool changed = SearchBox(a_id, buf, sizeof(buf), a_hint, a_width, a_lit);
 		if (changed) {
 			a_text = buf;
 		}
@@ -1103,21 +1212,24 @@ namespace dova::editor::ui::w
 				return false;
 			}
 			ImDrawList*  dl = ImGui::GetWindowDrawList();
+			// Greyed under BeginDisabled like the stock widgets: the theme's colours are drawn as they are, so fade them here.
+			const bool   disabled = (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+			const auto   fade = [disabled](ImU32 a_col) { return disabled ? WithAlpha(a_col, 0.45f) : a_col; };
 			const ImVec2 bmin(hit.bb.Min.x, std::round(hit.bb.Min.y + (h - box) * 0.5f));
 			const ImVec2 bmax(bmin.x + box, bmin.y + box);
 			const float  r = a_round ? box * 0.5f : t.radius;
 			dl->AddRectFilled(bmin, bmax, hit.hovered || hit.held ? t.bg3 : t.bg2, r);
-			dl->AddRect(bmin, bmax, a_on ? t.accentDim : hit.hovered ? Mix(t.muted, t.line, 0.5f) : Mix(t.muted, t.line, 0.25f), r, 0, 1.0f);
+			dl->AddRect(bmin, bmax, fade(a_on ? t.accentDim : hit.hovered ? Mix(t.muted, t.line, 0.5f) : Mix(t.muted, t.line, 0.25f)), r, 0, 1.0f);
 			if (a_on) {
 				if (a_round) {
-					dl->AddCircleFilled(ImVec2(bmin.x + box * 0.5f, bmin.y + box * 0.5f), 4.0f * t.scale, t.accent, 16);
+					dl->AddCircleFilled(ImVec2(bmin.x + box * 0.5f, bmin.y + box * 0.5f), 4.0f * t.scale, fade(t.accent), 16);
 				} else {
 					const float is = 12.0f * t.scale;
-					DrawIcon(dl, Icon::Check, ImVec2(std::round(bmin.x + (box - is) * 0.5f), std::round(bmin.y + (box - is) * 0.5f)), is, t.accent);
+					DrawIcon(dl, Icon::Check, ImVec2(std::round(bmin.x + (box - is) * 0.5f), std::round(bmin.y + (box - is) * 0.5f)), is, fade(t.accent));
 				}
 			}
 			if (ts.x > 0.0f) {
-				Text(dl, font, ImVec2(bmax.x + gap, hit.bb.Min.y + (h - ts.y) * 0.5f), t.text, a_label, end);
+				Text(dl, font, ImVec2(bmax.x + gap, hit.bb.Min.y + (h - ts.y) * 0.5f), disabled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : t.text, a_label, end);
 			}
 			return hit.pressed;
 		}
@@ -1126,7 +1238,7 @@ namespace dova::editor::ui::w
 	bool Check(const char* a_label, bool& a_value, const char* a_tooltip)
 	{
 		const bool pressed = MarkItem(a_label, a_value, false);
-		Tip(a_tooltip);
+		TipWith(a_tooltip, ImGuiHoveredFlags_DelayNormal);  // a list of boxes: the pointer passing down it raises no tip over the next label
 		if (pressed) {
 			a_value = !a_value;
 			ImGui::MarkItemEdited(ImGui::GetItemID());
@@ -1142,6 +1254,65 @@ namespace dova::editor::ui::w
 			return true;
 		}
 		return false;
+	}
+
+	bool Choices(const char* a_id, int& a_value, std::span<const Choice> a_options)
+	{
+		const Theme& t = Th();
+		bool         changed = false;
+		const float  indent = std::round(24.0f * t.scale);  // the 16 px mark and its 8 px gap: notes start under the label
+		ImGui::PushID(a_id);
+		for (int i = 0; i < static_cast<int>(a_options.size()); ++i) {
+			const auto& o = a_options[static_cast<std::size_t>(i)];
+			const bool  off = o.disabledWhy && *o.disabledWhy && a_value != i;
+			ImGui::PushID(i);
+			ImGui::BeginDisabled(off);
+			changed |= Radio(o.label, a_value, i);
+			ImGui::EndDisabled();
+			if (off && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
+				ImGui::SetTooltip("%s", o.disabledWhy);
+			}
+			if (o.note && *o.note) {
+				ImGui::Indent(indent);
+				PushFont(Font::Small);
+				ImGui::PushStyleColor(ImGuiCol_Text, off ? Mix(t.muted, t.bg1, 0.4f) : t.muted);
+				ImGui::PushTextWrapPos(0.0f);
+				ImGui::TextUnformatted(o.note);
+				ImGui::PopTextWrapPos();
+				ImGui::PopStyleColor();
+				PopFont();
+				ImGui::Unindent(indent);
+				if (i + 1 < static_cast<int>(a_options.size())) {
+					Spacer(2.0f * t.scale);
+				}
+			}
+			ImGui::PopID();
+		}
+		ImGui::PopID();
+		return changed;
+	}
+
+	bool Disclosure(const char* a_label, bool& a_open, const char* a_tooltip)
+	{
+		const Theme& t = Th();
+		ImFont*      font = ImGui::GetFont();
+		const char*  end = LabelEnd(a_label);
+		const ImVec2 ts = TextSize(font, a_label, end);
+		const float  is = std::round(14.0f * t.scale);
+		const float  h = std::max(ts.y, std::round(20.0f * t.scale));
+		Hit          hit;
+		if (!Item(a_label, ImVec2(ImGui::GetContentRegionAvail().x, h), hit, (h - ts.y) * 0.5f)) {
+			return a_open;
+		}
+		Tip(a_tooltip);
+		if (hit.pressed) {
+			a_open = !a_open;
+		}
+		ImDrawList*  dl = ImGui::GetWindowDrawList();
+		const ImU32  c = hit.hovered ? t.text : t.muted;
+		DrawIcon(dl, a_open ? Icon::ChevronDown : Icon::ChevronRight, ImVec2(hit.bb.Min.x, std::round(hit.bb.Min.y + (h - is) * 0.5f)), is, c);
+		Text(dl, font, ImVec2(std::round(hit.bb.Min.x + is + 6.0f * t.scale), hit.bb.Min.y + (h - ts.y) * 0.5f), c, a_label, end);
+		return a_open;
 	}
 
 	bool Slider(const char* a_label, float& a_value, float a_min, float a_max, const char* a_format, bool a_log, const char* a_tooltip)
@@ -1202,6 +1373,86 @@ namespace dova::editor::ui::w
 		return changed;
 	}
 
+	bool RangeSlider(const char* a_id, float& a_lo, float& a_hi, float a_min, float a_max, const char* a_format, const char* a_tooltip)
+	{
+		const Theme& t = Th();
+		ImGui::PushID(a_id);
+		const float trackH = std::round(14.0f * t.scale);
+		const float w = std::max(ImGui::CalcItemWidth(), 60.0f * t.scale);
+		Hit         hit;
+		if (!Item("track", ImVec2(w, trackH), hit, 0.0f)) {
+			ImGui::PopID();
+			return false;
+		}
+		Tip(a_tooltip);
+		const float r = std::round(5.0f * t.scale);
+		const float x0 = hit.bb.Min.x + r, x1 = hit.bb.Max.x - r;
+		const float span = std::max(a_max - a_min, 1e-6f);
+		auto        toX = [&](float v) { return std::round(x0 + std::clamp((v - a_min) / span, 0.0f, 1.0f) * (x1 - x0)); };
+		const float mouseV = a_min + std::clamp((ImGui::GetIO().MousePos.x - x0) / std::max(x1 - x0, 1.0f), 0.0f, 1.0f) * span;
+		// The thumb the press took (the nearer one), kept while held. Thumbs on one spot (a float round trip can leave the low
+		// a hair above the high): the side pressed, else the way the drag goes (-1 until it moves), so they always part.
+		int*        thumb = ImGui::GetStateStorage()->GetIntRef(hit.id, 0);
+		const float eps = span * 1e-3f;
+		if (ImGui::IsItemActivated()) {
+			const float dlo = std::abs(mouseV - a_lo), dhi = std::abs(mouseV - a_hi);
+			if (std::abs(a_hi - a_lo) <= eps) {
+				const float at = std::min(a_lo, a_hi);
+				*thumb = mouseV < at - eps ? 0 : mouseV > at + eps ? 1 : -1;
+			} else {
+				*thumb = dlo <= dhi ? 0 : 1;
+			}
+		}
+		if (hit.held && *thumb < 0) {
+			const float dx = ImGui::GetIO().MousePos.x - ImGui::GetIO().MouseClickedPos[ImGuiMouseButton_Left].x;
+			if (std::abs(dx) >= 1.0f) {
+				*thumb = dx < 0.0f ? 0 : 1;
+			}
+		}
+		bool changed = false;
+		if (hit.held && *thumb >= 0) {
+			if (*thumb == 0) {
+				const float v = std::min(mouseV, a_hi);
+				changed = v != a_lo;
+				a_lo = v;
+			} else {
+				const float v = std::max(mouseV, std::min(a_lo, a_hi));
+				changed = v != a_hi;
+				a_hi = v;
+				a_lo = std::min(a_lo, a_hi);
+			}
+		}
+		if (changed) {
+			ImGui::MarkItemEdited(hit.id);
+		}
+		ImDrawList* dl = ImGui::GetWindowDrawList();
+		const bool  disabled = (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
+		const auto  fade = [disabled](ImU32 a_col) { return disabled ? WithAlpha(a_col, 0.45f) : a_col; };
+		const float cy = std::round(hit.bb.GetCenter().y);
+		const float lx = toX(a_lo), hx = toX(a_hi);
+		const bool  hot = hit.hovered || hit.held;
+		dl->AddRectFilled(ImVec2(x0, cy - 1.0f), ImVec2(x1, cy + 1.0f), fade(t.line), 1.0f);  // the whole range in the hairline
+		dl->AddRectFilled(ImVec2(lx, cy - 1.0f), ImVec2(hx, cy + 1.0f), fade(hot ? t.accent : t.accentDim), 1.0f);
+		for (const float gx : { lx, hx }) {
+			dl->AddCircleFilled(ImVec2(gx, cy), r, t.bg1, 20);
+			dl->AddCircle(ImVec2(gx, cy), r, fade(hot ? t.accent : t.accentDim), 20, 1.5f);
+		}
+		// The values after the track, on its centre line.
+		char lo[32]{}, hi[32]{};
+		std::snprintf(lo, sizeof(lo), a_format ? a_format : "%.1f", static_cast<double>(a_lo));
+		std::snprintf(hi, sizeof(hi), a_format ? a_format : "%.1f", static_cast<double>(a_hi));
+		const std::string value = std::string(lo) + " to " + hi;
+		ImGui::SameLine(0.0f, t.pad);
+		ImFont*      font = t.smallFont ? t.smallFont : ImGui::GetFont();
+		const ImVec2 vs = TextSize(font, value.c_str());
+		ImRect       vb;
+		if (Static(ImVec2(vs.x, trackH), vb, 0.0f)) {
+			Text(dl, font, ImVec2(vb.Min.x, std::round(cy - vs.y * 0.5f)), disabled ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : t.text, value.c_str());
+		}
+		ImGui::PopID();
+		return changed;
+	}
+
 	void Progress(const char* a_label, std::size_t a_done, std::size_t a_total, float a_width)
 	{
 		const Theme& t = Th();
@@ -1245,23 +1496,50 @@ namespace dova::editor::ui::w
 		}
 	}
 
+	namespace
+	{
+		ImVec2 KeyCapSize(const char* a_key)
+		{
+			const Theme& t = Th();
+			ImFont*      font = t.smallFont ? t.smallFont : ImGui::GetFont();
+			return ImVec2(std::round(std::max(t.chipH, TextSize(font, a_key).x + 10.0f * t.scale)), t.chipH);
+		}
+
+		void DrawKeyCap(ImDrawList* a_dl, ImVec2 a_min, const char* a_key)
+		{
+			const Theme& t = Th();
+			ImFont*      font = t.smallFont ? t.smallFont : ImGui::GetFont();
+			const ImVec2 ts = TextSize(font, a_key);
+			const ImVec2 sz = KeyCapSize(a_key);
+			const float  r = t.radius;
+			const ImVec2 mn = detail::Floor(a_min), mx = detail::Floor(a_min + sz);
+			a_dl->AddRectFilled(mn, mx, t.line, r);  // the border, 2 px at the bottom
+			a_dl->AddRectFilled(mn + ImVec2(1, 1), mx - ImVec2(1, std::round(2.0f * t.scale)), t.bg2, std::max(0.0f, r - 1.0f));
+			Text(a_dl, font, ImVec2(mn.x + (sz.x - ts.x) * 0.5f, mn.y + (sz.y - 1.0f * t.scale - ts.y) * 0.5f), t.text, a_key);
+		}
+	}
+
 	void KeyCap(const char* a_key)
 	{
-		const Theme& t = Th();
-		ImFont*      font = t.smallFont ? t.smallFont : ImGui::GetFont();
-		const ImVec2 ts = TextSize(font, a_key);
-		const float  h = t.chipH;
-		const float  w = std::round(std::max(h, ts.x + 10.0f * t.scale));
+		const ImVec2 sz = KeyCapSize(a_key);
 		ImRect       bb;
-		if (!Static(ImVec2(w, h), bb, std::max(0.0f, (h - ImGui::GetFontSize()) * 0.5f))) {
+		if (!Static(sz, bb, std::max(0.0f, (sz.y - ImGui::GetFontSize()) * 0.5f))) {
 			return;
 		}
-		ImDrawList*  dl = ImGui::GetWindowDrawList();
-		const float  r = t.radius;
-		const ImVec2 mn = detail::Floor(bb.Min), mx = detail::Floor(bb.Max);
-		dl->AddRectFilled(mn, mx, t.line, r);                                                     // the border, 2 px at the bottom
-		dl->AddRectFilled(mn + ImVec2(1, 1), mx - ImVec2(1, std::round(2.0f * t.scale)), t.bg2, std::max(0.0f, r - 1.0f));
-		Text(dl, font, ImVec2(mn.x + (w - ts.x) * 0.5f, mn.y + (h - 1.0f * t.scale - ts.y) * 0.5f), t.text, a_key);
+		DrawKeyCap(ImGui::GetWindowDrawList(), bb.Min, a_key);
+	}
+
+	void KeyCapInline(const char* a_key)
+	{
+		// The item is a text line's height or the cap's, whichever is taller, with the cap centred in it and the line's
+		// text (a "/" after it on SameLine) on the same middle.
+		const ImVec2 sz = KeyCapSize(a_key);
+		const float  lineH = ImGui::GetTextLineHeight();
+		ImRect       bb;
+		if (!Static(ImVec2(sz.x, std::max(sz.y, lineH)), bb, std::max(0.0f, (sz.y - lineH) * 0.5f))) {
+			return;
+		}
+		DrawKeyCap(ImGui::GetWindowDrawList(), ImVec2(bb.Min.x, std::floor(bb.Min.y + std::max(0.0f, (lineH - sz.y) * 0.5f))), a_key);
 	}
 
 	bool MenuRow(const char* a_label, const char* a_shortcut, bool a_enabled)
@@ -1374,13 +1652,14 @@ namespace dova::editor::ui::w
 		return MeasureFlat(PopoverSpec(a_label, a_icon, a_badge)).w;
 	}
 
-	bool BeginPopover(const char* a_id, const char* a_label, Icon a_icon, int a_badge, const char* a_tooltip, const char* a_shortcut)
+	bool BeginPopover(const char* a_id, const char* a_label, Icon a_icon, int a_badge, const char* a_tooltip, const char* a_shortcut, bool a_active)
 	{
 		const Theme& t = Th();
 		ImGui::PushID(a_id);
 		const bool wasOpen = ImGui::IsPopupOpen("pop");
 		FlatSpec   s = PopoverSpec(a_label, a_icon, a_badge);
 		s.open = wasOpen;
+		s.active = a_active;
 		s.tooltip = a_tooltip;
 		s.shortcut = a_shortcut;
 		const bool clicked = FlatButton(s);
@@ -1394,19 +1673,56 @@ namespace dova::editor::ui::w
 		if ((clicked && !wasOpen) || requested) {
 			ImGui::OpenPopup("pop");
 		}
+		// Another popover is open: it blocks this button, and the click that closes it would be lost. A press on this button
+		// opens it on the next frame (once the other has closed): one click from popover to popover.
+		if (!wasOpen && !clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+			ImGui::GetTopMostPopupModal() == nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
+			OpenPopover(a_id);
+		}
+		// This popover is open and the click lands outside it, on a window that is no popup (not its button, which closes it):
+		// the click closes it, and a text field under the pointer takes the same click on the next frame (ReplayClick).
+		if (wasOpen && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !bb.Contains(ImGui::GetIO().MousePos) && ImGui::GetTopMostPopupModal() == nullptr) {
+			const ImGuiWindow* hovered = GImGui->HoveredWindow;
+			if (hovered && !(hovered->RootWindow->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip))) {
+				g_replayClickFrame = ImGui::GetFrameCount() + 1;
+				g_replayClickPos = ImGui::GetIO().MousePos;
+			}
+		}
 		// Under the button, left-aligned; right-aligned when the button sits in the right half of the screen.
 		const ImGuiViewport* vp = ImGui::GetMainViewport();
 		const bool           right = bb.GetCenter().x > vp->WorkPos.x + vp->WorkSize.x * 0.5f;
 		ImGui::SetNextWindowPos(ImVec2(right ? bb.Max.x : bb.Min.x, bb.Max.y + 4.0f * t.scale), ImGuiCond_Always, ImVec2(right ? 1.0f : 0.0f, 0.0f));
+		// It ends 8 px above the status row in a short window, and scrolls inside rather than run over it.
+		const float maxH = vp->WorkPos.y + vp->WorkSize.y - t.statusH - t.pad - (bb.Max.y + 4.0f * t.scale);
+		ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, std::max(maxH, 4.0f * t.rowH)));
+		// A scrollbar only when the content is taller than that room: at a fractional text size the auto-fit height can
+		// fall a pixel short of the content, and a scrollbar would show for nothing (Setup at 110 %). Last frame's height.
+		ImGuiWindowFlags flags = ImGuiWindowFlags_NoMove;
+		{
+			char name[24];
+			ImFormatString(name, IM_COUNTOF(name), "##Popup_%08x", ImGui::GetID("pop"));
+			const ImGuiWindow* pop = ImGui::FindWindowByName(name);
+			if (!pop || pop->ContentSizeIdeal.y + 2.0f * t.pad <= std::max(maxH, 4.0f * t.rowH) + 1.0f) {
+				flags |= ImGuiWindowFlags_NoScrollbar;
+			}
+		}
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(t.pad, t.pad));  // on the grid, like every other padding
-		const bool open = ImGui::BeginPopup("pop", ImGuiWindowFlags_NoMove);
+		const bool open = ImGui::BeginPopup("pop", flags);
 		ImGui::PopStyleVar();
 		if (!open) {
 			ImGui::PopID();
 			return false;
 		}
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * t.scale, 4.0f * t.scale));
-		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) {
+		// Esc closes one layer: a combo open inside the popover takes its own Esc, the popover stays. ImGui shuts the combo
+		// as the frame starts, so the frame that sees the press is told by the last frame's state (EndPopover keeps it).
+		const bool childOpen = ImGui::GetStateStorage()->GetBool(ImGui::GetID("##childopen"), false);
+		// A field being typed in keeps its Esc while it holds text (a search box clears itself); empty, the Esc is the
+		// popover's, so one press closes an empty switcher.
+		const ImGuiInputTextState* typing = ImGui::GetInputTextState(ImGui::GetActiveID());
+		const bool                 escMine = !ImGui::GetIO().WantTextInput || (typing && typing->TextLen == 0);
+		if (!childOpen && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy) &&
+			ImGui::IsKeyPressed(ImGuiKey_Escape, false) && escMine) {
 			ImGui::CloseCurrentPopup();
 		}
 		return true;
@@ -1415,6 +1731,9 @@ namespace dova::editor::ui::w
 	void EndPopover()
 	{
 		ImGui::PopStyleVar();  // ItemSpacing
+		// A popup above this one (a combo, a picker) is open: BeginPopover's Esc leaves the popover alone next frame.
+		const ImGuiContext& g = *GImGui;
+		ImGui::GetStateStorage()->SetBool(ImGui::GetID("##childopen"), g.OpenPopupStack.Size > g.BeginPopupStack.Size);
 		ImGui::EndPopup();
 		ImGui::PopID();
 	}
@@ -1426,7 +1745,8 @@ namespace dova::editor::ui::w
 
 	// ---- Layout ----
 
-	bool BeginRail(const char* a_id, Side a_side, float& a_size, bool& a_open, float a_minSize, float a_maxSize, const char* a_collapsedText)
+	bool BeginRail(const char* a_id, Side a_side, float& a_size, bool& a_open, float a_minSize, float a_maxSize, const char* a_collapsedText, const char* a_name,
+		const char* a_shortcut)
 	{
 		const Theme& t = Th();
 		const bool   horizontal = a_side != Side::Bottom;
@@ -1487,16 +1807,18 @@ namespace dova::editor::ui::w
 				a_open = true;
 				LayoutClicked();
 			}
-			TipShortcut("Show", nullptr);
+			TipShortcut(a_name ? std::format("Show the {}", a_name).c_str() : "Show", a_shortcut);
 			ImGui::EndChild();
 			return false;
 		}
-		a_size = std::clamp(a_size, a_minSize, a_maxSize);
-		const ImVec2 size = horizontal ? ImVec2(std::round(a_size), 0.0f) : ImVec2(0.0f, std::round(a_size));
+		// The width drawn is clamped; the remembered one changes only by a drag, so a trip to 150 % and back (a larger
+		// minimum on the way) leaves it as it was.
+		const float  shown = std::clamp(a_size, a_minSize, a_maxSize);
+		const ImVec2 size = horizontal ? ImVec2(std::round(shown), 0.0f) : ImVec2(0.0f, std::round(shown));
 		ImGui::BeginChild(a_id, size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		ImGui::PopStyleVar(3);
 		ImGui::PopStyleColor();
-		g_rails.push_back({ a_side, &a_size, &a_open, a_minSize, a_maxSize });
+		g_rails.push_back({ a_side, &a_size, &a_open, a_minSize, a_maxSize, a_name ? a_name : "", a_shortcut });
 		const ImVec2 mn = ImGui::GetWindowPos();
 		const ImVec2 sz = ImGui::GetWindowSize();
 		const ImVec2 mx = mn + sz;
@@ -1504,11 +1826,12 @@ namespace dova::editor::ui::w
 		// Resize handle on the inner edge. The right rail's content starts just past its 1 px edge, so its padding
 		// matches the window edge's 16 px; the handle lies under the content's left padding and takes the mouse there
 		// through FlattenChildren. The other rails keep their content beside the handle.
-		const float hs = std::round(5.0f * t.scale);
+		const float hs = std::round(8.0f * t.scale);  // found without hunting: 8 px, the 2 px rule on hover
 		ImRect      handle, edge;
 		switch (a_side) {
 		case Side::Left:
-			handle = ImRect(ImVec2(mx.x - hs, mn.y), mx);
+			// Centred on the line: half in the rail, half over the view, so the edge is found from either side.
+			handle = ImRect(ImVec2(mx.x - hs, mn.y), ImVec2(mx.x + hs, mx.y));
 			edge = ImRect(ImVec2(mx.x - 1.0f, mn.y), mx);
 			break;
 		case Side::Right:
@@ -1522,9 +1845,13 @@ namespace dova::editor::ui::w
 		}
 		const ImGuiID resizeId = ImGui::GetID("resize");
 		bool          hov = false, held = false;
+		// The band may reach past the rail's own rect (the left rail's): a clip over the band alone lets it be hit there,
+		// the hover taken from whichever window of the frame the mouse is over (FlattenChildren).
+		ImGui::PushClipRect(handle.Min, handle.Max, false);
 		if (ImGui::ItemAdd(handle, resizeId)) {
 			ImGui::ButtonBehavior(handle, resizeId, &hov, &held, ImGuiButtonFlags_FlattenChildren);
 		}
+		ImGui::PopClipRect();
 		const bool active = held;
 		const bool hot = active || hov;
 		if (hot) {
@@ -1532,6 +1859,7 @@ namespace dova::editor::ui::w
 		}
 		if (active) {
 			const ImVec2 d = ImGui::GetIO().MouseDelta;
+			a_size = shown;  // a drag starts from what is on screen
 			switch (a_side) {
 			case Side::Left:
 				a_size += d.x;
@@ -1621,7 +1949,7 @@ namespace dova::editor::ui::w
 		dl->AddRectFilled(p, p + ImVec2(b, b), hovered ? t.bg3 : WithAlpha(t.bg1, 0.85f), t.radius);
 		const float is = 14.0f * t.scale;
 		DrawIcon(dl, icon, ImVec2(std::round(p.x + (b - is) * 0.5f), std::round(p.y + (b - is) * 0.5f)), is, hovered ? t.accent : t.muted);
-		TipShortcut("Hide", nullptr);
+		TipShortcut(rail.name.empty() ? "Hide" : std::format("Hide the {}", rail.name).c_str(), rail.shortcut);
 		ImGui::EndChild();
 		if (clicked) {
 			*rail.open = false;
@@ -1753,6 +2081,21 @@ namespace dova::editor::ui::w
 		return pressed;
 	}
 
+	int ConfirmAsk(const char* a_verb, const char* a_keep)
+	{
+		// One look for every ask that loses work: the verb names what is lost, in the error colour, first; the way back
+		// beside it, plain, with Esc on it.
+		int answer = 0;
+		if (Button(a_verb, nullptr, nullptr, Kind::Error)) {
+			answer = 1;
+		}
+		ImGui::SameLine();  // framed buttons: parted by the item spacing
+		if ((Button(a_keep, nullptr, "Esc") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) && answer == 0) {
+			answer = 2;
+		}
+		return answer;
+	}
+
 	void EmptyState(const char* a_heading, const char* a_text)
 	{
 		const Theme& t = Th();
@@ -1819,8 +2162,9 @@ namespace dova::editor::ui::w
 		dl->AddRect(bb.Min, bb.Max, hit.hovered ? t.accent : t.line, r, 0, 1.0f);
 		Text(dl, heading, ImVec2(bb.Min.x + pad, bb.Min.y + pad), t.text, a_title);
 		if (a_shortcut && *a_shortcut) {
-			const ImVec2 ks = TextSize(smallF, a_shortcut);
-			Text(dl, smallF, ImVec2(bb.Max.x - pad - ks.x, bb.Min.y + pad + (titleH - ks.y) * 0.5f), t.muted, a_shortcut);
+			// A keycap, as the status row's and the tooltips' shortcuts, centred on the title line.
+			const ImVec2 ks = KeyCapSize(a_shortcut);
+			DrawKeyCap(dl, ImVec2(bb.Max.x - pad - ks.x, std::round(bb.Min.y + pad + (titleH - ks.y) * 0.5f)), a_shortcut);
 		}
 		if (bodySz.y > 0.0f) {
 			dl->AddText(smallF, smallF->LegacySize, detail::Floor(ImVec2(bb.Min.x + pad, bb.Min.y + pad + titleH + 4.0f * t.scale)), t.muted, a_text, nullptr, w - 2.0f * pad);
@@ -1847,7 +2191,13 @@ namespace dova::editor::ui::w
 		if (io.KeyCtrl != a_ctrl || io.KeyShift != a_shift) {
 			return false;
 		}
-		return ImGui::IsKeyPressed(a_key, false);
+		if (!ImGui::IsKeyPressed(a_key, false)) {
+			return false;
+		}
+		// The app's key, not a move through the widgets: no keyboard-nav frame left round a panel (Tab and the arrows
+		// still show it).
+		ImGui::SetNavCursorVisible(false);
+		return true;
 	}
 
 	bool BeginPanel(const char* a_id, ImVec2 a_size)
@@ -1972,7 +2322,7 @@ namespace dova::editor::ui::w
 	}
 
 	bool HomeRow(const char* a_id, const char* a_name, const char* a_summary, const char* a_summaryShort, const char* a_chip, Kind a_chipKind, bool a_selected,
-		bool a_cursor, bool a_unsaved, bool a_dim, const char* a_summaryShortest, bool a_inGroup, int a_narrow)
+		bool a_cursor, bool a_unsaved, bool a_dim, const char* a_summaryShortest, bool a_inGroup, int a_narrow, int a_cut)
 	{
 		const Theme& t = Th();
 		ImGui::PushID(a_id);
@@ -2006,7 +2356,7 @@ namespace dova::editor::ui::w
 		} else if (a_chip && *a_chip) {
 			const float sw = StatusW(a_chip, a_chipKind);
 			DrawStatusAt(dl, ImVec2(right - sw, p.y), h, a_chip, a_chipKind);
-			right -= sw + t.gap;
+			right -= sw + 2.0f * t.gap;  // a clear gap before the summary: the word is its own column
 		}
 		// Name, dot, summary (the short form, then an ellipsis, when it does not fit before the chip).
 		const float maxX = std::max(right, p.x + 1.0f);
@@ -2014,9 +2364,28 @@ namespace dova::editor::ui::w
 		const ImVec2 ns = TextSize(ImGui::GetFont(), a_name);
 		float        x = HomeRowTextX(p.x, a_inGroup);
 		ImGui::PushStyleColor(ImGuiCol_Text, a_dim ? t.muted : t.text);
-		ImGui::RenderTextEllipsis(dl, ImVec2(x, std::floor(p.y + (h - ns.y) * 0.5f)), ImVec2(maxX, q.y), maxX, a_name, nullptr, &ns);
+		// A summary that tells two rows of one name apart (a_cut 1) is never lost to a long name: the name gives way, down
+		// to about six characters, for the tail of the summary's shortest form (an ellipsis and its last nine characters).
+		float nameMax = maxX;
+		if (a_cut == 1) {
+			const char* least = a_summaryShortest && *a_summaryShortest ? a_summaryShortest : a_summaryShort && *a_summaryShort ? a_summaryShort : a_summary;
+			if (least && *least) {
+				std::string_view tail(least);
+				std::size_t      from = tail.size() > 9 ? tail.size() - 9 : 0;
+				while (from < tail.size() && (static_cast<unsigned char>(tail[from]) & 0xC0) == 0x80) {
+					++from;  // inside a UTF-8 character
+				}
+				const std::string keep = (from > 0 ? std::string("…") : std::string{}) + std::string(tail.substr(from));
+				PushFont(Font::Small);
+				const float keepW = ImGui::CalcTextSize(keep.c_str()).x + (a_unsaved ? 10.0f * t.scale : 0.0f);
+				PopFont();
+				const float least6 = x + TextSize(ImGui::GetFont(), "Wwwwww").x;
+				nameMax = std::min(maxX, std::max(maxX - t.gap - keepW - 1.0f, least6));
+			}
+		}
+		ImGui::RenderTextEllipsis(dl, ImVec2(x, std::floor(p.y + (h - ns.y) * 0.5f)), ImVec2(nameMax, q.y), nameMax, a_name, nullptr, &ns);
 		ImGui::PopStyleColor();
-		x += ns.x;
+		x += std::min(ns.x, std::max(nameMax - x, 0.0f));
 		if (a_unsaved) {
 			const float r = 3.0f * t.scale;
 			dl->AddCircleFilled(ImVec2(x + r + 3.0f * t.scale, p.y + h * 0.5f), r, t.warn, 16);
@@ -2030,11 +2399,52 @@ namespace dova::editor::ui::w
 					text = shorter;
 				}
 			}
-			const ImVec2 ss = ImGui::CalcTextSize(text);
-			// Only whole: a summary cut to an ellipsis says nothing (the row's tooltip has it).
-			if (x + t.gap + ss.x <= maxX) {
+			// Whole, else (a_cut 1) its tail after an ellipsis ("…Farmhouse02"): what tells two homes of one name apart is at
+			// its end (an EditorID's number, a form id), so the start goes first; under 6 characters of it, none (the tooltip
+			// has it). Counts are never cut (a_cut 0): "...chests" says nothing, so a summary that does not fit is left out.
+			// a_cut 2: the head cut at its end, the last " · " part whole ("Dova Sta… · 1.2.3").
+			std::string shown = text;
+			ImVec2      ss = ImGui::CalcTextSize(text);
+			if (x + t.gap + ss.x > maxX && a_cut == 0) {
+				shown.clear();
+			} else if (x + t.gap + ss.x > maxX && a_cut == 2) {
+				const std::string_view all(text);
+				const auto             sep = all.rfind(" · ");
+				const std::string      last = sep == std::string_view::npos ? std::string{} : std::string(all.substr(sep));
+				const float            lastW = ImGui::CalcTextSize(last.c_str()).x;
+				const float            headMax = maxX - lastW;
+				const std::string      head(sep == std::string_view::npos ? all : all.substr(0, sep));
+				const float            y = std::floor(p.y + (h - ss.y) * 0.5f);
+				if (headMax - (x + t.gap) >= ImGui::CalcTextSize("Www").x) {
+					ImGui::PushStyleColor(ImGuiCol_Text, t.muted);
+					const float headW = std::min(ImGui::CalcTextSize(head.c_str()).x, headMax - (x + t.gap));
+					ImGui::RenderTextEllipsis(dl, ImVec2(x + t.gap, y), ImVec2(x + t.gap + headW, q.y), x + t.gap + headW, head.c_str(), nullptr, nullptr);
+					if (!last.empty()) {
+						dl->AddText(ImVec2(x + t.gap + headW, y), t.muted, last.c_str());
+					}
+					ImGui::PopStyleColor();
+				}
+				shown.clear();
+			} else if (x + t.gap + ss.x > maxX) {
+				char ell[5] = {};
+				ImTextCharToUtf8(ell, ImGui::GetFont()->EllipsisChar ? ImGui::GetFont()->EllipsisChar : '.');
+				const std::string_view all(text);
+				shown.clear();
+				for (std::size_t cut = 1; cut + 6 <= all.size(); ++cut) {
+					if ((static_cast<unsigned char>(all[cut]) & 0xC0) == 0x80) {
+						continue;  // inside a UTF-8 character
+					}
+					std::string tail = std::string(ell) + std::string(all.substr(cut));
+					if (x + t.gap + ImGui::CalcTextSize(tail.c_str()).x <= maxX) {
+						shown = std::move(tail);
+						break;
+					}
+				}
+				ss = ImGui::CalcTextSize(shown.c_str());
+			}
+			if (!shown.empty()) {
 				ImGui::PushStyleColor(ImGuiCol_Text, t.muted);
-				ImGui::RenderTextEllipsis(dl, ImVec2(x + t.gap, std::floor(p.y + (h - ss.y) * 0.5f)), ImVec2(maxX, q.y), maxX, text, nullptr, &ss);
+				ImGui::RenderTextEllipsis(dl, ImVec2(x + t.gap, std::floor(p.y + (h - ss.y) * 0.5f)), ImVec2(maxX, q.y), maxX, shown.c_str(), nullptr, &ss);
 				ImGui::PopStyleColor();
 			}
 			PopFont();
@@ -2048,6 +2458,10 @@ namespace dova::editor::ui::w
 	{
 		const Theme& t = Th();
 		ImGui::PushID(a_id);
+		// A group sits closer to its own rows than to the group above it: a step of space above the header, none below.
+		if (const ImGuiWindow* win = ImGui::GetCurrentWindowRead(); win->DC.CursorPos.y > win->DC.CursorStartPos.y + 0.5f) {
+			ImGui::Dummy(ImVec2(0.0f, 4.0f * t.scale));
+		}
 		const ImVec2 p = ImGui::GetCursorScreenPos();
 		const float  wdt = std::max(ImGui::GetContentRegionAvail().x, 1.0f);
 		const float  h = t.rowH;
@@ -2136,7 +2550,7 @@ namespace dova::editor::ui::w
 		return result;
 	}
 
-	void Swatch(std::uint32_t a_colour, const char* a_label)
+	void Swatch(std::uint32_t a_colour, const char* a_label, bool a_hoverable)
 	{
 		const Theme& t = Th();
 		// Check's measures (a 16 px square, an 8 px gap, a 20 px row), so a legend under radios shares their keyline.
@@ -2144,6 +2558,14 @@ namespace dova::editor::ui::w
 		const float  s = std::round(16.0f * t.scale);
 		const float  h = std::max(ImGui::GetTextLineHeight(), std::round(20.0f * t.scale));
 		const float  y = std::round(p.y + (h - s) * 0.5f);
+		if (a_hoverable) {
+			// A row that does something under the pointer (the legend picks out its containers) lights as w::Row does.
+			const float  pad = std::round(4.0f * t.scale);
+			const ImVec2 mn(p.x - pad, p.y), mx(p.x + s + 8.0f * t.scale + ImGui::CalcTextSize(a_label).x + pad, p.y + h);
+			if (ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(mn, mx)) {
+				ImGui::GetWindowDrawList()->AddRectFilled(mn, mx, t.bg3, t.radius);
+			}
+		}
 		ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + s, y + s), a_colour, t.radius);
 		ImGui::Dummy(ImVec2(s, h));
 		ImGui::SameLine(0.0f, 8.0f * t.scale);
@@ -2196,10 +2618,21 @@ namespace dova::editor::ui::w
 		const ImVec2 p = ImGui::GetCursorScreenPos();
 		const float  wdt = std::max(ImGui::GetContentRegionAvail().x, 1.0f);
 		const float  h = std::round(5.0f * t.scale);
-		ImGui::InvisibleButton(a_id, ImVec2(wdt, h));
-		const bool  active = ImGui::IsItemActive();
+		// It takes 5 px of the layout; the band that takes the mouse is 8 px, so a drag a little under the edge still
+		// resizes (the hover draws the 2 px rule along it).
+		const ImRect  bb(p, ImVec2(p.x + wdt, p.y + std::round(8.0f * t.scale)));
+		const ImGuiID id = ImGui::GetID(a_id);
+		ImGui::ItemSize(ImVec2(wdt, h));
+		bool hov = false, held = false;
+		// No room to give (the least height is the most, a short window at 150 %): a plain rule, no resize cursor that
+		// promises a drag that does nothing.
+		const bool fixed = a_max <= a_min + 0.5f;
+		if (!fixed && ImGui::ItemAdd(bb, id)) {
+			ImGui::ButtonBehavior(bb, id, &hov, &held);
+		}
+		const bool  active = !fixed && ImGui::IsItemActive();
 		ImDrawList* dl = ImGui::GetWindowDrawList();
-		if (ImGui::IsItemHovered() || active) {
+		if (hov || active) {
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 			dl->AddRectFilled(p, ImVec2(p.x + wdt, p.y + std::round(2.0f * t.scale)), active ? t.accent : t.accentDim);
 		} else {
@@ -2219,6 +2652,19 @@ namespace dova::editor::ui::w
 
 	void ClaimLayoutDoubleClick()
 	{
+		// A click that closed a popover (BeginPopover) is given again to what is under it, once the popover is gone: a text
+		// field focuses on the one click. Only io.MouseClicked, which fields read; buttons and the views read the press itself
+		// (IsMouseClicked), so a click outside never also selects in the view or runs a button.
+		if (g_replayClickFrame == ImGui::GetFrameCount()) {
+			ImGuiIO& rio = ImGui::GetIO();
+			const ImVec2 d(rio.MousePos.x - g_replayClickPos.x, rio.MousePos.y - g_replayClickPos.y);
+			if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && d.x * d.x + d.y * d.y < 16.0f) {
+				rio.MouseClicked[ImGuiMouseButton_Left] = true;
+				rio.MouseClickedCount[ImGuiMouseButton_Left] = 1;
+				rio.MouseClickedPos[ImGuiMouseButton_Left] = rio.MousePos;
+			}
+			g_replayClickFrame = -1;
+		}
 		const ImGuiIO& io = ImGui::GetIO();
 		const ImGuiID  owner = ImGui::GetID("##layoutclick");
 		if (g_layoutClickHeld) {
@@ -2241,13 +2687,16 @@ namespace dova::editor::ui::w
 		}
 	}
 
-	float ChipWidth(const char* a_text, bool a_close, bool a_active)
+	float ChipWidth(const char* a_text, bool a_close, bool a_active, bool a_dot)
 	{
 		const Theme& t = Th();
-		// ChipImpl's size: the text, 8 px each side, the check of a ChipButton that is on, the close x.
+		// ChipImpl's size: the text, 8 px each side, the check's room of a ChipButton (on or off: pass a_active for any), the close x.
 		float w = TextSize(t.smallFont ? t.smallFont : ImGui::GetFont(), a_text, LabelEnd(a_text)).x + 16.0f * t.scale;
 		if (a_active && !a_close) {
 			w += std::round(12.0f * t.scale) + 4.0f * t.scale;
+		}
+		if (a_dot) {
+			w += 12.0f * t.scale;
 		}
 		return std::round(a_close ? w + t.chipH - 5.0f * t.scale : w);
 	}

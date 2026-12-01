@@ -518,8 +518,8 @@ namespace dova::editor
 		// The window's names: ParseArgs accepts exactly these and Usage lists them, so the two cannot drift.
 		constexpr std::array<std::string_view, 7>  kTabs{ "3d", "plan", "containers", "displays", "doors", "preview", "template" };
 		constexpr std::array<std::string_view, 4>  kInspectors{ "selection", "template", "draft", "checks" };
-		constexpr std::array<std::string_view, 13> kPopovers{ "menu", "setup", "switcher", "filter", "kind", "draftmenu", "layers", "colours",
-			"camera", "paintcat", "templates", "savedrafts", "categories" };
+		constexpr std::array<std::string_view, 12> kPopovers{ "menu", "setup", "switcher", "filter", "kind", "draftmenu", "layers", "colours",
+			"camera", "templates", "savedrafts", "categories" };
 		constexpr std::array<std::string_view, 3>  kColours{ "category", "fill", "none" };
 		constexpr std::array<std::string_view, 12> kLayers{ "structure", "containers", "displays", "doors", "furniture", "people", "disabled",
 			"effects", "other", "terrain", "roof", "missing" };
@@ -616,8 +616,7 @@ namespace dova::editor
 		       "  --tab <name>          3d or plan (the view); containers, displays, doors or preview (the drawer);\n"
 		       "                        template (the inspector's Template panel)\n") +
 		       Wrapped("  --inspector <panel>", JoinNames(kInspectors)) +
-		       "  --select <ref>        select a reference once the cell is open; --multi <ref> selects more\n"
-		       "  --paint <category>    paint mode on with that category\n" +
+		       "  --select <ref>        select a reference once the cell is open; --multi <ref> selects more\n" +
 		       Wrapped("  --colours <mode>", "colour the containers: " + JoinNames(kColours)) +
 		       "  --palette             open the command palette (Ctrl+K)\n" +
 		       Wrapped("  --popover <id>", "open a popover for a screenshot: " + JoinNames(kPopovers) +
@@ -644,6 +643,12 @@ namespace dova::editor
 		       "                        waited for and exits 4\n"
 		       "  --state <file>        read and write this state file instead of state.json (also with --screenshot;\n"
 		       "                        screenshots keep the text at 100 % unless --text-size is given)\n"
+		       "  --drive <file>        use the editor without a person (design reviews, tests): it draws off-screen\n"
+		       "                        at --window size and runs the commands appended to <file> as they arrive:\n"
+		       "                        click/dclick/rclick x y, move x y, down/up x y [right|middle], drag x1 y1 x2 y2\n"
+		       "                        [right|middle], wheel n [x y], key <name> [ctrl] [shift] [alt], hold <key> <frames>,\n"
+		       "                        type <text>, wait <frames>, idle, shot <file.png>, quit; each shot appends\n"
+		       "                        \"shot <file>\" to <file>.ack (the state: --state or DOVASTASH_EDITOR_STATE)\n"
 		       "  (no --mod/--cell/--home/--drafts: the start panel)\n"
 		       "  --help\n";
 	}
@@ -716,8 +721,6 @@ namespace dova::editor
 				a.baseGame = true;
 			} else if (s == "--colours" || s == "--colors") {
 				a.colours = value();
-			} else if (s == "--paint") {
-				a.paint = value();
 			} else if (s == "--multi") {
 				if (auto v = value()) {
 					a.multi.push_back(*v);
@@ -838,6 +841,8 @@ namespace dova::editor
 				a.nifColumns = true;
 			} else if (s == "--screenshot") {
 				a.screenshot = value();
+			} else if (s == "--drive") {
+				a.drive = value();
 			} else if (s == "--state") {
 				a.state = value();
 			} else {

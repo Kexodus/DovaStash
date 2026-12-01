@@ -17,6 +17,7 @@
 #include <ShObjIdl.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "Util.h"
 #include "Log.h"
@@ -38,9 +39,15 @@ namespace dova::editor::ui
 			return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - a_start).count();
 		}
 
+		bool g_noDialogs = false;  // --screenshot, --drive: nobody to answer a dialog (it would wait forever)
+
 		std::optional<std::string> RunFileDialog(bool a_save, bool a_folder, const wchar_t* a_title, const std::string& a_defaultName)
 		{
 			std::optional<std::string> out;
+			if (g_noDialogs) {
+				Log("file dialog \"{}\" skipped: unattended run", Narrow(a_title));
+				return out;
+			}
 			IFileDialog*               dlg = nullptr;
 			if (FAILED(::CoCreateInstance(a_save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, a_save ? IID_IFileSaveDialog : IID_IFileOpenDialog,
 					reinterpret_cast<void**>(&dlg)))) {
@@ -105,12 +112,13 @@ namespace dova::editor::ui
 		_context(a_context)
 	{
 		::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-		_unattended = a_gui.screenshot.has_value();
+		_unattended = a_gui.screenshot.has_value() || a_gui.drive.has_value();
+		g_noDialogs = _unattended;
 		// A screenshot run (tests, the guide) neither reads nor writes the author's state.json: its homes'
 		// stages and panel sizes stay theirs. --state or DOVASTASH_EDITOR_STATE give it a file of its own.
 		if (a_gui.state) {
 			_state.path = PathFromUtf8(*a_gui.state);
-		} else if (a_gui.screenshot && ::GetEnvironmentVariableW(L"DOVASTASH_EDITOR_STATE", nullptr, 0) == 0) {
+		} else if ((a_gui.screenshot || a_gui.drive) && ::GetEnvironmentVariableW(L"DOVASTASH_EDITOR_STATE", nullptr, 0) == 0) {
 			_state.memoryOnly = true;
 		}
 		_state.Load();
@@ -190,10 +198,6 @@ namespace dova::editor::ui
 		_pendingMulti = a_gui.multi;
 		if (a_gui.colours) {
 			_colours = core::IEquals(*a_gui.colours, "fill") ? Colours::Fill : core::IEquals(*a_gui.colours, "category") ? Colours::Category : Colours::None;
-		}
-		if (a_gui.paint) {
-			_paint = true;
-			_paintCategory = core::ToLower(*a_gui.paint);
 		}
 		_pendingHome = a_gui.home;
 		_homeQueue = a_gui.moreHomes;
@@ -304,17 +308,25 @@ namespace dova::editor::ui
 
 	void EditorApp::SetStatus(std::string a_text, bool a_bad)
 	{
+		SetStatus(std::move(a_text), a_bad ? w::Kind::Error : w::Kind::Ok);
+	}
+
+	void EditorApp::SetStatus(std::string a_text, w::Kind a_kind)
+	{
 		_status = std::move(a_text);
-		_statusBad = a_bad;
-		_statusTime = ImGui::GetTime();
+		_statusKind = a_kind;
+		_statusTime = -1.0;  // counted from the frame that first shows it: the work it reports may take a long frame
 	}
 
 	void EditorApp::Select(int a_index, bool a_frame)
 	{
 		_selectedRef = a_index;
 		_multi.clear();
+		if (!a_frame) {
+			_frameSelection = false;  // a frame asked for earlier (F in the plan) never flies the camera on a later click
+		}
 		if (a_frame && a_index >= 0) {
-			_frameSelection = true;
+			_frameSelection = _state.ui.view == 0;  // the 3D view frames it; the plan centres on it here
 			if (_cell) {
 				CentrePlanOn(*_cell, a_index);
 			}
@@ -359,7 +371,7 @@ namespace dova::editor::ui
 		_scene.reset();
 		_cell.reset();
 		_assets.reset();
-		_history.clear();
+		ClearHistory();
 		_selectedMod = -2;
 		_homeGroups.clear();
 		_categoriesLoaded = false;
@@ -529,11 +541,32 @@ namespace dova::editor::ui
 		});
 	}
 
-	void EditorApp::RequestNewHome(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell)
+	void EditorApp::RequestNewHome(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell, const std::string& a_name)
 	{
-		auto open = [this, a_lo, a_cell]() {
+		// A home the rail knows (its main cell or one of its cells, by form ref: the scan has a load order of its own):
+		// opened as its rail row opens it, never as an empty draft that skips its template.
+		const auto ref = a_lo ? a_lo->Format(a_cell) : std::string{};
+		if (_homes && !ref.empty()) {
+			for (std::size_t i = 0; i < _homes->homes.size(); ++i) {
+				const auto& h = _homes->homes[i];
+				if (core::IEquals(h.cellRef, ref)) {
+					OpenHome(static_cast<int>(i));
+					return;
+				}
+				for (const auto& x : h.extra) {
+					if (core::IEquals(x.cellRef, ref)) {
+						OpenHome(static_cast<int>(i), x.cell);
+						return;
+					}
+				}
+			}
+		}
+		auto open = [this, a_lo, a_cell, ref, a_name]() {
 			_cellDraft = -1;
-			_history.clear();
+			ClearHistory();
+			if (!ref.empty()) {
+				_state.Advance(ref, a_name, HomeStage::Opened);  // the start panel's In progress
+			}
 			OpenCellAsync(a_lo, a_cell, false);
 		};
 		if (OpenUnsaved()) {
@@ -568,23 +601,28 @@ namespace dova::editor::ui
 					if (!file || !file->cell) {
 						file.reset();  // unreadable since the scan: the draft
 					}
+					_pendingFileProblems = file ? FileProblems(diags) : std::vector<std::string>{};
 				}
 			}
+			// The start panel's In progress: opened on a template, or drafted when the draft is what opens.
 			if (file) {
 				_pendingLayout = std::move(*file);
 				_pendingLayoutDirty = false;
 				_pendingFilePath = filePath;
+				_state.Advance(h.cellRef, h.name, HomeStage::Opened);
 			} else {
 				auto& d = EnsureDraft(a_index);
 				_pendingLayout = d.draft->layout;
 				_pendingLayoutDirty = d.reviewed;
 				_pendingFilePath.clear();
+				_pendingFileProblems.clear();
+				_state.Advance(h.cellRef, h.name, HomeStage::Drafted);
 			}
 			_cellDraft = a_index;
 			_railCursor = a_index;
 			_railReveal = true;
 			_railRevealFrames = 0;
-			_history.clear();
+			ClearHistory();
 			OpenCellAsync(_homes->lo, a_cell ? *a_cell : h.cell, false);
 		};
 		if (OpenUnsaved()) {
@@ -654,10 +692,31 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Unsaved template");
 		}
 		if (ImGui::BeginPopupModal("Unsaved template", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("The template has unsaved changes.");
-			w::Muted("Open the other home and drop them?");
+			ImGui::TextUnformatted("The template has unsaved changes");
+			w::Muted("Save them before the other home opens?");
 			w::Spacer();
-			if (ImGui::Button("Drop the changes")) {
+			// Save here only when it needs nothing more (no errors, a name to file it under); else the title's Save asks.
+			const bool        errors = _cell && ErrorCount(*_cell) > 0;
+			const bool        noName = _cell && _cell->layout.author.empty() && _templateAuthor.empty();
+			const std::string where = _cell ? "Saves to " + PathToUtf8(TemplatePath(*_cell)) : std::string{};
+			if (w::PrimaryButton("Save and open", _cell && !errors && !noName,
+					errors ? "The checks find errors: Keep editing and fix them first" : noName ? "Keep editing and Save: it asks for your name first" : nullptr)) {
+				SaveTemplate(*_cell);
+				if (!_cell->dirty) {
+					auto open = std::exchange(_pendingOpen, nullptr);
+					ImGui::CloseCurrentPopup();
+					if (open) {
+						open();
+					}
+				}
+			}
+			if (!errors && !noName) {
+				w::Tip(where.c_str());
+			}
+			ImGui::SameLine();
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Drop the changes", "Keep editing");
+			if (answer == 1) {
 				auto open = std::exchange(_pendingOpen, nullptr);
 				if (_cell) {
 					_cell->dirty = false;
@@ -667,8 +726,7 @@ namespace dova::editor::ui
 					open();
 				}
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep editing") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_pendingOpen = nullptr;
 				ImGui::CloseCurrentPopup();
 			}
@@ -683,6 +741,21 @@ namespace dova::editor::ui
 		       std::ranges::any_of(a_cell.layout.cells, [&](const core::HomeCell& c) { return c.cell == ref; });
 	}
 
+	void EditorApp::GoBack()
+	{
+		if (_history.empty()) {
+			return;
+		}
+		auto back = std::move(_history.back());
+		_history.pop_back();
+		_backSlot = true;
+		if (!back.selected.empty()) {
+			_pendingSelect = back.selected;  // selected again once the cell is open, the view not moved to it
+			_pendingSelectFrame = false;
+		}
+		OpenCellAsync(back.lo, back.cell, false, true);
+	}
+
 	void EditorApp::OpenCellAsync(std::shared_ptr<esp::LoadOrder> a_lo, esp::FormKey a_cell, bool a_remember, bool a_keepTemplate)
 	{
 		if (Busy()) {
@@ -690,7 +763,8 @@ namespace dova::editor::ui
 			return;
 		}
 		if (a_remember && _cell && !(_cell->info.key == a_cell && _cell->lo == a_lo)) {
-			_history.emplace_back(_cell->lo, _cell->info.key);
+			const bool sel = _selectedRef >= 0 && static_cast<std::size_t>(_selectedRef) < _cell->info.refs.size();
+			_history.push_back({ _cell->lo, _cell->info.key, sel ? _cell->lo->Format(_cell->info.refs[static_cast<std::size_t>(_selectedRef)].key) : std::string{} });
 		}
 		LoadCategories();
 		const core::CategorySet* categories = _categorySet ? &*_categorySet : nullptr;
@@ -728,6 +802,7 @@ namespace dova::editor::ui
 					_cell->savedPath = std::move(previous->savedPath);
 					_cell->saveMessage = std::move(previous->saveMessage);
 					_cell->filePath = std::move(previous->filePath);
+					_cell->fileProblems = std::move(previous->fileProblems);
 				} else if (!_templateAuthor.empty()) {
 					_cell->layout.author = _templateAuthor;
 				}
@@ -736,6 +811,7 @@ namespace dova::editor::ui
 					_cell->layout = std::move(*_pendingLayout);
 					_cell->dirty = _pendingLayoutDirty;
 					_cell->filePath = std::exchange(_pendingFilePath, {});
+					_cell->fileProblems = std::exchange(_pendingFileProblems, {});
 					_pendingLayout.reset();
 				}
 				Revalidate(*_cell);
@@ -765,7 +841,8 @@ namespace dova::editor::ui
 				}
 				_zLo = std::floor(_zMin) - 1.0f;
 				_zHi = std::ceil(_zMax) + 1.0f;
-				// The roof cut (interiors): per area, never above the highest container + 120 (detail::RoofTop).
+				// The roof cut (interiors): per area, never above the highest container + 120 (detail::RoofTop; none for a
+				// home of stacked floors, and Layers offers no Roof there).
 				_roofZ = RoofTop(_cell->info);
 				_view.roofGrid = render::RoofGrid::Build(RoofFloor(_cell->info), _roofZ, kRoofAboveFloor);
 				if (_roofZ < 1e8f) {
@@ -776,10 +853,12 @@ namespace dova::editor::ui
 				}
 				if (_pendingSelect) {
 					const auto wanted = *std::exchange(_pendingSelect, std::nullopt);
+					const bool frame = std::exchange(_pendingSelectFrame, true);
 					if (const int i = RefIndexOf(*_cell, wanted); i >= 0) {
-						SelectInView(i, true);
+						SelectInView(i, frame);
 					}
 				}
+				_pendingSelectFrame = true;
 				for (const auto& m : std::exchange(_pendingMulti, {})) {
 					if (const int i = RefIndexOf(*_cell, m); i >= 0 && !IsSelected(i)) {
 						ToggleMulti(i);
@@ -887,9 +966,20 @@ namespace dova::editor::ui
 		// The drawer's height is a fraction of the window's, so a smaller window keeps its view; the view keeps half of
 		// the room between the title and status rows, and at least 240 px (a small window at a large text size).
 		_layoutH = std::max(size.y, 1.0f);
-		_drawerMinH = 120.0f * t.scale;
+		// The least height shows the tab row, the table's header and two rows on every tab: Where items go adds its
+		// summary lines, and its picker row when the tab row has no room for it (150 % text).
+		{
+			const float splitter = std::round(5.0f * t.scale);
+			// The most any tab needs (Where items go's), on every tab: a tab switch never moves the tab row.
+			float       least = headerH + splitter + t.pad + 3.0f * t.rowH;
+			least += 2.0f * ImGui::GetTextLineHeightWithSpacing() + (_previewControlsWouldWrap ? t.inputH + ImGui::GetStyle().ItemSpacing.y : 0.0f);
+			_drawerMinH = std::max(120.0f * t.scale, std::ceil(least));
+		}
 		const float between = size.y - t.titleH - t.statusH;
-		_drawerMaxH = std::max(_drawerMinH, std::min(size.y * 0.5f - t.titleH - t.statusH, between - std::max(0.5f * between, 240.0f * t.scale)));
+		// The edge always drags: at least 120 px over the least height (a small window at a large text size, where half the
+		// room is the least height), as long as the view keeps 160 px.
+		_drawerMaxH = std::min(size.y * 0.5f - t.titleH - t.statusH, between - std::max(0.5f * between, 240.0f * t.scale));
+		_drawerMaxH = std::max(_drawerMinH, std::min(std::max(_drawerMaxH, _drawerMinH + 120.0f * t.scale), between - 160.0f * t.scale));
 		if (_state.ui.drawerOpen && _cell) {
 			if (_state.ui.drawerHeight <= 0.0f) {
 				_state.ui.drawerHeight = 1.0f / 3.0f;
@@ -899,31 +989,38 @@ namespace dova::editor::ui
 			}
 			drawerH = std::clamp(_state.ui.drawerHeight * _layoutH, _drawerMinH, _drawerMaxH);
 		}
-		if (!_cell) {
-			drawerH = 0.0f;  // nothing to list without a home
+		if (!_cell || _showStart) {
+			drawerH = 0.0f;  // nothing to list without a home; the start panel over an open home takes the whole middle
 		}
-		const float middleH = std::max(size.y - t.titleH - t.statusH - drawerH, 50.0f);
+		const float bodyH = std::max(size.y - t.titleH - t.statusH, 50.0f);
+		const float middleH = std::max(bodyH - drawerH, 50.0f);
 
 		ImGui::SetCursorScreenPos(o);
 		DrawTitleRow();
 		ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + t.titleH));
-		ImGui::BeginChild("middle", ImVec2(size.x, middleH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		// Rail | the viewport over the drawer | inspector: the rail and the inspector run the full height, the drawer
+		// (tables of the open cell) sits under the view it lists, not under the panels.
+		ImGui::BeginChild("middle", ImVec2(size.x, bodyH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 		{
 			DrawRail();
 			ImGui::SameLine(0.0f, 0.0f);
 			const float strip = t.stripW;  // BeginRail's collapsed strip
 			const float inspW = _state.ui.inspectorOpen ? std::clamp(_state.ui.inspectorWidth, 280.0f * t.scale, InspectorMaxWidth()) : strip;
-			DrawViewport(ImVec2(std::max(ImGui::GetContentRegionAvail().x - inspW, 64.0f), middleH));
+			const float centreW = std::max(ImGui::GetContentRegionAvail().x - inspW, 64.0f);
+			ImGui::BeginChild("centre", ImVec2(centreW, bodyH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			const ImVec2 centre = ImGui::GetCursorScreenPos();
+			DrawViewport(ImVec2(centreW, middleH));
+			if (drawerH > 0.0f) {
+				ImGui::SetCursorScreenPos(ImVec2(centre.x, centre.y + middleH));  // flush under the view, no item spacing
+				ImGui::BeginChild("drawerarea", ImVec2(centreW, drawerH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+				DrawDrawer();
+				ImGui::EndChild();
+			}
+			ImGui::EndChild();
 			ImGui::SameLine(0.0f, 0.0f);
 			DrawInspector();
 		}
 		ImGui::EndChild();
-		if (drawerH > 0.0f) {
-			ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + t.titleH + middleH));
-			ImGui::BeginChild("drawerarea", ImVec2(size.x, drawerH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-			DrawDrawer();
-			ImGui::EndChild();
-		}
 		ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + size.y - t.statusH));
 		DrawStatusRow();
 
@@ -934,9 +1031,11 @@ namespace dova::editor::ui
 		DrawRescanPopup();
 		DrawDraftAgainPopup();
 		DrawDeletePopup();
+		DrawTakeOutPopup();
 		DrawSetupConfirm();
 		DrawHelpPopups();
 		DrawPalette();
+		_popupOpenLastFrame = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) || _paletteOpen;
 		ImGui::End();
 		TrackUndo();
 		SaveLayoutState();
@@ -1012,61 +1111,56 @@ namespace dova::editor::ui
 	{
 		const auto& t = w::Th();
 		const bool  threeD = _state.ui.view == 0;
-		const bool  narrow = a_max.x - a_min.x < 900.0f * t.scale;  // icons only, their names in the tooltips
+		// Icons only (their names in the tooltips) when the labelled toolbar and its padding would not fit: measured from
+		// the labels, so the default layout (a 900 px view at 1600) sits well clear of the breakpoint.
+		const float labelled = w::PopoverWidth("Layers", w::Icon::Layers) + w::PopoverWidth("Colours", w::Icon::Palette) + w::PopoverWidth("Camera", w::Icon::Camera) +
+		                       w::PopoverWidth(threeD ? "Pick anything" : "Left drag pans", w::Icon::Cursor) + 6.0f * t.scale;
+		const bool  narrow = a_max.x - a_min.x < labelled + 4.0f * t.pad + 2.0f * t.rowH;
 		if (w::BeginOverlay("toolbar", ImVec2(t.pad, t.pad))) {
-			if (narrow ? w::IconButton("Select", w::Icon::Cursor, "Select: click picks, Ctrl+click adds, drag boxes", "S", !_paint && _selectMode)
-			           : w::ToolButton("Select", !_paint && _selectMode, "Select: click picks, Ctrl+click adds, drag boxes", "S")) {
-				SetPaint(false);
-				_selectMode = true;
-			}
-			ImGui::SameLine(0.0f, 2.0f * t.scale);
-			if (narrow ? w::IconButton("Paint", w::Icon::Brush, "Paint: a category onto containers", "P", _paint) : w::ToolButton("Paint", _paint, "Paint a category onto containers", "P")) {
-				SetPaint(!_paint);
-			}
-			ImGui::SameLine(0.0f, t.gap);
 			{
-				// A thin divider between the mode pair and the rest.
-				const ImVec2 p = ImGui::GetCursorScreenPos();
-				const float  h = ImGui::GetFrameHeight();
-				ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + 4.0f * t.scale), ImVec2(p.x, p.y + h - 4.0f * t.scale), t.line);
-				ImGui::Dummy(ImVec2(1.0f, h));
-			}
-			ImGui::SameLine(0.0f, t.gap);
-			if (_paint) {
-				DrawPaintBar(a_cell);
-			} else {
 				if (w::BeginPopover("layers", narrow ? "" : "Layers", w::Icon::Layers, 0, narrow ? "Layers: what is drawn" : "What is drawn", "L")) {
 					DrawLayersPopover(a_cell);
 					w::EndPopover();
 				}
 				ImGui::SameLine(0.0f, 2.0f * t.scale);
-				if (w::BeginPopover("colours", narrow ? "" : "Colours", w::Icon::Palette, 0, narrow ? "Colours: colour the containers" : "Colour the containers", "C / V")) {
+				if (w::BeginPopover("colours", narrow ? "" : "Colours", w::Icon::Palette, 0, narrow ? "Colours: tint by category or fill" : "Tint the containers by category or fill", "C / V")) {
 					DrawColourLegend(a_cell);
 					w::EndPopover();
 				}
 				ImGui::SameLine(0.0f, 2.0f * t.scale);
 				if (w::BeginPopover("camera", narrow ? "" : "Camera", w::Icon::Camera, 0,
-						narrow ? (threeD ? "Camera: overview, frame, speed, light" : "Camera: fit, centre") : (threeD ? "Overview, frame, speed, light" : "Fit, centre"), "Home / F")) {
+						narrow ? (threeD ? "Camera: overview, frame selection, speed, light" : "Camera: overview, frame selection") : (threeD ? "Overview, frame selection, speed, light" : "Overview, frame selection"), "Home / F")) {
 					DrawCameraPopover(a_cell);
 					w::EndPopover();
+				}
+				// P, shown: in 3D a click picks anything (walls and clutter too, off: what a template can use); in the plan the
+				// left drag pans (off: it box-selects).
+				ImGui::SameLine(0.0f, 2.0f * t.scale);  // one row of four, spaced as the other three
+				if (threeD) {
+					if (w::ToolToggle("pickany", narrow ? "" : "Pick anything", w::Icon::Cursor, !_selectMode,
+							narrow ? "Pick anything: walls and clutter too, not only what a template can use" : "Clicks pick walls and clutter too, not only what a template can use", "P")) {
+						_selectMode = !_selectMode;
+					}
+				} else if (w::ToolToggle("dragpans", narrow ? "" : "Left drag pans", w::Icon::Cursor, !_planSelect,
+							   narrow ? "Left drag pans: the plan moves instead of a box selecting" : "The left button drags the plan instead of box selecting", "P")) {
+					_planSelect = !_planSelect;
 				}
 			}
 			w::EndOverlay();
 		}
 		// The hint line: what the mouse does now.
 		std::string hint;
-		if (_paint) {
-			hint = !_paintMessage.empty() ? _paintMessage
-			       : _paintCategory.empty() ? std::string("Pick a category, then click containers")
-			                                : std::format("Click: give {} · again: take it away · P: done · Right mouse: look", _paintCategory);
-		} else if (_boxing) {
+		if (_boxing) {
 			hint = "Release: select what is inside · Ctrl: add";
 		} else if (threeD) {
-			hint = _selectMode ? "Right mouse: look · WASD: fly · Wheel: forward · Middle: pan · Alt+drag: orbit · Drag: box · F: frame · Home: overview"
-			                   : "Picks anything (walls, clutter) · Right mouse: look · WASD: fly · S: select mode";
+			// The plan's line starts the same way; the least used pairs come last, so a narrow view drops them first.
+			// Selection, then framing (F and Home, the most used keys: still there at 1366x768 and 150 %), then flying and
+			// the rest of the moving: one name per action (F is "frame selection" in the menu and the palette too).
+			hint = _selectMode ? "Click: select · Ctrl+click: add · Drag: box · F: frame selection · Home: overview · Right mouse + WASD: fly · Wheel: forward · Middle drag: pan · Alt+drag: orbit"
+			                   : "Click: pick anything (walls, clutter) · Right mouse + WASD: fly · P: back to what templates use";
 		} else {
-			hint = _selectMode ? "Click: select · Ctrl+click: add · Drag: box · Right drag: pan · Wheel: zoom · Home: fit"
-			                   : "Drag: pan · Wheel: zoom · S: select mode";
+			hint = _planSelect ? "Click: select · Ctrl+click: add · Drag: box · F: frame selection · Home: overview · Wheel: zoom · Right or middle drag: pan"
+			                   : "Left or middle drag: pan · Wheel: zoom · P: click selects again";
 		}
 		w::HintLine(hint.c_str(), a_min, a_max);
 	}
@@ -1086,20 +1180,52 @@ namespace dova::editor::ui
 		} else {
 			w::Check("Effects", _planEffects, "Fog, mist, glows, light rays and lights: their volumes (plan; the 3D view has its own)");
 		}
-		w::Check("Other", _showMarkers, "Markers, trigger volumes, room bounds, references without a mesh (plan)");
+		if (_state.ui.view == 1) {
+			w::Check("Other", _showMarkers, "Markers, trigger volumes, room bounds, references without a mesh");  // the 3D view draws none of them
+		}
 		if (_state.ui.view == 0) {
 			w::Check("Missing meshes", _view.showMissing, "Walls and clutter whose mesh is not installed: see-through boxes (containers and displays stay solid). The status row's N missing turns it on");
 		}
 		if (!a_cell.info.interior) {
-			w::Check(std::format("Terrain (+{} cells around)", a_cell.context.size()).c_str(), _view.showTerrain);
+			if (_state.ui.view == 0) {  // the plan draws no ground: no box there that does nothing
+				w::Check(std::format("Terrain (+{} cells around)", a_cell.context.size()).c_str(), _view.showTerrain);
+			}
 		} else if (_state.ui.view == 0 && _roofZ < 1e9f) {
-			w::Check("Roof", _showRoof, "Off: about 3 m above each area's floor only containers and displays are drawn, so rooms and caves show from above");
+			w::Check("Roof", _showRoof, "Off: about 2 m above each area's floor only containers and displays are drawn, so rooms and caves show from above");
 		}
 		w::SectionHead("Height cut");
 		w::Check("Only between", _heightCut, "Only references between these heights, in both views: one floor of a tower");
 		ImGui::BeginDisabled(!_heightCut);
 		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
-		ImGui::DragFloatRange2("##height", &_zLo, &_zHi, 4.0f, std::floor(_zMin) - 1.0f, std::ceil(_zMax) + 1.0f, "%.0f", "%.0f", ImGuiSliderFlags_AlwaysClamp);
+		// In metres above the cell's floor, the drawer's Height (m) (FloorOf), not game units: a floor reads as the tables give it.
+		const auto  floor = FloorOf(a_cell.info);
+		// The range spans the home's containers and displays, by the tables' outlier rule (FloorOf: one a mod parked far
+		// below stands alone, a parked group is off the home's stack), 2 m under the lowest and 6 m over the highest for the
+		// ceilings: not every ref's extremes.
+		float inLo = 1e9f, inHi = -1e9f;
+		for (const auto& p : floor.points) {
+			if (!floor.OutsideAt(p)) {
+				inLo = std::min(inLo, p[2]);
+				inHi = std::max(inHi, p[2]);
+			}
+		}
+		float zMin = std::floor(_zMin) - 1.0f, zMax = std::ceil(_zMax) + 1.0f;
+		if (inLo <= inHi) {
+			zMin = std::max(zMin, std::floor(inLo - 2.0f * kUnitsPerMetre));
+			zMax = std::max(zMin + 1.0f, std::min(zMax, std::ceil(inHi + 6.0f * kUnitsPerMetre)));
+		}
+		const auto  shown = [&](float a_z) {
+			const float m = floor.Metres(a_z);
+			return std::abs(m) < 0.05f ? 0.0f : m;  // "0.0 m", never "-0.0 m"
+		};
+		// A two-thumb slider over the home's heights: the pointer's x is the height, so a drag away and back ends where it began.
+		// Read within the range shown: the cut's whole-cell start (a far stray at -426 m) reads as the track's end.
+		float lo = shown(std::clamp(_zLo, zMin, zMax)), hi = shown(std::clamp(_zHi, zMin, zMax));
+		if (w::RangeSlider("height", lo, hi, floor.Metres(zMin), floor.Metres(zMax), "%.1f m")) {
+			_zLo = std::clamp(floor.base + lo * kUnitsPerMetre, zMin, zMax);
+			_zHi = std::clamp(floor.base + hi * kUnitsPerMetre, zMin, zMax);
+			_zLo = std::min(_zLo, _zHi);  // the round trip through metres never leaves the low thumb above the high one
+		}
 		ImGui::EndDisabled();
 	}
 
@@ -1107,29 +1233,30 @@ namespace dova::editor::ui
 	{
 		(void)a_cell;
 		const bool threeD = _state.ui.view == 0;
-		if (w::MenuRow(threeD ? "Overview" : "Fit", "Home")) {
+		if (w::MenuRow("Overview", "Home")) {
 			Overview();
 		}
-		if (w::MenuRow(threeD ? "Frame selection" : "Centre on selection", "F", _selectedRef >= 0)) {
+		if (w::MenuRow("Frame selection", "F", _selectedRef >= 0)) {  // one name in both views, the palette and the hint line
 			FrameSelected();
 		}
+		// The settings start on the menu rows' text (MenuRow's 8 px inset): one left edge down the popover.
+		const float inset = std::round(8.0f * w::Th().scale);
+		ImGui::Indent(inset);
 		if (threeD) {
-			w::SectionHead("Camera");
+			w::Spacer(4.0f * w::Th().scale);  // the menu rows, then the settings, without a head that repeats the button
 			ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13.0f);
 			w::Slider("Fly speed", _flySpeed, 50.0f, 8000.0f, "%.0f", true, "Units per second (Shift: 4x, Alt: 1/4; the wheel with the right button held)");
 			ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13.0f);
 			w::Slider("Light", _view.brightness, 0.4f, 2.5f, "%.1f", false, "The editor's light (the game's own lights are not used)");
-			w::Check("Outlines", _view.showMarkers, "A box around everything select mode can pick, in its plan colour");
+			w::Check("Outlines", _view.showMarkers, "A box around everything a click can pick (P: anything), in its plan colour");
 		}
-		bool anything = !_selectMode;
-		if (w::Check(threeD ? "Pick anything" : "Left drag pans", anything, threeD ? "The left button picks walls and clutter too  S" : "Left drag moves the plan instead of box selecting  S")) {
-			_selectMode = !anything;
+		// Each view keeps its own P: Pick anything in 3D never leaves the plan panning.
+		bool& mode = threeD ? _selectMode : _planSelect;
+		bool  anything = !mode;
+		if (w::Check(threeD ? "Pick anything" : "Left drag pans", anything, threeD ? "The left button picks walls and clutter too  P" : "Left drag moves the plan instead of box selecting  P")) {
+			mode = !anything;
 		}
-		if (threeD && _scene) {
-			const auto p = _scene->Progress();
-			w::Spacer();
-			w::Small(std::format("{} meshes · {} textures · {} draws · {:.0f} fps", p.modelsTotal, p.texturesTotal, _scene->DrawCalls(), ImGui::GetIO().Framerate).c_str());
-		}
+		ImGui::Unindent(inset);
 	}
 
 	void EditorApp::Overview()
@@ -1146,7 +1273,9 @@ namespace dova::editor::ui
 		if (_selectedRef < 0 || !_cell) {
 			return;
 		}
-		_frameSelection = true;
+		// The 3D view frames on its next frame; the plan centres itself now (a pending frame left by the plan would fly
+		// the camera on the first click after switching to 3D).
+		_frameSelection = _state.ui.view == 0;
 		CentrePlanOn(*_cell, _selectedRef);
 	}
 
@@ -1162,24 +1291,52 @@ namespace dova::editor::ui
 	void EditorApp::HandleShortcuts()
 	{
 		const ImGuiIO& io = ImGui::GetIO();
-		if (_paletteOpen || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
-			return;  // the palette and the popovers take the keys (Esc closes them)
+		if (_paletteOpen || ImGui::GetTopMostPopupModal() != nullptr) {
+			return;  // the palette and the dialogs take the keys (Esc closes them)
 		}
+		// The text size steps over a popover too: Setup shows the value it moves.
+		if (w::Shortcut(ImGuiKey_Equal, true) || w::Shortcut(ImGuiKey_Equal, true, true) || w::Shortcut(ImGuiKey_KeypadAdd, true)) {
+			StepTextScale(1);  // Ctrl+= and Ctrl++ (Shift on the same key)
+		}
+		if (w::Shortcut(ImGuiKey_Minus, true) || w::Shortcut(ImGuiKey_KeypadSubtract, true)) {
+			StepTextScale(-1);
+		}
+		if (w::Shortcut(ImGuiKey_0, true) || w::Shortcut(ImGuiKey_Keypad0, true)) {
+			SetTextScale(0.0f);
+		}
+		const bool popover = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
 		if (w::Shortcut(ImGuiKey_K, true)) {
+			if (popover) {
+				ImGui::ClosePopupsExceptModals();  // the palette takes over from a popover
+			}
 			_paletteOpen = true;
 			_paletteFocus = true;
 			_palette.clear();
-			_paletteSel = 0;
+			_paletteSel = -1;  // nothing chosen: Enter runs nothing until a row is
 			return;
 		}
-		if (w::Shortcut(ImGuiKey_1, true)) {
+		// Ctrl+1/2/3 over a popover (its search box typing too): the popover closes and the panel toggles, one press.
+		const auto panelKey = [&](ImGuiKey a_key) {
+			if (!popover) {
+				return w::Shortcut(a_key, true);
+			}
+			if (!io.KeyCtrl || io.KeyShift || io.KeyAlt || !ImGui::IsKeyPressed(a_key, false)) {
+				return false;
+			}
+			ImGui::ClosePopupsExceptModals();
+			return true;
+		};
+		if (panelKey(ImGuiKey_1)) {
 			_state.ui.railOpen = !_state.ui.railOpen;
 		}
-		if (w::Shortcut(ImGuiKey_2, true)) {
+		if (panelKey(ImGuiKey_2)) {
 			_state.ui.drawerOpen = !_state.ui.drawerOpen;
 		}
-		if (w::Shortcut(ImGuiKey_3, true)) {
+		if (panelKey(ImGuiKey_3)) {
 			_state.ui.inspectorOpen = !_state.ui.inspectorOpen;
+		}
+		if (popover) {
+			return;  // the popovers take the other keys (Esc closes them)
 		}
 		if (w::Shortcut(ImGuiKey_S, true)) {
 			RequestSave();
@@ -1192,15 +1349,6 @@ namespace dova::editor::ui
 		}
 		if (w::Shortcut(ImGuiKey_F, true)) {
 			FindAHome();  // Ctrl+F; the plain F below frames the selection
-		}
-		if (w::Shortcut(ImGuiKey_Equal, true) || w::Shortcut(ImGuiKey_Equal, true, true) || w::Shortcut(ImGuiKey_KeypadAdd, true)) {
-			StepTextScale(1);  // Ctrl+= and Ctrl++ (Shift on the same key)
-		}
-		if (w::Shortcut(ImGuiKey_Minus, true) || w::Shortcut(ImGuiKey_KeypadSubtract, true)) {
-			StepTextScale(-1);
-		}
-		if (w::Shortcut(ImGuiKey_0, true) || w::Shortcut(ImGuiKey_Keypad0, true)) {
-			SetTextScale(0.0f);
 		}
 		if (!io.WantTextInput && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, true)) {
 			io.KeyShift ? Redo() : Undo();
@@ -1220,11 +1368,11 @@ namespace dova::editor::ui
 		if (w::Shortcut(ImGuiKey_2) || w::Shortcut(ImGuiKey_Keypad2)) {
 			_state.ui.view = 1;
 		}
-		if (w::Shortcut(ImGuiKey_Escape)) {
+		// Esc closes an open popover or menu first (it handles its own Esc); only then does it clear the selection. ImGui
+		// closes the popover as the frame starts, so the press that closed one is told by the last frame's state.
+		if (w::Shortcut(ImGuiKey_Escape) && !_popupOpenLastFrame) {
 			if (!Selection().empty()) {
 				Select(-1);
-			} else if (_paint) {
-				SetPaint(false);
 			} else if (_showStart && _cell) {
 				_showStart = false;
 			}
@@ -1232,16 +1380,13 @@ namespace dova::editor::ui
 		if (!_cell || _showStart) {
 			return;
 		}
-		if (w::Shortcut(ImGuiKey_S)) {
-			if (_paint) {
-				SetPaint(false);
-				_selectMode = true;
-			} else {
-				_selectMode = !_selectMode;  // pick anything (3D) / drag pans (plan)
-			}
-		}
+		// Home is the camera's: claimed ahead of ImGui's keyboard nav (an owner takes effect the next frame), which would
+		// read it as "the first item" and leave its white frame round the toolbar or the view.
+		ImGui::SetKeyOwner(ImGuiKey_Home, ImGui::GetID("##homekey"));
+		// P, not S: S is the fly's back in WASD, and a press of it must never switch what a click picks.
 		if (w::Shortcut(ImGuiKey_P)) {
-			SetPaint(!_paint);
+			bool& mode = _state.ui.view == 0 ? _selectMode : _planSelect;  // pick anything (3D) / drag pans (plan), one per view
+			mode = !mode;
 		}
 		if (w::Shortcut(ImGuiKey_C)) {
 			_colours = _colours == Colours::Category ? Colours::None : Colours::Category;
@@ -1255,7 +1400,7 @@ namespace dova::editor::ui
 		if (w::Shortcut(ImGuiKey_Home)) {
 			Overview();
 		}
-		if (w::Shortcut(ImGuiKey_L) && !_paint) {
+		if (w::Shortcut(ImGuiKey_L)) {
 			w::OpenPopover("layers");
 		}
 		if (w::Shortcut(ImGuiKey_Delete)) {

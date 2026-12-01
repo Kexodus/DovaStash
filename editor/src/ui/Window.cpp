@@ -31,6 +31,7 @@
 #include "render/Image.h"
 #include "ui/App.h"
 #include "ui/Art.h"
+#include "ui/Driver.h"
 #include "ui/Widgets.h"
 #include "ui/WidgetsDemo.h"
 
@@ -267,13 +268,13 @@ namespace dova::editor::ui
 			::ProcessIdToSessionId(::GetCurrentProcessId(), &session);
 			const bool visible = DesktopVisible();
 			Log("window: starting, session {}, desktop visible {}{}", session, visible ? "yes" : "no", a_screenshot ? ", screenshot " + *a_screenshot : std::string{});
-			if (!visible && !a_screenshot) {
+			if (!visible && !a_screenshot && !a_gui.drive) {  // a driven run draws off-screen: it needs no desktop
 				std::fputs("No interactive desktop: run from the user's session, or add --screenshot\n", stderr);
 				std::fflush(stderr);
 				Log("window: no interactive desktop, exit 3");
 				return 3;
 			}
-			offscreen = !visible;
+			offscreen = !visible || a_gui.drive.has_value();  // --drive: nobody's mouse or keyboard reaches it
 		}
 		const auto target = a_gui.window.value_or(std::pair{ 1600, 900 });
 		// A screenshot run's deadline (--timeout, 180 s): then it saves what it has and exits 4. A run that stops drawing
@@ -310,11 +311,11 @@ namespace dova::editor::ui
 		// Text size: --text-size for this run, else the remembered setting (ui.textScale in state.json), or Auto from
 		// the monitor. Screenshots and DOVASTASH_UI_SCALE runs keep 100 % (unless --text-size) so their pixels mean the
 		// same on every machine.
-		w::SetAutoTextScale((a_screenshot && !a_gui.textSize) || fixedScale ? 1.0f : AutoTextScaleFor(primary, g_dpi));
+		w::SetAutoTextScale(((a_screenshot || a_gui.drive) && !a_gui.textSize) || fixedScale ? 1.0f : AutoTextScaleFor(primary, g_dpi));
 		// The theme: --theme for this run, else the remembered one (screenshots: Dova Stash unless --theme).
 		float       textSetting = 0.0f;
 		std::string theme = a_gui.theme.value_or(std::string{});
-		if (!a_screenshot) {
+		if (!a_screenshot && !a_gui.drive) {
 			EditorState saved;
 			saved.Load();
 			if (!fixedScale) {
@@ -331,7 +332,7 @@ namespace dova::editor::ui
 		w::RequestTextScale(textSetting);
 		float scale = g_dpi * *w::TakePendingTextScale();
 		const bool demo = EnvVar(L"DOVASTASH_WIDGETS_DEMO") == L"1";
-		g_unclamped = a_screenshot.has_value();
+		g_unclamped = a_screenshot.has_value() || a_gui.drive.has_value();
 
 		// Title bar and taskbar use the exe's own icon (res/DovaStashEditor.rc, resource 1).
 		const auto  instance = ::GetModuleHandleW(nullptr);
@@ -379,6 +380,7 @@ namespace dova::editor::ui
 			bool      done = false;
 			int       idleFrames = 0;
 			int       frames = 0;
+			std::unique_ptr<Driver> driver = a_gui.drive ? std::make_unique<Driver>(PathFromUtf8(*a_gui.drive)) : nullptr;
 			// The gallery shows the game-read art too: its own Assets over the same workspace.
 			// The gallery shows the game-read art and mesh thumbnails too: its own Assets and a scene of
 			// Breezehome over the same workspace.
@@ -455,6 +457,9 @@ namespace dova::editor::ui
 				if (offscreen) {
 					io.DisplaySize = ImVec2(static_cast<float>(target.first), static_cast<float>(target.second));
 				}
+				if (driver) {
+					driver->Frame(app.Idle());
+				}
 				ImGui::NewFrame();
 				if (demo) {
 					w::DrawDemo();
@@ -485,6 +490,12 @@ namespace dova::editor::ui
 				g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
 				g_context->ClearRenderTargetView(g_rtv, clear);
 				ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+				if (driver) {
+					driver->AfterRender([](const std::filesystem::path& a_path) { return SaveBackBuffer(a_path); });
+					if (driver->Quit()) {
+						done = true;
+					}
+				}
 				if (a_screenshot) {
 					// The gallery does not run the editor's frame (its loading would never settle): it waits for its
 					// art and scene instead, a minute at most.

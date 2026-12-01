@@ -180,6 +180,19 @@ namespace dova::editor::ui
 			return [this, data]() {
 				_homes = data;
 				GroupHomes();
+				// A rescan with a home open: the rail scrolls back to its row (the list was rebuilt from the top).
+				if (_cell && _cell->lo) {
+					const auto open = _cell->lo->ToFormRef(_cell->info.key).ToString();
+					for (std::size_t i = 0; i < _homes->homes.size(); ++i) {
+						const auto& h = _homes->homes[i];
+						if (core::IEquals(h.cellRef, open) || std::ranges::any_of(h.extra, [&](const home::HomeEntry::Extra& x) { return core::IEquals(x.cellRef, open); })) {
+							_railCursor = static_cast<int>(i);
+							_railReveal = true;
+							_railRevealFrames = 0;
+							break;
+						}
+					}
+				}
 				ResolvePendingCell();
 				if (_pendingDrafts) {
 					// --drafts: the bulk draft, the rail showing the homes without a template.
@@ -240,10 +253,12 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Rescan?");
 		}
 		if (ImGui::BeginPopupModal("Rescan?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("Reviewed drafts are not saved.");
+			ImGui::TextUnformatted("Reviewed drafts are not saved");
 			w::Muted("Read the load order again and drop them?");
 			w::Spacer();
-			if (ImGui::Button("Drop and rescan")) {
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Drop and rescan", "Keep them");
+			if (answer == 1) {
 				if (_homes) {
 					for (auto& e : _homes->entries) {
 						e.reviewed = false;
@@ -252,8 +267,7 @@ namespace dova::editor::ui
 				ImGui::CloseCurrentPopup();
 				Rescan();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep them") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_confirmRescan = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -279,15 +293,23 @@ namespace dova::editor::ui
 		}
 		LoadCategories();
 		SyncCellToDraft();
-		// Every home without a draft, on the worker; the UI does not touch the load order meanwhile (one job at a time).
+		// Every home the rail lists without a draft (ListedHomes': not those hidden for having no chest), on the worker; the
+		// UI does not touch the load order meanwhile (one job at a time).
 		std::vector<int> todo;
 		for (std::size_t i = 0; i < _homes->homes.size(); ++i) {
-			if (!_homes->entries[i].draft) {
+			if (!_homes->entries[i].draft && !HomeHiddenEmpty(i)) {
 				todo.push_back(static_cast<int>(i));
 			}
 		}
+		if (todo.empty()) {
+			// Nothing left to draft: said at once, no job and no bar.
+			SetStatus(std::format("Every home has a draft · {} to save", SaveableDrafts()));
+			return;
+		}
+		// The bar counts the rail's homes, those drafted before included, so it ends on the count the status then gives.
 		_progress = std::make_shared<Progress>();
-		_progress->total = todo.size();
+		_progress->total = std::max(ListedHomes(), todo.size());
+		_progress->done = _progress->total - todo.size();
 		auto                     homes = _homes;
 		auto                     progress = _progress;
 		const home::DraftContext ctx{ _categorySet ? &*_categorySet : nullptr, &_draftRules, &_homes->itemNames };
@@ -315,7 +337,7 @@ namespace dova::editor::ui
 				}
 				_bulkDone = true;
 				_bannerClosed = false;
-				SetStatus(std::format("{} homes drafted · {} to save", _homes->homes.size(), SaveableDrafts()));  // the second count is the rail banner's
+				SetStatus(std::format("{} homes drafted · {} to save", ListedHomes(), SaveableDrafts()));  // the rail's count; the second is its banner's
 			};
 		});
 	}
@@ -332,8 +354,15 @@ namespace dova::editor::ui
 			}
 			e.problems = e.draft->diagnostics;
 		}
-		_state.Advance(h.cellRef, h.name, HomeStage::Drafted);  // looked at
-		return e;
+		return e;  // "drafted" is said where the draft opens (OpenHome, Draft again, Use the draft), not for the Draft panel's comparison
+	}
+
+	void EditorApp::MarkDraftOpen()
+	{
+		if (_cellDraft >= 0 && _homes && static_cast<std::size_t>(_cellDraft) < _homes->homes.size()) {
+			const auto& h = _homes->homes[static_cast<std::size_t>(_cellDraft)];
+			_state.Advance(h.cellRef, h.name, HomeStage::Drafted);
+		}
 	}
 
 	bool EditorApp::DraftExists() const
@@ -408,12 +437,17 @@ namespace dova::editor::ui
 			nb.label = Label(a_draft.objects[c.object]);
 			a_cell.layout.containers.push_back(std::move(nb));
 			b = &a_cell.layout.containers.back();
+			_acceptMade.insert(ref->ToString());  // listed by this accept: a reject that empties it takes it out again
 		}
 		const auto has = std::ranges::find(b->categories, s.pattern);
 		if (a_on && has == b->categories.end()) {
 			b->categories.push_back(s.pattern);
 		} else if (!a_on && has != b->categories.end()) {
 			b->categories.erase(has);
+		}
+		// Accepted then rejected: the entry the accept made goes, so the template is what it was (and clean again).
+		if (!a_on && b->categories.empty() && b->forms.empty() && b->note.empty() && !b->ignored && !b->sell && _acceptMade.erase(ref->ToString()) > 0) {
+			std::erase_if(a_cell.layout.containers, [&](const core::ContainerBinding& x) { return x.ref == *ref; });
 		}
 	}
 
@@ -458,6 +492,23 @@ namespace dova::editor::ui
 		if (!_cell || Busy()) {
 			return;
 		}
+		// A template open (shipped or saved): the draft is made again beside it and the template stays open, as it was;
+		// Use the draft is still the one way to put the draft over it (EDITOR-UX §2.4), so nothing is lost and nothing asks.
+		if (!_cell->filePath.empty()) {
+			_stationNames = {};
+			if (_cellDraft >= 0 && _homes) {
+				auto& e = _homes->entries[static_cast<std::size_t>(_cellDraft)];
+				e.draft.reset();
+				e.reviewed = false;
+				EnsureDraft(_cellDraft);
+			} else {
+				_localDraftCell = nullptr;
+				OpenDraft();
+			}
+			_panel = Panel::Draft;
+			SetStatus("Drafted again; the template stays open: Use the draft to switch");
+			return;
+		}
 		if (_cell->dirty && !_confirmDraftAgain) {
 			_confirmDraftAgain = true;  // DrawDraftAgainPopup asks first
 			return;
@@ -483,6 +534,7 @@ namespace dova::editor::ui
 		_cell->filePath.clear();
 		Revalidate(*_cell);
 		_panel = Panel::Draft;
+		MarkDraftOpen();
 	}
 
 	void EditorApp::UseDraft()
@@ -509,6 +561,7 @@ namespace dova::editor::ui
 		_cell->saveMessage.clear();
 		Revalidate(*_cell);
 		_panel = Panel::Draft;
+		MarkDraftOpen();
 	}
 
 	void EditorApp::DrawDraftAgainPopup()
@@ -517,15 +570,16 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Use the draft?");
 		}
 		if (ImGui::BeginPopupModal("Use the draft?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("The template has changes.");
+			ImGui::TextUnformatted("The template has changes");
 			w::Muted("Open the draft and lose them?");
 			w::Spacer();
-			if (ImGui::Button("Use the draft")) {
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Use the draft", "Keep my changes##usedraft");
+			if (answer == 1) {
 				ImGui::CloseCurrentPopup();
 				UseDraft();  // _confirmUseDraft is set: it goes ahead
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep my changes##usedraft") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_confirmUseDraft = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -535,15 +589,17 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Draft again?");
 		}
 		if (ImGui::BeginPopupModal("Draft again?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("The template has changes.");
-			w::Muted("Make the draft again and lose them?");
+			// What goes, in the panel's words: the suggestions accepted and the edits made since the draft.
+			ImGui::TextUnformatted("Draft again replaces your accepted suggestions and edits");
+			w::Muted("Ctrl+Z brings them back");
 			w::Spacer();
-			if (ImGui::Button("Draft again")) {
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Draft again", "Keep my changes");
+			if (answer == 1) {
 				ImGui::CloseCurrentPopup();
 				DraftAgain();  // _confirmDraftAgain is set: it goes ahead
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep my changes") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_confirmDraftAgain = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -557,16 +613,17 @@ namespace dova::editor::ui
 			ImGui::OpenPopup("Quit?");
 		}
 		if (ImGui::BeginPopupModal("Quit?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::TextUnformatted("The template or reviewed drafts have unsaved changes.");
+			ImGui::TextUnformatted("The template or reviewed drafts have unsaved changes");
 			w::Muted("Quit and lose them?");
 			w::Spacer();
-			if (ImGui::Button("Quit without saving")) {
+			// One look for the asks that lose work (w::ConfirmAsk): the verb first, in the error colour.
+			const int answer = w::ConfirmAsk("Quit without saving", "Keep editing");
+			if (answer == 1) {
 				_quit = true;
 				_confirmQuit = false;
 				ImGui::CloseCurrentPopup();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button("Keep editing") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (answer == 2) {
 				_confirmQuit = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -618,8 +675,9 @@ namespace dova::editor::ui
 		const auto       cellRef = layout->cell->ToString();
 		auto             shared = std::make_shared<core::Layout>(std::move(*layout));
 		const auto       path = a_path;
-		auto             open = [this, ws, lo, cellRef, shared, path]() mutable {
-            StartJob("Opening the template's home", [this, ws, lo, cellRef, shared, path]() mutable -> std::function<void()> {
+		const auto       problems = FileProblems(diags);
+		auto             open = [this, ws, lo, cellRef, shared, path, problems]() mutable {
+            StartJob("Opening the template's home", [this, ws, lo, cellRef, shared, path, problems]() mutable -> std::function<void()> {
                 std::vector<std::string> errors;
                 if (!lo) {
                     lo = std::shared_ptr<esp::LoadOrder>(ws->OpenLoadOrder(errors));
@@ -628,12 +686,13 @@ namespace dova::editor::ui
                 if (!key || !lo->FindCell(*key)) {
                     return [this, cellRef] { SetStatus("The template's cell " + cellRef + " is not in the active load order", true); };
                 }
-                return [this, lo, k = *key, shared, path]() {
+                return [this, lo, k = *key, shared, path, problems]() {
                     _pendingLayout = *shared;
                     _pendingLayoutDirty = false;
                     _pendingFilePath = path;
+                    _pendingFileProblems = problems;
                     _cellDraft = -1;
-                    _history.clear();
+                    ClearHistory();
                     OpenCellAsync(lo, k, false);
                 };
             });
@@ -739,7 +798,9 @@ namespace dova::editor::ui
 				std::tie(name, target, check) = plan(true);
 			}
 			planned.push_back(target);
-			_bulkSave.push_back({ static_cast<int>(i), std::move(check), e.reviewed, false, std::move(name) });
+			// A draft made again that says what its auto-draft on disk says: no backup and no new version for nothing.
+			const bool same = check.verdict == core::AutoDraftVerdict::Refresh && !e.reviewed && home::SameAsFile(target, copy, true);
+			_bulkSave.push_back({ static_cast<int>(i), std::move(check), e.reviewed, false, std::move(name), same });
 		}
 	}
 
@@ -761,34 +822,76 @@ namespace dova::editor::ui
 			const auto blocked = [](const BulkSaveItem& a_item) {
 				return a_item.empty || a_item.check.verdict == core::AutoDraftVerdict::Person || a_item.check.verdict == core::AutoDraftVerdict::OtherHome;
 			};
-			int fresh = 0, refresh = 0, reviewed = 0, empty = 0;
+			int fresh = 0, refresh = 0, reviewed = 0, empty = 0, same = 0;
 			for (const auto& item : _bulkSave) {
 				empty += item.empty ? 1 : 0;
+				same += item.same ? 1 : 0;
 				fresh += !item.empty && item.check.verdict == core::AutoDraftVerdict::New ? 1 : 0;
-				refresh += !item.empty && item.check.verdict == core::AutoDraftVerdict::Refresh ? 1 : 0;
+				refresh += !item.empty && !item.same && item.check.verdict == core::AutoDraftVerdict::Refresh ? 1 : 0;
 				reviewed += item.reviewed && !blocked(item) ? 1 : 0;
 			}
-			const int skipped = static_cast<int>(_bulkSave.size()) - fresh - refresh - empty;
-			ImGui::Text("Save %d drafts of homes without a template into", fresh + refresh);
+			const int skipped = static_cast<int>(_bulkSave.size()) - fresh - refresh - empty - same;
+			if (fresh + refresh == 0 && same > 0) {
+				ImGui::Text("Nothing new to save: %d auto-draft%s in", same, same == 1 ? " is already" : "s are already");
+			} else {
+				ImGui::Text("Save %d draft%s of homes without a template into", fresh + refresh, fresh + refresh == 1 ? "" : "s");
+			}
+			// A path is as long as the instance's folder: it wraps, the dialog keeps to the width of its sentences.
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 640.0f * w::Th().scale);
 			w::Mono(PathToUtf8(std::filesystem::path(base).make_preferred()).c_str());
+			ImGui::PopTextWrapPos();
 			if (refresh == 0) {
 				if (fresh > 0) {
-					ImGui::Text("%d new file%s.", fresh, fresh == 1 ? "" : "s");
+					ImGui::Text("%d new file%s", fresh, fresh == 1 ? "" : "s");
 				}
 			} else {
-				ImGui::Text("%s%d refreshed (backed up as .bak, version raised).", fresh > 0 ? std::format("{} new, ", fresh).c_str() : "", refresh);
+				ImGui::Text("%s%d refreshed (backed up as .bak, version raised)", fresh > 0 ? std::format("{} new, ", fresh).c_str() : "", refresh);
+			}
+			if (same > 0 && fresh + refresh > 0) {
+				w::Muted(std::format("{} already saved say the same: left as they are", same).c_str());
 			}
 			w::Muted("Marked as auto-drafts: the next Draft all homes may refresh them. Save one (Ctrl+S) to make it yours.");
 			if (reviewed > 0) {
-				w::Muted(std::format("{} reviewed draft{} {} saved as yours, without the mark.", reviewed, reviewed == 1 ? "" : "s", reviewed == 1 ? "is" : "are").c_str());
+				w::Muted(std::format("{} reviewed draft{} {} saved as yours, without the mark", reviewed, reviewed == 1 ? "" : "s", reviewed == 1 ? "is" : "are").c_str());
 			}
 			if (empty > 0) {
-				w::Muted(std::format("{} home{} left alone: no container to sort into.", empty, empty == 1 ? "" : "s").c_str());
+				// By name, folded: which homes, not only how many.
+				ImGui::PushStyleColor(ImGuiCol_Text, w::Th().muted);
+				// The real condition: the draft found no chest it could make the master (the rail may count 8 chests that all
+				// respawn), each home's own reason after its name.
+				if (w::Disclosure(std::format("{} home{} left alone: no chest the draft could make the master###emptyhomes", empty, empty == 1 ? "" : "s").c_str(), _emptyHomesOpen)) {
+					ImGui::Indent(std::round(20.0f * w::Th().scale));
+					for (const auto& item : _bulkSave) {
+						if (!item.empty) {
+							continue;
+						}
+						const auto& e = _homes->entries[static_cast<std::size_t>(item.home)];
+						int         all = 0, respawn = 0;
+						if (e.draft) {
+							for (const auto& o : e.draft->objects) {
+								if (o.kind == core::DraftObject::Kind::Container) {
+									++all;
+									respawn += o.respawns ? 1 : 0;
+								}
+							}
+						}
+						const std::string why = all == 0        ? std::string("no container")
+						                        : respawn == all ? std::format("{} container{}, {} respawn{}", all, all == 1 ? "" : "s", all == 1 ? "it" : "all", all == 1 ? "s" : "")
+						                                         : std::format("{} container{}: each respawns, has a script, is someone else's or comes later", all, all == 1 ? "" : "s");
+						ImGui::TextUnformatted(_homes->homes[static_cast<std::size_t>(item.home)].name.c_str());
+						ImGui::SameLine(0.0f, w::Th().gap);
+						ImGui::PushFont(w::Th().smallFont);
+						w::Muted(why.c_str());
+						ImGui::PopFont();
+					}
+					ImGui::Unindent(std::round(20.0f * w::Th().scale));
+				}
+				ImGui::PopStyleColor();
 			}
 			if (skipped > 0) {
 				// The homes left alone, by name; the file in the way in the tooltip.
 				const auto others = std::ranges::count_if(_bulkSave, [](const BulkSaveItem& a_item) { return a_item.check.verdict == core::AutoDraftVerdict::OtherHome; });
-				w::Coloured(w::Kind::Warn, std::format("{} home{} left alone: {}.", skipped, skipped == 1 ? "" : "s",
+				w::Coloured(w::Kind::Warn, std::format("{} home{} left alone: {}", skipped, skipped == 1 ? "" : "s",
 											   others == 0        ? "a template someone made is there"
 											   : others == skipped ? "another home of the same name has the file"
 																   : "a template someone made, or another home of the same name, has the file")
@@ -809,6 +912,7 @@ namespace dova::editor::ui
 			// No author yet: the name first, as the single Save asks (never "Unknown"), kept as Setup's Author.
 			const bool needName = _templateAuthor.empty();
 			const bool named = std::ranges::any_of(_saveName, [](char c) { return !std::isspace(static_cast<unsigned char>(c)); });
+			bool       enter = false;  // Enter in the name field saves, as the button does
 			if (needName) {
 				w::Spacer();
 				w::FieldLabel("Your name");
@@ -817,11 +921,12 @@ namespace dova::editor::ui
 					ImGui::SetKeyboardFocusHere();
 				}
 				ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
-				ImGui::InputTextWithHint("##author", "Your name (the template folder)", &_saveName);
-				w::Muted("Kept for later saves (Setup > Author).");
+				enter = ImGui::InputTextWithHint("##author", "Shown in game; names the files", &_saveName, ImGuiInputTextFlags_EnterReturnsTrue);
+				w::Muted("Kept for later saves (Setup > Author)");
 			}
 			w::Spacer();
-			if (w::PrimaryButton("Save them", fresh + refresh > 0 && (!needName || named), needName && !named ? "Type your name first" : nullptr)) {
+			if (w::PrimaryButton("Save them", fresh + refresh > 0 && (!needName || named), needName && !named ? "Type your name first" : nullptr) ||
+				(enter && named && fresh + refresh > 0)) {
 				if (needName) {
 					_templateAuthor = _saveName;
 					_state.author = _templateAuthor;
@@ -834,18 +939,29 @@ namespace dova::editor::ui
 						++left;
 						continue;
 					}
+					if (item.same) {
+						continue;
+					}
 					const auto r = SaveDraft(item.home, !item.reviewed, item.fileHome);
 					(r.ok ? saved : r.skipped ? left : failed) += 1;
 				}
 				_homes->templates = home::LoadTemplateIndex(*_ws);
-				SetStatus(std::format("Saved {} drafts{}{}", saved, left ? std::format(", {} homes left alone", left) : std::string{},
+				SetStatus(std::format("Saved {} draft{}{}{}{}", saved, saved == 1 ? "" : "s", same ? std::format(", {} unchanged", same) : std::string{},
+							  left ? std::format(", {} home{} left alone", left, left == 1 ? "" : "s") : std::string{},
 							  failed ? std::format(", {} not saved", failed) : std::string{}),
 					failed > 0);
+				Log("saved drafts: {} to {}, {} left alone, {} not saved", saved, PathToUtf8(base), left, failed);
+				if (failed == 0) {
+					_bannerClosed = true;  // the offer is taken: the rail's "N drafts  Save all..." has nothing left to say
+				}
 				_confirmSaveAll = false;
 				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+			if (ImGui::Button(fresh + refresh == 0 ? "Close" : "Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+				if (fresh + refresh == 0 && skipped == 0) {
+					_bannerClosed = true;  // every draft is on disk already: the banner has nothing to offer
+				}
 				_confirmSaveAll = false;
 				ImGui::CloseCurrentPopup();
 			}
@@ -858,10 +974,15 @@ namespace dova::editor::ui
 		const auto& t = w::Th();
 		auto*       d = OpenDraft();
 		if (!d) {
-			w::EmptyState(Busy() ? "Drafting..." : "No draft", nullptr);
+			w::Heading(Busy() ? "Drafting..." : "No draft");  // the panels' one empty look: a heading from the top
 			return;
 		}
 		const bool busy = Busy();
+		// Another home's draft (or the same one made again) starts at its top, not where the last one was scrolled to.
+		if (_draftPanelFor != d) {
+			_draftPanelFor = d;
+			ImGui::SetScrollY(0.0f);
+		}
 		ImGui::BeginDisabled(busy);
 		// A template file is open (a home opens on its template): the draft is one click away.
 		if (!a_cell.filePath.empty()) {
@@ -871,12 +992,22 @@ namespace dova::editor::ui
 			ImGui::PopTextWrapPos();
 			ImGui::PopFont();
 			// Secondary: the template open is often far better than the draft. The tip says how far they agree.
+			// The words of the line under the other templates (below) and of the same line once the draft is in use: what goes
+			// where, by category, against the template named by the rail's word and its mod.
 			std::string agree;
 			if (_categorySet) {
-				const auto cmp = home::CompareToTemplate(d->layout, a_cell.layout, *_categorySet);
-				agree = std::format("The draft and this template: {} of {} categories the same", cmp.sameDestination, cmp.categories);
+				const auto  cmp = home::CompareToTemplate(d->layout, a_cell.layout, *_categorySet);
+				std::string named = "this template";
+				for (const auto* tp : TemplatesFor(a_cell)) {
+					std::error_code ec;
+					if (fs::equivalent(tp->path, PathFromUtf8(a_cell.filePath), ec)) {
+						named = std::format("the {} template ({})", TemplateWord(*tp, nullptr), tp->origin);
+						break;
+					}
+				}
+				agree = std::format("The draft sends {} of the {} categories to the same container as {}", cmp.sameDestination, cmp.categories, named);
 			}
-			if (w::Button("Use the draft", ("Open this draft in place of the template (Save writes it as yours)" + (agree.empty() ? "" : "\n" + agree)).c_str())) {
+			if (w::Button("Use the draft", "Open this draft in place of the template (Save writes it as yours)")) {  // how far they agree is the line under it
 				UseDraft();
 			}
 			if (!agree.empty()) {
@@ -889,7 +1020,7 @@ namespace dova::editor::ui
 			w::Spacer(t.gap);
 		}
 		const float rowRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-		if (w::Button("Accept all", "Every suggestion no other container has a stronger claim on")) {
+		if (w::Button("Accept all", "Accept every suggestion no other container has a stronger claim on")) {
 			AcceptAll();
 		}
 		if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ImGui::CalcTextSize("Reject the weak ones").x + 24.0f * t.scale <= rowRight) {
@@ -903,6 +1034,8 @@ namespace dova::editor::ui
 		}
 		if (w::Button("Draft again", "Make the draft again from the plugins (after editing DraftRules.json)")) {
 			DraftAgain();
+			ImGui::EndDisabled();
+			return;  // the draft `d` points at is gone: the next frame draws the new one
 		}
 		ImGui::EndDisabled();
 
@@ -925,21 +1058,36 @@ namespace dova::editor::ui
 				const std::string word = TemplateWord(*tp, &kind);
 				ImGui::PushFont(t.smallFont);
 				ImGui::PushTextWrapPos(0.0f);
-				w::ColouredWrapped(kind, std::format("{} and {} ({}): {} of {} categories the same, master {}", templateOpen ? "This template" : "The draft", word,
-											 tp->origin, cmp.sameDestination, cmp.categories, cmp.sameMaster ? "the same" : "differs")
+				w::ColouredWrapped(kind, std::format("{} sends {} of the {} categories to the same container as the {} template ({}), {}", templateOpen ? "This template" : "The draft",
+											 cmp.sameDestination, cmp.categories, word, tp->origin, cmp.sameMaster ? "the same master" : "another master")
 											 .c_str());
 				ImGui::PopTextWrapPos();
 				if (ImGui::BeginItemTooltip()) {
+					// In words, wrapped, a handful of lines: how many containers differ, then each one's two sides by the
+					// categories' names ("Hides & pelts in the template, nothing in the draft"), then how many more.
+					ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
 					ImGui::TextUnformatted(tp->source.c_str());
 					w::Muted(std::format("{}, version {}", tp->origin, tp->layout.version).c_str());
-					for (const auto& line : cmp.details) {
-						ImGui::BulletText("%s", line.c_str());
+					const auto& diff = cmp.differences;
+					ImGui::TextUnformatted(diff.empty() ? std::format("Every one of its {} containers with categories agrees", cmp.containers).c_str()
+					                                    : std::format("{} of its {} containers with categories differ{}", diff.size(), cmp.containers, diff.size() == 1 ? "s" : "").c_str());
+					const std::string other = templateOpen ? "this template" : "the draft";
+					for (std::size_t k = 0; k < diff.size() && k < 8; ++k) {
+						const auto& e    = diff[k];
+						const auto  name = e.container.empty() ? HomeRefName(a_cell, e.ref) : e.container;
+						const auto  ours = e.draftMaster ? other + " makes it the master" : e.draftIgnores ? "off-limits in " + other
+						                 : e.inDraft.empty() ? "nothing in " + other : CategoryTexts(e.inDraft) + " in " + other;
+						w::Muted(std::format("{}: {} in the {} template, {}", name, CategoryTexts(e.inTemplate), word, ours).c_str());
 					}
+					if (diff.size() > 8) {
+						w::Muted(std::format("+{} more", diff.size() - 8).c_str());
+					}
+					ImGui::PopTextWrapPos();
 					ImGui::EndTooltip();
 				}
 				if (templateOpen) {
 					const auto drafted = home::CompareToTemplate(d->layout, tp->layout, *_categorySet);
-					w::Muted(std::format("The draft and {}: {} of {}", word, drafted.sameDestination, drafted.categories).c_str());
+					w::Muted(std::format("The draft sends {} of the {} categories to the same container as the {} template", drafted.sameDestination, drafted.categories, word).c_str());
 				}
 				ImGui::PopFont();
 			}
@@ -967,11 +1115,36 @@ namespace dova::editor::ui
 			if (ImGui::BeginItemTooltip()) {
 				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
 				ImGui::TextUnformatted(d->plan.masterReason.c_str());
-				if (!d->plan.masterRunnersUp.empty()) {
+				if (!d->plan.masterRunnersUpObjects.empty()) {
+					// Named as the Draft rows name them (the template's label, else the name), with the height above the
+					// cell's floor when two share a name ("Drawers · 14.2 m"), then the score.
 					w::Spacer();
 					w::Muted("Next best");
-					for (const auto& r : d->plan.masterRunnersUp) {
-						ImGui::BulletText("%s", r.c_str());
+					auto nameOf = [&](std::size_t a_object) {
+						const auto& ro = d->objects[a_object];
+						const auto  ref = core::FormRef::Parse(ro.id);
+						return ref ? RefLabel(a_cell.layout, *ref, Label(ro)) : Label(ro);
+					};
+					std::vector<std::size_t> shown{ *d->plan.master };
+					for (const auto& [object, score] : d->plan.masterRunnersUpObjects) {
+						shown.push_back(object);
+					}
+					for (const auto& [object, score] : d->plan.masterRunnersUpObjects) {
+						auto       name = nameOf(object);
+						const bool tie = std::ranges::count_if(shown, [&](std::size_t a_other) { return nameOf(a_other) == name; }) > 1;
+						if (tie) {
+							const auto&        ro = d->objects[object];
+							std::vector<float> z;
+							for (const auto& c : d->plan.containers) {
+								if (d->objects[c.object].cell == ro.cell && !d->objects[c.object].appearsLater) {
+									z.push_back(d->objects[c.object].center[2]);
+								}
+							}
+							const auto  floor = FloorOf(std::move(z));
+							const float m = floor.Metres(ro.center[2]);
+							name += floor.OutsideAt(ro.center) ? std::string(" · outside") : std::format(" · {:.1f} m", std::abs(m) < 0.05f ? 0.0f : m);  // the tables' Height
+						}
+						ImGui::BulletText("%s (%.2f)", name.c_str(), score);
 					}
 				}
 				ImGui::PopTextWrapPos();
@@ -996,7 +1169,7 @@ namespace dova::editor::ui
 			ImGui::PopFont();
 			if (const auto ref = core::FormRef::Parse(o.id); ref && !a_cell.layout.IsMaster(*ref)) {
 				ImGui::PushFont(t.smallFont);
-				w::Muted("The template uses another master.");
+				w::Muted("The template uses another master");
 				ImGui::SameLine();
 				if (w::LinkButton("Use this one")) {
 					if (const int i = RefIndexOf(a_cell, o.id); i >= 0) {
@@ -1057,10 +1230,11 @@ namespace dova::editor::ui
 		};
 		std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) { return rank(a) < rank(b); });
 		// The names the other panels use (RefLabel: the template's landmark label first). Rows still of the same name
-		// ("Barrel", "Barrel") get their height above the cell's floor (FloorOf, as the tables), then a number.
+		// ("Barrel", "Barrel") get their height above the cell's floor (FloorOf, as the tables), then (second), (third).
 		std::vector<std::string>                            rowLabels(d->plan.containers.size());
 		std::unordered_map<std::string, std::vector<float>> heights, allHeights;  // per cell: the containers there from the start, all
 		std::unordered_map<std::string, Floor>              floors;
+		std::unordered_map<std::string, std::vector<std::array<float, 3>>> points;  // per cell: OutsideAt's neighbours
 		std::unordered_map<std::string, int>                named, seen;
 		auto labelOf = [&](const core::DraftObject& a_o) {
 			const auto ref = core::FormRef::Parse(a_o.id);
@@ -1070,6 +1244,7 @@ namespace dova::editor::ui
 			const auto& o = d->objects[c.object];
 			if (!o.appearsLater) {
 				heights[o.cell].push_back(o.center[2]);
+				points[o.cell].push_back(o.center);  // neighbours: the ones there from the start (Common.h Floor)
 			}
 			allHeights[o.cell].push_back(o.center[2]);
 			++named[labelOf(o)];
@@ -1077,10 +1252,25 @@ namespace dova::editor::ui
 		for (auto& [cell, z] : allHeights) {
 			auto& start = heights[cell];
 			floors[cell] = FloorOf(start.empty() ? std::move(z) : std::move(start));
+			floors[cell].points = std::move(points[cell]);
 		}
 		for (const auto ci : order) {
 			rowLabels[ci] = labelOf(d->objects[d->plan.containers[ci].object]);
 		}
+		// A height as the tables give it: in the open cell, the Height (m) column's (its floor, a front's place); in
+		// another cell of the home, above that cell's containers.
+		const Floor tableFloor = FloorOf(a_cell.info);
+		auto        heightOf = [&](const core::DraftObject& a_o) {
+			if (const int index = RefIndexOf(a_cell, a_o.id); index >= 0) {
+				const auto& at = tableFloor.SeenAt(a_cell.info.refs[static_cast<std::size_t>(index)]);
+				const float m = tableFloor.Metres(at[2]);
+				return tableFloor.OutsideAt(at) ? std::string("out of the home") : std::format("{:.1f} m", std::abs(m) < 0.05f ? 0.0f : m);
+			}
+			const auto f = floors.find(a_o.cell);
+			return f == floors.end()                ? std::string{}
+			       : f->second.OutsideAt(a_o.center) ? std::string("out of the home")
+			                                         : std::format("{:.1f} m", f->second.Metres(a_o.center[2]));
+		};
 		// Told apart by what a player sees, in turn while names stay the same: the cell (Cellar, Grounds), the wing
 		// (a Hearthfire room), the nearest station ("by the oven"), the side of the room, then the height.
 		const auto cellRef = [&](const core::DraftObject& a_o) { return core::FormRef::Parse(a_o.cell); };
@@ -1152,14 +1342,20 @@ namespace dova::editor::ui
 			tellApart([&](std::size_t ci) { return side[ci]; });
 		}
 		tellApart([&](std::size_t ci) {
-			const auto& o = d->objects[d->plan.containers[ci].object];
-			const auto& f = floors[o.cell];
 			byHeight[ci] = 1;
-			return f.Outside(o.center[2]) ? std::string("out of the home") : std::format("{:.1f} m", f.Metres(o.center[2]));
+			return heightOf(d->objects[d->plan.containers[ci].object]);
 		});
+		// The first of a tie stays plain, the next ones take the templates' words: (second), (third), (fourth), then (5).
+		std::unordered_map<std::string, int> ties;
 		for (const auto ci : order) {
-			if (std::ranges::count(rowLabels, rowLabels[ci]) > 1) {
-				rowLabels[ci] += std::format(" ({})", ++seen[rowLabels[ci]]);
+			++ties[rowLabels[ci]];
+		}
+		for (const auto ci : order) {
+			if (const std::string base = rowLabels[ci]; ties[base] > 1) {
+				static constexpr const char* kNth[] = { "second", "third", "fourth" };
+				if (const int n = ++seen[base]; n > 1) {
+					rowLabels[ci] += n <= 4 ? std::format(" ({})", kNth[n - 2]) : std::format(" ({})", n);
+				}
 			}
 		}
 		bool changed = false;
@@ -1173,8 +1369,9 @@ namespace dova::editor::ui
 			if (c.ignored) {
 				ImGui::PushStyleColor(ImGuiCol_Text, t.muted);
 			}
-			const std::string where = index < 0 && o.cell != a_cell.cellText ? "  (other cell)" : "";
-			if (ImGui::Selectable((rowLabels[ci] + where).c_str(), index >= 0 && IsSelected(index))) {
+			// The tables' row: the name ends in an ellipsis in a narrow panel, "other cell" muted after it while there is room.
+			const bool otherCell = index < 0 && o.cell != a_cell.cellText;
+			if (RowSelectable(rowLabels[ci].c_str(), index >= 0 && IsSelected(index), ImGuiSelectableFlags_None, otherCell ? "other cell" : nullptr)) {
 				selectObject(c.object);
 			}
 			if (c.ignored) {
@@ -1191,7 +1388,9 @@ namespace dova::editor::ui
 				w::Chip("master", w::Kind::Accent);
 			} else if (c.ignored) {
 				ImGui::PushFont(t.smallFont);
-				w::Muted(("ignored: " + c.note).c_str());
+				ImGui::PushTextWrapPos(0.0f);
+				w::MutedWrapped(("off-limits: " + c.note).c_str());  // the Role list's word, wrapped in a narrow panel
+				ImGui::PopTextWrapPos();
 				ImGui::PopFont();
 			} else if (c.suggestions.empty()) {
 				ImGui::PushFont(t.smallFont);
@@ -1205,13 +1404,15 @@ namespace dova::editor::ui
 				const auto text = std::format("{} {:.0f}%", CategoryText(s.pattern), s.confidence * 100.0f);
 				ImGui::PushID(static_cast<int>(si));
 				if (si > 0) {
-					w::FlowNext(w::ChipWidth(text.c_str(), false, on), rightX);
+					w::FlowNext(w::ChipWidth(text.c_str(), false, true), rightX);  // one width on or off: a click never reflows the row
 				}
 				if (w::ChipButton(text.c_str(), w::ConfidenceKind(s.confidence), on) && !busy) {
 					SetSuggestionOn(a_cell, *d, ci, si, !on);
 					changed = true;
 				}
-				std::string tip = std::format("{}: {} ({}, {:.0f}%)\n\n{}", s.pattern, on ? "accepted" : "not accepted", core::DraftSourceName(s.source), s.confidence * 100.0f, s.reason);
+				// The state first, in words (a grey chip is one not accepted), then the category and its id, then why.
+				std::string tip = std::format("{}: {}\n{} ({}) · {} · {:.0f}% sure\n\n{}", on ? "Accepted" : "Not accepted", on ? "click to take it back" : "click to accept it",
+					CategoryText(s.pattern), s.pattern, core::DraftSourceName(s.source), s.confidence * 100.0f, s.reason);
 				if (!s.lostTo.empty()) {
 					tip += "\n\nAnother container has a stronger claim; accepting it here too is allowed (the first one listed wins in game).";
 				}
@@ -1233,19 +1434,79 @@ namespace dova::editor::ui
 		}
 
 		// The displays the draft uses.
-		if (ImGui::CollapsingHeader(std::format("Displays {}###draftdisplays", d->layout.displays.size()).c_str())) {
-			for (const auto& disp : d->layout.displays) {
-				std::string what = disp.kind ? std::string(core::DisplayKindName(*disp.kind)) : std::string("?");
+		// A fold as the Record details one (Inspector.cpp), not a filled bar.
+		if (w::Disclosure(std::format("Displays {}###draftdisplays", d->layout.displays.size()).c_str(), _draftDisplaysOpen)) {
+			// Rows as the containers' above: the name, its height while two share it ("Weapon Rack · 33.9 m"), then (second);
+			// what it is for muted under it; a click selects it.
+			const auto&              displays = d->layout.displays;
+			std::vector<std::string> dispLabels(displays.size());
+			std::vector<int>         dispObject(displays.size(), -1);
+			std::unordered_map<std::string, int> dispCount, dispSeen;
+			for (std::size_t k = 0; k < displays.size(); ++k) {
+				const auto id = displays[k].ref.ToString();
+				for (std::size_t oi = 0; oi < d->objects.size(); ++oi) {
+					if (core::IEquals(d->objects[oi].id, id)) {
+						dispObject[k] = static_cast<int>(oi);
+						break;
+					}
+				}
+				dispLabels[k] = displays[k].label.empty() ? id : displays[k].label;
+				++dispCount[dispLabels[k]];
+			}
+			for (std::size_t k = 0; k < displays.size(); ++k) {
+				if (dispCount[dispLabels[k]] > 1 && dispObject[k] >= 0) {
+					if (const auto h = heightOf(d->objects[static_cast<std::size_t>(dispObject[k])]); !h.empty()) {
+						dispLabels[k] += " · " + h;
+					}
+				}
+			}
+			dispCount.clear();
+			for (const auto& l : dispLabels) {
+				++dispCount[l];
+			}
+			for (std::size_t k = 0; k < displays.size(); ++k) {
+				static constexpr const char* kNth[] = { "second", "third", "fourth" };
+				if (dispCount[dispLabels[k]] > 1) {
+					const std::string base = dispLabels[k];
+					if (const int n = ++dispSeen[base]; n > 1) {
+						dispLabels[k] += n <= 4 ? std::format(" ({})", kNth[n - 2]) : std::format(" ({})", n);
+					}
+				}
+			}
+			for (std::size_t k = 0; k < displays.size(); ++k) {
+				const auto& disp = displays[k];
+				// The kind only when the name does not say it already ("Weapon Rack", not "Weapon Rack: rack").
+				const std::string kind = disp.kind ? std::string(core::DisplayKindName(*disp.kind)) : std::string{};
+				std::string       what = kind.empty() || IContains(disp.label, kind) ? std::string{} : kind;
 				if (!disp.categories.empty()) {
-					what += " for " + CategoryText(disp.categories.front());
+					what += (what.empty() ? "for " : " for ") + CategoryText(disp.categories.front());
 				}
 				if (!disp.items.empty()) {
-					what += std::format(", {} items from its script", disp.items.size());
+					what += std::format("{}{} {} from its script", what.empty() ? "" : ", ", disp.items.size(), disp.items.size() == 1 ? "item" : "items");
 				}
-				ImGui::BulletText("%s: %s", disp.label.c_str(), what.c_str());
+				const int index = RefIndexOf(a_cell, disp.ref.ToString());
+				ImGui::PushID(static_cast<int>(d->objects.size() + k));  // past the container rows' ids
+				if (RowSelectable(dispLabels[k].c_str(), index >= 0 && IsSelected(index), ImGuiSelectableFlags_None, index < 0 ? "other cell" : nullptr) && dispObject[k] >= 0) {
+					selectObject(static_cast<std::size_t>(dispObject[k]));
+				}
+				if (index >= 0 && ImGui::IsItemHovered()) {
+					_listHoveredRef = index;  // highlighted in the 3D view
+				}
+				w::Tip(disp.ref.ToString().c_str());
+				if (!what.empty()) {
+					ImGui::Indent(t.pad);
+					ImGui::PushFont(t.smallFont);
+					ImGui::PushTextWrapPos(0.0f);
+					w::MutedWrapped(what.c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::PopFont();
+					ImGui::Unindent(t.pad);
+				}
+				w::Spacer(2.0f * t.scale);
+				ImGui::PopID();
 			}
 			if (d->layout.displays.empty()) {
-				w::Muted("No racks, mannequins, plaques or cases.");
+				w::Muted("No racks, mannequins, plaques or cases");
 			}
 		}
 	}

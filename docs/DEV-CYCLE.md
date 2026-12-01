@@ -40,22 +40,31 @@ the single game. Measure before reshaping: compare each round's scores with roun
 
 ## Design judge (`tools/devcycle/design-judge.js`)
 
-A second, smaller Workflow for the editor's look alone, added 2026-10-28. One round is three agents, all on
-Opus: **Capture**
-builds `editor-release` and takes a fixed set of twelve screenshots (start panel, selection, the four drawer
-tables with the Kind column filter open, the plan with the colours popover, drafts, template, checks, setup, and
-the window at 1366x768 at 150 % text) into `build/design-judge/r<N>/`; **Judge** loads the `impeccable` skill and
-runs its critique's Assessment A (the ten Nielsen heuristics 0-4, cognitive load, design specificity) plus the
-`unslop-ui` verification checklist over those screenshots and the drawing code, against `PRODUCT.md`,
-`DESIGN.md` and `docs/EDITOR-UX.md` §3.5, and returns an overall 1-10 with issues (severity, the rule broken,
-file:line, the fix in the widget vocabulary of `Widgets.h`); **Fix** is the editor lane, which applies them,
-rebuilds and re-shoots. The loop stops at `TARGET` (10) or `MAX_ROUNDS` (6). Every issue must be actionable
-(a file:line, measured evidence, the exact widget or token change and what the shot will show afterwards), the
-score must agree with the issue list (a major caps it at 7, minors at 8, nits at 9), and the standing decisions
-in the script's `DECISIONS` (fill colours, rail groups, the brand exceptions) are neither raised nor applied. The judge never runs impeccable's
-launcher, detector, live mode or hook: the editor is Dear ImGui, not a web page, and the user asked for the web
-checker to be skipped. Run: `Workflow({ scriptPath: "<abs path to tools/devcycle/design-judge.js>" })`; the
-first judge round's findings and what was done with them are in the Status list below.
+A second, smaller Workflow for the editor alone, added 2026-10-28 and rebuilt on 2026-11-08 around the owner's
+rule that nobody scores the editor from still frames ("actually use EVERY aspect of the editor"). One round, all
+agents on Opus: **Use** builds `editor-release`, then four testers in turn (one editor instance at a time), each
+over one area of the feature inventory in the script's `AREAS` (shell: start panel, setup, rail, switcher, palette,
+keyboard, text size, theme; viewport: 3D, plan, toolbar, layers, colours, camera, picking, hover; inspector:
+roles, categories, bulk edit, undo, Template, Draft, Checks; drawer: the four tables, sort, filters, resize, the
+narrow 1366x768 at 150 % and 1280x720 windows), operate the editor through `--drive` (the editor polls the drive
+file, so the agent appends `click`/`type`/`drag`/`wheel`/`key`/`shot` lines, waits for the `.ack`, reads the shot
+and decides the next step; EDITOR.md §5), shooting every state they reach into `build/design-judge/u<N>/`, and
+report each feature with its steps, shots and an outcome (ok, friction, bug) plus what they could not reach;
+**Judge** loads the `impeccable` skill and runs its critique's Assessment A (the ten Nielsen heuristics 0-4,
+cognitive load, design specificity) plus the `unslop-ui` and `unslop` checklists over the testers' reports and
+shots and the drawing code, against `PRODUCT.md`, `DESIGN.md` and `docs/EDITOR-UX.md` §3.5, judging flow first
+(what to click next, predictable results, one name per thing) and looks at each step, and returns an overall 1-10
+with issues (severity, the rule broken, file:line, the tester's steps that reach it, the fix in the widget
+vocabulary of `Widgets.h`) and a coverage line naming what was not exercised, which the score never rounds over;
+**Fix** is the editor lane, which applies them, rebuilds and verifies by replaying each issue's steps through
+`--drive`. The loop stops at `TARGET` (10) or `MAX_ROUNDS` (8). Every issue must be actionable, the score must
+agree with the issue list (a major caps it at 7, minors at 8, nits at 9; a tester's bug is at least minor, an
+error or wrong result major; any Dear ImGui error, crash or bad exit caps it at 5), and the standing decisions in
+the script's `DECISIONS` (fill colours, rail groups, the brand exceptions, the third pass's rules, never saving
+from a driven run) are neither raised nor applied. No run saves a template or draft (that writes into the MO2
+instance). The judge never runs impeccable's launcher, detector, live mode or hook: the editor is Dear ImGui, not
+a web page. Run: `Workflow({ scriptPath: "<abs path to tools/devcycle/design-judge.js>" })`; the rounds' results
+are in the Status list below.
 
 ## Running it
 
@@ -111,3 +120,42 @@ first judge round's findings and what was done with them are in the Status list 
   start panel's stages and the Selection facts), a blank rail on a search with no match. Guard: every run logs ImGui
   errors, a screenshot run exits 5 on one, the capture reports them, the judge caps the score at 5 while any remains
   and must name the states its shots do not cover; six interaction shots added (`--search`, a new flag).
+- 2026-11-08: after the third design pass (heydamir's `unslop`, `docs/design-pass/README.md`), a fresh design-judge run
+  `wf_ea9a9f04-ebf`: calibrated and exhaustive from round 1, `MAX_ROUNDS` 12, the judge reads the `unslop` skill too and
+  judges flow as well as looks, thirteen more shots (category picker, multi-select, mannequin, doors, multi-cell
+  drafts, templates popover, Draft menu, palette, narrow preview, colours by category) and two driven states
+  (`tools/devcycle/judge-drive.txt`, removed the same day: the picker with `pot` typed, the Template panel scrolled). The standing decisions
+  now say section heads are sentence case and list the third pass's rules. Rounds 1 and 2: 7/10 (14 issues, one
+  major: the Doors table drew *interior*/*exterior* over the destination) and 8/10 (7 minors: palette names, a
+  half-cut palette row, live inspector tabs with no home, a bare *(1)* on tied drafts, *Show only* over the column
+  filters, the bulk Role words, the Doors count); all 21 fixed. Stopped in round 3's capture: the owner ruled that a
+  shot list is not using the editor.
+- 2026-11-08: the design judge rebuilt (above): testers that drive every feature, the judge over their reports.
+  Run id `wf_29afb603-756`, session `d69ea8f9-024f-45eb-939e-9745540a15d7`. Rounds 1 to 5:
+  4/10 (63 issues, 7 majors, a crash on *Draft again*), 5 (43, 10), 6 (40, 8), 6 (56, 8), 6 (37, 4); every issue fixed
+  each round. Gates added on the way: modifiers in `--drive` from round 2, `failures` held to real blockers from
+  round 3, and from round 5 the fixer makes the smallest change and the testers replay earlier bugs (29 of 30 replays
+  held in round 5, 14 of 14 in round 6's shell area). Round 6 stopped after its shell tester (2 bugs) on the Opus
+  weekly limit; no judge score for it.
+- 2026-11-13: carried on by hand, same method (six driven sessions over the rail, both views, the inspector's four
+  tabs, the drawer's four tabs, menus, palette, Setup, 165 % UI size, *Draft all homes*, a three-area home; no ImGui
+  error in any log). Fixed: round 6's two rail bugs (rows that read alike in *All cells...* and on a narrow rail),
+  a garbled separator there, EditorID tails of one character, Enter in the rail search with no row walked to, the
+  bulk Role control mute on a master, layers missing from the palette, the Kind column cut after a UI size change,
+  people drawn in the mannequins' pink, *Master: none* and a bare form ref for a master in another area, *ignore it*
+  for *Off-limits*. Not scored: no judge ran. Not exercised: saving and what follows it (several templates per
+  home, the *yours* chip, Save greyed by errors), the native file dialogs, *Export...*, a profile change.
+- 2026-11-14: saving, by hand, into a folder of its own (`DOVASTASH_EDITOR_TEMPLATES`, added for this; the instance
+  was never written to). Driven: *Save a copy* of a shipped template, two templates per home and switching between
+  them, the overwrite and name dialogs, an auto-draft made yours, *Draft all homes* and *Save all...* three times
+  (219 files), a rescan in between, a template file with broken entries. Fixed: both rows of *This home's
+  templates* marked open after *Save a copy* and the title still saying the shipped file's word; *Saved version*
+  missing from the status row after a long save frame; Enter doing nothing in the name field; save dialogs as wide
+  as their path; the start panel's *Saved to* showing the drive letter and two Breezehomes reading alike; *yours*
+  turning to *draft* on the first change; broken entries of a file passing with *No problems*; every *Save all...*
+  backing up and re-versioning auto-drafts that had not changed; the banner offering to save what was just saved;
+  and saved auto-drafts feeding the next home scan (The Black Library and Clockwork Castle drafted differently the
+  second time: other cells, order and area masters). A double-encoded ellipsis in a width measure went too. No
+  ImGui error in any log; editor tests 105 of 105 (8 new, on saving). Not scored: no judge ran. Still not
+  exercised: Save greyed by errors (no edit in the window makes an error; a broken file's entries are warnings by
+  design now), the native file dialogs, *Save as...*, *Export...*, a profile change.

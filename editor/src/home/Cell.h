@@ -133,6 +133,10 @@ namespace dova::editor::home
 
 	[[nodiscard]] std::optional<CellInfo> LoadCell(esp::LoadOrder& a_lo, const esp::FormKey& a_cell, const LoadCellOptions& a_options = {});
 
+	// A cell as players know it: its name ("Lakeview Manor"), else for an exterior its world's at the grid cell
+	// ("Skyrim (-3, -17)"), else its EditorID, else the form id. The Doors table and the Template panel's areas.
+	[[nodiscard]] std::string PlaceName(esp::LoadOrder& a_lo, const esp::FormKey& a_cell);
+
 	// The exterior cells around an exterior cell (`a_radius` 1: the 8 neighbours), loaded without door
 	// links: the surroundings the 3D view draws around a home's exterior.
 	[[nodiscard]] std::vector<CellInfo> LoadNeighbourCells(esp::LoadOrder& a_lo, const CellInfo& a_cell, int a_radius = 1);
@@ -151,6 +155,8 @@ namespace dova::editor::home
 		int                      racks{ 0 };
 		int                      mannequins{ 0 };
 		int                      plaques{ 0 };  // item plaques + cases
+		int                      usable{ 0 };          // containers a template can use (UsableContainer): the rail's count
+		int                      usableDisplays{ 0 };  // UsableDisplay
 		bool                     playerHouseKeyword{ false };
 		bool                     ownedByPlayer{ false };
 		bool                     ownedByHomeFaction{ false };
@@ -183,5 +189,5 @@ namespace dova::editor::home
 
 	// A display's kind in a word, sentence case: "Rack", "Mannequin", "Plaque", "Case", "Bookshelf" (empty: not a display).
 	[[nodiscard]] std::string DisplayWord(const PlacedRef& a_ref);
-	[[nodiscard]] std::string DisplayLabel(const PlacedRef& a_ref);  // "Rack (any)", "Mannequin", "Plaque (1 item)"
+	[[nodiscard]] std::string DisplayLabel(const PlacedRef& a_ref);  // "Any rack", "Weapon rack", "Mannequin", "Plaque (1 item)"
 }

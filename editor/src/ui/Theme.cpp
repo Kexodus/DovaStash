@@ -390,6 +390,11 @@ namespace dova::editor::ui::w
 		g_theme.textScale = text;
 		ApplyStyle(scale);
 		LoadFonts(scale);
+		// Clearing the atlas rebinds the current font at the old size, which writes that size back into
+		// style.FontSizeBase (ImFontAtlasBuildNotifySetFont): the new size again, and for the next frame too.
+		ImGuiStyle& s = ImGui::GetStyle();
+		s.FontSizeBase = FontPx(kBodyPx, scale);
+		s._NextFrameFontSizeBase = s.FontSizeBase;
 		if (!g_themeApplied) {
 			InstallRimHook();
 		}

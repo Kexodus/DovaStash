@@ -27,6 +27,7 @@ namespace dova::editor
 		bool                       gui{ false };  // open the window even with --mod/--cell (they preselect)
 		std::optional<std::string> screenshot;  // --gui: save the window once loading is done, then exit; --render-cell: the image
 		std::optional<std::string> state;       // --gui --state <file>: the remembered state (with --screenshot: none unless given)
+		std::optional<std::string> drive;       // --gui --drive <file>: off-screen, input from the commands appended to it (ui/Driver.h)
 		std::optional<std::string> nifInfo;     // --nif-info <meshes\...nif>: dump a mesh as the 3D view reads it
 		bool                       nifColumns{ false };
 		std::optional<std::string> renderCell;  // --render-cell <cell>: draw the cell in 3D off-screen into --screenshot
@@ -53,7 +54,6 @@ namespace dova::editor
 		bool                       drafts{ false };     // --gui --drafts: start "Draft all homes", the rail on homes without a template
 		bool                       baseGame{ false };   // --draft-all/--preview --base-game: only the game's own plugins
 		std::optional<std::string> colours;             // --gui --colours category|fill
-		std::optional<std::string> paint;               // --gui --paint <category>
 		std::vector<std::string>   multi;               // --gui --multi <ref> (repeatable)
 		std::optional<std::string> home;                // --gui --home <text>: open the first home whose name contains it
 		std::vector<std::string>   moreHomes;           // --home again: open those homes in turn, each once the previous has loaded (tests)
