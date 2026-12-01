@@ -21,7 +21,7 @@
 <div class="g-page">
   <div class="g-head">
     <h1 class="title">Beyond the chests</h1>
-    <div class="g-sub">Your racks, mannequins and workbenches use what you store.</div>
+    <div class="g-sub">Your racks, shelves, mannequins and workbenches use what you store.</div>
   </div>
   <div class="cols" id="c"></div>
 </div>
@@ -29,10 +29,10 @@
   // [icon, title, line, items]: what each feature does, as DESIGN §8.4 and the settings page describe it.
   var C = [
     ["displays", "Displays", "Press K at one and use it. Your best gear<br>goes up, one of each, as if placed by hand.",
-      ["Weapon and shield racks", "Glass display cases", "Masks, claws, Elder Scrolls", "Categories per rack"]],
+      ["Weapon and shield racks", "Bookshelves, as many as fit", "Masks, claws, Elder Scrolls", "Categories per display"]],
     ["mannequin", "Mannequins", "Each one wears your best matching<br>armor set, or the set you pick.",
       ["Best matching set", "Or pick any set", "Search every set", "Modded armor too"]],
-    ["workbench", "Workbench", "Sit at a station: the stored materials<br>come to you, and the rest goes back.",
+    ["workbench", "Workbench", "Craft from what your containers hold.<br>Nothing moves when you sit down.",
       ["Forge and smelter", "Tanning rack, cooking pot", "Alchemy and enchanting", "Modded stations too"]]
   ];
   document.getElementById("c").innerHTML = C.map(function (c) {

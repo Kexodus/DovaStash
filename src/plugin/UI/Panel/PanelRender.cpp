@@ -2189,8 +2189,10 @@ namespace dova::ui::panel
 			} else {
 				Text(std::format(text::kAboutHotkey, global->hotkeyName));
 			}
-			const auto& editor = EditorInstallPath();
-			Wrapped(editor.empty() ? std::string(text::kAboutEditorMissing) : std::format(text::kAboutEditor, editor));
+			// The editor is not in a release yet: the line shows only where a build put one next to the plugin.
+			if (const auto& editor = EditorInstallPath(); !editor.empty()) {
+				Wrapped(std::format(text::kAboutEditor, editor));
+			}
 			Disabled(text::kAboutLicense);
 
 			ImGui::SeparatorText(text::kDiagHeader);

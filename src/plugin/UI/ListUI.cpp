@@ -377,7 +377,7 @@ namespace dova::ui
 		}
 		const auto  cellId = a_home.cellId;
 		const auto* binding = a_home.layout->FindContainer(*ref);
-		auto        summary = RoleSummary(DescribeContainer(a_container), 3);
+		auto        summary = RoleSummaryFitting(DescribeContainer(a_container));  // the list cuts a longer entry at its edge
 		if (summary.empty()) {
 			summary = binding && binding->ignored ? "ignored" : kNotManaged;
 		}

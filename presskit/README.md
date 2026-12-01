@@ -28,8 +28,8 @@ for the mod tile in search and browse.
 | [`dovastash-primary-1920x1080.png`](nexus/dovastash-primary-1920x1080.png) | 1920×1080 | Gallery: emblem, name and tagline |
 | [`dovastash-gallery-how-it-works-1920x1080.png`](nexus/dovastash-gallery-how-it-works-1920x1080.png) | 1920×1080 | Gallery: the three steps |
 | [`dovastash-gallery-menu-1920x1080.png`](nexus/dovastash-gallery-menu-1920x1080.png) | 1920×1080 | Gallery: one key, the hotkey lists for the home, a container and a rack (their entries as the plugin shows them) |
-| [`dovastash-gallery-templates-1920x1080.png`](nexus/dovastash-gallery-templates-1920x1080.png) | 1920×1080 | Gallery: a template applied to a home's chests |
-| [`dovastash-gallery-homes-1920x1080.png`](nexus/dovastash-gallery-homes-1920x1080.png) | 1920×1080 | Gallery: the 24 included templates |
+| [`dovastash-gallery-templates-1920x1080.png`](nexus/dovastash-gallery-templates-1920x1080.png) | 1920×1080 | Gallery: a template applied to a home's chests (Breezehome's counts from `dist/`) |
+| [`dovastash-gallery-homes-1920x1080.png`](nexus/dovastash-gallery-homes-1920x1080.png) | 1920×1080 | Gallery: the 32 included templates, one per home (generated from `dist/`) |
 | [`dovastash-gallery-displays-1920x1080.png`](nexus/dovastash-gallery-displays-1920x1080.png) | 1920×1080 | Gallery: displays, mannequins and the workbench |
 | [`dovastash-gallery-categories-1920x1080.png`](nexus/dovastash-gallery-categories-1920x1080.png) | 1920×1080 | Gallery: the default categories |
 | [`dovastash-features-1200x700.png`](nexus/dovastash-features-1200x700.png) | 1200×700 | Gallery (optional): the six key features |
@@ -147,11 +147,12 @@ Crops, copy and callout positions are in `SHOTS` in `src/ingame.html` (boxes in 
 source pixels, labels in output pixels). They are in color, so `--check-gray` skips them and the
 size cap is Nexus's 8 MB instead of 1.5 MB. The overlay itself keeps to the palette below.
 
-## Editor user guide
+## Not on the page yet: the editor guide
 
-[`guide/DovaStashEditor-UserGuide.pdf`](guide/DovaStashEditor-UserGuide.pdf): a 21-page US Letter guide to the Dova
-Stash Editor for players, in this art set's look with callouts over real editor screenshots. Sources, screenshots and
-how to rebuild it: [`guide/README.md`](guide/README.md).
+The Dova Stash Editor is not part of the 1.0.0 release, so nothing on the Nexus page (text, images, the zip)
+mentions it. [`guide/`](guide/README.md) keeps its user guide in this art set's look for the release that ships the
+editor; don't upload or link it before then.
+
 ## Style
 
 | Token | Value | Use |
@@ -176,7 +177,7 @@ python -I presskit/src/render.py section-        # only images whose name contai
 ```
 
 Image copy and layout live in `presskit/src/*.html`. The script regenerates `src/data.js` from
-`dist/Data/SKSE/Plugins/DovaStash`, so the homes and categories galleries always match what ships.
+`dist/Data/SKSE/Plugins/DovaStash`, so the homes, templates and categories galleries always match what ships.
 It then screenshots each page with headless Edge and checks size, transparency and color. Change
 the pages, rebuild, and commit the PNGs. Nexus loads the description images from `main`.
 

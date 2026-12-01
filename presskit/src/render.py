@@ -144,8 +144,13 @@ def write_data_js():
             group = "Hearthfire"
         else:
             group = "Vanilla"
+        containers = d.get("containers", [])
+        displays = d.get("displays", [])
         templates.append({"name": d["name"], "group": group, "cellFile": cell_file,
-                          "containers": len(d.get("containers", []))})  # a multi-cell home is one template
+                          "containers": len(containers),  # a multi-cell home is one template
+                          # what the template sets up: containers with categories, displays it turns on
+                          "sorted": sum(1 for c in containers if c.get("categories") and not c.get("ignored")),
+                          "displays": sum(1 for x in displays if not x.get("ignored"))})
     cats = json.loads((DATA / "Categories" / "00_Default.json").read_text(
         encoding="utf-8"))["categories"]
     # Group-only entries (no "match": "weapons", "armor"...) name a group; they sort nothing themselves.

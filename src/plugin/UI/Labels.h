@@ -186,4 +186,14 @@ namespace dova::ui
 	// One-line summary of what goes in a container: "Weapons, Armor +2", "Master", "" (nothing to say).
 	// A container with learned items only names their categories: "Books, learned".
 	[[nodiscard]] std::string RoleSummary(const ContainerRole& a_role, std::size_t a_maxPatterns = 2);
+
+	// A UIExtensions list entry is one line, cut at the panel's edge after about 42 characters of the game's font
+	// (measured under a Nordic UI skin: "Categories... (Ingredients, Potions, Poiso"). The summary inside
+	// "Categories... (<summary>)" gets this many, so the whole entry stays under 40.
+	inline constexpr std::size_t kListSummaryChars = 24;
+	// How many names (3, 2 or 1) a summary shows so it fits a_maxChars, the rest counted ("+2"): a_length gives the
+	// summary's length with that many names. One name is shown whatever its length.
+	[[nodiscard]] std::size_t NamesFitting(const std::function<std::size_t(std::size_t)>& a_length, std::size_t a_maxChars = kListSummaryChars);
+	// RoleSummary with as many names as fit a list entry: "Ingredients, Potions +1", "Heavy armor +2".
+	[[nodiscard]] std::string RoleSummaryFitting(const ContainerRole& a_role, std::size_t a_maxChars = kListSummaryChars);
 }

@@ -1,0 +1,48 @@
+# The player's UI stack for the "Dova Stash AutoTest - ui" profile:
+#   pwsh -File tests\ingame\install.ps1 -Profile -ProfileName "Dova Stash AutoTest - ui" -TopMods tests\ingame\profile\top-mods-ui.txt
+# Enabled ABOVE the base mods (just below the two Dova Stash mods), in this order, highest priority first, so the skins
+# win their file conflicts with SkyUI, UIExtensions and QuickLoot IE. Same format as extra-mods.txt.
+# Picked from what the Default profile enables, in its relative order, for the files they provide: the UIExtensions
+# and QuickLoot IE skins, interface/skyui (menus, icons, config.txt), the I4 / I5 / DIII DLLs and rule files, OCF and
+# its KID patches, and the ultrawide fixes that touch those same files. Plugins: ESL-flagged, masters base game, DLC,
+# USSEP and SkyUI only.
+# Left out: MVV I4 Forgotten Icons (needs LegacyoftheDragonborn.esm), LoTD Inventory Icons for DIII (Legacy of the
+# Dragonborn), the I4 Weapon Icons Overhaul Wheeler patches (Wheeler), Known Spell Tomes Icon and Fresh Ink (DIII
+# add-ons with their own DLLs), NORDIC UI - Centered Fix (SkyHUD only), Nordic UI - SkyUILib patch (UILib), fonts,
+# HUD/compass/map skins and frameworks (Infinity UI, TrueHUD, Wheeler), SkyUI Inventory Optimizer, Widescreen Scale
+# Removed, Better Container Controls. No base "Nordic UI" (Nexus 49881) is installed: the 21:9 aspect ratio patch
+# and Assorted Nordic UI Tweaks carry the full menu set.
+Assorted Nordic UI Tweaks And Patches (21-9) - disable for console
+NORDIC - QuickLootIE Patch
+Inventory Interface Information Injector Improved
+NORDIC UI - UIExtensions
+Enchanted Icon Overhaul
+Quest Item Icon
+Temper Tier Icon
+Dynamic Inventory Icon Injector (DIII)
+Assorted Nordic UI Tweaks and Patches
+Object Categorization Framework - Some KID Patches - I4
+Spell Tomes - I4 icons|Spell Tomes - I4 icons.esp
+Standing Stones - I4 icon|Standing Stones - I4.esp
+Diseases - I4 icon|Diseases - I4.esp
+Komegaki's Inventory Tweaks - Patches
+Rotols More Icons|RotolsMoreIcons.esp
+Kome's Inventory Tweaks|KIT.esp
+I4 Weapon Icons Overhaul|I4WeaponIconsOverhaul.esp
+Nordic UI Active Effects for SkyUI SE
+Racial Abilities - I4 icons|Racial Abilities - I4.esp
+Nordic UI Ultrawide Better Scroll Bars Patch
+Colored Nordic Category Icons for SkyUI
+Complete Widescreen Fix Update for SkyUI 6.7
+Complete Widescreen Fix 219 for Vanilla and SkyUI
+Nordic UI 32 by 9 and 21 by 9 aspect ratio patch
+NORDIC UI - Ultrawide Fixes and Patches
+NORDIC UI - Miscellaneous Patches
+B.O.O.B.I.E.S (aka Immersive Icons)|BOOBIES_ImmersiveIcons.esp
+I4 Armor Icons Overhaul|I4ArmorIconsOverhaul.esp
+I4 Shout Icons Overhaul - Forceful Tongue
+Phenomenally Enriched and Nuanced Ingredients for SkyUI|PENIS_IconsAddon.esp
+Object Categorization Framework|OCF.esp
+Aura's Scrumptious Supplement|ASS_IconsAddon.esp
+The Handy Icon Collection Collective for I4 (THICC)
+Inventory Interface Information Injector (I4)|I4IconAddon.esp

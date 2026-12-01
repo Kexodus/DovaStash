@@ -5,193 +5,257 @@ window.DS_DATA = {
    "name": "Bloodchill Manor",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 28
+   "containers": 28,
+   "sorted": 20,
+   "displays": 49
   },
   {
    "name": "Dead Man's Dread",
    "group": "Creation Club",
    "cellFile": "ccBGSSSE031-AdvCyrus.esm",
-   "containers": 15
+   "containers": 15,
+   "sorted": 14,
+   "displays": 2
   },
   {
    "name": "Gallows Hall",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 17
+   "containers": 17,
+   "sorted": 11,
+   "displays": 12
   },
   {
    "name": "Goldenhills Plantation",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 20
+   "containers": 20,
+   "sorted": 6,
+   "displays": 23
   },
   {
    "name": "Hendraheim",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 17
+   "containers": 17,
+   "sorted": 11,
+   "displays": 66
   },
   {
    "name": "Myrwatch",
    "group": "Creation Club",
    "cellFile": "ccEEJSSE002-Tower.esl",
-   "containers": 31
+   "containers": 31,
+   "sorted": 21,
+   "displays": 74
   },
   {
    "name": "Nchuanthumz",
    "group": "Creation Club",
    "cellFile": "ccAFDSSE001-DweSanctuary.esm",
-   "containers": 28
+   "containers": 28,
+   "sorted": 12,
+   "displays": 16
   },
   {
    "name": "Shadowfoot Sanctum",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 20
+   "containers": 20,
+   "sorted": 15,
+   "displays": 58
   },
   {
    "name": "Tundra Homestead",
    "group": "Creation Club",
    "cellFile": "ccEEJSSE001-Hstead.esm",
-   "containers": 23
+   "containers": 23,
+   "sorted": 17,
+   "displays": 39
   },
   {
    "name": "Antennaria",
    "group": "Mods",
    "cellFile": "Antennaria.esp",
-   "containers": 27
+   "containers": 27,
+   "sorted": 16,
+   "displays": 36
   },
   {
    "name": "Bal Ruhn",
    "group": "Mods",
    "cellFile": "mtBalRuhn.esp",
-   "containers": 21
+   "containers": 21,
+   "sorted": 15,
+   "displays": 9
   },
   {
    "name": "Black Fur Refuge",
    "group": "Mods",
    "cellFile": "solstheimretreat.esp",
-   "containers": 30
+   "containers": 30,
+   "sorted": 12,
+   "displays": 0
   },
   {
    "name": "Ebongrove",
    "group": "Mods",
    "cellFile": "Undriel_Ebongrove.esp",
-   "containers": 16
+   "containers": 16,
+   "sorted": 16,
+   "displays": 9
   },
   {
    "name": "Hydda",
    "group": "Mods",
    "cellFile": "Eli_WitchyHaus.esp",
-   "containers": 17
+   "containers": 17,
+   "sorted": 14,
+   "displays": 2
   },
   {
    "name": "Lost Hall",
    "group": "Mods",
    "cellFile": "gonkishvampdens.esp",
-   "containers": 9
+   "containers": 9,
+   "sorted": 8,
+   "displays": 6
   },
   {
    "name": "Niflholm",
    "group": "Mods",
    "cellFile": "Niflholm.esp",
-   "containers": 60
+   "containers": 60,
+   "sorted": 20,
+   "displays": 48
   },
   {
    "name": "Pinegrove Lodge",
    "group": "Mods",
    "cellFile": "Eli_Pinegrove Lodge.esp",
-   "containers": 26
+   "containers": 26,
+   "sorted": 16,
+   "displays": 12
   },
   {
    "name": "Secret Cellar",
    "group": "Mods",
    "cellFile": "gonkishvampdens.esp",
-   "containers": 9
+   "containers": 9,
+   "sorted": 8,
+   "displays": 20
   },
   {
    "name": "Sicarius' Refuge",
    "group": "Mods",
    "cellFile": "Eli_Sicarius' Refuge.esp",
-   "containers": 24
+   "containers": 24,
+   "sorted": 17,
+   "displays": 14
   },
   {
    "name": "Tel Jerdein",
    "group": "Mods",
    "cellFile": "rmp_telvannihearthfires.esp",
-   "containers": 44
+   "containers": 44,
+   "sorted": 15,
+   "displays": 40
   },
   {
    "name": "Winter Cove",
    "group": "Mods",
    "cellFile": "Winter Cove.esp",
-   "containers": 16
+   "containers": 16,
+   "sorted": 16,
+   "displays": 13
   },
   {
    "name": "Wuth Rein",
    "group": "Mods",
    "cellFile": "WuthRein.esp",
-   "containers": 18
+   "containers": 18,
+   "sorted": 14,
+   "displays": 0
   },
   {
    "name": "Arch-Mage's Quarters",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 13
+   "containers": 13,
+   "sorted": 13,
+   "displays": 0
   },
   {
    "name": "Breezehome",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 21
+   "containers": 21,
+   "sorted": 14,
+   "displays": 11
   },
   {
    "name": "Heljarchen Hall",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86
+   "containers": 86,
+   "sorted": 55,
+   "displays": 79
   },
   {
    "name": "Hjerim",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 31
+   "containers": 31,
+   "sorted": 13,
+   "displays": 40
   },
   {
    "name": "Honeyside",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 16
+   "containers": 16,
+   "sorted": 8,
+   "displays": 17
   },
   {
    "name": "Lakeview Manor",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86
+   "containers": 86,
+   "sorted": 55,
+   "displays": 79
   },
   {
    "name": "Proudspire Manor",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 43
+   "containers": 43,
+   "sorted": 12,
+   "displays": 27
   },
   {
    "name": "Severin Manor",
    "group": "Vanilla",
    "cellFile": "Dragonborn.esm",
-   "containers": 21
+   "containers": 21,
+   "sorted": 15,
+   "displays": 42
   },
   {
    "name": "Vlindrel Hall",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 39
+   "containers": 39,
+   "sorted": 16,
+   "displays": 29
   },
   {
    "name": "Windstad Manor",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86
+   "containers": 86,
+   "sorted": 55,
+   "displays": 79
   }
  ],
  "categories": [

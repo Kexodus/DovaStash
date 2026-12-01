@@ -54,15 +54,19 @@ namespace dova::ui
 					return "any weapon";
 				}
 			}
-			std::string out;
-			for (std::size_t i = 0; i < a_menu.categories.size(); ++i) {
-				if (i == 3) {
-					out += std::format(" +{}", a_menu.categories.size() - i);
-					break;
+			// As many names as fit a list entry (three at most), the rest counted: "Bows, Crossbows +1".
+			const auto summary = [&](std::size_t a_names) {
+				std::string out;
+				for (std::size_t i = 0; i < a_menu.categories.size(); ++i) {
+					if (i == a_names) {
+						out += std::format(" +{}", a_menu.categories.size() - i);
+						break;
+					}
+					out += (i ? ", " : "") + PatternShortLabel(a_menu.categories[i]);
 				}
-				out += (i ? ", " : "") + PatternShortLabel(a_menu.categories[i]);
-			}
-			return out;
+				return out;
+			};
+			return summary(NamesFitting([&](std::size_t a_names) { return summary(a_names).size(); }));
 		}
 
 		// The message-box picker, paged like every message-box menu (ShowOptions): a toggle reopens its page,

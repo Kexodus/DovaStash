@@ -7,7 +7,8 @@ homes work with zero setup.
 An SKSE plugin built on CommonLibSSE-NG with Address Library. One DLL covers SE 1.5.97, AE 1.6.x and VR (experimental: message boxes, keyboard hotkey).
 No ESP is needed.
 
-> Status: **0.2.4, pre-release.** It builds and has unit tests, but in-game verification is in progress.
+> Status: **1.0.0**, the first release on Nexus Mods. Unit tests and an unattended in-game suite cover sorting,
+> templates, displays and Restock; VR stays experimental.
 
 ## Features
 - **Any home:** eligibility comes from runtime safety checks (ownership, respawning containers), not a whitelist.
@@ -64,7 +65,7 @@ No ESP is needed.
 - Controller: no button by default; bind one under Settings > Hotkey > Gamepad.
 - Settings: SKSE Menu Framework > Dova Stash > Settings, or `Data/SKSE/Plugins/DovaStash.ini`. Every change
   applies without a restart. The zip ships `DovaStash.ini.default`; Dova Stash creates `DovaStash.ini` from it on
-  the first start. Coming from 0.2.4 or earlier: that version kept `DovaStash.ini` in the mod folder, so if your mod
+  the first start. Coming from a 0.2.x pre-release from GitHub: those kept `DovaStash.ini` in the mod folder, so if your mod
   manager replaces the folder your settings go back to the defaults once (set the hotkey again). From now on,
   updates keep them.
 
@@ -92,9 +93,9 @@ A standalone program for making home templates without the game, in one window: 
 your MO2 load order under its mod (search by name or Nexus mod id); a click opens the home in a Creation Kit style
 3D view or as a floor plan, with a draft already made from the home itself. Click a container, rack or mannequin to
 make it the master, give it categories, ignore it or use a display, review the draft's suggestions, check, then save
-the template into a "Dova Stash Templates" mod. It ships in the release zip as `Tools/DovaStashEditor.exe`, with its
-guide beside it (`Tools/DovaStashEditor-UserGuide.pdf`); run it as an MO2 executable. See [docs/EDITOR.md](docs/EDITOR.md) (§9: how to try it); build
-it with `cmake --preset editor && cmake --build --preset editor-release`.
+the template into a "Dova Stash Templates" mod. It is not part of a release yet: the Nexus download has no
+editor. Build it with `cmake --preset editor && cmake --build --preset editor-release` and run it as an MO2
+executable; see [docs/EDITOR.md](docs/EDITOR.md) (§9: how to try it).
 
 ## License
 GPL-3.0-or-later (see [LICENSE](LICENSE)), as required by CommonLibSSE-NG. The vendored SKSE Menu

@@ -385,4 +385,19 @@ namespace dova::ui
 			return {};
 		}
 	}
+
+	std::size_t NamesFitting(const std::function<std::size_t(std::size_t)>& a_length, std::size_t a_maxChars)
+	{
+		for (std::size_t names = 3; names > 1; --names) {
+			if (a_length(names) <= a_maxChars) {
+				return names;
+			}
+		}
+		return 1;
+	}
+
+	std::string RoleSummaryFitting(const ContainerRole& a_role, std::size_t a_maxChars)
+	{
+		return RoleSummary(a_role, NamesFitting([&](std::size_t a_names) { return RoleSummary(a_role, a_names).size(); }, a_maxChars));
+	}
 }

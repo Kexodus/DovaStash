@@ -729,7 +729,9 @@ a bulk save never replaces anyone's work:
 - **Never over a person's template** (`core::CheckAutoDraftTarget`, given the destination's template files
   from `core::ScanTemplateFiles`): an auto-draft is written only where there is no file, or where the file is
   that home's own earlier auto-draft (its `cell` or `cells` among the home's cells), which it refreshes (old
-  file kept as `.bak`, version raised, as any save). The file at the target is read again from disk just before
+  file kept as `.bak`, version raised, as any save; an auto-draft that already says the same, the version aside,
+  is left as it is). The editor's home scan never reads an auto-draft as a fact about the home, so a refresh
+  cannot change what the next draft finds. The file at the target is read again from disk just before
   writing. Left alone, and said so: a file without the mark (hand-made, downloaded, or an auto-draft someone
   has since saved), a file that cannot be read (in doubt, it is a person's), another home's auto-draft (two
   homes with the same name share a folder), and any home that already has a template someone made anywhere in
@@ -1820,8 +1822,9 @@ boxes. They may be the same object.
   - *Displays*: below; a mannequin's *Armor set* is the search over every armor set in the load order (the
     former *Armor sets* page, §8.4 *Mannequins*).
   - *Settings*: every INI setting, then the default keep rules (§10.1a).
-  - *About*: *Dova Stash vX*, what it is, the hotkey, *Dova Stash Editor: installed at <path>* when
-    `Tools/DovaStashEditor.exe` sits in the plugin's mod folder (found from the DLL's own path), the license;
+  - *About*: *Dova Stash vX*, what it is, the hotkey, *Dova Stash Editor: installed at <path>* only when
+    `Tools/DovaStashEditor.exe` sits in the plugin's mod folder (found from the DLL's own path; a developer
+    build puts it there, the release zip has no editor yet, and then the line is left out), the license;
     then **Diagnostics** (header tooltip: problems found loading the data files, also in the log): one line
     per kind (*Categories*, *Templates*, *Settings.json (default keep rules)*, *Homes that sort themselves
     (SelfSorting)*, *This home's setup (Breezehome)*), green *No problems.* or the counts with each problem
@@ -2026,7 +2029,10 @@ player`). Only 8 s after that does the HUD say *Dova Stash: &lt;name&gt; did not
 - **The setup prompt and the container list** end with *Open panel...* (the panel on that container), only
   when the panel is loaded (never on VR). An unmanaged container reads *not managed yet* in the list and *Not
   managed yet (...)* in a message box.
-- **The container menu**, the same in both hotkey UIs (built once, `ui::ContainerMenuEntries`): *Categories...*,
+- **The container menu**, the same in both hotkey UIs (built once, `ui::ContainerMenuEntries`): *Categories...*
+  (in the lists with a summary that fits one list line, which a skin cuts at its panel's edge after about 42
+  characters: three names, else two, else one, the rest counted, "Categories... (Ingredients, Potions +1)";
+  `ui::RoleSummaryFitting`, and the same for a display's *Categories...*),
   *Open &lt;container&gt;*, *Sell now* / *Buy back* (sell chest), *Rename...* / *Restore original name*, *Learned
   items (N)...*, *Clear categories...* (asks), *Ignore* / *Stop ignoring*, *Make sell chest...* (asks) / *Stop
   selling from it*, *Remove...* (asks), *Make master...* (asks; *Make master of &lt;area&gt;...* in an extra area, §6.7), *Open panel...* (panel loaded). *Ignore* and *Make

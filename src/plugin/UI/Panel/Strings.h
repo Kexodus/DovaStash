@@ -40,7 +40,7 @@ namespace dova::ui::panel::text
 	// - Displays: the home's racks, mannequins, plaques and cases; a mannequin's set picker searches every armor
 	//   set in the load order.
 	// - Settings: every INI setting, then the default keep rules.
-	// - About: version, the editor's location, Diagnostics (load problems), then For bug reports (collapsed).
+	// - About: version, Diagnostics (load problems), then For bug reports (collapsed).
 	inline constexpr auto kWindowTitle = "Dova Stash - This home##DovaStash";
 	inline constexpr auto kSection = "Dova Stash";
 	inline constexpr auto kItemHome = "This home";  // same page as hotkey > Advanced... > Open panel...
@@ -504,9 +504,9 @@ namespace dova::ui::panel::text
 	inline constexpr std::string_view kDiagError = "{} error";
 	inline constexpr std::string_view kDiagErrors = "{} errors";
 
-	// About page (the Dova Stash Editor: Tools/DovaStashEditor.exe, deployed next to the plugin). The title, the
-	// hotkey, the editor and the license; then Diagnostics (above); then For bug reports, collapsed: the runtime,
-	// what is available, the counts and the files.
+	// About page. The title, the hotkey, the editor (only where a build deployed Tools/DovaStashEditor.exe next to
+	// the plugin: it is not in a release yet, so players never see the line) and the license; then Diagnostics
+	// (above); then For bug reports, collapsed: the runtime, what is available, the counts and the files.
 	inline constexpr std::string_view kAboutTitle = "Dova Stash v{}";
 	inline constexpr auto             kAboutText = "Auto-sorting loot storage for any player home. Look at a container in a player home and press the hotkey to open its menu.";
 	inline constexpr std::string_view kAboutRuntime = "Runtime: {}";
@@ -518,7 +518,6 @@ namespace dova::ui::panel::text
 	inline constexpr std::string_view kAboutQuickLoot = "QuickLoot IE: {}";
 	inline constexpr std::string_view kAboutUIExtensions = "UIExtensions: {}";
 	inline constexpr std::string_view kAboutEditor = "Dova Stash Editor: installed at {}";
-	inline constexpr auto             kAboutEditorMissing = "Dova Stash Editor: not installed";
 	inline constexpr auto             kAboutAvailable = "available";
 	inline constexpr auto             kAboutNotAvailable = "not available";
 	inline constexpr auto             kAboutBugsHeader = "For bug reports";

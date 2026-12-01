@@ -57,17 +57,13 @@ prints this command; `tools/stress_loot.py` now writes to the "dovastash invento
 
 ### Release
 
-Build the editor (`cmake --build --preset editor-release`) and the guide PDF (`presskit/guide`) first. Then
 `cmake --build --preset plugin-release --target DovaStash_package` stages `build/release/Dova Stash/`
-(`DovaStash.dll`/`.pdb`, `DovaStash.ini.default`, the `dist` data, `Interface`, `Tools/DovaStashEditor.exe`/`.com`
-from `build/editor` and `Tools/DovaStashEditor-UserGuide.pdf`) and zips its contents to `build/release/DovaStash-<version>.zip` (`SKSE/`, `Interface/` and `Tools/` at the top, no
-wrapping folder, so it maps onto `Data/`).
-It stops when the editor or the guide is missing, unless configured with `-DPACKAGE_ALLOW_PARTIAL=ON` (test zips
-only). The zip ships no `DovaStash.ini`: the plugin creates it from `DovaStash.ini.default` on the first start, so
-an update never overwrites the player's settings. The stage is made fresh each time, so nothing a test session
-wrote gets in. With the guide built, a release is two commands in this order: `cmake --build --preset editor-release`,
-then `cmake --build --preset plugin-release --target DovaStash_package` (a CMake workflow preset takes one configure
-preset, so there is no single `release` preset).
+(`DovaStash.dll`/`.pdb`, `DovaStash.ini.default`, the `dist` data, `Interface`) and zips its contents to
+`build/release/DovaStash-<version>.zip` (`SKSE/` and `Interface/` at the top, no wrapping folder, so it maps onto
+`Data/`). The Dova Stash Editor and its user guide are not part of a release yet: the zip has no `Tools/` folder,
+whatever `build/editor` holds. The zip ships no `DovaStash.ini`: the plugin creates it from `DovaStash.ini.default`
+on the first start, so an update never overwrites the player's settings. The stage is made fresh each time, so
+nothing a test session wrote gets in.
 
 At runtime the log is written to `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log`
 (on VR the folder is `Skyrim VR`; on GOG it is `Skyrim Special Edition GOG`). On a good load it contains
@@ -144,7 +140,8 @@ The editor preset calls `enable_testing()` (root `CMakeLists.txt`). Output: `bui
 and `DovaStashEditor.com`, copied into `<DOVASTASH_DEPLOY_DIR>/Tools/` (the same option and folder as the plugin; `-DDOVASTASH_DEPLOY=OFF` to skip). Only the editor build copies it, when the exe relinks; if the editor was running, close it and run `cmake --build --preset editor-release --target DovaStashEditor_deploy`. Without arguments it
 opens the window (the start panel); commands print to the console instead. The window remembers the instance, the
 author, each home's to-do stage and its layout in `%LOCALAPPDATA%\DovaStashEditor\state.json`; set
-`DOVASTASH_EDITOR_STATE` to another file for test runs and screenshots:
+`DOVASTASH_EDITOR_STATE` to another file for test runs and screenshots (and `DOVASTASH_EDITOR_TEMPLATES` to a
+folder when a test saves: it stands in for the "Dova Stash Templates" mod, so nothing is written to the instance):
 
 ```powershell
 $exe = 'build\editor\editor\Release\DovaStashEditor.exe'

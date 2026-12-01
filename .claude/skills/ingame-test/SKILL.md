@@ -62,6 +62,13 @@ run in `<ProfileName> - <suffix>` when that profile exists; make it once with `p
 -Profile -ProfileName "Dova Stash AutoTest - wynter" -ExtraMods tests\ingame\profile\extra-mods-wynter.txt`. Without
 it the summary prints that command and the run fails unless `-AllowNotRun`.
 
+A second profile, `Dova Stash AutoTest - ui`, puts the owner's UI stack (Nordic UI skins, I4, I5, DIII, icon packs,
+OCF) above the base mods: make it with `pwsh -File tests\ingame\install.ps1 -Profile -ProfileName "Dova Stash AutoTest
+- ui" -TopMods tests\ingame\profile\top-mods-ui.txt`, run with `-ProfileName "Dova Stash AutoTest - ui" -AllowNotRun`.
+Run it before a release and after a change to the lists, icons, prompt or QuickLoot code. It shows that the suite
+behaves the same there, not how the menus look (1280x720, the skins are 21:9 builds); for a look, a temporary plan
+with `screenshot` steps and the test INI's `iMode = 0` for that run.
+
 Read **only** the summary: the runner prints the tests that did not pass (fail, xfail, xpass, skip, manual, with their
 notes), the blocked plans and `pass N, fail N, xpass N, xfail N, blocked N (N plan(s)), skip N, manual N`, and the run
 folder (`build/autotest/<date-time>/`); `-ListAll` prints every test, and `<run folder>\summary.txt` always lists
@@ -108,6 +115,10 @@ and the `all:` line adds its counts. A header of a run that did not finish ends 
 - **Message boxes block every other menu.** A box nobody answers (SkyUI MCM warning, Survival Mode) makes
   container/crafting menus never open; list it in `_run.json` `messageBoxes`. A stuck box looks like a feature bug.
 - **QuickLoot IE needs SkyUI** or it stops the game at the main menu with a dialog (the runner saves `dialog.txt`).
+- **The game drops an activation now and then**, more in a long session, in every profile (TESTING §9.5, Known
+  limitation (the game)). 6.2.5-bloodchill fails on it (Browse's console-way retry opens the chest 4-5 s late); a
+  station that opens no Crafting Menu skips 3.9.4, and at Lakeview's exterior Smelter (3.9.4-grounds) it takes 3.9.5
+  and 6.2.5-lakeview-browse with it (the grounds cell unloads). Rerun that plan alone before calling it a regression.
 - **Crash Logger is in the profile** (when installed; `install.ps1` warns otherwise): a crash leaves `crash-*.log`,
   copied into the run folder. A crash after `qqq` (engine teardown, run 20261028-044838's `BSFaceGenModel`) is not a
   test failure.

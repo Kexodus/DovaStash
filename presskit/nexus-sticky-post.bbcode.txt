@@ -1,6 +1,6 @@
 [b]Bug reports: please read before posting[/b]
 
-Thanks for trying Dova Stash. It's a pre-release, and a good report usually gets a fix quickly. Please include the following:
+Thanks for trying Dova Stash. A good report usually gets a fix quickly. Please include the following:
 
 [list=1]
 [*][b]Your log file[/b], [i]DovaStash.log[/i]:

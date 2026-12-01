@@ -2,8 +2,8 @@
 
 Values for every field of the Nexus Mods "Add a mod" form for **Skyrim Special Edition**. Every text file
 in `presskit/` is ready to paste as it is: the description loads its images from this repository's
-`main` branch. Use the version in `CMakeLists.txt` (`project(... VERSION x.y.z)`) wherever a version is
-asked for.
+`main` branch. The first release is **1.0.0** (the version in `CMakeLists.txt`, `project(... VERSION x.y.z)`); use
+that wherever a version is asked for.
 
 ## 1. Mod details
 
@@ -11,7 +11,7 @@ asked for.
 |---|---|
 | Game | Skyrim Special Edition |
 | Mod name | `Dova Stash` |
-| Version | the current version, from `CMakeLists.txt` |
+| Version | `1.0.0` |
 | Author | your Nexus user name (credited as the creator) |
 | Category | **Player Homes** (see below) |
 | Language | English |
@@ -20,10 +20,11 @@ asked for.
 | Detailed description | contents of `nexus-description.bbcode.txt` |
 | Primary image | `dovastash-thumbnail-1280x720.png` |
 | Is this a translation? | No |
-| Uses assets from other mods? | No. The bundled SKSE Menu Framework API header is a code header, not an asset; it is credited and LGPL-2.1. |
+| Uses assets from other mods? | No. The API headers built in (SKSE Menu Framework's, LGPL-2.1; QuickLoot IE's, MIT) are code, not assets, and are credited. |
 
-**Optional longer name for search:** `Dova Stash - Auto-Sorting Storage for Any Home`. Search Nexus for
-"Dova Stash" before you publish, in case the name is already taken (DESIGN §15 #8).
+**Optional longer name for search:** `Dova Stash - Auto-Sorting Storage for Any Home`. Name check (DESIGN §15 #8),
+2026-10-30: no mod named "Dova Stash", "DovaStash", "Dova's Stash" or "Dovah Stash" on Nexus for Skyrim, Skyrim SE
+or Skyrim VR. Search once more just before you publish.
 
 ### Category choice: Player Homes
 
@@ -67,7 +68,10 @@ Leave out: Lore-friendly (the mod adds no content), Immersion, Adult.
 | Address Library for SKSE Plugins (32444) | SE and AE. Required. |
 | VR Address Library for SKSEVR (58101) | VR only. Required on VR instead of Address Library. |
 | SKSE Menu Framework (120352) | Optional. SE and AE only. Adds the settings page and the full panel. Without it, settings are in DovaStash.ini. |
-| ImGui Icons (114790) | Only needed by SKSE Menu Framework. Optional for Dova Stash itself. |
+| UIExtensions (17561) | Optional. The in-world list menus. Without it, the game's message boxes. |
+| QuickLoot IE (120075) | Optional. Category icons and where each item goes, in QuickLoot. |
+
+SKSE Menu Framework lists its own requirements (SSE Engine Fixes, 17230); Nexus shows them on its page.
 
 **Off-site requirements**
 
@@ -89,7 +93,7 @@ restrictions to be added (GPL-3 §10), so every Nexus toggle maps to **allowed, 
 
 | Nexus permission | Setting | Why |
 |---|---|---|
-| Upload permission | Allowed to upload to other sites, with credit | GPL §4–6: redistribution is allowed if the license and the source travel with it |
+| Upload permission | Allowed to upload to other sites, with credit | GPL §4 to 6: redistribution is allowed if the license and the source travel with it |
 | Modification permission | Allowed to modify and release, with credit | GPL §5: modified versions must stay GPL-3.0-or-later |
 | Conversion permission | Allowed to convert to other games, with credit | Counts as a modification under the GPL |
 | Asset use permission | Allowed to use in other mods, with credit | Any derivative must be GPL-3.0-or-later |
@@ -106,7 +110,7 @@ You may re-upload, modify, translate, port and include it in other works, provid
 - you provide the complete corresponding source code (or a link to it) with any binary you distribute,
 - you keep the copyright and license notices and credit the original author.
 Source code: {SOURCE_URL}
-The vendored SKSE Menu Framework API header (QTR-Modding) is LGPL-2.1.
+The vendored SKSE Menu Framework API header (QTR-Modding) is LGPL-2.1; the QuickLoot IE API header is MIT.
 Templates and category files you make yourself are your own work and you may license them however you like.
 ```
 
@@ -120,45 +124,46 @@ SKSE team - Skyrim Script Extender
 CommonLibSSE-NG: Ryan McKenzie (CommonLibSSE), CharmedBaryon (NG), alandtse and contributors (CommonLibVR ng branch)
 meh321 - Address Library for SKSE Plugins; the VR Address Library maintainers
 Thiago099 / QTR-Modding - SKSE Menu Framework and its API
-powerofthree - ImGui Icons
+Expired - UIExtensions
+Miss Corruption, AtomCrafty, Faen - QuickLoot IE and its API
 Eddoursul - Stash Organizer (Fallout: New Vegas), the inspiration for this mod
-spdlog, nlohmann/json, SimpleIni, Catch2
-Page fonts: Cinzel, Jost, Noto Sans Runic (SIL Open Font License)
+spdlog, nlohmann/json, SimpleIni, MinHook, Catch2
+Fonts: Cinzel, Jost (SIL Open Font License)
 ```
 
 ## 5. Files tab: main file
 
+One file per release: the installable zip, with short notes. No optional, debug-symbol or patch downloads.
+
 | Field | Value |
 |---|---|
 | File name | `Dova Stash` |
-| Version | the current version, from `CMakeLists.txt` |
+| Version | `1.0.0` |
 | Category | **Main Files** |
 | Update to an existing file? | No (first upload) |
 | Remove the previous version? | n/a |
-| Archive name | the GitHub release zip, `DovaStash-x.y.z.zip` |
+| Archive | `DovaStash-1.0.0.zip`, built by `cmake --build --preset plugin-release --target DovaStash_package` into `build/release/` (docs/BUILDING.md, Release) |
 | File description | contents of `nexus-file-description.txt` |
 | Requirements popup | On (it shows the requirements tab at download) |
 | Mod manager download | On |
 
-**Archive layout.** It must map onto `Data/`. Don't wrap it in an extra top-level folder.
+**Archive layout.** `SKSE/` and `Interface/` at the top, with no wrapping folder, so it maps onto `Data/`
+(`src/plugin/cmake/Package.cmake`):
 
 ```
 Interface/DovaStash/logo.dds
-SKSE/Plugins/DovaStash.dll
-SKSE/Plugins/DovaStash.ini.default             (src/plugin's; the plugin creates DovaStash.ini from it)
+SKSE/Plugins/DovaStash.dll, DovaStash.pdb
+SKSE/Plugins/DovaStash.ini.default             (the plugin creates DovaStash.ini from it on the first start)
 SKSE/Plugins/DovaStash/Categories/00_Default.json
 SKSE/Plugins/DovaStash/SelfSorting/00_Default.json
-SKSE/Plugins/DovaStash/Templates/Vanilla/*.json        (10 files)
+SKSE/Plugins/DovaStash/Templates/Vanilla/*.json        (10 files: 7 vanilla and Dragonborn, 3 Hearthfire)
 SKSE/Plugins/DovaStash/Templates/CreationClub/*.json   (9 files)
 SKSE/Plugins/DovaStash/Templates/Mods/*.json           (13 files)
-Tools/DovaStashEditor.exe, Tools/DovaStashEditor.com   (the editor build's deploy)
-Tools/DovaStashEditor-UserGuide.pdf                   (presskit/guide)
-LICENSE                                         (optional, but good practice for GPL)
 ```
 
-Everything under `dist/Data` goes in as it is (the build's deploy mirrors it). Ship this one file only: no
-debug-symbols or optional category downloads. The OCF category set stays
-in the repository (`dist/Optional/OCF/`) for anyone who asks.
+The Dova Stash Editor is not part of this release: the zip has no `Tools/` folder, and no text or image of the
+page mentions it. The OCF category set stays in the repository (`dist/Optional/OCF/`) for anyone who asks; it is
+not uploaded.
 
 ## 6. Images
 

@@ -2,6 +2,7 @@
 <html><head><meta charset="utf-8"><title>templates</title>
 <link rel="stylesheet" href="style.css">
 <script src="common.js"></script>
+<script src="data.js"></script>
 <style>
   .abs { position: absolute; }
   svg.lines { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -44,7 +45,7 @@
 
   <div class="abs card">
     <h2>Breezehome</h2>
-    <div class="meta">Whiterun &middot; 13 sorted containers</div>
+    <div class="meta" id="meta"></div>
     <ul>
       <li>Weapons <i>loft cupboard</i></li>
       <li>Armor <i>housecarl&rsquo;s dresser</i></li>
@@ -58,6 +59,9 @@
   <div class="abs" id="home" style="left: 972px; top: 474px; width: 676px; height: 410px;"></div>
 </div>
 <script>
+  // the counts come from the shipped Breezehome template (data.js)
+  var B = DS_DATA.templates.filter(function (t) { return t.name === "Breezehome"; })[0];
+  document.getElementById("meta").textContent = "Whiterun · " + B.sorted + " containers · " + B.displays + " displays";
   var C = ["Weapons", "Armor", "Alchemy", "Books", "Food", "Misc"];
   var h = document.getElementById("home");
   h.style.display = "grid";

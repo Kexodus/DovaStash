@@ -7,7 +7,7 @@ endif()
 
 project(
 	DovaStash
-	VERSION 0.2.4
+	VERSION 1.0.0
 	DESCRIPTION "Auto-sorting loot storage for any Skyrim player home"
 	LANGUAGES CXX
 )
