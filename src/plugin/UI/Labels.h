@@ -43,7 +43,8 @@ namespace dova::ui
 	inline constexpr std::string_view kConfirmRemoveArea = "Remove {} from {}?\nIts containers stay in the setup but are no longer used. No items are moved.";
 	// Hotkey menu entries both in-world UIs show (UIExtensions lists and message boxes) word the same.
 	inline constexpr std::string_view kMakeMasterSetup = "Make {} the master";  // the setup prompt; the container's name
-	inline constexpr auto             kCategoriesEntry = "Categories...";       // a container's category picker
+	inline constexpr auto             kCategoriesEntry = "Categories...";          // a container's category picker
+	inline constexpr auto             kContainerSetupEntry = "Container setup...";  // rare/destructive container setup sub-menu
 	// A category group's state in a container's picker (the hotkey list and the panel's tree): all of it, some, none.
 	inline constexpr std::string_view kMarkAll = "[x]";
 	inline constexpr std::string_view kMarkSome = "[~]";
@@ -90,29 +91,6 @@ namespace dova::ui
 	// The same for the master of the area `a_area` (kConfirmMakeAreaMaster, kConfirmMakeAreaMasterForgets).
 	[[nodiscard]] std::string MakeAreaMasterQuestion(std::string_view a_name, std::string_view a_area, bool a_forgetsSetup);
 
-	// One entry of a hotkey menu (UIExtensions list or message box).
-	struct MenuEntry
-	{
-		std::string           text;
-		std::function<void()> action;
-	};
-	// What a container's hotkey menu does that differs between the two UIs.
-	struct ContainerMenuHooks
-	{
-		std::string           categoriesText;  // the first entry ("Categories...", with a summary in the lists)
-		std::function<void()> openCategories;
-		std::function<void()> rename;       // null: no Rename... entry (no text box)
-		std::function<void()> openLearned;  // the container's learned items
-		std::function<void()> openPanel;    // null: the panel is not loaded
-		// Asks `question`; Yes runs the action, No goes back to this container's menu.
-		std::function<void(std::string, std::function<void()>)> confirm;
-		std::function<void()> back;  // this container's menu again (No on Sell now / Buy back)
-	};
-	// A container's hotkey menu, the same order in both UIs (DESIGN §10.3), everyday entries first and the ones that
-	// ask last: Categories..., Open, the sell entries, Rename... / Restore original name, Learned items (N)...,
-	// Clear categories..., Ignore / Stop ignoring, Make sell chest... / Stop selling from it, Remove...,
-	// Make master..., Open panel.... Optional entries show only when they apply. Main thread.
-	[[nodiscard]] std::vector<MenuEntry> ContainerMenuEntries(home::Home& a_home, RE::TESObjectREFR* a_container, const ContainerMenuHooks& a_hooks);
 	// A template's author for the setup prompt ("unknown" when the file names none).
 	[[nodiscard]] inline std::string AuthorOf(const core::Layout& a_layout) { return a_layout.author.empty() ? std::string("unknown") : a_layout.author; }
 

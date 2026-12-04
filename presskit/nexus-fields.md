@@ -109,7 +109,7 @@ You may re-upload, modify, translate, port and include it in other works, provid
 - your version is also licensed GPL-3.0-or-later,
 - you provide the complete corresponding source code (or a link to it) with any binary you distribute,
 - you keep the copyright and license notices and credit the original author.
-Source code: {SOURCE_URL}
+Source code: https://github.com/Kexodus/DovaStash
 The vendored SKSE Menu Framework API header (QTR-Modding) is LGPL-2.1; the QuickLoot IE API header is MIT.
 Templates and category files you make yourself are your own work and you may license them however you like.
 ```

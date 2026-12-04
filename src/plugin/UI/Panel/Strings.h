@@ -36,7 +36,8 @@ namespace dova::ui::panel::text
 {
 	// Window / section. Four pages, in menu order: the current home's two, then the global ones.
 	// - This home: the stash window's page (tabs Actions, Containers, Learned, Keep rules, Template; the Template
-	//   tab ends with All templates, the catalogue of every loaded template; outside a home, that catalogue).
+	//   tab and the setup page cover this home's templates only; outside a home, All templates, the catalogue of
+	//   every loaded template).
 	// - Displays: the home's racks, mannequins, plaques and cases; a mannequin's set picker searches every armor
 	//   set in the load order.
 	// - Settings: every INI setting, then the default keep rules.
@@ -114,7 +115,7 @@ namespace dova::ui::panel::text
 	inline constexpr auto kTabContainers = "Containers";
 	inline constexpr auto kTabLearned = "Learned";
 	inline constexpr auto kTabKeep = "Keep rules";
-	inline constexpr auto kTabTemplate = "Template";
+	inline constexpr auto kTabSetup = "Setup";
 
 	// Actions tab
 	inline constexpr auto             kSortHeader = "Sort";
@@ -134,10 +135,7 @@ namespace dova::ui::panel::text
 	inline constexpr std::string_view kNodeCount = "{} ({})";  // name, count
 	inline constexpr auto             kRetrieve = "Retrieve";
 	inline constexpr auto             kRetrieveTip = "Moves these items from the containers to you.";
-	inline constexpr auto             kActionsTemplates = "Templates";
-	inline constexpr auto             kOpenTemplateTab = "Use or save a template";
-	inline constexpr auto             kOpenTemplateTabTip = "Opens the Template tab: the templates for this home, and saving this setup as one.";
-	// Templates: the Template tab and the setup page draw the same list.
+	// Templates: the Setup tab and the setup page draw the same list.
 	inline constexpr auto             kNoTemplate = "No template fits this home.";
 	inline constexpr auto             kTemplatesTip = "Every template made for this home whose plugins are loaded, the one offered first on top, then the ones you removed from this home.";
 	inline constexpr auto             kTemplateBest = "(offered first)";
@@ -282,8 +280,8 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kStaleNotLoaded = "not loaded (plugin missing?)";
 
 	// Keep rules (this home's tab, and the defaults on the Settings page)
-	inline constexpr auto             kKeepIntro = "Keep rules decide what Deposit leaves in your inventory. Quest items and non-playable items are always kept. A quota marked Restock also tops you up to its number from the containers.";
-	inline constexpr auto             kKeepNoBlock = "This home uses the default keep rules only. Saving gives it its own.";
+	inline constexpr auto             kKeepIntro = "Keep rules decide what Deposit leaves in your inventory. What you wear, what you favorited, quest items and non-playable items are always kept. A quota marked Restock also tops you up to its number from the containers.";
+	inline constexpr auto             kKeepNoBlock = "This home has no keep rules of its own: only the defaults below apply. Add a rule and Save to give it its own.";
 	inline constexpr auto             kKeepInherit = "Also apply the default keep rules";
 	inline constexpr auto             kKeepInheritTip = "Keeps what the defaults keep, plus this home's rules. Off: only this home's rules.";
 	inline constexpr auto             kKeepAlways = "Always keep";
@@ -291,10 +289,8 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kKeepQuotas = "Quotas";
 	inline constexpr auto             kKeepQuotasTip = "Keeps up to N items of a category on you; Deposit takes the rest.";
 	inline constexpr auto             kKeepAddHint = "or type a selector";
-	inline constexpr auto             kKeepAddTip = "Adds what you type: a rule (equipped, favorited, quest), a category id or Plugin.esm|0x000ABC. Enter adds it.";
+	inline constexpr auto             kKeepAddTip = "Adds what you type: a category id or Plugin.esm|0x000ABC. Enter adds it.";
 	inline constexpr auto             kKeepPickCategory = "Add category";
-	inline constexpr auto             kKeepPickRule = "Add rule";
-	inline constexpr auto             kKeepPickRuleTip = "Adds a rule: what you wear, what you favorited, or quest items.";
 	inline constexpr auto             kKeepPickCategoryTip = "Adds every item of a category.";
 	inline constexpr auto             kKeepRuleEquipped = "Equipped";
 	inline constexpr auto             kKeepRuleFavorited = "Favorited";
@@ -322,14 +318,14 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kConfirmKeepGlobal = "Remove this home's keep rules and use only the defaults? No items are moved.";
 	inline constexpr auto             kKeepGlobalHeader = "Default keep rules";
 	inline constexpr auto             kKeepGlobalWhere = "Edit them under Dova Stash > Settings.";
-	inline constexpr auto             kKeepGlobalIntro = "What Deposit leaves in your inventory in every home. A home's own keep rules add to these.";
+	inline constexpr auto             kKeepGlobalIntro = "What Deposit leaves in your inventory in every home. A home with keep rules of its own checks those first, then these, unless it unticks Also apply the default keep rules. What you wear, what you favorited and quest items are always kept.";
 	inline constexpr auto             kNoCategory = "(none)";
 	inline constexpr std::string_view kKeywordsAny = "keywords: {}";
 	inline constexpr std::string_view kFormsCount = "{} forms";
 	inline constexpr std::string_view kFormCount = "{} form";
 	inline constexpr std::string_view kQuotaLine = "{} x {}{}";  // quota, category, kRestockMark or ""
 
-	// Template tab: Templates (above), Save as template, then All templates (below, collapsed)
+	// Template tab: Templates (above), then Save as template
 	inline constexpr auto             kTemplateTabIntro = "Use a template for this home, or save this setup as one to bring back after a reset or to share.";
 	inline constexpr auto             kSaveTemplateHeader = "Save as template";
 	inline constexpr auto             kSaveTemplateTip = "Saves this home's setup as a template, to bring back after a reset or to share. The hotkey's Save as template... does the same.";
@@ -365,12 +361,15 @@ namespace dova::ui::panel::text
 	inline constexpr auto kSetKeyClearTip = "Turns the gamepad hotkey off.";
 	inline constexpr std::string_view kSetKeyClash = "{} is also {}.";  // key, the game control it also has ("E is also Activate.")
 	inline constexpr auto kSetMenusHeader = "Menus";
+	inline constexpr auto kSetTabGeneral = "General";
+	inline constexpr auto kSetTabHud = "HUD & Integrations";
+	inline constexpr auto kSetTabKeep = "Default keep rules";
+	inline constexpr auto kSetTabTroubleshoot = "Troubleshooting";
 	inline constexpr auto kSetMode = "What the hotkey opens";
-	inline constexpr auto kSetModeTip = "Chooses the hotkey's menus. Auto: UIExtensions' lists when it is installed (any skin), else the game's message boxes.";
-	inline constexpr auto kSetModeAuto = "Auto";
+	inline constexpr auto kSetModeTip = "Chooses the hotkey's menus. Auto uses UIExtensions lists when installed (any skin), else native message boxes.";
+	inline constexpr auto kSetModeAuto = "Auto (UIExtensions / Message boxes)";
 	inline constexpr auto kSetModeMessageBoxes = "Message boxes";
 	inline constexpr auto kSetModePanel = "SKSE Menu Framework window";
-	inline constexpr auto kSetModeLists = "UIExtensions lists";
 	inline constexpr auto kSetCenter = "Open the lists in the middle of the screen";
 	inline constexpr auto kSetCenterTip = "Moves UIExtensions' lists and the rename box to the middle of the screen, whatever your skin does.";
 	inline constexpr auto kSetNoUIExtensions = "UIExtensions is not installed.";
@@ -380,10 +379,13 @@ namespace dova::ui::panel::text
 	inline constexpr auto kSetSortOnArrivalTip = "Moves anything you put into the master to its container about half a second later, even with the menu still open.";
 	inline constexpr auto kSetSortOnClose = "Sort the master when it closes";
 	inline constexpr auto kSetSortOnCloseTip = "Sorts whatever is left in the master when you close its menu.";
-	inline constexpr auto kSetFillDisplays = "Put gear on the home's displays";
+	inline constexpr auto kSetFillDisplays = "Put gear on displays";
+	inline constexpr auto kSetFillAll = "All displays";
+	inline constexpr auto kSetFillUniques = "Uniques only";
+	inline constexpr auto kSetFillOff = "Off";
 	inline constexpr auto kSetRestock = "Restock after Deposit";
 	inline constexpr auto kSetRestockTip = "Tops you up from the home's containers to every keep quota marked Restock after a Deposit, never more. Without such a quota nothing happens.";
-	inline constexpr auto kSetFillDisplaysTip = "Makes Deposit and Sort all fill the displays you use (racks, mannequins, bookshelves, plaques) with your best gear and books, one of each. Nothing is taken off a display.";
+	inline constexpr auto kSetFillDisplaysTip = "Makes Deposit and Sort all fill the displays you use with your best gear and books, one of each. Uniques only: just the plaques and cases made for one item (masks, claws, Elder Scrolls); racks, mannequins and bookshelves stay as you dress them. A home can choose its own on the Displays page. Nothing is taken off a display.";
 	inline constexpr auto kSetLearningHeader = "Learning";
 	inline constexpr auto kSetLearn = "Learn where you put things by hand";
 	inline constexpr auto kSetLearnTip = "Sends an item you put into a container yourself to that container from then on. A variant (enchanted, for example) counts as the item it is made from.";
@@ -461,8 +463,7 @@ namespace dova::ui::panel::text
 	inline constexpr auto kSetResetTip = "Puts every setting above back to its default; your hotkeys and keep rules stay.";
 	inline constexpr auto kSetConfirmReset = "Reset every setting above to its default? Your hotkeys and the default keep rules are kept. No items are moved.";
 
-	// All templates: the catalogue at the end of the Template tab and of the setup page (This home); outside a home,
-	// This home shows the Templates header with kTemplatesNoHome, then the catalogue open.
+	// All templates: the catalogue This home shows outside a home, after the Templates header with kTemplatesNoHome.
 	inline constexpr auto             kTemplatesNoHome = "Go into a player home to use a template there or save its setup.";
 	inline constexpr auto             kAllTemplates = "All templates";
 	inline constexpr auto             kAllTemplatesTip = "Every template loaded from Data/SKSE/Plugins/DovaStash/Templates/. A template is offered in its home when its required plugins are loaded; one someone made comes before a (draft).";
@@ -475,11 +476,7 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kOk = "ok";
 	inline constexpr auto             kStatusOkTip = "Its plugins are loaded: it is offered in its home.";
 	inline constexpr auto             kMissingTip = "Not offered: these plugins are not loaded.";
-	inline constexpr auto             kStatusInUse = "in use";
-	inline constexpr auto             kStatusRemoved = "removed from this home";
 	inline constexpr auto             kStatusInUseTip = "This home's setup is based on it.";
-	inline constexpr auto             kStatusFits = "fits this home";
-	inline constexpr auto             kStatusFitsTip = "Offered in the home you are in: Use it under Templates.";
 	inline constexpr auto             kOnlyInstalled = "Only installed homes";
 	inline constexpr auto             kOnlyInstalledTip = "Hides templates for homes whose mods are not loaded.";
 	inline constexpr auto             kTemplatesNoneInstalled = "No template for a home you have installed.";
@@ -544,6 +541,11 @@ namespace dova::ui::panel::text
 	// Displays page (DESIGN §8.4, §10.1; UI/Panel/DisplaysPage.cpp)
 	inline constexpr auto             kDispIntro = "The displays Dova Stash recognizes in this home. Used ones get your best gear, one of each, from Deposit, Sort all and Fill now. Nothing is taken off a display.";
 	inline constexpr auto             kDispNotInHome = "Go to one of your homes to see its displays.";
+	inline constexpr auto             kDispFillMode = "Fill here";
+	inline constexpr std::string_view kDispFillModeSettings = "As in Settings ({})";  // the settings' choice, kSetFill*
+	inline constexpr auto             kDispFillModeTip = "Which displays Deposit, Sort all and Fill now fill in this home. Uniques only: just the plaques and cases made for one item; racks, mannequins and bookshelves stay as you dress them. Saved in this home's setup.";
+	inline constexpr auto             kDispFillUniquesNote = "Only plaques and cases are filled here.";
+	inline constexpr auto             kDispFillOffNote = "No displays are filled here.";
 	inline constexpr auto             kDispBroken = "This home's setup file is broken (see DovaStash.log).";
 	inline constexpr auto             kDispNone = "No displays found here.";
 	inline constexpr auto             kDispNoMatch = "No display matches.";

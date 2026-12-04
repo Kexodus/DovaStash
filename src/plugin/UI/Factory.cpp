@@ -48,7 +48,7 @@ namespace dova::ui
 			break;
 		default:  // 0 auto, 3 UIExtensions
 			if (uiext::IsInstalled()) {
-				uis.world = std::make_shared<ListUI>(uis.editor, messageBoxes);
+				uis.world = std::make_shared<ListUI>(panel, messageBoxes);
 				logger::info("UI: in-world menus are UIExtensions list menus");
 			} else {
 				uis.world = messageBoxes;

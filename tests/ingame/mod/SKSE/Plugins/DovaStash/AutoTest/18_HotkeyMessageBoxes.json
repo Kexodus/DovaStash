@@ -72,7 +72,7 @@
         {"do": "require", "enabled": "Skyrim.esm|0x0010EB84", "why": "the alchemy corner chest comes with Breezehome's alchemy laboratory"},
         {"do": "setCategories", "ref": "Skyrim.esm|0x0010EB84", "categories": ["weapons.*"]},
         {"do": "hotkey", "target": "Skyrim.esm|0x0010EB84"},
-        {"check": "menuEntries", "order": ["Categories...", "Open ", "Rename...", "Clear categories...", "Ignore", "More...", "Cancel"], "body": "Dova Stash: ", "within": 5},
+        {"check": "menuEntries", "order": ["Categories...", "Open ", "Container setup...", "Open panel...", "Cancel"], "body": "Dova Stash: ", "within": 5},
         {"do": "choose", "entry": "Categories..."},
         {"check": "menuEntries", "contains": ["[x] Weapons...", "More..."], "body": ": Categories"},
         {"do": "choose", "entry": "More..."},
@@ -87,13 +87,13 @@
         {"do": "choose", "entry": "Back"},
         {"check": "menuEntries", "contains": ["[x] Weapons..."], "body": "(page 1/2)", "within": 5},
         {"do": "choose", "entry": "Back"},
-        {"check": "menuEntries", "contains": ["Categories...", "More..."], "within": 5},
-        {"do": "choose", "entry": "More..."},
-        {"check": "menuEntries", "order": ["Make sell chest...", "Remove...", "Make master...", "Open panel...", "Back", "Cancel"], "within": 5},
+        {"check": "menuEntries", "contains": ["Categories...", "Container setup..."], "within": 5},
+        {"do": "choose", "entry": "Container setup..."},
+        {"check": "menuEntries", "contains": ["Make master..."], "body": ": Setup", "within": 5},
         {"do": "choose", "entry": "Make master..."},
         {"check": "menuEntries", "eq": ["Yes", "No"], "body": "Its categories and learned items are forgotten"},
         {"do": "choose", "entry": "No"},
-        {"check": "menuEntries", "contains": ["Categories..."], "within": 5},
+        {"check": "menuEntries", "contains": ["Make master..."], "body": ": Setup", "within": 5},
         {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x0010EB84"}},
         {"do": "choose", "index": -1},
         {"check": "noErrors"}
@@ -212,7 +212,7 @@
         },
         {
           "do": "choose",
-          "entry": "More..."
+          "entry": "Container setup..."
         },
         {
           "check": "menuEntries",
@@ -241,7 +241,7 @@
         {
           "check": "menuEntries",
           "contains": [
-            "Categories..."
+            "Make sell chest..."
           ],
           "within": 5
         },
@@ -252,10 +252,6 @@
             "ref": "Skyrim.esm|0x0010EB84",
             "sell": true
           }
-        },
-        {
-          "do": "choose",
-          "entry": "More..."
         },
         {
           "do": "choose",
@@ -296,13 +292,13 @@
           "check": "menuEntries",
           "contains": [
             "Categories...",
-            "More..."
+            "Container setup..."
           ],
           "within": 5
         },
         {
           "do": "choose",
-          "entry": "More..."
+          "entry": "Container setup..."
         },
         {
           "do": "choose",
@@ -323,7 +319,7 @@
         {
           "check": "menuEntries",
           "contains": [
-            "Categories..."
+            "Remove..."
           ],
           "within": 5
         },
@@ -333,10 +329,6 @@
           "contains": {
             "ref": "Skyrim.esm|0x0010EB84"
           }
-        },
-        {
-          "do": "choose",
-          "entry": "More..."
         },
         {
           "do": "choose",

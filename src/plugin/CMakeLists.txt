@@ -84,6 +84,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Input/InputHandler.h
 	Input/InputHandler.cpp
 	UI/IStashUI.h
+	UI/WorldMenus.h
+	UI/WorldMenus.cpp
 	UI/MessageBox.h
 	UI/MessageBox.cpp
 	UI/MessageBoxUI.h
@@ -97,6 +99,10 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/Panel/Widgets.h
 	UI/Panel/PanelModel.h
 	UI/Panel/PanelModel.cpp
+	UI/Panel/PanelInternal.h
+	UI/Panel/PanelHome.cpp
+	UI/Panel/PanelSettings.cpp
+	UI/Panel/PanelAbout.cpp
 	UI/Panel/PanelRender.h
 	UI/Panel/PanelRender.cpp
 	UI/Panel/ArmorSetsModel.h
@@ -199,7 +205,10 @@ endif()
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${DOVASTASH_PLUGIN_SOURCES})
 
 # ---- Deploy into the MO2 mod folder ------------------------------------------------------------
-option(DOVASTASH_DEPLOY "Copy DovaStash.dll/.pdb and dist data into DOVASTASH_DEPLOY_DIR after build" ON)
+option(DOVASTASH_DEPLOY "Copy DovaStash.dll/.pdb and dist data into DOVASTASH_DEPLOY_DIR after build" ${DOVASTASH_DEPLOY_DEFAULT})
+if(NOT DOVASTASH_DEPLOY AND NOT DOVASTASH_DEPLOY_DEFAULT)
+	message(STATUS "Deploy off: linked git worktree (-DDOVASTASH_DEPLOY=ON deploys from here)")
+endif()
 # The environment variable DOVASTASH_DEPLOY_DIR names the mod folder on another machine; the default is the
 # developer's MO2 instance.
 if(DEFINED ENV{DOVASTASH_DEPLOY_DIR})
