@@ -667,6 +667,7 @@ namespace dova::editor::home
 				DoorLink   link{ r.key, *r.teleportDoor, std::nullopt, {}, false };
 				const auto it = cells.find(*r.teleportDoor);
 				const auto* dest = it != cells.end() ? a_lo.FindCell(it->second) : nullptr;
+				link.destinationWorld = dest ? dest->world : std::nullopt;
 				if (!dest) {
 					link.destinationLabel = "(other side not in the loaded plugins)";
 				} else if (dest->worldPersistent && dest->world && r.teleportPosition) {

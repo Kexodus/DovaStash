@@ -65,7 +65,7 @@ namespace dova
 				DOVA_BOOL("Sorting", "bLearn", sorting.learn),
 				DOVA_INT("Sorting", "iSuggestCategoryAfter", sorting.suggestCategoryAfter),
 				DOVA_INT("Sorting", "iLearnUndoSeconds", sorting.learnUndoSeconds),
-				DOVA_BOOL("Sorting", "bFillDisplays", sorting.fillDisplays),
+				DOVA_INT("Sorting", "iFillDisplays", sorting.fillDisplays),
 				DOVA_BOOL("Sorting", "bRestockAfterDeposit", sorting.restockAfterDeposit),
 				DOVA_INT("Sorting", "iCraftingSupply", sorting.craftingSupply),
 				DOVA_BOOL("Sorting", "bCraftingSupplyGear", sorting.craftingSupplyGear),
@@ -116,6 +116,10 @@ namespace dova
 		if (v.ui.mode < 0 || v.ui.mode > 3) {
 			logger::warn("Settings: iMode={} is not 0-3, using default {}", v.ui.mode, def.ui.mode);
 			v.ui.mode = def.ui.mode;
+		}
+		if (v.sorting.fillDisplays < 0 || v.sorting.fillDisplays > 2) {
+			logger::warn("Settings: iFillDisplays={} is not 0-2, using default {}", v.sorting.fillDisplays, def.sorting.fillDisplays);
+			v.sorting.fillDisplays = def.sorting.fillDisplays;
 		}
 		if (v.sorting.craftingSupply < 0 || v.sorting.craftingSupply > 3) {
 			logger::warn("Settings: iCraftingSupply={} is not 0-3, using default {}", v.sorting.craftingSupply, def.sorting.craftingSupply);
@@ -182,6 +186,11 @@ namespace dova
 			values.sorting.craftingSupply = static_cast<std::int32_t>(core::crafting::SupplySetting::Off);
 			logger::info("Settings: bCraftingSupply=false (older INI) -> iCraftingSupply=1 (off)");
 		}
+		// Before iFillDisplays there was bFillDisplays (on by default): its "false" still means off.
+		if (!ini.GetValue("Sorting", "iFillDisplays") && !ini.GetBoolValue("Sorting", "bFillDisplays", true)) {
+			values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFill::Off);
+			logger::info("Settings: bFillDisplays=false (older INI) -> iFillDisplays=0 (off)");
+		}
 		Validate(values);
 		_v.store(std::make_shared<const Values>(values));
 		Log("Settings");
@@ -203,6 +212,7 @@ namespace dova
 			ini.SetValue(key.section, key.name, key.write(current).c_str());
 		}
 		ini.Delete("Sorting", "bCraftingSupply");  // replaced by iCraftingSupply (read once by Load)
+		ini.Delete("Sorting", "bFillDisplays");    // replaced by iFillDisplays (read once by Load)
 		const auto rc = ini.SaveFile(path.string().c_str());
 		if (rc < 0) {
 			logger::error("Settings: could not write {} (code {})", kPath, static_cast<int>(rc));

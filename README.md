@@ -19,7 +19,8 @@ No ESP is needed.
 - **Fills your displays:** turn a weapon rack, mannequin, bookshelf or item plaque (dragon priest masks, claws,
   Elder Scrolls) on with the hotkey, pick the weapon, armor or book categories it takes, and Deposit puts your
   best matching gear and books on it, as if placed by hand. A bookshelf gets as many books as it holds, never
-  more. Works in any home.
+  more. Works in any home. *Uniques only* (in Settings, or per home on the Displays page) fills just the plaques
+  and cases made for one item and leaves the racks and mannequins to you.
 - **Dresses your mannequins:** each wears your best matching armor set, or one you pick from a searchable
   index of every set in your load order, modded sets included.
 - **Restocks you:** mark a keep quota *Restock* ("10 health potions", "50 steel arrows") and every Deposit
@@ -60,7 +61,7 @@ No ESP is needed.
 - **Requires** SKSE and Address Library for SKSE Plugins (VR: SKSEVR and VR Address Library). Optional: SKSE Menu
   Framework (settings page and panel), UIExtensions (in-world lists), QuickLoot IE.
 - Install with your mod manager and launch through SKSE. There is no ESP, so it takes no load order slot.
-- Walk into a home with a template and it is set up. Anywhere else, look at a large chest, press **K** and make
+- Walk into a home with a template and it is set up. Anywhere else, look at the chest nearest the door, press **K** and make
   it the master. Then press **K** and choose **Deposit**.
 - Controller: no button by default; bind one under Settings > Hotkey > Gamepad.
 - Settings: SKSE Menu Framework > Dova Stash > Settings, or `Data/SKSE/Plugins/DovaStash.ini`. Every change

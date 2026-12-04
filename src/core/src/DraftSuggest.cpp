@@ -33,7 +33,10 @@ namespace dova::core
 		  "note": "Scripted bookshelf: it only holds books and hands everything else back." },
 		{ "when": "upgrade", "unlessScripts": ["BYOHDivertItemScript"], "note": "Goes away later (an upgrade or a quest): anything inside would be lost." },
 		{ "when": "owned", "note": "Owned by someone else: taking from it would be stealing." },
-		{ "when": "match", "words": ["display case"], "note": "A display case: it shows what is put in it." }
+		{ "when": "match", "words": ["display case"], "note": "A display case: it shows what is put in it." },
+		// A merchant's chest (a spouse's shop in the player's home: MerchantSpouseBlacksmithChest) restocks without
+		// the respawn flag on its base.
+		{ "when": "match", "words": ["merchant", "vendor"], "note": "A merchant's stock: it restocks, and what you store here can be sold or lost." }
 	],
 
 	"harmlessScripts": ["BYOHDivertItemScript", "defaultsetstagecontainerscript"],
@@ -54,9 +57,13 @@ namespace dova::core
 		"avoid": ["strongbox", "strong box", "sack", "satchel", "knapsack", "backpack", "pack", "barrel", "basket", "urn", "jar", "pot", "pouch", "bag", "bucket", "end table",
 		          "night table", "nightstand", "cupboard", "dresser", "drawer", "wardrobe", "box", "crate", "safe", "case", "cabinet", "shelf",
 		          "bookcase", "bookshelf", "desk", "rack", "font", "pedestal", "planter", "coffin", "altar", "shrine", "display", "mount"],
-		// Size counts up to "fullSize" cubic units (a small chest is about 70000, a large one 230000): beyond that, bigger is not better.
-		"sizeWeight": 1.0, "fullSize": 100000, "wordWeight": 1.5, "avoidWeight": 1.0, "entranceWeight": 1.0, "centralWeight": 0.5,
-		"entranceRange": 1500, "namedPenalty": 3.0
+		// The master is where the player drops everything on coming home: of the chest-like containers ("words"), the one
+		// nearest to the home's entrance (the main cell's door that leads outside). "entranceWeight" is what the nearest
+		// gets over the farthest; a chest-like name counts more than that, an "avoid" name less than a plain one, so a sack
+		// by the door is the master only when the home has nothing better. Size (up to "fullSize" cubic units: a small chest
+		// is about 70000, a large one 230000) and standing in the middle of the containers only settle near ties.
+		"sizeWeight": 0.1, "fullSize": 100000, "wordWeight": 1.5, "avoidWeight": 1.3, "entranceWeight": 1.0, "centralWeight": 0.1,
+		"namedPenalty": 3.0
 	},
 
 	"names": [
@@ -601,7 +608,7 @@ namespace dova::core
 
 		if (const auto it = doc->find("master"); it != doc->end() && it->is_object()) {
 			WarnUnknown(*it,
-				{ "words", "avoid", "sizeWeight", "fullSize", "wordWeight", "avoidWeight", "entranceWeight", "centralWeight", "entranceRange", "namedPenalty" },
+				{ "words", "avoid", "sizeWeight", "fullSize", "wordWeight", "avoidWeight", "entranceWeight", "centralWeight", "namedPenalty" },
 				a_source, "master", a_diags);
 			ReadFloat(*it, "namedPenalty", r.masterNamedPenalty, a_source, "master", a_diags);
 			ReadWordList(*it, "words", r.masterWords, a_source, "master", a_diags);
@@ -612,7 +619,6 @@ namespace dova::core
 			ReadFloat(*it, "avoidWeight", r.masterAvoidWeight, a_source, "master", a_diags);
 			ReadFloat(*it, "entranceWeight", r.masterEntranceWeight, a_source, "master", a_diags);
 			ReadFloat(*it, "centralWeight", r.masterCentralWeight, a_source, "master", a_diags);
-			ReadFloat(*it, "entranceRange", r.masterEntranceRange, a_source, "master", a_diags);
 		}
 
 		if (const auto it = doc->find("names"); it != doc->end() && it->is_array()) {
@@ -911,14 +917,15 @@ namespace dova::core
 			float       score;
 			float       volume;
 			bool        word, avoid;
-			float       entrance;  // distance to the nearest load door, < 0: none
-			std::string door;
+			float       entrance;  // distance to the home's entrance (EntranceDoors), < 0: its cell has no load door
+			std::string door;      // where that door leads
+			bool        outside;   // that door leads outside (or the caller marked it): "the entrance", not just a door
 			bool        named{ false };  // its name says what it holds
 		};
 		std::vector<Candidate> candidates;
 		auto usable = [&](const DraftContainer& c, bool a_mainOnly) {
 			const auto& o = a_objects[c.object];
-			return !c.ignored && !o.appearsLater && !o.removedByUpgrade && !o.ownedByOther && Harmless(o, a_rules) &&
+			return !c.ignored && !o.appearsLater && !o.removedByUpgrade && !o.ownedByOther && !o.respawnFlag && Harmless(o, a_rules) &&
 			       (!a_mainOnly || a_options.mainCell.empty() || o.cell == a_options.mainCell);
 		};
 		bool mainOnly = std::ranges::any_of(plan.containers, [&](const DraftContainer& c) { return usable(c, true); });
@@ -946,6 +953,29 @@ namespace dova::core
 				maxSpread = std::max(maxSpread, std::hypot(o.center[0] - centroid[0], o.center[1] - centroid[1]));
 			}
 		}
+		// A cell's entrance: the doors the caller marked as the main entrance, else the ones that lead outside, else every
+		// load door (a cellar's stairs up: the way the player comes in). Several: the nearest counts.
+		std::map<std::string, std::vector<const DraftObject*>, std::less<>> entrances;
+		auto entranceDoors = [&](const std::string& a_cell) -> const std::vector<const DraftObject*>& {
+			const auto [it, added] = entrances.try_emplace(a_cell);
+			if (added) {
+				int level = 0;
+				for (const auto& d : a_objects) {
+					if (d.kind != Kind::Door || d.cell != a_cell) {
+						continue;
+					}
+					const int rank = d.mainEntrance ? 2 : d.exteriorDoor ? 1 : 0;
+					if (rank > level) {
+						it->second.clear();
+						level = rank;
+					}
+					if (rank == level) {
+						it->second.push_back(&d);
+					}
+				}
+			}
+			return it->second;
+		};
 		const float fullSize = std::max(a_rules.masterFullSize, 1.0f);
 		for (std::size_t ci = 0; ci < plan.containers.size(); ++ci) {
 			const auto& c = plan.containers[ci];
@@ -955,25 +985,17 @@ namespace dova::core
 			const auto& o = a_objects[c.object];
 			const auto& tokens = views[ci].combined;
 			Candidate   cand{ c.object, 0.0f, std::max(o.size[0], 1.0f) * std::max(o.size[1], 1.0f) * std::max(o.size[2], 1.0f), AnyWords(tokens, a_rules.masterWords),
-				  AnyWords(tokens, a_rules.masterAvoid), -1.0f, {} };
-			for (const auto& d : a_objects) {
-				if (d.kind == Kind::Door && d.cell == o.cell) {
-					float dist = Distance(o, d);
-					if (d.exteriorDoor) {
-						dist *= 0.8f;  // the front door counts a little more than a cellar door
-					}
-					if (cand.entrance < 0.0f || dist < cand.entrance) {
-						cand.entrance = dist;
-						cand.door = d.leadsTo;
-					}
+				  AnyWords(tokens, a_rules.masterAvoid), -1.0f, {}, false };
+			for (const auto* d : entranceDoors(o.cell)) {
+				if (const float dist = Distance(o, *d); cand.entrance < 0.0f || dist < cand.entrance) {
+					cand.entrance = dist;
+					cand.door = d->leadsTo;
+					cand.outside = d->mainEntrance || d->exteriorDoor;
 				}
 			}
 			// Size up to a usual chest's: one oversized shelf or urn must not win on volume alone.
 			cand.score = a_rules.masterSizeWeight * std::min(cand.volume / fullSize, 1.0f) + (cand.word ? a_rules.masterWordWeight : 0.0f) -
 			             (cand.avoid ? a_rules.masterAvoidWeight : 0.0f);
-			if (cand.entrance >= 0.0f) {
-				cand.score += a_rules.masterEntranceWeight * std::max(0.0f, 1.0f - cand.entrance / std::max(a_rules.masterEntranceRange, 1.0f));
-			}
 			cand.score += a_rules.masterCentralWeight * (1.0f - std::min(std::hypot(o.center[0] - centroid[0], o.center[1] - centroid[1]) / maxSpread, 1.0f));
 			// Named for what it holds ("Soul Gems", "Firewood", "Dragonpriest Masks"): the master only when nothing else is usable.
 			cand.named = labelled[ci];
@@ -981,6 +1003,16 @@ namespace dova::core
 				cand.score -= a_rules.masterNamedPenalty;
 			}
 			candidates.push_back(std::move(cand));
+		}
+		// Nearest to the entrance: the nearest candidate gets the whole weight over the farthest, whatever the home's size.
+		float farthest = 0.0f;
+		for (const auto& cand : candidates) {
+			farthest = std::max(farthest, cand.entrance);
+		}
+		for (auto& cand : candidates) {
+			if (cand.entrance >= 0.0f && farthest > 0.0f) {
+				cand.score += a_rules.masterEntranceWeight * (1.0f - cand.entrance / farthest);
+			}
 		}
 		std::ranges::stable_sort(candidates, [](const Candidate& a, const Candidate& b) { return a.score > b.score; });
 		if (!candidates.empty()) {
@@ -990,7 +1022,14 @@ namespace dova::core
 			std::vector<std::string> parts;
 			parts.push_back(std::format("{:.1f} x {:.1f} x {:.1f} m{}", o.size[0] / 70.0f, o.size[1] / 70.0f, o.size[2] / 70.0f, best.volume * 2.0f >= fullSize ? "" : ", small"));  // metres, as DraftMetres
 			if (best.entrance >= 0.0f) {
-				parts.push_back(std::format("{} from the door{}", DraftMetres(best.entrance), best.door.empty() ? std::string{} : " to " + best.door));
+				// "the nearest to it" only among those of its kind: a chest beats a nearer end table.
+				const bool nearest = std::ranges::none_of(candidates, [&](const Candidate& c) {
+					return c.object != best.object && c.entrance >= 0.0f && c.entrance < best.entrance && c.word == best.word && c.avoid == best.avoid && c.named == best.named;
+				});
+				const auto kind = best.word ? "chest" : "container";
+				parts.push_back(std::format("{} from {}{}{}", DraftMetres(best.entrance), best.outside ? "the entrance" : "the door",
+					best.door.empty() ? std::string{} : best.outside ? " (the door to " + best.door + ")" : " to " + best.door,
+					candidates.size() > 1 && nearest ? std::format(", the nearest {} to it", kind) : std::string{}));
 			}
 			// Size and door first, the name last: a "though ..." clause needs a main clause before it.
 			if (best.word) {

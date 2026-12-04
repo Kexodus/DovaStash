@@ -82,10 +82,11 @@ namespace dova::editor::ui
 	// Win32 + Direct3D 11 + Dear ImGui host (Window.cpp). Returns the process exit code.
 	int RunGui(const WorkspaceOptions& a_options, const GuiOptions& a_gui);
 
-	// Colours (Preview.cpp): a category pattern's colour (one hue per top-level group, each subcategory turned round it
-	// by its place among its siblings, darker and lighter by turns), RGBA8 as ImGui packs it (IM_COL32).
+	// Colours (Preview.cpp): a category pattern's colour, one of its own per category and kept apart from every other
+	// ("armor.*" is the group's; an id without one takes its parent's), RGBA8 as ImGui packs it (IM_COL32).
 	[[nodiscard]] std::uint32_t CategoryColour(std::string_view a_pattern);
-	// The category ids CategoryColour orders siblings by (EditorApp::LoadCategories gives the loaded set's).
+	// Gives the loaded set's ids that are not shipped ones a colour too (EditorApp::LoadCategories); the colours given
+	// before stay.
 	void SetCategoryIds(std::vector<std::string> a_ids);
 
 	class EditorApp

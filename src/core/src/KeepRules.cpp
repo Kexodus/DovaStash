@@ -11,7 +11,7 @@ namespace dova::core
 	KeepConfig DefaultKeepConfig()
 	{
 		KeepConfig cfg;
-		cfg.always = { "equipped", "favorited", "quest", kGoldForm.ToString(), kLockpickForm.ToString(), kTorchForm.ToString() };
+		cfg.always = { kGoldForm.ToString(), kLockpickForm.ToString(), kTorchForm.ToString() };
 		return cfg;
 	}
 

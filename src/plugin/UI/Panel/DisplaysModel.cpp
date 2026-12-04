@@ -3,6 +3,7 @@
 #include "Events/EventSinks.h"
 #include "Game/ArmorIndex.h"
 #include "Game/FormUtil.h"
+#include "Settings.h"
 #include "UI/DisplayMenu.h"
 #include "UI/Labels.h"
 #include "UI/Panel/Strings.h"
@@ -184,6 +185,10 @@ namespace dova::ui::panel
 		snap->multiCell = home->MultiCell();
 		snap->cellId = home->cellId;
 		snap->homeName = home->name;
+		snap->globalFill = Settings::GetSingleton().GetSorting().FillMode();
+		if (home->layout) {
+			snap->homeFill = home->layout->fillDisplays;
+		}
 		if (const auto* area = snap->multiCell ? home->HereArea() : nullptr) {
 			snap->hereArea = area->name;
 		}

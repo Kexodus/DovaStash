@@ -54,7 +54,10 @@ add_dependencies(DovaStashEditor DovaStashEditorConsole)  # built (and deployed)
 # ---- Deploy into the MO2 mod's Tools folder ---------------------------------------------------------
 # Only the editor build copies the editor (a plugin build never does); the same option, folder and rules as
 # src/plugin. The copy runs when the exe relinks; DovaStashEditor_deploy retries it on its own.
-option(DOVASTASH_DEPLOY "Copy DovaStashEditor.exe into DOVASTASH_DEPLOY_DIR/Tools after build" ON)
+option(DOVASTASH_DEPLOY "Copy DovaStashEditor.exe into DOVASTASH_DEPLOY_DIR/Tools after build" ${DOVASTASH_DEPLOY_DEFAULT})
+if(NOT DOVASTASH_DEPLOY AND NOT DOVASTASH_DEPLOY_DEFAULT)
+	message(STATUS "Editor deploy off: linked git worktree (-DDOVASTASH_DEPLOY=ON deploys from here)")
+endif()
 # The environment variable DOVASTASH_DEPLOY_DIR names the mod folder on another machine; the default is the
 # developer's MO2 instance.
 if(DEFINED ENV{DOVASTASH_DEPLOY_DIR})

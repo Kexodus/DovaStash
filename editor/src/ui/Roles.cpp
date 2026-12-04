@@ -1201,16 +1201,35 @@ namespace dova::editor::ui
 					path = home::TemplatePath(SaveBase(), probe, HomeNameFor(*_cell));
 				}
 			}
+			// The place in words: the file under its home's folder, and the mod it goes into. The whole path follows,
+			// muted: alone it wrapped inside "Dova Stash Templates" and read as the Dova Stash mod's own Templates folder.
+			const auto place = [&](const fs::path& a_path) -> std::string {
+				const auto base = SaveBase();
+				const auto rel = a_path.lexically_relative(base / L"SKSE" / L"Plugins" / L"DovaStash" / L"Templates");
+				if (base.empty() || rel.empty() || rel.begin()->native() == L"..") {
+					return {};  // a file opened from somewhere else: its path says it all
+				}
+				const auto file = PathToUtf8(fs::path(rel).make_preferred());
+				return _ws && _ws->Instance() ? std::format("{} in the MO2 mod \"{}\"", file, PathToUtf8(base.filename())) :
+												std::format("{} in the game's Data folder", file);
+			};
 			if (needName && !named) {
 				w::Muted("Save to the home's folder, under your name");
 			} else if (fs::exists(path, ec)) {
-				w::Coloured(w::Kind::Warn, (PathToUtf8(path) + " exists.").c_str());
+				const auto in = place(path);
+				w::Coloured(w::Kind::Warn, ((in.empty() ? PathToUtf8(path) : in) + " exists.").c_str());
 				ImGui::TextUnformatted("Overwrite it? The old file is kept as .bak and the version goes up.");
 				if (_homes && std::ranges::any_of(_homes->templates.templates, [&](const home::KnownTemplate& tp) { return tp.layout.autoDraft && fs::equivalent(tp.path, path, ec); })) {
 					w::Muted("It is an auto-draft (Draft all homes): saved, it is yours");
 				}
-			} else {
+				if (!in.empty()) {
+					w::MutedWrapped(PathToUtf8(path).c_str());
+				}
+			} else if (const auto in = place(path); in.empty()) {
 				ImGui::Text("Save to %s?", PathToUtf8(path).c_str());
+			} else {
+				ImGui::Text("Save as %s?", in.c_str());
+				w::MutedWrapped(PathToUtf8(path).c_str());
 			}
 			if (_cellDraft >= 0 && _homes) {
 				const auto& h = _homes->homes[static_cast<std::size_t>(_cellDraft)];
@@ -1609,6 +1628,30 @@ namespace dova::editor::ui
 			ImGui::PopTextWrapPos();
 			ImGui::PopFont();
 			w::Tip(raw.c_str());
+		}
+
+		w::SectionHead("Displays");
+		{
+			// "fillDisplays" (DESIGN §8.4): which displays Deposit fills in this home, over the player's own setting.
+			static constexpr std::array<std::pair<std::optional<core::DisplayFill>, const char*>, 4> kFill{ {
+				{ std::nullopt, "The player's setting" },
+				{ core::DisplayFill::All, "All displays" },
+				{ core::DisplayFill::UniquesOnly, "Uniques only" },
+				{ core::DisplayFill::Off, "Off" },
+			} };
+			const auto current = std::ranges::find(kFill, t.fillDisplays, &std::pair<std::optional<core::DisplayFill>, const char*>::first);
+			w::FieldLabel("Fill");
+			if (w::BeginCombo("##fill", current != kFill.end() ? current->second : kFill[0].second)) {
+				for (const auto& [fill, label] : kFill) {
+					if (ImGui::Selectable(label, fill == t.fillDisplays) && fill != t.fillDisplays) {
+						t.fillDisplays = fill;
+						changed = true;
+					}
+				}
+				w::EndCombo();
+			}
+			w::Tip("Which displays Deposit fills in this home. Uniques only: just the plaques and cases made for one item; racks, "
+			       "mannequins and bookshelves stay as the player dresses them. A player's own choice in game wins");
 		}
 
 		w::SectionHead("Keep rules");

@@ -282,6 +282,156 @@
       ]
     },
     {
+      "id": "3.7-whitepeak-uniques",
+      "title": "Uniques only (Settings): Deposit puts a plaque's item up and leaves every rack alone (the sword is stored); Fill now on a rack says why",
+      "steps": [
+        {
+          "do": "settings",
+          "set": {
+            "iFillDisplays": 1
+          }
+        },
+        {
+          "do": "clearInventory"
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x00061CC9",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x00012EB7",
+          "count": 1
+        },
+        {
+          "do": "snapshot",
+          "name": "uniques"
+        },
+        {
+          "do": "op",
+          "op": "Deposit"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "waitIdle",
+          "timeout": 300
+        },
+        {
+          "check": "log",
+          "regex": "Displays in Whitepeak Tower \\(uniques only\\): ",
+          "within": 10
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display plan: .*\\((rack|mannequin|bookshelf)\\)"
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x002067CA",
+          "item": "Skyrim.esm|0x00061CC9",
+          "holds": true,
+          "within": 10
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x00012EB7",
+          "eq": 0
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x00061CC9",
+          "eq": 0
+        },
+        {
+          "check": "conserved",
+          "snapshot": "uniques"
+        },
+        {
+          "do": "fill",
+          "ref": "Whitepeak Tower.esp|0x000FAD72"
+        },
+        {
+          "check": "notify",
+          "contains": "only plaques and cases are filled in the settings (Uniques only)",
+          "within": 5
+        },
+        {
+          "check": "noErrors"
+        }
+      ]
+    },
+    {
+      "id": "3.7-whitepeak-uniques-home",
+      "title": "Uniques only for this home (Displays page, Fill here) over All in Settings: saved in the setup, Fill now on a rack refused, kept by Re-apply, removed by As in Settings",
+      "steps": [
+        {
+          "do": "settings",
+          "set": {
+            "iFillDisplays": 2
+          }
+        },
+        {
+          "do": "fillDisplays",
+          "mode": "UniquesOnly"
+        },
+        {
+          "check": "layout",
+          "pointer": "/fillDisplays",
+          "eq": "UniquesOnly",
+          "within": 5
+        },
+        {
+          "check": "notify",
+          "contains": "only plaques and cases are filled here",
+          "within": 5
+        },
+        {
+          "do": "fill",
+          "ref": "Whitepeak Tower.esp|0x000FAD72"
+        },
+        {
+          "check": "notify",
+          "contains": "only plaques and cases are filled in this home (Uniques only)",
+          "within": 5
+        },
+        {
+          "do": "useTemplate"
+        },
+        {
+          "do": "wait",
+          "seconds": 5
+        },
+        {
+          "do": "waitIdle",
+          "timeout": 300
+        },
+        {
+          "check": "layout",
+          "pointer": "/fillDisplays",
+          "eq": "UniquesOnly",
+          "within": 5
+        },
+        {
+          "do": "fillDisplays",
+          "mode": null
+        },
+        {
+          "check": "layout",
+          "pointer": "/fillDisplays",
+          "absent": true,
+          "within": 5
+        },
+        {
+          "check": "noErrors"
+        }
+      ]
+    },
+    {
       "id": "3.5-whitepeak-reset",
       "title": "Reset (last)",
       "steps": [

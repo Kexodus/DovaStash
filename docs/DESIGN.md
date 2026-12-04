@@ -266,8 +266,8 @@ On entering an eligible cell:
      with it too). The UI lists the alternatives. A template is offered when its `cell` matches, every
      plugin in `requires` is loaded and none in `conflicts` is (`conflicts` names the mods that rebuild the
      home, so its references no longer fit: the shipped Breezehome lists `WynterBreezehomeRedux.esp`; the log
-     says *template … not offered: … rebuilds this home (conflicts)*, the panel's *All templates*
-     *conflicts: …*); player exports follow the same rules. Before a template is enabled on its own, the
+     says *template … not offered: … rebuilds this home (conflicts)*, the panel's *All templates*,
+     outside a home, *conflicts: …*); player exports follow the same rules. Before a template is enabled on its own, the
      auto-enable guard (§9.1) checks that it fits the home as it is.
 3. Applying a template **copies** it into `Layouts/`, with a `"basedOn"` back-reference. Later edits
    never touch the template, and updating a template pack never clobbers player tweaks. A
@@ -334,6 +334,7 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEEF", "label": "Mannequin", "set": "Skyrim.esm|0x00013961"},  // wears the Ebony set
     {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]}  // skill books, as many as fit
   ],
+  "fillDisplays": "UniquesOnly",       // optional: which displays fill here, over the player's setting (§8.4)
   "keep": {
     "inherit": true,
     "rules": [
@@ -906,7 +907,7 @@ download that drops into the same `Categories/` folder, not in the main archive.
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
 | **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | Hotkey menu and panel; after every Deposit (`bRestockAfterDeposit`) |
-| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`bFillDisplays`); one display with *Fill now* in its menu |
+| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplays`, or the home's `fillDisplays`: all, uniques only, off); one display with *Fill now* in its menu |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
 | **Sell**       | Sell chest → gold for the player (§8.8) | *Sell now* (hotkey menus, panel) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
@@ -956,19 +957,21 @@ download that drops into the same `Categories/` folder, not in the main archive.
 
 ```jsonc
 "keep": {
-  "always":  ["equipped", "favorited", "quest", "Skyrim.esm|0x0000000F" /* gold */, "Skyrim.esm|0x0000000A" /* lockpick */],
+  "always":  ["Skyrim.esm|0x0000000F" /* gold */, "Skyrim.esm|0x0000000A" /* lockpick */],
   "never":   ["misc.clutter"],
   "quotas":  [ { "category": "alchemy.potions", "keywordsAny": ["MagicAlchRestoreHealth"], "quota": 5, "restock": true } ]
 }
 ```
 
-Global defaults live in `DovaStash.ini`/`Settings.json`. A layout's `keep` block comes first; `inherit`
+Global defaults live in `DovaStash.ini`/`Settings.json`; built in (`core::DefaultKeepConfig`): gold, lockpicks
+and torches (worn, favorited and quest items need no entry, below). A layout's `keep` block comes first; `inherit`
 (default true): the global rules apply after this block; false: only this block. The first layer with a rule
 that applies decides, so a layout can override a global keep with `never`. The rules (`KeepRules.h`):
 
 - Quest, non-playable, worn and favorited stacks, and stacks that come back when stored (§8.2), are always kept
   (hard rules, whatever a keep block says; the
-  `equipped` and `favorited` tokens stay valid but are redundant).
+  `equipped`, `favorited` and `quest` tokens stay valid but are redundant, so the panel offers no picker for
+  them).
 - Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats quotas.
 - Entries are the tokens `equipped`, `favorited` and `quest`, category patterns, or form refs
   (`"Skyrim.esm|0x0000000F"`). Patterns test the item's *primary* category; an item without one only
@@ -992,8 +995,21 @@ written only when on, and an older DLL keeps it as an unknown key of the rule.
 ### 8.4 Displays
 
 Deposit and Sort all put gear and books on the displays the player uses, so the home looks as if the player had placed
-it by hand (`[Sorting] bFillDisplays`, on by default). Dova Stash never takes anything off a display; the
-player takes things down as usual (or with *Take down* at a full item plaque).
+it by hand. Dova Stash never takes anything off a display; the player takes things down as usual (or with *Take
+down* at a full item plaque).
+
+**Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplays`, Settings → *Put gear on displays*):
+**All displays** (2, the default), **Uniques only** (1: only the displays made for their own items, item plaques
+and display cases, `core::DisplayFillTakes`; racks, mannequins and bookshelves stay as the player dresses them,
+however much gear is stored) or **Off** (0). A home can choose its own: the setup's optional `"fillDisplays"`
+(`"All"`, `"UniquesOnly"`, `"Off"`, case-insensitive; the Displays page's *Fill here*, *As in Settings (...)*
+removes it), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
+player's own choice, like keep rules, and it never counts as a change of the player's that a template switch
+replaces. A value that is not one of the three is an error, kept verbatim, and the global setting applies. The
+older INI key `bFillDisplays` is read once: `false` becomes 0, and the next save drops it. Displays the mode
+leaves out are not planned at all (they reserve nothing; plaques never took a rack's items anyway). *Fill now*
+on one says why (*only plaques and cases are filled in this home (Uniques only)*; *... in the settings*), and the
+Displays page greys it with that reason. The log's `Displays in <home>` line says *(uniques only)*.
 
 **Turning them on.** A display is filled only when the layout lists it (and it is not `ignored`). The player
 aims the hotkey at a rack, a mannequin (or the activator in front of it), an item plaque, a display case or a
@@ -1814,9 +1830,9 @@ boxes. They may be the same object.
   - *This home*: the stash window's page. Tabs **Actions** (Sort, Sell chest, a **Use or save a template**
     button that opens the Template tab, Retrieve, Areas, Saved setups, Reset), **Containers** (the table and the
     selected container's page; the container the player looks at is marked *(looking at it)*, below), **Learned**,
-    **Keep rules**, **Template** (*Templates*, *Save as template*, then *All templates*, collapsed; the
-    *Templates* header's tooltip says which home). A home without a setup shows the setup page (make a master,
-    *Templates*, saved setups, areas), then *All templates*, collapsed. Outside a home: *You are not in a player
+    **Keep rules**, **Template** (*Templates*, then *Save as template*; the *Templates* header's tooltip says
+    which home). A home without a setup shows the setup page (make a master, *Templates*, saved setups, areas).
+    In a home the page is about that home only: no catalogue of other homes' templates. Outside a home: *You are not in a player
     home (...)*, the *Templates* header with *Go into a player home to use a template there or save its setup.*,
     then *All templates* open. (It absorbed the former *Templates* page.)
   - *Displays*: below; a mannequin's *Armor set* is the search over every armor set in the load order (the
@@ -1853,10 +1869,10 @@ boxes. They may be the same object.
   setup to lose). Small row buttons have tooltips too (the setup page's *Make &lt;container&gt; the master*, a
   learned row's *Forget* (it was *Remove*), an *Always*/*Never* keep row's, an *Other patterns* row's and a quota's
   *Remove*, *Add quota*, an area row's *Rename* and *Remove...*, the category suggestion's *Yes*, *No, don't ask
-  again* and *Ask again*). The *Icon size* slider reads *32 px*. *Clear categories...* asks first. **Keep rules** add entries with three pickers, *Add rule*
-  (Equipped, Favorited, Quest items), *Add category* and *Add item* (the items the player carries, with a
-  *Search* box), next to the text field (hint *or type a selector*, tooltip *Adds what you type: a rule (equipped,
-  favorited, quest), a category id or Plugin.esm|0x000ABC. Enter adds it.*); typed text that is not a keep selector shows a yellow *Not a keep selector.* and is not added; the warning clears when the field is edited, on *Revert* and in another home.
+  again* and *Ask again*). The *Icon size* slider reads *32 px*. *Clear categories...* asks first. **Keep rules** add entries with two pickers, *Add category*
+  and *Add item* (the items the player carries, with a *Search* box), next to the text field (hint *or type a
+  selector*, tooltip *Adds what you type: a category id or Plugin.esm|0x000ABC. Enter adds it.*); there is no rule
+  picker, since worn, favorited and quest items are always kept (§8.3); typed text that is not a keep selector shows a yellow *Not a keep selector.* and is not added; the warning clears when the field is edited, on *Revert* and in another home.
   The third list's header is *Quotas* (tooltip *Keeps up to N items of a category on you; Deposit takes the
   rest.*). Entries read as the player's words: an item shows its name (its form ref in the tooltip), or
   *&lt;ref&gt; (not loaded)* when its plugin is missing, and the rules show as *Equipped* / *Favorited* / *Quest items*.
@@ -1874,7 +1890,7 @@ boxes. They may be the same object.
   While the window or the framework menu is open the game is paused, so it is what the player looked at when
   they opened it.
 - **Templates** (switching, §6.2 step 4; removing, step 5; the header's tooltip says which home). On *This home*, the **Template** tab's
-  first section (then *Save as template*, then *All templates*; the **Actions** tab only has a **Use or save a
+  first section (then *Save as template*; the **Actions** tab only has a **Use or save a
   template** button that opens the tab), and the setup page of a home without a setup. One row per eligible
   template in `core::ResolveLayout`'s order (`HomeSnapshot::templates`): *name vN by author*, *(offered
   first)* on the first, *(draft)* on an auto-draft (tooltip: drafted by the editor for many homes at once; a
@@ -1891,12 +1907,11 @@ boxes. They may be the same object.
   snapshot is rebuilt: on a full refresh, or when the setup (as serialized) or the template list changed;
   never per frame. **Use** posts `Controller::UseTemplate(cell, source)`, which takes only a template the
   resolver found eligible for that cell and validates the cell like every action; the status line says
-  *Breezehome is set up*. *All templates* (a collapsed section; header tooltip: where templates load from
-  and when one is offered) has **Only installed homes** (ticked by default, session only like the Displays
+  *Breezehome is set up*. *All templates* (only on *This home* outside a home, open; header tooltip: where
+  templates load from and when one is offered) has **Only installed homes** (ticked by default, session only like the Displays
   filters; hides templates whose home cell or `requires` plugins are not loaded) and the columns Template
-  (*(draft)* on auto-drafts), Author, Home, Requires, Status, Issues; Status is *removed from this home*
-  (dimmed, **Add back**), red *missing: …* / *conflicts: …*, green *in use* / *fits this home* for the current
-  home, else *ok*.
+  (*(draft)* on auto-drafts), Author, Home, Requires, Status, Issues; Status is red *missing: …* / *conflicts: …*,
+  else *ok*.
 - **Displays page** (`UI/Panel/DisplaysPage.cpp`, `DisplaysModel.cpp`; §8.4). Every display Dova Stash
   recognises in the current home's loaded cells (the player's cell and the home's other attached cells), plus
   the setup's display entries it cannot see from there (*not loaded*): name, kind, area (multi-cell homes),
@@ -1911,8 +1926,11 @@ boxes. They may be the same object.
   `ArmorSetsModel`'s snapshot: *Auto*, a search over every armor set in the load order with *Only sets you have*,
   a table of set, mod, pieces and pieces you have, the sets the player has first; a click assigns,
   `ui::ChooseArmorSet`; it replaces the former *Armor sets* page, §8.4), *Fill now* (only in the player's area,
-  as filling is); below the table, *Use all 12 racks...* per kind with displays not in the setup, after an
-  inline confirmation. Filters that match nothing show *No display matches.*, and the set picker *No set
+  as filling is; greyed with the reason when the home's mode leaves that kind out); below the table, *Use all 12
+  racks...* per kind with displays not in the setup, after an inline confirmation. Above the filters (a home with a
+  setup), *Fill here*: *As in Settings (All displays)* / *All displays* / *Uniques only* / *Off* (the setup's
+  `fillDisplays`, `Controller::SetFillDisplays`: saved, nothing moved, HUD *only plaques and cases are filled
+  here*), with a dim line under it while the mode is *Uniques only* or *Off*. Filters that match nothing show *No display matches.*, and the set picker *No set
   matches.*; a broken setup line is red. Every action is a Controller call on the main thread, as from the hotkey: nothing is
   taken off a display. Same threading as the other pages: the snapshot is built on the main thread and the
   page only reads it. Looking for displays runs the VM's script lookups over every reference, so cells are

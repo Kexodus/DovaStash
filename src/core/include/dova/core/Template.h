@@ -169,15 +169,15 @@ namespace dova::core
 	// gone). Sources compare case-insensitively.
 	[[nodiscard]] const TemplateCandidate* FindBasedOnSource(const Layout& a_layout, std::span<const TemplateCandidate> a_templates);
 	// The template the setup was made from now has a higher version (FindBasedOnSource; DESIGN §6.2): offer to update.
-	// Updating applies it over the setup (ApplyTemplate with `a_existing`), which keeps learned items, keep rules and
-	// bindings.
+	// Updating applies it over the setup (ApplyTemplate with `a_existing`), which keeps learned items, keep rules,
+	// the home's display mode (`fillDisplays`) and bindings.
 	[[nodiscard]] bool TemplateUpdated(const Layout& a_layout, std::span<const TemplateCandidate> a_templates);
 
 	// The player layout has changes of their own that applying a template replaces (DESIGN §6.2, switching
 	// templates): it is a custom setup (no `basedOn`), `a_basedOn` is not the template it names (nullptr: gone, or
 	// another version now; in doubt it has changes), or applying `a_basedOn` over it again would change it
-	// (SameSetup). What ApplyTemplate always carries over (learned items, keep rules, ignored containers, explicit
-	// item bindings, containers only the player added) does not count. `a_afterApply` (optional) runs on the
+	// (SameSetup). What ApplyTemplate always carries over (learned items, keep rules, the display mode, ignored
+	// containers, explicit item bindings, containers only the player added) does not count. `a_afterApply` (optional) runs on the
 	// re-applied copy before the comparison: whatever the caller does after applying a template (the plugin
 	// records what item plaques and display cases are made for).
 	[[nodiscard]] bool HasOwnChanges(const Layout& a_layout, const TemplateCandidate* a_basedOn,
@@ -194,7 +194,7 @@ namespace dova::core
 	// that version): nothing learned, no declined suggestions, no template removed, no keep block, ignored flag, label,
 	// item binding or container of the player's. `a_afterApply` as for HasOwnChanges. A setup made from an older
 	// version of that template (TemplateUpdated) is judged by its structure instead, the old file being gone: nothing
-	// learned or declined, no template removed, keep and master as the template has them, every container and display
+	// learned or declined, no template removed, keep, display mode and master as the template has them, every container and display
 	// one of the template's with its label and ignored/sell flags and no explicit items. A setup made from a retired
 	// template (FindReplacement) is judged the same way against the template that replaces it, where the master may
 	// also be the area master its cell has there. Anything else: false (in doubt, the cell keeps its own setup).

@@ -886,7 +886,13 @@ namespace dova::display
 	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::optional<RE::FormID> a_only)
 	{
 		Prepared out;
-		if (!Settings::GetSingleton().GetSorting().fillDisplays || !a_home.layout || !a_cell) {
+		if (!a_home.layout || !a_cell) {
+			return out;
+		}
+		// Which displays fill (DESIGN §8.4): the home's own mode, else the global one. Uniques only: item plaques
+		// and cases; the racks, mannequins and bookshelves are left as the player dresses them.
+		const auto mode = a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		if (mode == core::DisplayFill::Off) {
 			return out;
 		}
 		if (Busy()) {
@@ -902,6 +908,9 @@ namespace dova::display
 		const auto planned = [&](const game::FoundDisplay& d) { return !a_only || d.ref == *a_only; };
 		auto       found = UsedDisplays(layout, game::FindDisplays(a_cell));
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
+			if (!core::DisplayFillTakes(mode, d.kind)) {
+				return true;  // Uniques only: not a display made for its own items
+			}
 			// Multi-cell homes (DESIGN §6.7): displays need their 3D and their cell's scripts, so only the ones in
 			// the player's cell are filled (a layout entry with `kind` elsewhere in the home waits for its cell).
 			if (const auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref); !ref || ref->GetParentCell() != a_cell) {
@@ -1015,8 +1024,8 @@ namespace dova::display
 		for (const auto& [kind, n] : counts) {
 			summary += std::format("{}{} {} ({} empty)", summary.empty() ? "" : ", ", n.first, core::DisplayKindName(kind), n.second);
 		}
-		logger::info("Displays in {}: {}; {} item{} to put up", a_home.name, summary.empty() ? "none usable" : summary, out.plan.size(),
-			out.plan.size() == 1 ? "" : "s");
+		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name, mode == core::DisplayFill::All ? "" : " (uniques only)",
+			summary.empty() ? "none usable" : summary, out.plan.size(), out.plan.size() == 1 ? "" : "s");
 		for (const auto& a : out.plan) {
 			const auto& stock = out.stocks[a.stock];
 			logger::debug("Display plan: {} [{}] from {} -> {} ({})", stock.item.name, stock.item.form.ToString(), stock.from.ToString(),

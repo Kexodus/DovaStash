@@ -167,6 +167,9 @@ namespace dova::core
 		std::optional<FormRef>        master;
 		std::vector<ContainerBinding> containers;
 		std::vector<DisplayBinding>   displays;
+		// "fillDisplays": which displays this home fills (DESIGN §8.4), over the global setting; nullopt = the global
+		// one. Templates may set it; applying one over a setup keeps the player's own choice.
+		std::optional<DisplayFill>    fillDisplays;
 		std::optional<KeepConfig>     keep;
 		std::map<FormRef, FormRef>    learned;  // base form -> container ref
 		// Category suggestions the player turned down (Learning.h): container ref -> category ids. "Send all
@@ -198,6 +201,8 @@ namespace dova::core
 		// A container marked "sell" that is neither ignored nor the master or an area master (DESIGN §8.8).
 		[[nodiscard]] bool IsSellChest(const FormRef& a_ref) const;
 		[[nodiscard]] bool HasSellChest() const;
+		// This home's display mode: its own `fillDisplays`, else the global one.
+		[[nodiscard]] DisplayFill FillDisplays(DisplayFill a_global) const noexcept { return fillDisplays.value_or(a_global); }
 	};
 
 	// --- Keep config JSON (also used by the plugin for global defaults in Settings.json) -----------

@@ -25,6 +25,13 @@ option(DOVASTASH_BUILD_PLUGIN "Build the SKSE plugin DLL (requires CommonLibSSE-
 option(DOVASTASH_BUILD_TESTS "Build the engine-independent unit tests" ON)
 option(DOVASTASH_BUILD_EDITOR "Build Dova Stash Editor, the standalone template editor (docs/EDITOR.md)" OFF)
 
+# The default of DOVASTASH_DEPLOY (src/plugin, editor). A linked git worktree, where .git is a file, builds without
+# deploying: the MO2 mod folder holds the main checkout's build. -DDOVASTASH_DEPLOY=ON deploys from a worktree.
+set(DOVASTASH_DEPLOY_DEFAULT ON)
+if(EXISTS "${PROJECT_SOURCE_DIR}/.git" AND NOT IS_DIRECTORY "${PROJECT_SOURCE_DIR}/.git")
+	set(DOVASTASH_DEPLOY_DEFAULT OFF)
+endif()
+
 # Engine-independent logic: no CommonLib, no game headers. Unit-testable.
 add_subdirectory(src/core)
 

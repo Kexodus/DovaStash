@@ -344,7 +344,8 @@ TEST_CASE("cells: every shipped single-cell template resolves exactly as before"
 		{ "Templates/Vanilla/Hjerim.json", "Skyrim.esm|0x00016778", "Skyrim.esm|0x000DF5AC" },
 		{ "Templates/Vanilla/Honeyside.json", "Skyrim.esm|0x00016BDD", "Skyrim.esm|0x000D721E" },
 		{ "Templates/Vanilla/ProudspireManor.json", "Skyrim.esm|0x00016A06", "Skyrim.esm|0x0009DA07" },
-		{ "Templates/Vanilla/SeverinManor.json", "Dragonborn.esm|0x00017EBE", "Dragonborn.esm|0x00036EF2" },
+		// The master moved on purpose (1.0.5): the chest nearest to the entrance, not the bedroom chest 0x00036EF2.
+		{ "Templates/Vanilla/SeverinManor.json", "Dragonborn.esm|0x00017EBE", "Dragonborn.esm|0x00036EB9" },
 		{ "Templates/Vanilla/VlindrelHall.json", "Skyrim.esm|0x00016DFA", "Skyrim.esm|0x00077CAB" },
 	};
 

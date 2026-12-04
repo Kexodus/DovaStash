@@ -216,10 +216,11 @@ worth sharing: open the saved setup, rename the labels, add notes, drop the lear
 | `conflicts` (mods that rebuild the home, DESIGN §6.2) | Template panel, *Conflicts*: plugin file names, comma-separated, under *Requires*; kept as they are otherwise |
 | `cell` | The home's main cell (found in steps 2-3) |
 | `cells` (multi-cell homes, DESIGN §6.7, `core::HomeCells`) | Cells joined from the drawer's Doors tab or the Selection panel (*Add this cell to the home*), listed in the Template panel with `label`, where its leftovers go, and *Take this area out of the home*; a home of the rail opens with the cells its draft found. `master` (the area's catch-all while the home's master is out of reach): *Area master* in the *Role* list of a container of a joined cell (Selection panel; another role undoes it, and the container gets back the entry it had), role *area master* in the Containers tab, never counted as *not listed*; the draft suggests one per joined cell (the master rule over that cell alone, none when its containers all come later, as in a Hearthfire cellar), and *List this cell's containers* sets it when the cell has none. A cell's `note` is kept as it is |
-| `master` | *Master* in a container's *Role* list (the old master gets back the entry it had before, or a plain one); the draft suggests one with its reason (§3.4: the largest usable chest near the entrance) |
+| `master` | *Master* in a container's *Role* list (the old master gets back the entry it had before, or a plain one); the draft suggests one with its reason (§3.4: the usable chest nearest to the entrance) |
 | `containers[]`: `label`, `note`, `categories`, `forms`, `ignored`, `sell` | Selection panel: *Role*, one choice with a line under each: *Sorted* (takes its categories), *Master*, *Area master* (a joined cell's container), *Sell chest* (`sell`, DESIGN §8.8; empty, it gets `misc.clutter`), *Off-limits* (`ignored`: never used, not even by learning), *Not listed* (no entry: learning may use it); a respawning container offers only the last two, the others say why on hover. Then label (default: the game name), note, the category picker (names first, the ids muted at the right, the ones already there ticked; a filter, Enter takes the first match, a typed pattern such as `weapons.*` when nothing matches), fixed item bindings (item search over the load order) |
 | `displays[]`: `kind`, `label`, `note`, `categories`, `items`, `set`, `ignored` | Selection panel on a rack, mannequin, plaque, case or bookshelf: *Role* *Filled* or *Not used* (`ignored`, its settings kept), categories (only those it can hold, `core::DisplayCategoryChoices` by the display's kind and rack type: weapon categories for a weapon rack, shields for a shield rack, daggers for a dagger display, worn armor for mannequins, books for bookshelves; one already listed that it can't hold shows as a warning chip and in Checks), `items` prefilled from the plaque's script, `set` picked from the armor-set index (`home/ArmorSets.*`: `core::BuildArmorSets` over the load order's ARMO built as the DLL's `game::ArmorIndex`, enchanted copies left out, tempering recipes as families; *Auto* or a set, searchable by set, plugin or piece; with a set chosen the mannequin's categories are hidden, as the set decides; sets of one piece are listed only when the filter looks for one) |
 | `keep` (`inherit`, `always`, `never`, `quotas`) | Template panel, *Keep rules*: none (the player's own rules apply) until *Add keep rules*; then *Also the player's global rules* (`inherit`), *Always keep* and *Never keep* (category, form ref, `equipped`, `favorited`, `quest`; × removes), *Quotas* (a category, how many, and *Restock*: also top the player up to that many, DESIGN §8.7; on for a new quota), *Remove keep rules*. The same vocabulary as the panel's keep-rule editor; quotas by keywords or forms are kept as they are |
+| `fillDisplays` (DESIGN §8.4) | Template panel, *Displays* › *Fill*: *The player's setting* (none), *All displays*, *Uniques only*, *Off*; a player's own choice in game wins |
 | `replaces` (retired templates this one takes over, DESIGN §6.7) | Kept as it is |
 | Unknown keys, unparsed entries | Kept untouched (core preserves them) |
 | `learned`, `basedOn` (player layouts only) | Shown when a layout is opened; *Keep learned items as fixed bindings* on export (`core::ExportAsTemplate`) |
@@ -316,7 +317,8 @@ rules skipped).
 
 - **Ignored** containers, first matching `ignore` rule, with the note the template writes: respawns, goes away with a
   house upgrade (unless it diverts its items, `BYOHDivertItemScript`), owned by someone else (`XOWN` on the reference),
-  scripted bookshelves, display cases. **Left out** of drafts altogether: containers that start disabled with no
+  scripted bookshelves, display cases, a merchant's chest (EditorID or name says *merchant* or *vendor*: a spouse's
+  shop chest in the home restocks without the respawn flag). **Left out** of drafts altogether: containers that start disabled with no
   enable parent (only a quest's script brings them; a Hearthfire house's built pieces stay, their EditorID says the
   house builds them: `BYOHHouse1InteriorRoom06Part007Chest02`) and scripted weapon mounts (a `WeaponRack` / `WeaponMount` script
   or base: Wynter's `Wynter_WeaponMountPoint` shows one weapon, it is no storage).
@@ -327,13 +329,23 @@ rules skipped).
   a specific name the rules cannot read gets nothing, so the author decides). A generic or missing name ("Chest",
   "Barrel") lets the EditorID speak too, at `editorIdFactor` (0.8: "EditorID BarrelIngredientCommon01 says ingredients").
 - **Master**: among usable containers (not ignored, present from the start, no script beyond `harmlessScripts`,
-  nobody's, in the main cell when it has one): a chest-like name (+1.5; a sack's, barrel's, drawer's or strong box's
-  -1), its size up to a small chest's (`fullSize` 100000 cubic units, +1: a huge shelf or urn does not win on volume),
-  closeness to a load door (+1 within 1500 units, the front door counts more), closeness to the middle (+0.5), and -3
-  when its name says what it holds (a specific name, or a name rule that is sure of it): such a container is only the
-  master when every usable one is named. The reason is shown ("Chest: 0.6 x 1.1 x 0.6 m, 6.7 m from the door to Skyrim,
-  named like a chest; one of 69 that can be the master: ..."; with a single candidate *the only container there from
-  the start that can be the master: ...*, sizes in metres: units / 70) with the runners-up.
+  nobody's, in the main cell when it has one), the chest nearest to the home's entrance: the master is where the
+  player drops everything on coming home. A chest-like name comes first (+1.5; a sack's, barrel's, drawer's or strong
+  box's -1.3), then nearness to the entrance (+1 for the nearest usable container down to 0 for the farthest, whatever
+  the home's size). The entrance is the main cell's door that leads outside. Of several, the editor marks the front
+  door when it can tell (`DraftObject::mainEntrance`: the door into a walled city's own worldspace when others lead out
+  to Skyrim's, so Honeyside's front door and not its porch); otherwise the nearest of them counts. A cell with no door
+  outside (a cellar, drafted for its area master) takes its load doors. Size up to a small chest's (`fullSize` 100000
+  cubic units, +0.1) and closeness to the middle (+0.1) only settle near ties, and -3 when its name says what it holds
+  (a specific name, or a name rule that is sure of it): such a container is only the master when every usable one is
+  named. A container whose base has the respawn flag is never the master, even where the cell's zone never resets (it
+  may still take a category): a patch that drops the zone would empty the one container that holds everything. What
+  the draft cannot see, and a person checks: a quest's chest held by an alias (Gallows Hall's, by the enchanter), a
+  treasure chest that is scenery (Bloodchill Cavern's, under water), furniture a quest enables bit by bit
+  (Nchuanthumz: only a knapsack is there from the start) and the walk a ladder or stair adds to a straight line.
+  The reason is shown ("Chest: 0.7 x 1.4 x 0.7 m, 14.7 m from the entrance (the door to Riften), the nearest
+  chest to it, named like a chest; one of 23 that can be the master: ..."; with a single candidate *the only container
+  there from the start that can be the master: ...*, sizes in metres: units / 70) with the runners-up.
 - **Categories per container**, each with a confidence and the reason: its **name** (`names` rules: "Alchemy Satchel",
   "Weapon Chest", "Cooking Ingredients" is food; EditorIDs are split into words, plurals match; a container named
   exactly like a **category** of the loaded set gets it, and one named like an **item** of the load order gets the
@@ -431,6 +443,14 @@ kind:
   one container per room the planner's first-on-a-tie rule seldom picks the template's.
 
 Ignored containers: 254 of 303 agree (base game). The numbers are a starting point for tuning `DraftRules.json`.
+
+Since 2026-12-02 the master is the chest nearest to the entrance (before: size, the nearest load door of any kind and
+the middle of the containers weighed alike), and the shipped templates follow it: Severin Manor, Tundra Homestead and
+Pinegrove Lodge got the nearer chest as master. On that day's load order (19 base-game templates) the draft's master
+is the template's in 15 of 19 homes, and in 25 of 31 over the whole profile. The six that differ are a person's call
+the draft cannot make: Hjerim (the nearest chest is the Blood on the Ice quest chest), Bloodchill Cavern, Gallows Hall
+and Nchuanthumz (above), Bal Ruhn (the kitchen chest is 2 m nearer, and holds the food) and Black Fur Refuge (the
+nearer chest stands beside the master; the loft's is nearer only through the floor).
 
 ### 3.5 Where items go (built)
 

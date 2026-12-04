@@ -1,5 +1,7 @@
 #pragma once
 
+#include <dova/core/DisplayKind.h>
+
 namespace dova
 {
 	// User settings from Data/SKSE/Plugins/DovaStash.ini. Every key has an in-code default, so a
@@ -63,9 +65,12 @@ namespace dova
 			std::int32_t suggestCategoryAfter{ 3 };
 			// DESIGN §8.6: for this many seconds after a learn, the hotkey takes it back. 0 = no undo.
 			std::int32_t learnUndoSeconds{ 5 };
-			// DESIGN §8.4: Deposit and Sort all put gear on the home's empty weapon racks, shield plaques,
-			// mannequins, item plaques and display cases.
-			bool fillDisplays{ true };
+			// DESIGN §8.4: which displays Deposit, Sort all and Fill now fill (core::DisplayFill): 0 = off,
+			// 1 = uniques only (item plaques and display cases, made for their own items), 2 = all (racks, mannequins,
+			// bookshelves too). A home's own "fillDisplays" overrides it (core::Layout::FillDisplays).
+			std::int32_t fillDisplays{ 2 };
+
+			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return static_cast<core::DisplayFill>(std::clamp(fillDisplays, 0, 2)); }
 			// DESIGN §8.7: Deposit then tops you up to every keep quota marked "Restock" from the home's containers
 			// (nothing happens without such a quota).
 			bool restockAfterDeposit{ true };

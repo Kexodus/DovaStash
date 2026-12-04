@@ -1,0 +1,49 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "presskit/logo/icon/dovastash-icon-128.png",
+  "defaultThreadEnvMode": "local",
+  "worktreeSubmodules": "recursive",
+  "scripts": [
+    {
+      "name": "Core tests",
+      "command": "cmake --workflow --preset core-tests",
+      "icon": "test"
+    },
+    {
+      "name": "Build plugin (Release)",
+      "command": "cmake --workflow --preset plugin",
+      "icon": "build"
+    },
+    {
+      "name": "Build + test editor",
+      "command": "cmake --workflow --preset editor",
+      "icon": "build"
+    },
+    {
+      "name": "Data check",
+      "command": "python -I tools/esm_dump.py --profile \"Dova Stash AutoTest\" check dist/Data/SKSE/Plugins/DovaStash",
+      "icon": "lint"
+    },
+    {
+      "name": "In-game tests (deployed DLL)",
+      "command": "pwsh -NoProfile -File tools/autotest/run.ps1 -WaitMinutes 30",
+      "icon": "play"
+    },
+    {
+      "name": "In-game tests (UI profile)",
+      "command": "pwsh -NoProfile -File tools/autotest/run.ps1 -ProfileName \"Dova Stash AutoTest - ui\" -AllowNotRun -WaitMinutes 30",
+      "icon": "play"
+    },
+    {
+      "name": "Package release zip",
+      "command": "cmake --build --preset plugin-release --target DovaStash_package",
+      "icon": "build"
+    },
+    {
+      "name": "Clean build output",
+      "command": "cmake -E rm -rf build/core-tests build/plugin build/plugin-source build/editor",
+      "icon": "lint",
+      "runOnSettle": true
+    }
+  ]
+}

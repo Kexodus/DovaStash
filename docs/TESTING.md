@@ -360,8 +360,8 @@ where you put things by hand*, live).
    *Templates: N loaded* and the home's template line.
 6. **Offered right away.** Press K again (no restart): the master menu's **Advanced...** now has
    **Use template "My Breezehome"** (the player's own templates rank before the shipped one). The
-   panel's **Template → Templates** lists it as *(offered first)*, and **Template → All templates**
-   lists it.
+   panel's **Template → Templates** lists it as *(offered first)*; outside the home, **This home → All
+   templates** lists it.
 7. **Same name again.** **Advanced...** → **Save as template...** → *My Breezehome* → a box asks *Replace the template
    "My Breezehome"? Templates/User/My Breezehome.json (v1.0.0) is saved as v1.0.1; the old file is
    backed up.* **No** writes nothing (check the file time). **Yes** writes v1.0.1 and leaves
@@ -422,7 +422,7 @@ Wynter's Breezehome Redux; `Dova Stash Testing` adds LUFTSHIP K747, Skyfall Esta
 3. **Conflicts (Wynter's Breezehome Redux enabled).** New session, `coc WhiterunBreezehome` with no Breezehome
    layout file. Log: *template Templates/Vanilla/Breezehome.json not offered: WynterBreezehomeRedux.esp rebuilds
    this home (conflicts)*, then *no layout*. No HUD notice; K at a container offers *Make ... the master
-   container* but no *Use template*. Panel → This home → Template → *All templates* (untick **Only installed
+   container* but no *Use template*. Step outside, Panel → This home → *All templates* (untick **Only installed
    homes** if needed): Breezehome reads *conflicts:
    WynterBreezehomeRedux.esp* (tooltip *Not offered: a mod that rebuilds this home is loaded.*). Disable
    Wynter's: the template is offered again (§1.1).
@@ -578,7 +578,20 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    (*Only displays in the area you are in are filled.*); a used display in an unloaded area reads *used (not
    loaded)*. A display case used as a storage container is not listed. Outside a home: *Go to one of your
    homes to see its displays.* *Use all* is automated (plan 14 3.7-useall).
-9. Settings → turn off *Put gear on the home's displays*, Deposit: no `Displays in` line, everything is stored.
+9. Settings → *Put gear on displays* → **Off**, Deposit: no `Displays in` line, everything is stored. The INI has
+   `iFillDisplays = 0` and no `bFillDisplays`. An INI with only `bFillDisplays = false` loads as **Off** (log
+   *bFillDisplays=false (older INI) -> iFillDisplays=0 (off)*).
+9a. **Uniques only.** Settings → **Uniques only**. In a home with a used empty rack, a used empty mannequin and an
+   empty item plaque in use (Whitepeak Tower; or Breezehome with a plaque turned on), carry a sword, an armor set
+   and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home> (uniques only): ...`);
+   the sword and the armor are stored, the rack and mannequin stay empty. Displays page: the rack's **Fill now**
+   is greyed (*Only plaques and cases are filled here.*); the hotkey's *Fill now* on it says *only plaques and
+   cases are filled in the settings (Uniques only)*. Automated in plan 47 (*3.7-whitepeak-uniques*).
+9b. **Per home.** Settings → **All displays**. Displays page → *Fill here* → **Uniques only**: HUD *only plaques and
+   cases are filled here*, the setup file has `"fillDisplays": "UniquesOnly"`, and Deposit fills only plaques here,
+   while another home still fills its racks. *Fill here* → *As in Settings (All displays)* removes the key. Apply
+   (*Re-apply*) the home's template: the choice stays, and *Use* does not ask about it. Automated in plan 47
+   (*3.7-whitepeak-uniques-home*: the setup file, Fill now refused, Re-apply, As in Settings).
 10. If a rack ever does not take a weapon, the log has `<rack> did not take <item>` and the HUD says the item
    is in your inventory; Deposit and Sort all skip that rack for the session, *Fill now* tries it again. Send
    the log. Leave the home while racks are still filling: the weapon not up yet is in your inventory, and
@@ -985,8 +998,8 @@ Start from a clean Breezehome: delete `Skyrim.esm_000165A8.json` from MO2 `overw
 1. In Breezehome, look at the chest near the alchemy lab and press **K**. The window **Dova Stash**
    opens and the game pauses. The header shows *Breezehome* (its cell's form ref is a tooltip, not a line). The body shows
    *This home is not set up yet.*, a **Make Chest the master** button, and *Templates* (tooltip: which home),
-   which lists *Breezehome v1.0.2 by Dova Stash (offered first)* with a **Use** button. *All templates*
-   (collapsed) is at the bottom.
+   which lists *Breezehome v1.0.2 by Dova Stash (offered first)* with a **Use** button. No *All templates*
+   (that catalogue is only shown outside a home).
 2. Click **Make Chest the master**. The view switches to the tabs (Actions, Containers, Learned,
    Keep rules, Template). The header now shows *Setup: Breezehome v1.0.0 by Player*,
    *Custom setup (not from a template)* and *Master: Chest*. The status line at the top, under the header, reads
@@ -1044,17 +1057,16 @@ Start from a clean Breezehome: delete `Skyrim.esm_000165A8.json` from MO2 `overw
    Vanilla Breezehome (or add a missing plugin to their `requires`) and restart: the draft is now
    *(offered first)*, the notice and the hotkey offer it, and a first visit enables it.
 9. **All templates** (moved from the former Templates page, which showed the same). In Breezehome, the Template
-   tab ends with *All templates*, collapsed (hover: where templates load from and when one is offered); open
-   it: **Only installed homes** is ticked, and the catalogue's Status says *in use* / *fits this home* for
-   Breezehome's rows, red *missing: ...* for homes whose mods are not loaded once you untick the box (ticked, it
-   hides those rows); the auto-draft reads *(draft)*. Outside a home, **This home** shows *Templates* with
-   *Go into a player home to use a template there or save its setup.*, then *All templates* open.
+   tab ends with *Save as template*: no *All templates*, and none on the setup page of a home without a setup.
+   Outside a home, **This home** shows *Templates* with *Go into a player home to use a template there or save
+   its setup.*, then *All templates* open (hover: where templates load from and when one is offered):
+   **Only installed homes** is ticked, Breezehome's rows read *ok*, red *missing: ...* for homes whose mods are
+   not loaded once you untick the box (ticked, it hides those rows); the auto-draft reads *(draft)*.
 9b. **Remove from this home.** On *Test*'s row, **Remove...** asks *Remove Test from this home? ...*; **Yes**:
    the row moves to the end, dimmed, *(removed)*, with **Add back**; the setup file has `"hiddenTemplates":
    ["Templates/Test/Breezehome.json"]`; the hotkey's *Advanced...* no longer offers it;
-   `Templates/Test/Breezehome.json` is still on disk; *All templates* says *removed from this home*. Remove the
-   template in use: the header shows *Custom setup (not from a template)*, nothing moved. **Add back** (either
-   place) offers it again. Automated in plan 11 test *5.2.11* (resolution, Remove and Add back through the
+   `Templates/Test/Breezehome.json` is still on disk. Remove the template in use: the header shows *Custom
+   setup (not from a template)*, nothing moved. **Add back** offers it again. Automated in plan 11 test *5.2.11* (resolution, Remove and Add back through the
    harness's `hideTemplate`, the setup file, nothing moved).
 10. **Reset home...** → **Yes**. The layout is backed up to `.json.bak` and the window returns to the
    setup view. No items are moved. The setup view shows *Saved setups* with a **Restore your last setup
@@ -1127,24 +1139,25 @@ Start from a clean Breezehome: delete `Skyrim.esm_000165A8.json` from MO2 `overw
 
 ### 5.5 Keep rules tab
 
-1. A home without a `keep` block shows *This home uses the default keep rules only...*. The read-only
-   *Default keep rules* list shows *Equipped*, *Favorited*, *Quest items* and the items *Gold*, *Lockpick* and
-   *Torch* by name (each form ref in its tooltip), or your `Settings.json`.
-2. Add `misc.clutter` under **Never keep** with the *Add category* picker, add `quest` with the text
-   field and **Add**, and add a quota: **Add quota**, choose *Potions* (hover: *Id: alchemy.potions*), set the
+1. A home without a `keep` block shows *This home has no keep rules of its own: only the defaults below
+   apply...*. The read-only *Default keep rules* list shows the items *Gold*, *Lockpick* and *Torch* by name
+   (each form ref in its tooltip), or your `Settings.json`. Settings → *Default keep rules* says a home's own
+   rules come first and these follow unless the home unticks *Also apply the default keep rules*.
+2. Add `misc.clutter` under **Never keep** with the *Add category* picker, add `misc.gems` under **Always
+   keep** with the text field and **Add**, and add a quota: **Add quota**, choose *Potions* (hover: *Id: alchemy.potions*), set the
    quota to 3 with the +/- buttons. *Unsaved changes* appears. **Save** is disabled while a quota has
    no category.
-2a. The pickers next to the text field: **Add rule** (Equipped, Favorited, Quest items), **Add category** and
-   **Add item** (the items you carry, with a *Search* box: type `iron` and only iron items stay; `zzz` shows *No item
+2a. The pickers next to the text field: **Add category** and **Add item** (no *Add rule*: worn, favorited and quest
+   items are always kept) (the items you carry, with a *Search* box: type `iron` and only iron items stay; `zzz` shows *No item
    matches.*) each add their choice; each button has a tooltip. Type `quets` and click **Add**: a yellow *Not a keep
    selector.* and nothing is added.
 3. **Save** → status *Keep rules saved*. The layout JSON has
-   `"keep": { "inherit": true, "always": ["quest"], "never": ["misc.clutter"], "quotas": [ { "category": "alchemy.potions", "quota": 3 } ] }`
+   `"keep": { "inherit": true, "always": ["misc.gems"], "never": ["misc.clutter"], "quotas": [ { "category": "alchemy.potions", "quota": 3 } ] }`
    (key order may differ).
 4. Deposit with 5 Potions of Minor Healing and some clutter. 3 potions stay in the inventory and the
    clutter goes, even if a global rule would keep it.
 5. Untick **Also apply the default keep rules** and save. Gold and lockpicks are no longer
-   kept, apart from equipped, favorited and quest items, which are always kept.
+   kept; equipped, favorited and quest items still are.
 6. **Revert** discards unsaved edits. **Use the defaults only...** → **Yes** removes the `keep`
    block.
 7. A layout whose keep block came from JSON with extra keys or `"rules"` instead of `"quotas"` keeps
@@ -1175,7 +1188,7 @@ Start from a clean Breezehome: delete `Skyrim.esm_000165A8.json` from MO2 `overw
    name). An empty name gives *Enter a template name.*
 4b. Untick **Include where you put things by hand** and save under another name: no `forms` from learned items, and the
    HUD has no *incl. ... learned items*. The box is ticked again in another home.
-5. No restart: *All templates* lists *My Breezehome*, and in Breezehome the
+5. No restart: outside a home, *All templates* lists *My Breezehome*, and in Breezehome the
    **Template → Templates** section lists it as *(offered first)* (the player's own templates
    rank before the shipped ones of the same priority). The hotkey's **Save as template...** (§3.6) writes the same
    file.
@@ -1189,7 +1202,7 @@ Templates and Diagnostics pages are gone; rows 5.7.3 and 5.7.4 keep their ids an
 |---|---|---|
 | 5.7.1 | **This home** | The same panel as the window, for the current cell. Actions work from here too. Outside a home: 5.1 step 7. |
 | 5.7.2 | **Settings** | Every `DovaStash.ini` key, applied at once (§6.6), in sections: Hotkey (press-to-bind buttons: keyboard *K*, gamepad *Off* with Clear), Menus, Sorting, Learning, Crafting, Templates, Sell chest, QuickLoot IE, In the world, Log; then the *Default keep rules*, and last, under a *Reset* header, **Reset settings to defaults...** (keeps the hotkeys and the default keep rules). Hovering a setting shows what it does and its INI key, also while it is greyed out. The status line sits under the page's note: make `DovaStash.ini` read-only and change a setting: a red *Settings not saved (see DovaStash.log)*. |
-| 5.7.3 | **This home → Template** (moved from the Templates page) | In a home: *Templates* (5.2 steps 5 to 9b) and *Save as template*; outside one, This home shows one dimmed line instead. Then *All templates* (collapsed in a home, open outside one): **Only installed homes** (ticked) and every loaded template with name and version (*(draft)* on an auto-draft), author, home name (hover: cell FormRef), requires, status (*in use*, *fits this home*, *ok*, red *missing: ...* / *conflicts: ...*, dimmed *removed from this home* with **Add back**) and an issue count (hover: the warnings). Untick the box: templates for DLC or CC homes you don't have show *missing*. |
+| 5.7.3 | **This home → Template** (moved from the Templates page) | In a home: *Templates* (5.2 steps 5 to 9b) and *Save as template*; outside one, This home shows one dimmed line instead. Outside a home, then *All templates* (open; none in a home): **Only installed homes** (ticked) and every loaded template with name and version (*(draft)* on an auto-draft), author, home name (hover: cell FormRef), requires, status (*ok*, red *missing: ...* / *conflicts: ...*) and an issue count (hover: the warnings). Untick the box: templates for DLC or CC homes you don't have show *missing*. |
 | 5.7.4 | **About → Diagnostics** (moved from the Diagnostics page) | One line each for *Categories*, *Templates*, *Settings.json (default keep rules)*, *Homes that sort themselves (SelfSorting)* and, in a home with a setup, *This home's setup (&lt;home&gt;)*: green *No problems.*, or the counts with the problems under it, matching the `[warning]`/`[error]` lines in the log (each listed once), such as a container pattern that matches no category. Break a category file on purpose (`"formTypes": ["XXXX"]`) and restart: the error is listed in red. Put `"equiped"` in `Settings.json`'s `keep.always` and restart: *Settings.json (default keep rules)* warns *keep.always: category pattern "equiped" matches no known category; did you mean "equipped"?* (the same in the log; a layout's or template's keep block gets the same hint). |
 | 5.7.5 | **About** | *Dova Stash vX*, *Auto-sorting loot storage for any player home. Look at a container in a player home and press the hotkey to open its menu.*, the hotkey (*Hotkey: K (gamepad: LB)* when a gamepad hotkey is set), *Dova Stash Editor: installed at ...\Tools\DovaStashEditor.exe* only when a build deployed the editor next to the plugin (under MO2 the path may read as the game's `Data\Tools\...`; rename the exe and restart: no editor line, as with the release zip, which has no editor yet), the license; then *Diagnostics* (5.7.4); then *For bug reports*, collapsed: runtime, Menu Framework version, QuickLoot IE and UIExtensions, category and template counts, where the data, the log and the setup copies are. |
 | 5.7.6 | **Displays** | See §3.7 Displays, step 8e; a mannequin's *Armor set* is step 8d (moved from the Armor sets page). In a home with more than 500 displays (or sets in the picker), the table says *Showing the first 500; search to narrow it down.* The status line sits at the top, under the header, and stays in view while the table scrolls. Filters that match nothing: *No display matches.*; a set search that finds nothing: *No set matches.*. |
@@ -1636,7 +1649,7 @@ plan:
 | `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label`, `keep`, `settings` | the setup |
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
-| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
+| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, or null = as in Settings; the Displays page's *Fill here*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
 | `exitDoor`, `addArea`, `renameArea`, `removeArea` | homes over several cells |
 | `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `choose` (`entry`: its text or start, or `index`; -1 = Esc), `acceptSuggestion`, `declineSuggestion` | by hand |
@@ -1790,6 +1803,14 @@ Run record (1.0.0 release check, 2026-11-27, the 1.0.0 DLL; SkyUI 6 has replaced
   *Categories... (Ingredients, Potions +1)* and, at a dresser taking heavy armor, light armor and shields,
   *Categories... (Heavy armor +2)*, both inside the panel. The whole suite was not run again on this DLL: it
   differs from the one above only in that entry's text.
+
+Run record (2026-12-02, the masters of Severin Manor, Tundra Homestead and Pinegrove Lodge moved to the chest nearest
+the entrance; minimal profile, plans 15, 30, 38 and 51): `20261202-112657`: pass 32, fail 1, manual 2 (plan 38's
+3.9-tundra-b2 and -g). The fail was 3.8a in plan 15, the plan's own: run first, the character's starting potions
+went into the potion sack at 3.6's Deposit and Restock took those before the Minor Healing; 3.8a now empties the
+sack first (`20261202-113140`, plan 15: 8 of 8). Each new master is the layout's, Tundra's took the leftovers
+(CC.1), Pinegrove's is reachable from every area and its old master serves as the sell chest. No plan moves an item
+into Severin's or Pinegrove's new master.
 - Each run's crash log was written after `qqq`, in engine teardown, not during a test.
 
 The Menu Framework panel's drawn UI (5.1-5.8: tab switching, the yes/no buttons, *Only installed homes*, the set

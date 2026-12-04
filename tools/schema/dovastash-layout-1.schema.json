@@ -45,6 +45,7 @@
     "master": {"$ref": "#/$defs/formRef", "description": "The container that takes everything without a place of its own."},
     "containers": {"type": "array", "items": {"$ref": "#/$defs/container"}},
     "displays": {"type": "array", "items": {"$ref": "#/$defs/display"}},
+    "fillDisplays": {"description": "Which displays this home fills, over the player's setting (DESIGN 8.4): All, UniquesOnly (item plaques and display cases only) or Off.", "enum": ["All", "UniquesOnly", "Off"]},
     "keep": {"$ref": "#/$defs/keep"},
     "learned": {
       "description": "Player layouts only: item -> container the player put it in.",

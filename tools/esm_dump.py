@@ -1415,7 +1415,8 @@ MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms"
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "keep", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+               "displays", "fillDisplays", "keep", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+FILL_DISPLAYS = {"all", "uniquesonly", "off"}
 PLAYER_ONLY_KEYS = ("learned", "declined", "basedOn", "hiddenTemplates")
 KEEP_KEYS = {"inherit", "always", "never", "quotas", "rules"}
 QUOTA_KEYS = {"category", "keywordsAny", "forms", "quota", "restock", "note"}
@@ -1737,6 +1738,8 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             warnings.append(f"{k!r} belongs in player Layouts only, not in shipped templates")
     if "autoDraft" in doc and not isinstance(doc["autoDraft"], bool):
         errors.append("autoDraft must be true or false")
+    if "fillDisplays" in doc and not (isinstance(doc["fillDisplays"], str) and doc["fillDisplays"].lower() in FILL_DISPLAYS):
+        errors.append("fillDisplays must be \"All\", \"UniquesOnly\" or \"Off\"")
     requires = [r.lower() for r in doc.get("requires", [])]
     loaded = {p.name.lower() for p in lo.plugins}
     # 'conflicts' (DESIGN 6.2): plugins that rebuild the home; the template is not offered while one is loaded.

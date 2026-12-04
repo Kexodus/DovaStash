@@ -522,6 +522,17 @@ Colour is for data and state only: the status hues above, category colours (`Cat
 fill*, and the see-through boxes in the 3D view and on the plan. Surfaces, type, icons and controls are the
 brand's black, white and grays.
 
+**Category colours** (2026-12-02, replacing the one-hue-per-group rule of design judge round 5). Every category has
+a colour of its own, kept apart from every other category's and from the master's pink, whatever its group: a
+legend of 30 is read by colour, and a group's subcategories in turns of one hue (four greens, four purples) read as
+one. The 15 categories homes use most have a fixed colour that suits them (weapons red, armor blue, heavy armor
+light blue, clothing violet, jewelry gold, keys ivory, ingredients green, potions teal, poisons lime, food orange,
+soul gems cyan, ores & ingots steel, books tan, scrolls lavender, hides & pelts brown). The others take, most used
+first, the colour farthest (Oklab distance) from all taken so far, out of colours bright enough for the dark view
+and never a grey; nothing is picked near the master's pink. A category the shipped set does not have (the player's
+own, another set) goes on the same way, so the shipped ones never change; an id below one of those takes its
+parent's colour. A unit test over the shipped Categories holds every pair at CIE76 ΔE 11 or more and the master at 20.
+
 **Themes.** The tokens above are *Dova Stash*, the default. `⚙` Setup › *Theme* (also *Theme: <name>* in the
 palette, `--theme <name>` for one run) offers other palettes in two groups, named after and inspired by the VCL
 styles xEdit offers under Options › UI Theme (colour cues only; no style art is copied). *Dark*: Windows10 Dark,

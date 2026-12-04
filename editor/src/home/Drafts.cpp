@@ -475,6 +475,7 @@ namespace dova::editor::home
 					if (const auto it = doorCells.find(d); it != doorCells.end()) {
 						const auto* dest = a_lo.FindCell(it->second);
 						door.exterior = dest && dest->world.has_value();
+						door.world = dest ? dest->world : std::nullopt;
 						door.leadsTo = CellLabel(a_lo, it->second);
 					}
 					e.doors.push_back(std::move(door));
@@ -519,6 +520,26 @@ namespace dova::editor::home
 			}
 			return a_ref.enableParent ? a_lo.Format(*a_ref.enableParent) : std::string{};
 		};
+		// The home's front door (core: the master is the chest nearest to it), of the main cell's doors that lead
+		// outside: the only one; or, when some lead into a walled city's own worldspace and others out to Skyrim's
+		// (Honeyside's porch, a back door past the walls), the city's. Otherwise core takes the nearest of them.
+		esp::FormKeySet frontDoors;
+		if (!a_cells.empty()) {
+			std::vector<const DoorLink*> outside, city;
+			for (const auto& d : a_cells.front().doors) {
+				if (d.destinationInterior || !d.destinationCell) {
+					continue;
+				}
+				outside.push_back(&d);
+				const auto* world = d.destinationWorld ? a_lo.Find(*d.destinationWorld) : nullptr;
+				if (world && !core::IEquals(a_lo.EditorId(a_lo.Read(*world)), "Tamriel")) {
+					city.push_back(&d);
+				}
+			}
+			for (const auto* d : outside.size() == 1 ? outside : city.size() < outside.size() ? city : std::vector<const DoorLink*>{}) {
+				frontDoors.insert(d->door);
+			}
+		}
 		for (std::size_t ci = 0; ci < a_cells.size(); ++ci) {
 			const auto& cell = a_cells[ci];
 			const auto  cellRef = a_lo.Format(cell.key);
@@ -548,6 +569,7 @@ namespace dova::editor::home
 					}
 					o.kind = core::DraftObject::Kind::Container;
 					o.respawns = r.respawns;
+					o.respawnFlag = r.respawnFlag;
 					o.removedByUpgrade = r.enableParent && r.enableOpposite;
 					o.ownedByOther = r.ownedByOther;
 				} else if (r.teleportDoor) {
@@ -555,6 +577,7 @@ namespace dova::editor::home
 					for (const auto& d : cell.doors) {
 						if (d.door == r.key) {
 							o.exteriorDoor = !d.destinationInterior && d.destinationCell.has_value();
+							o.mainEntrance = ci == 0 && frontDoors.contains(r.key);
 							o.leadsTo = d.destinationLabel;
 						}
 					}
@@ -701,6 +724,7 @@ namespace dova::editor::home
 							link.destination = *r.teleportDoor;
 							link.destinationLabel = door.leadsTo;
 							link.destinationInterior = !door.exterior;
+							link.destinationWorld = door.world;
 							if (door.exterior) {
 								link.destinationCell = FormKey{};  // known to lead outside
 							}

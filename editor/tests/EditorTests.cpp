@@ -10,7 +10,7 @@
 // home finder on hand-made plugins (home::FindAllHomes: a cell a template names stays a home after an override; a
 // hall's Grounds outside joined, the world's own chest there left out of its draft), and Hearthfire's built rooms in a
 // draft (home::BuildDraftObjects: listed, keyed by their room), and the Colours legend's swatches over the shipped
-// categories (ui::CategoryColour: siblings apart by ΔE 12).
+// categories (ui::CategoryColour: every category apart from every other).
 
 #include <algorithm>
 #include <array>
@@ -883,8 +883,9 @@ namespace
 		Check(!ui::detail::NoHomeOpenError(false, false, "no MO2 instance found"), "no instance, nothing asked: the start panel");
 	}
 
-	// The Colours legend (ui::CategoryColour): over the shipped categories, no two of one group (siblings and the group
-	// itself) closer than ΔE 12 (CIE76), so Potions and Poisons are never one green.
+	// The Colours legend (ui::CategoryColour): over the shipped categories and the master, no two colours closer than
+	// ΔE 11 (CIE76), whatever their groups, so a legend of 30 has no two greens or two purples to mix up. A category of
+	// the player's own gets a colour apart from those too, and the shipped ones keep theirs.
 	void CategoryColourTests()
 	{
 		const auto file = fs::path(__FILE__).parent_path().parent_path().parent_path() / L"dist" / L"Data" / L"SKSE" / L"Plugins" / L"DovaStash" / L"Categories" / L"00_Default.json";
@@ -907,23 +908,46 @@ namespace
 			const auto  f = [](float t) { return t > 0.008856f ? std::cbrt(t) : 7.787f * t + 16.0f / 116.0f; };
 			return std::array<float, 3>{ 116.0f * f(y) - 16.0f, 500.0f * (f(x) - f(y)), 200.0f * (f(y) - f(z)) };
 		};
-		float       closest = 1e9f;
-		std::string pair;
-		for (std::size_t i = 0; i < ids.size(); ++i) {
-			for (std::size_t j = i + 1; j < ids.size(); ++j) {
-				if (ids[i].substr(0, ids[i].find('.')) != ids[j].substr(0, ids[j].find('.'))) {
-					continue;
-				}
-				const auto  a = lab(ui::CategoryColour(ids[i])), b = lab(ui::CategoryColour(ids[j]));
-				const float d = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-				if (d < closest) {
-					closest = d;
-					pair = ids[i] + " / " + ids[j];
+		std::vector<std::pair<std::string, std::uint32_t>> colours{ { "the master", 0xFF000000u | 230u | (90u << 8) | (210u << 16) } };  // Preview.cpp kMasterColour
+		for (const auto& id : ids) {
+			colours.emplace_back(id, ui::CategoryColour(id));
+		}
+		const auto closestPair = [&](std::string& a_pair, std::size_t a_first = static_cast<std::size_t>(-1)) {  // only pairs with one of the first a_first
+			float closest = 1e9f;
+			for (std::size_t i = 0; i < std::min(a_first, colours.size()); ++i) {
+				for (std::size_t j = i + 1; j < colours.size(); ++j) {
+					const auto  a = lab(colours[i].second), b = lab(colours[j].second);
+					const float d = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+					if (d < closest) {
+						closest = d;
+						a_pair = colours[i].first + " / " + colours[j].first;
+					}
 				}
 			}
+			return closest;
+		};
+		std::string pair;
+		float       closest = closestPair(pair);
+		Check(closest >= 11.0f, std::format("colours: no two categories closer than ΔE 11 (closest {:.1f}: {})", closest, pair));
+		closest = closestPair(pair, 1);  // the master against every category
+		Check(closest >= 20.0f, std::format("colours: nothing near the master's colour (closest {:.1f}: {})", closest, pair));
+		Check(ui::CategoryColour("weapons.*") == ui::CategoryColour("weapons"), "colours: \"weapons.*\" is the group's colour");
+		Check(ui::CategoryColour("misc.gems.rubies") == ui::CategoryColour("misc.gems"), "colours: an id without a colour takes its parent's");
+		Check(ui::CategoryColour("nosuchgroup.thing") == (0xFF000000u | 170u | (170u << 8) | (170u << 16)), "colours: no category of the set is grey");
+		// The player's own categories: a colour each, apart from the shipped ones, which stay as they were.
+		ids.push_back("misc.mine");
+		ids.push_back("trophies");
+		ui::SetCategoryIds(ids);
+		bool same = true;
+		for (std::size_t i = 1; i < colours.size(); ++i) {
+			same = same && ui::CategoryColour(colours[i].first) == colours[i].second;
 		}
-		Check(closest >= 12.0f, std::format("colours: no two of a group closer than ΔE 12 (closest {:.1f}: {})", closest, pair));
-		Check(ui::CategoryColour("alchemy.potions") != ui::CategoryColour("alchemy.poisons"), "colours: Potions and Poisons differ");
+		Check(same, "colours: the shipped categories keep their colours when the set grows");
+		Check(ui::CategoryColour("misc.mine") != ui::CategoryColour("misc"), "colours: a category of the player's own has its own colour");
+		colours.emplace_back("misc.mine", ui::CategoryColour("misc.mine"));
+		colours.emplace_back("trophies", ui::CategoryColour("trophies"));
+		closest = closestPair(pair);
+		Check(closest >= 9.0f, std::format("colours: the player's categories stay apart too (closest {:.1f}: {})", closest, pair));
 	}
 
 	// MO2's own list of instances (nxmhandler.ini): the Skyrim ones with a ModOrganizer.ini, not Enderal's or Fallout's.

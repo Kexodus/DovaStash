@@ -91,6 +91,9 @@ namespace dova
 		// SetDisplayUsed does, with one save and one line. Ones the layout lists (used, or turned off) stay as
 		// they are; a case the layout uses for storage is skipped. Nothing is moved.
 		void UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays);
+		// Which displays this home fills (its setup's `fillDisplays`, over [Sorting] iFillDisplays); nullopt = as the
+		// settings say. Nothing is moved or taken down.
+		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill);
 		// Shows a display's menu again (after its category picker).
 		void ReopenDisplayMenu(RE::FormID a_cellId, const core::FormRef& a_display);
 		// Opens the container's real ContainerMenu (SkyUI and the player's icon mods draw it), from

@@ -41,6 +41,9 @@ cmake --preset plugin -DDOVASTASH_DEPLOY=OFF
 cmake --build --preset plugin-release 2>&1 | grep -E " error |warning C" | head
 ```
 
+A linked git worktree already defaults to `DOVASTASH_DEPLOY=OFF` (configure prints *Deploy off: linked git
+worktree*); pass the flag anyway, it also covers a build directory configured before that default.
+
 Only the coordinator deploys to `mods\Dova Stash`. The test DLL goes into the AutoTest mod via `-Dll`.
 
 ## 2. Run (background, then read the summary only)

@@ -52,7 +52,7 @@
         {
           "check": "layout",
           "pointer": "/master",
-          "eq": "ccEEJSSE001-Hstead.esm|0x00084A88"
+          "eq": "ccEEJSSE001-Hstead.esm|0x0000098F"
         },
         {
           "check": "noErrors"
@@ -430,7 +430,7 @@
         {
           "check": "layout",
           "pointer": "/master",
-          "eq": "ccEEJSSE001-Hstead.esm|0x00084A88"
+          "eq": "ccEEJSSE001-Hstead.esm|0x0000098F"
         },
         {
           "check": "layout",

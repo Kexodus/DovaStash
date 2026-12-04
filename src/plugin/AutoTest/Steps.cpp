@@ -1291,8 +1291,10 @@ namespace dova::autotest
 				a_v.sorting.suggestCategoryAfter = i();
 			} else if (a_key == "iLearnUndoSeconds") {
 				a_v.sorting.learnUndoSeconds = i();
-			} else if (a_key == "bFillDisplays") {
-				a_v.sorting.fillDisplays = b();
+			} else if (a_key == "iFillDisplays") {
+				a_v.sorting.fillDisplays = i();
+			} else if (a_key == "bFillDisplays") {  // older plans: true = all, false = off
+				a_v.sorting.fillDisplays = b() ? 2 : 0;
 			} else if (a_key == "bRestockAfterDeposit") {
 				a_v.sorting.restockAfterDeposit = b();
 			} else if (a_key == "iCraftingSupply") {
@@ -1896,6 +1898,24 @@ namespace dova::autotest
 					return std::nullopt;
 				}
 				Controller::Get().SetKeep(*cell, std::move(keep));
+				return std::nullopt;
+			}
+			if (a_kind == "fillDisplays") {
+				// This home's display mode, as the Displays page's "Fill here" sets it: "mode" is "All", "UniquesOnly",
+				// "Off", or null / absent for "As in Settings".
+				const auto cell = cellId();
+				if (!cell) {
+					return std::nullopt;
+				}
+				std::optional<core::DisplayFill> fill;
+				if (s.contains("mode") && !s["mode"].is_null()) {
+					fill = s["mode"].is_string() ? core::ParseDisplayFill(s["mode"].get<std::string>()) : std::nullopt;
+					if (!fill) {
+						AbortTest(c, "fillDisplays", "mode is not All, UniquesOnly, Off or null");
+						return std::nullopt;
+					}
+				}
+				Controller::Get().SetFillDisplays(*cell, fill);
 				return std::nullopt;
 			}
 			if (a_kind == "chooseArmorSet") {

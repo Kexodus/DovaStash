@@ -30,4 +30,18 @@ namespace dova::core
 
 	[[nodiscard]] std::string_view           DisplayKindName(DisplayKind a_kind) noexcept;  // "rack", "mannequin", "item", "case", "bookshelf"
 	[[nodiscard]] std::optional<DisplayKind> ParseDisplayKind(std::string_view a_text);      // case-insensitive
+
+	// Which displays Deposit, Sort all and Fill now fill (DESIGN §8.4): the global `[Sorting] iFillDisplays` (the
+	// values are the INI's numbers), or a home's own `"fillDisplays"` (layouts and templates; JSON uses the names).
+	enum class DisplayFill : std::uint8_t
+	{
+		Off = 0,          // none
+		UniquesOnly = 1,  // only the displays made for their own items: item plaques and display cases
+		All = 2           // every display in use
+	};
+
+	[[nodiscard]] std::string_view           DisplayFillName(DisplayFill a_fill) noexcept;  // "Off", "UniquesOnly", "All"
+	[[nodiscard]] std::optional<DisplayFill> ParseDisplayFill(std::string_view a_text);     // case-insensitive
+	// The mode fills this kind of display: All every kind, UniquesOnly item plaques and cases, Off none.
+	[[nodiscard]] bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_kind) noexcept;
 }

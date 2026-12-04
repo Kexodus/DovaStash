@@ -14,13 +14,13 @@
       ]
     },
     {
-      "id": "3.6-pinegrove", "title": "Use template: the setup is the shipped template, master is the lodge's chest",
+      "id": "3.6-pinegrove", "title": "Use template: the setup is the shipped template, master is the chest by the door",
       "steps": [
         {"do": "useTemplate"},
         {"check": "notify", "contains": "Dova Stash: Pinegrove Lodge is set up"},
         {"check": "layout", "pointer": "/basedOn", "contains": "Templates/Mods/PinegroveLodge.json@"},
         {"check": "log", "since": "run", "regex": ": template Templates/Mods/PinegroveLodge\\.json fits: "},
-        {"check": "layout", "pointer": "/master", "eq": "Eli_Pinegrove Lodge.esp|0x001315AD"},
+        {"check": "layout", "pointer": "/master", "eq": "Eli_Pinegrove Lodge.esp|0x000E0297"},
         {"check": "noErrors"}
       ]
     },
@@ -88,16 +88,16 @@
     {
       "id": "3.10-pinegrove", "title": "Sell chest: an item stored in it is quoted and sold",
       "steps": [
-        {"do": "clearContainer", "ref": "Eli_Pinegrove Lodge.esp|0x000E0297"},
-        {"do": "sellChest", "ref": "Eli_Pinegrove Lodge.esp|0x000E0297"},
+        {"do": "clearContainer", "ref": "Eli_Pinegrove Lodge.esp|0x001315AD"},
+        {"do": "sellChest", "ref": "Eli_Pinegrove Lodge.esp|0x001315AD"},
         {"check": "notify", "contains": "is now the sell chest"},
         {"do": "additem", "item": "Skyrim.esm|0x00012EB7", "count": 2},
-        {"do": "store", "to": "Eli_Pinegrove Lodge.esp|0x000E0297", "item": "Skyrim.esm|0x00012EB7", "count": 2},
-        {"do": "quote", "chest": "Eli_Pinegrove Lodge.esp|0x000E0297"},
+        {"do": "store", "to": "Eli_Pinegrove Lodge.esp|0x001315AD", "item": "Skyrim.esm|0x00012EB7", "count": 2},
+        {"do": "quote", "chest": "Eli_Pinegrove Lodge.esp|0x001315AD"},
         {"check": "quote", "eq": 2, "minGold": 1},
         {"do": "sellConfirmed"},
         {"check": "notify", "regex": "Dova Stash: sold 2 items for \\d+ gold"},
-        {"check": "count", "in": "Eli_Pinegrove Lodge.esp|0x000E0297", "item": "Skyrim.esm|0x00012EB7", "eq": 0},
+        {"check": "count", "in": "Eli_Pinegrove Lodge.esp|0x001315AD", "item": "Skyrim.esm|0x00012EB7", "eq": 0},
         {"check": "noErrors"}
       ]
     },
@@ -149,8 +149,8 @@
         {"do": "enter"},
         {"do": "makeMaster", "ref": "Eli_Pinegrove Lodge.esp|0x0006B694"},
         {"check": "layout", "pointer": "/master", "eq": "Eli_Pinegrove Lodge.esp|0x0006B694"},
-        {"do": "makeMaster", "ref": "Eli_Pinegrove Lodge.esp|0x001315AD"},
-        {"check": "layout", "pointer": "/master", "eq": "Eli_Pinegrove Lodge.esp|0x001315AD"},
+        {"do": "makeMaster", "ref": "Eli_Pinegrove Lodge.esp|0x000E0297"},
+        {"check": "layout", "pointer": "/master", "eq": "Eli_Pinegrove Lodge.esp|0x000E0297"},
         {"do": "reset"},
         {"check": "notify", "contains": "reset (setup backed up)"},
         {"check": "layoutFile", "exists": false},

@@ -378,6 +378,43 @@ namespace dova::core
 		return std::nullopt;
 	}
 
+	std::string_view DisplayFillName(DisplayFill a_fill) noexcept
+	{
+		switch (a_fill) {
+		case DisplayFill::Off:
+			return "Off";
+		case DisplayFill::UniquesOnly:
+			return "UniquesOnly";
+		case DisplayFill::All:
+			return "All";
+		default:
+			return "?";
+		}
+	}
+
+	std::optional<DisplayFill> ParseDisplayFill(std::string_view a_text)
+	{
+		for (const auto fill : { DisplayFill::Off, DisplayFill::UniquesOnly, DisplayFill::All }) {
+			if (IEquals(a_text, DisplayFillName(fill))) {
+				return fill;
+			}
+		}
+		return std::nullopt;
+	}
+
+	bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_kind) noexcept
+	{
+		switch (a_fill) {
+		case DisplayFill::All:
+			return true;
+		case DisplayFill::UniquesOnly:
+			return a_kind == DisplayKind::Item || a_kind == DisplayKind::Case;
+		case DisplayFill::Off:
+		default:
+			return false;
+		}
+	}
+
 	std::string_view RackPivot(const ItemInfo& a_item)
 	{
 		if (IsShield(a_item)) {

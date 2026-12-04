@@ -80,16 +80,18 @@ CONFLICTS = {
 # Then: "(back room, 2)", not "(back room, second)" (the Hearthfire homes): one patch more.
 # Then: the Hearthfire notes say where cellar leftovers go and which of the containers sharing a category takes it: one
 # patch more.
+# Then: the master is the usable chest nearest to the entrance (Severin Manor's guest room chest, Tundra Homestead's small
+# chest by the door, Pinegrove Lodge's chest by the door); the old master takes the new one's categories: one patch more.
 VERSIONS = {
     "Vanilla/LakeviewManor.json": "1.2.3", "Vanilla/WindstadManor.json": "1.2.3", "Vanilla/HeljarchenHall.json": "1.2.3",
     "CreationClub/Hendraheim.json": "1.0.4",
-    "CreationClub/TundraHomestead.json": "1.1.1", "CreationClub/Myrwatch.json": "1.1.1",
-    "Vanilla/SeverinManor.json": "1.0.4", "CreationClub/Nchuanthumz.json": "1.0.4", "Vanilla/ProudspireManor.json": "1.0.4",
+    "CreationClub/TundraHomestead.json": "1.1.2", "CreationClub/Myrwatch.json": "1.1.1",
+    "Vanilla/SeverinManor.json": "1.0.5", "CreationClub/Nchuanthumz.json": "1.0.4", "Vanilla/ProudspireManor.json": "1.0.4",
     "CreationClub/DeadMansDread.json": "1.0.1", "Vanilla/ArchMagesQuarters.json": "1.0.1",
     "Vanilla/Breezehome.json": "1.0.2", "CreationClub/GallowsHall.json": "1.0.2",
     "CreationClub/GoldenhillsPlantation.json": "1.0.3", "Vanilla/Honeyside.json": "1.0.3",
     "Mods/Niflholm.json": "1.1.0",
-    "Mods/PinegroveLodge.json": "1.0.2", "Mods/BalRuhn.json": "1.0.1", "Mods/WuthRein.json": "1.0.2",
+    "Mods/PinegroveLodge.json": "1.0.3", "Mods/BalRuhn.json": "1.0.1", "Mods/WuthRein.json": "1.0.2",
     "Mods/Ebongrove.json": "1.0.2", "Mods/BlackFurRefuge.json": "1.0.1",
     "Mods/SicariusRefuge.json": "1.0.2", "Mods/TelJerdein.json": "1.1.0", "Mods/Antennaria.json": "1.0.1",
     "Mods/WinterCove.json": "1.1.0", "Mods/LostHall.json": "1.0.2", "Mods/SecretCellar.json": "1.0.1",
@@ -487,7 +489,7 @@ build("Proudspire Manor", "Vanilla/ProudspireManor.json", S + "00016A06", VAN_HF
 
 # ------------------------------------------------------------------ Severin Manor
 build("Severin Manor", "Vanilla/SeverinManor.json", D + "00017EBE", ["Skyrim.esm", "Update.esm", "Dragonborn.esm"],
-      D + "00036EF2", [
+      D + "00036EB9", [
     (D + "0001F31D", "Severin family safe", ["armor.jewelry", "misc.gems"]),
     (D + "00036EF3", "Master bedroom chest (by the bookshelves)", ["books.*"]),
     (D + "00036EFF", "Master bedroom chest (by the second bookshelf)", ["soulgems.*", "scrolls"]),
@@ -502,7 +504,7 @@ build("Severin Manor", "Vanilla/SeverinManor.json", D + "00017EBE", ["Skyrim.esm
     (D + "00036E95", "Smithy barrel", ["misc.ores_ingots", "misc.dwemer"]),
     (D + "00036F62", "Lower hall large sack", ["misc.hides_pelts", "misc.animal_parts"]),
     (D + "00036F63", "Lower hall large sack (second)", ["misc.building_materials", "misc.tools"]),
-    (D + "00036EB9", "Guest room chest", ["keys", "misc.clutter"]),
+    (D + "00036EF2", "Master bedroom chest (by the bed)", ["keys", "misc.clutter"]),
 ])
 
 # ------------------------------------------------------------------ Hearthfire homes
@@ -764,7 +766,7 @@ U = "Update.esm|0x"
 
 T = "ccEEJSSE001-Hstead.esm|0x"
 TH_DOC = build("Tundra Homestead", "CreationClub/TundraHomestead.json", T + "0000087F",
-      ["Skyrim.esm", "Update.esm", "ccEEJSSE001-Hstead.esm"], T + "00084A88", [
+      ["Skyrim.esm", "Update.esm", "ccEEJSSE001-Hstead.esm"], T + "0000098F", [
     (T + "00000A65", "Alchemy corner ingredients cupboard", ["alchemy.ingredients"]),
     (T + "0000098D", "Apothecary's satchel (by the alchemy lab)", ["alchemy.potions", "alchemy.poisons"]),
     (T + "00000908", "Alchemy corner cupboard", ["misc.animal_parts"]),
@@ -776,7 +778,7 @@ TH_DOC = build("Tundra Homestead", "CreationClub/TundraHomestead.json", T + "000
     (T + "00000FEF", "Kitchen low cupboard", ["alchemy.food"]),
     (T + "00000FAF", "Bedroom dresser", ["armor.clothing"]),
     (T + "00000FBA", "Bedroom cupboard", ARM + ["weapons.*", "ammo.*"]),
-    (T + "0000098F", "Sitting room small chest", ["misc.ores_ingots", "misc.hides_pelts"]),
+    (T + "00084A88", "Chest (by the children's beds)", ["misc.ores_ingots", "misc.hides_pelts"]),
     (T + "00000A1D", "Sitting room strong box", ["misc.dwemer", "misc.tools", "misc.building_materials"]),
 ], write=False)
 TH_CELLAR_DOC = build("Tundra Homestead Cellar", "CreationClub/TundraHomesteadCellar.json", T + "00000B06",
@@ -997,11 +999,11 @@ def mod_home(name, file, plugin, cell, master, bindings, extra_ignores=None, cel
 
 
 P = "Eli_Pinegrove Lodge.esp|0x"
-mod_home("Pinegrove Lodge", "Mods/PinegroveLodge.json", "Eli_Pinegrove Lodge.esp", P + "0002933F", P + "001315AD", [
+mod_home("Pinegrove Lodge", "Mods/PinegroveLodge.json", "Eli_Pinegrove Lodge.esp", P + "0002933F", P + "000E0297", [
     (P + "001315D3", "Weapon barrel", ["weapons.*"]),
     (P + "00084CDF", "Armor stand", ["armor.heavy", "armor.light"]),
     (P + "00084CE4", "Armor stand (second)", ["armor.shields"]),
-    (P + "001315AE", "Chest (by the master chest)", ["ammo.*"]),
+    (P + "001315AE", "Chest (by the bed)", ["ammo.*"]),
     (P + "00136720", "Strong box (by the armor stand)", ["misc.hides_pelts", "misc.animal_parts"]),
     (P + "0007FBC0", "Bedroom dresser", ["armor.clothing"]),
     (P + "0007FBC2", "Jewelry tray", ["armor.jewelry", "misc.gems"]),

@@ -332,7 +332,7 @@ namespace dova::sort
 		std::vector<core::Move> restock;  // Deposit: what Restock after Deposit takes (bRestockAfterDeposit)
 		display::Prepared displays;
 		const auto        sorting = Settings::GetSingleton().GetSorting();
-		const bool        fill = sorting.fillDisplays;
+		const bool        fill = layout.FillDisplays(sorting.FillMode()) != core::DisplayFill::Off;  // which ones: display::Prepare
 		std::int32_t      stranded = 0;  // Deposit: items no reachable container takes (their area is not loaded)
 
 		logger::info("{} in {} ({}){}", OpName(a_op), a_home.name, a_home.cell.ToString(),
@@ -543,8 +543,10 @@ namespace dova::sort
 			return result;
 		}
 		const auto name = game::RefName(ref);
-		if (!Settings::GetSingleton().GetSorting().fillDisplays) {
-			result.message = "Dova Stash: putting gear on displays is off in the settings";
+		const auto mode = a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
+		if (mode == core::DisplayFill::Off) {
+			result.message = std::format("Dova Stash: putting gear on displays is off {}", where);
 			result.failed = true;
 			return result;
 		}
@@ -553,7 +555,14 @@ namespace dova::sort
 			result.failed = true;
 			return result;
 		}
-		if (const auto found = game::DisplayAt(ref)) {
+		const auto found = game::DisplayAt(ref);
+		const auto* binding = a_home.layout->FindDisplay(a_display);
+		if (const auto kind = found ? std::optional{ found->kind } : binding ? binding->kind : std::nullopt; kind && !core::DisplayFillTakes(mode, *kind)) {
+			result.message = std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where);
+			result.failed = true;
+			return result;
+		}
+		if (found) {
 			if (!game::DisplayAvailable(*found)) {
 				result.message = std::format("Dova Stash: {} isn't built yet", name);
 				result.failed = true;

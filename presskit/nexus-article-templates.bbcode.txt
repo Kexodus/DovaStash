@@ -43,7 +43,7 @@ A cut-down version of the Breezehome template that ships with the mod. One line 
 
 [list]
 [*][b]cell[/b]: the home's interior cell (its main one, see Homes over several areas). This is how Dova Stash finds the template, so the file name and folder don't matter.
-[*][b]master[/b]: the inbox. Items without a destination wait here, and closing it sorts what's inside. Pick a large chest that is always there.
+[*][b]master[/b]: the inbox. Items without a destination wait here, and closing it sorts what's inside. Pick the chest nearest the entrance that is always there, whatever its size: that is where players drop everything on coming home.
 [*][b]containers[/b]: every other container you use. [b]ref[/b] is the placed container in the world, never its base object. [b]label[/b] is the name players see for it in the game and the panel, so keep it short and say where it is. The shipped templates use one form: [i]<Kind> (by the <landmark>)[/i], [i](by the <landmark>, 2)[/i] for a repeat, [i](second)[/i] or [i](third)[/i] only where there is no landmark, or a short place where none fits ([i](east)[/i], [i](back room)[/i], [i](upgrade)[/i]), and no "by the" or "next to the" outside the parentheses. What a container holds goes before its kind ([i]Food barrel[/i]), never in the parentheses; [font=Courier New]esm_dump.py check[/font] warns otherwise. Never name a display after itself, and spread repeats over nearby landmarks.
 [*][b]note[/b]: free text for people reading the file, at the top or on any entry. Dova Stash never acts on it; the panel shows a container's note under its name. Use it to say why a container is ignored.
 [*][b]requires[/b]: every plugin the file points into, including the one that owns the cell (display items and armor sets are the exception, see Displays). A template is only offered when all of them are loaded.
@@ -147,7 +147,7 @@ For a home from a mod, add its plugin before the command: [font=Courier New]pyth
 [*]Start the game. Templates are read at startup.
 [*]Load a save where you haven't set this home up yet. Your own setup (the home's layout file in [font=Courier New]Layouts/[/font], or its backup copy in Documents) always comes first, so no template is offered over it.
 [*]Enter the home. You should see "is set up (press K)", or "setup available (press K)" with [b]Set up homes from a template on first visit[/b] unticked: then press [b]K[/b] at any container to enable it.
-[*]If nothing shows up, open [b]Dova Stash > This home > Template > All templates[/b] and [b]Dova Stash > About > Diagnostics[/b] in the Menu Framework, or check [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font]. Every problem with a template is listed there, with the file and the entry it is in.
+[*]If nothing shows up, open [b]Dova Stash > About > Diagnostics[/b] in the Menu Framework (outside a home, [b]Dova Stash > This home[/b] lists every template and why one isn't offered), or check [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font]. Every problem with a template is listed there, with the file and the entry it is in.
 [/list]
 
 [size=4][b]Sharing[/b][/size]

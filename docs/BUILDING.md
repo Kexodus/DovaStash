@@ -44,9 +44,15 @@ the plugin build no longer copies `Tools/DovaStashEditor.exe`; the editor build 
 | `dist/Data/SKSE/Plugins/DovaStash/*` | `SKSE/Plugins/DovaStash/`, an exact mirror: files `dist` no longer has are removed; `Layouts/`, `Backups/`, `Templates/User/` and `AutoTest/` are never touched |
 | `dist/Data/Interface/*` | `Interface/` (the hotkey list menu's logo; `Interface/DovaStash/` is mirrored exactly) |
 
+A linked git worktree (`git worktree add`, a T3 Code worktree thread, an agent's `.claude/worktrees/` checkout)
+does not deploy unless asked: `DOVASTASH_DEPLOY` defaults to `OFF` where `.git` is a file, and configure says
+*Deploy off: linked git worktree (-DDOVASTASH_DEPLOY=ON deploys from here)*. The mod folder therefore holds the main
+checkout's build; a worktree's DLL is tested with `run.ps1 -Dll` (below). A build directory configured before this
+default keeps the value in its cache.
+
 Options:
 
-- `-DDOVASTASH_DEPLOY=OFF` turns off the post-build copy.
+- `-DDOVASTASH_DEPLOY=OFF` turns off the post-build copy; `-DDOVASTASH_DEPLOY=ON` turns it on in a worktree.
 - `-DDOVASTASH_DEPLOY_DIR=<path>` deploys to a different mod folder.
 - If you only changed `dist/` JSON, redeploy without relinking:
   `cmake --build build/plugin --config Release --target DovaStash_deploy`
@@ -91,8 +97,9 @@ plan. Set the profile up once with `pwsh -File tests\ingame\install.ps1 -Profile
   `cmake --preset plugin` when `build/plugin` is not configured yet); it prints where the build deploys, as
   configured above.
 - `-Dll <path>`: tests that DLL (copied into the AutoTest mod, so it overrides the Dova Stash mod's in that profile
-  only). Use it to test a branch without deploying it to the mod folder (configure that build with
-  `-DDOVASTASH_DEPLOY=OFF`). Without it, the profile loads the Dova Stash mod's DLL.
+  only). Use it to test a branch without deploying it to the mod folder (a linked worktree's build does not deploy;
+  elsewhere configure that build with `-DDOVASTASH_DEPLOY=OFF`). Without it, the profile loads the Dova Stash mod's
+  DLL, also after `-Build` in a checkout that does not deploy.
 
 `run.ps1` and `install.ps1` take `$env:DOVASTASH_MO2` as their `-Mo2` default (the MO2 instance folder).
 
@@ -182,6 +189,16 @@ device) but no window, so it also works over remote sessions. `--screenshot` wit
 desktop: in session 0 it draws off-screen at the `--window` size (a window without `--screenshot` exits 3 there). Errors exit 1 with no message box (stderr and
 the log), and `--timeout <s>` (default 180) saves what it has, logs *screenshot timed out waiting for &lt;job&gt;* and
 exits 4.
+
+## T3 Code actions
+
+`t3.json` at the repo root exposes the commands above as
+[T3 Code project actions](https://t3.codes/docs/t3-json#project-actions-scripts): the three workflow presets, the
+data check, the in-game suite (deployed DLL, and the UI profile), the release zip, and *Clean build output*
+(`cmake -E rm -rf build/core-tests build/plugin build/plugin-source build/editor`), which T3 Code also runs in a
+worktree thread's checkout when the thread settles. The file sets the project icon, starts threads in the main
+checkout and has new worktrees check out the submodules recursively. The action table and the rules for worktree
+threads: the T3 Code section of `AGENTS.md`.
 
 ## Timings (16-thread machine, cold)
 

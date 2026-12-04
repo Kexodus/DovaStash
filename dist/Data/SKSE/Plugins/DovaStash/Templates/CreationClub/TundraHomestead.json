@@ -1,9 +1,9 @@
 {
   "$schema": "dovastash-layout-1",
   "name": "Tundra Homestead",
-  "note": "Each container takes the item categories listed (see Categories/00_Default.json); ignored ones are never used. Anything without a container of its own goes to the master, the chest. One setup for the whole home: the house and the cellar. From another area, only containers that always stay loaded are used. In the cellar the master is out of reach: what has no container there goes to the cellar's chest.",
+  "note": "Each container takes the item categories listed (see Categories/00_Default.json); ignored ones are never used. Anything without a container of its own goes to the master, the small chest. One setup for the whole home: the house and the cellar. From another area, only containers that always stay loaded are used. In the cellar the master is out of reach: what has no container there goes to the cellar's chest.",
   "author": "Dova Stash",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "priority": 0,
   "requires": ["Skyrim.esm", "Update.esm", "ccEEJSSE001-Hstead.esm"],
   "replaces": ["Templates/CreationClub/TundraHomesteadCellar.json"],
@@ -11,7 +11,7 @@
   "cells": [
     {"cell": "ccEEJSSE001-Hstead.esm|0x00000B06", "label": "Cellar", "master": "ccEEJSSE001-Hstead.esm|0x00000F85"}
   ],
-  "master": "ccEEJSSE001-Hstead.esm|0x00084A88",
+  "master": "ccEEJSSE001-Hstead.esm|0x0000098F",
   "containers": [
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000A65", "label": "Alchemy corner ingredients cupboard",       "categories": ["alchemy.ingredients"]},
     {"ref": "ccEEJSSE001-Hstead.esm|0x0000098D", "label": "Apothecary's satchel (by the alchemy lab)", "categories": ["alchemy.potions", "alchemy.poisons"]},
@@ -24,11 +24,11 @@
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000FEF", "label": "Kitchen low cupboard",                      "categories": ["alchemy.food"]},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000FAF", "label": "Bedroom dresser",                           "categories": ["armor.clothing"]},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000FBA", "label": "Bedroom cupboard",                          "categories": ["armor.heavy", "armor.light", "armor.shields", "weapons.*", "ammo.*"]},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x0000098F", "label": "Sitting room small chest",                  "categories": ["misc.ores_ingots", "misc.hides_pelts"]},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x00084A88", "label": "Chest (by the children's beds)",            "categories": ["misc.ores_ingots", "misc.hides_pelts"]},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000A1D", "label": "Sitting room strong box",                   "categories": ["misc.dwemer", "misc.tools", "misc.building_materials"]},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x0000089B", "label": "Bookshelf (by the master chest)",           "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x000008BB", "label": "Bookshelf (by the master chest, 2)",        "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x000008D5", "label": "Bookshelf (by the master chest, 3)",        "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x0000089B", "label": "Bookshelf (by the children's beds)",        "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x000008BB", "label": "Bookshelf (by the children's beds, 2)",     "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x000008D5", "label": "Bookshelf (by the children's beds, 3)",     "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
     {"ref": "ccEEJSSE001-Hstead.esm|0x000008F5", "label": "Bookshelf (by the bedroom dresser)",        "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000F87", "label": "Cellar safe (by the mannequins)",           "categories": ["weapons.*", "ammo.*"]},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000D1B", "label": "Cellar bookcase (by the mannequin)",        "categories": ["books.*"]},
@@ -38,9 +38,9 @@
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000C40", "label": "Bookshelf (by the cellar bookcase, 2)",     "ignored": true, "note": "Scripted bookshelf: it only holds books and hands everything else back."}
   ],
   "displays": [
-    {"ref": "ccEEJSSE001-Hstead.esm|0x0000089B", "label": "Bookshelf (by the master chest)"},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x000008BB", "label": "Bookshelf (by the master chest, 2)"},
-    {"ref": "ccEEJSSE001-Hstead.esm|0x000008D5", "label": "Bookshelf (by the master chest, 3)"},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x0000089B", "label": "Bookshelf (by the children's beds)"},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x000008BB", "label": "Bookshelf (by the children's beds, 2)"},
+    {"ref": "ccEEJSSE001-Hstead.esm|0x000008D5", "label": "Bookshelf (by the children's beds, 3)"},
     {"ref": "ccEEJSSE001-Hstead.esm|0x000008F5", "label": "Bookshelf (by the bedroom dresser)"},
     {"ref": "ccEEJSSE001-Hstead.esm|0x00000828", "label": "Weapon plaque (by the cellar bookcase)"},
     {"ref": "ccEEJSSE001-Hstead.esm|0x0000082B", "label": "Weapon plaque (by the cellar bookcase, 2)"},

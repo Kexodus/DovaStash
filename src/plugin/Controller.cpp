@@ -1629,6 +1629,33 @@ namespace dova
 		});
 	}
 
+	void Controller::SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			return;
+		}
+		const auto before = home->layout->fillDisplays;
+		if (before == a_fill) {
+			return;
+		}
+		home->layout->fillDisplays = a_fill;
+		if (!SaveLayout(*home)) {
+			home->layout->fillDisplays = before;
+			Notify("Dova Stash: not saved (see DovaStash.log)", true);
+			return;
+		}
+		logger::debug("Displays: {} fills {}", home->name, a_fill ? core::DisplayFillName(*a_fill) : "as the settings say"sv);
+		const auto mode = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		Notify(mode == core::DisplayFill::All ? "Dova Stash: every display here is filled"s :
+				mode == core::DisplayFill::UniquesOnly ? "Dova Stash: only plaques and cases are filled here"s :
+														 "Dova Stash: no displays are filled here"s);
+	}
+
 	void Controller::UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays)
 	{
 		auto* home = Registry().CurrentIf(a_cellId);

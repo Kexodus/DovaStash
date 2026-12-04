@@ -42,6 +42,7 @@ namespace dova::editor::home
 			esp::FormKey door;
 			std::string  leadsTo;  // the other side's cell (EditorID) or worldspace
 			bool         exterior{ false };
+			std::optional<esp::FormKey> world;  // the worldspace it leads out to
 		};
 
 		esp::FormKey       cell;  // the main cell

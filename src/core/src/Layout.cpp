@@ -587,6 +587,14 @@ namespace dova::core
 				} else {
 					layout.basedOn = std::move(s);
 				}
+			} else if (key == "fillDisplays") {
+				const auto fill = value.is_string() ? ParseDisplayFill(value.get<std::string>()) : std::nullopt;
+				if (fill) {
+					layout.fillDisplays = fill;
+				} else {
+					a_diags.Error(source, "fillDisplays: expected \"All\", \"UniquesOnly\" or \"Off\" (kept verbatim)");
+					layout.extra[key] = value;
+				}
 			} else if (key == "autoDraft") {
 				if (value.is_boolean()) {
 					layout.autoDraft = value.get<bool>();
@@ -738,7 +746,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "keep", "learned", "declined", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "fillDisplays", "keep", "learned", "declined", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -846,6 +854,9 @@ namespace dova::core
 				displays.push_back(ToOrdered(d));
 			}
 			out["displays"] = std::move(displays);
+		}
+		if (a_layout.fillDisplays) {
+			out["fillDisplays"] = DisplayFillName(*a_layout.fillDisplays);
 		}
 		if (a_layout.keep) {
 			out["keep"] = KeepConfigToJson(*a_layout.keep);

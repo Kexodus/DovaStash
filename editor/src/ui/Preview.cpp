@@ -7,7 +7,11 @@
 #include <algorithm>
 #include <cfloat>
 #include <chrono>
+#include <cmath>
 #include <format>
+#include <map>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -49,68 +53,182 @@ namespace dova::editor::ui
 		return detail::RefLabel(a_cell.layout, a_ref, a_ref.ToString());
 	}
 
+	// The category colours. Every category has a colour of its own, kept apart from every other and from the master's:
+	// a legend of 30 is read by colour alone, so two greens or two purples side by side are one colour to the eye. The
+	// categories homes use most have a fixed colour that suits them (weapons red, jewelry gold, ingredients green); the
+	// others take, in the order below (the most used first), the colour farthest from all taken so far (Oklab distance),
+	// out of the colours bright enough to show on the dark view and never a grey. Categories the shipped set does not
+	// have (the player's own, another set) go on the same way, in id order, so the shipped ones never change colour.
 	namespace
 	{
-		std::vector<std::string> g_categoryIds;  // SetCategoryIds: the loaded set's ids, sorted (the siblings' order)
+		struct Lab
+		{
+			float l, a, b;
+		};
+
+		Lab ToOklab(std::uint32_t a_col)
+		{
+			const auto lin = [](std::uint32_t a_byte) {
+				const float u = static_cast<float>(a_byte & 0xFF) / 255.0f;
+				return u > 0.04045f ? std::pow((u + 0.055f) / 1.055f, 2.4f) : u / 12.92f;
+			};
+			const float r = lin(a_col), g = lin(a_col >> 8), b = lin(a_col >> 16);
+			const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
+			const float m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
+			const float s = std::cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+			return { 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s, 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s,
+				0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s };
+		}
+
+		// Oklch (lightness, chroma, hue in degrees) as a colour; 0 when sRGB cannot show it.
+		std::uint32_t FromOklch(float a_l, float a_c, float a_hue)
+		{
+			const float h = a_hue * 3.14159265f / 180.0f, a = a_c * std::cos(h), b = a_c * std::sin(h);
+			const float l = std::pow(a_l + 0.3963377774f * a + 0.2158037573f * b, 3.0f), m = std::pow(a_l - 0.1055613458f * a - 0.0638541728f * b, 3.0f),
+						s = std::pow(a_l - 0.0894841775f * a - 1.2914855480f * b, 3.0f);
+			const float rgb[3] = { 4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s, -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s,
+				-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s };
+			int out[3]{};
+			for (int i = 0; i < 3; ++i) {
+				if (rgb[i] < -1e-4f || rgb[i] > 1.0f + 1e-4f) {
+					return 0;
+				}
+				const float u = std::clamp(rgb[i], 0.0f, 1.0f);
+				out[i] = static_cast<int>(std::lround((u > 0.0031308f ? 1.055f * std::pow(u, 1.0f / 2.4f) - 0.055f : 12.92f * u) * 255.0f));
+			}
+			return IM_COL32(out[0], out[1], out[2], 255);
+		}
+
+		struct Known
+		{
+			std::string_view id;
+			std::uint32_t    colour;  // 0: the farthest from all taken before it
+		};
+		// The shipped categories, the ones most homes' templates use first.
+		constexpr Known kKnown[] = {
+			{ "weapons", IM_COL32(225, 65, 55, 255) },
+			{ "armor", IM_COL32(60, 110, 235, 255) },
+			{ "alchemy.ingredients", IM_COL32(95, 205, 90, 255) },
+			{ "armor.jewelry", IM_COL32(250, 200, 40, 255) },
+			{ "keys", IM_COL32(245, 240, 195, 255) },
+			{ "alchemy.food", IM_COL32(255, 135, 50, 255) },
+			{ "armor.clothing", IM_COL32(150, 85, 230, 255) },
+			{ "soulgems", IM_COL32(80, 220, 240, 255) },
+			{ "misc.ores_ingots", IM_COL32(140, 146, 160, 255) },
+			{ "books", IM_COL32(190, 160, 125, 255) },
+			{ "armor.heavy", IM_COL32(115, 165, 255, 255) },
+			{ "alchemy.potions", IM_COL32(30, 185, 155, 255) },
+			{ "misc.hides_pelts", IM_COL32(150, 100, 65, 255) },
+			{ "scrolls", IM_COL32(205, 180, 250, 255) },
+			{ "alchemy.poisons", IM_COL32(185, 235, 60, 255) },
+			{ "ammo", 0 }, { "misc.clutter", 0 }, { "misc.building_materials", 0 }, { "misc.dwemer", 0 }, { "misc.tools", 0 }, { "misc.animal_parts", 0 },
+			{ "weapons.staves", 0 }, { "books.spelltomes", 0 }, { "misc.gems", 0 }, { "armor.shields", 0 }, { "books.skill", 0 }, { "books.notes", 0 },
+			{ "weapons.greatswords", 0 }, { "weapons.bows", 0 }, { "weapons.swords", 0 }, { "armor.light", 0 }, { "alchemy", 0 }, { "misc", 0 },
+			{ "misc.curios", 0 }, { "misc.lights", 0 }, { "soulgems.empty", 0 }, { "soulgems.filled", 0 }, { "books.other", 0 }, { "ammo.arrows", 0 },
+			{ "ammo.bolts", 0 }, { "weapons.daggers", 0 }, { "weapons.axes", 0 }, { "weapons.waraxes", 0 }, { "weapons.maces", 0 },
+			{ "weapons.warhammers", 0 }, { "weapons.crossbows", 0 },
+		};
+
+		class Palette
+		{
+		public:
+			Palette()
+			{
+				// The colours to choose from: lightness 0.56 to 0.92 (seen on the dark view), chroma 0.06 to 0.26 (no greys,
+				// which mean "nothing here"; no neon), every fourth degree of hue.
+				for (int l = 0; l < 10; ++l) {
+					for (int c = 0; c < 11; ++c) {
+						for (int h = 0; h < 360; h += 4) {
+							if (const auto col = FromOklch(0.56f + 0.04f * static_cast<float>(l), 0.06f + 0.02f * static_cast<float>(c), static_cast<float>(h))) {
+								_candidates.push_back({ col, ToOklab(col), 1e9f });
+							}
+						}
+					}
+				}
+				Take(kMasterColour, 0.8f);  // the master's pink is the master's alone: nothing picked comes near it
+				for (const auto& k : kKnown) {
+					if (k.colour) {
+						_colours.emplace(k.id, k.colour);
+						Take(k.colour);
+					}
+				}
+				for (const auto& k : kKnown) {
+					if (!k.colour) {
+						Add(k.id);
+					}
+				}
+			}
+
+			// A colour for an id that has none yet.
+			void Add(std::string_view a_id)
+			{
+				if (_colours.contains(a_id) || _candidates.empty()) {
+					return;
+				}
+				const auto best = std::ranges::max_element(_candidates, {}, &Candidate::nearest);
+				const auto col = best->colour;
+				_colours.emplace(a_id, col);
+				Take(col);
+			}
+
+			[[nodiscard]] std::uint32_t Find(std::string_view a_id) const
+			{
+				const auto it = _colours.find(a_id);
+				return it != _colours.end() ? it->second : 0;
+			}
+
+		private:
+			struct Candidate
+			{
+				std::uint32_t colour;
+				Lab           lab;
+				float         nearest;  // distance to the nearest colour taken
+			};
+
+			// `a_reach` under 1 keeps the picks farther from this colour than from the others.
+			void Take(std::uint32_t a_col, float a_reach = 1.0f)
+			{
+				const auto lab = ToOklab(a_col);
+				for (auto& c : _candidates) {
+					c.nearest = std::min(c.nearest, a_reach * std::hypot(c.lab.l - lab.l, c.lab.a - lab.a, c.lab.b - lab.b));
+				}
+			}
+
+			std::vector<Candidate>                            _candidates;
+			std::map<std::string, std::uint32_t, std::less<>> _colours;
+		};
+
+		Palette& CategoryPalette()
+		{
+			static Palette palette;
+			return palette;
+		}
 	}
 
 	std::uint32_t CategoryColour(std::string_view a_pattern)
 	{
-		struct Hue
-		{
-			const char*   group;
-			std::uint8_t  r, g, b;
-		};
-		static constexpr Hue hues[] = { { "weapons", 225, 85, 70 }, { "armor", 85, 140, 230 }, { "ammo", 240, 150, 60 }, { "alchemy", 90, 200, 105 },
-			{ "books", 205, 170, 110 }, { "scrolls", 190, 150, 230 }, { "soulgems", 165, 105, 235 }, { "misc", 110, 195, 195 }, { "keys", 235, 215, 80 } };
-		const auto top = a_pattern.substr(0, a_pattern.find('.'));
-		Hue        h{ "", 170, 170, 170 };
-		for (const auto& x : hues) {
-			if (top == x.group) {
-				h = x;
+		// "armor.*" is the group's colour; an id the palette does not have takes its parent's ("misc.gems.rubies": Gems').
+		auto id = a_pattern.ends_with(".*") ? a_pattern.substr(0, a_pattern.size() - 2) : a_pattern;
+		const auto& palette = CategoryPalette();
+		for (;;) {
+			if (const auto col = palette.Find(id)) {
+				return col;
 			}
-		}
-		const auto rest = a_pattern.size() > top.size() ? a_pattern.substr(top.size()) : std::string_view{};
-		if (rest.empty() || rest == ".*") {
-			return IM_COL32(h.r, h.g, h.b, 255);  // the group itself: its hue
-		}
-		// Subcategories by their place among their siblings (the group's second-level ids, sorted): the n-th of N turns
-		// (n - (N-1)/2) * 24 degrees round the group's hue, darker and lighter by turns (0.80, 1.20), so no two siblings
-		// share a swatch (Potions and Poisons were one green by a hash): ΔE 12 at least within a group, the shipped set
-		// checked by the editor's tests. An id the set does not have keeps the group's hue, lighter or darker by a hash.
-		const auto        second = rest.substr(1, rest.find('.', 1) == std::string_view::npos ? std::string_view::npos : rest.find('.', 1) - 1);
-		const std::string sub = std::string(top) + "." + std::string(second);
-		std::vector<const std::string*> siblings;
-		for (const auto& id : g_categoryIds) {
-			if (id.size() > top.size() + 1 && id.starts_with(top) && id[top.size()] == '.' && id.find('.', top.size() + 1) == std::string::npos) {
-				siblings.push_back(&id);
+			const auto dot = id.rfind('.');
+			if (dot == std::string_view::npos) {
+				return IM_COL32(170, 170, 170, 255);  // no category of the set
 			}
+			id = id.substr(0, dot);
 		}
-		const auto at = std::ranges::find_if(siblings, [&](const std::string* a_id) { return *a_id == sub; });
-		float      r = h.r / 255.0f, g = h.g / 255.0f, b = h.b / 255.0f;
-		float      hu = 0.0f, sa = 0.0f, va = 0.0f;
-		ImGui::ColorConvertRGBtoHSV(r, g, b, hu, sa, va);
-		if (at != siblings.end()) {
-			const auto  n = static_cast<float>(at - siblings.begin());
-			const auto  count = static_cast<float>(siblings.size());
-			hu = std::fmod(hu + (n - (count - 1.0f) * 0.5f) * (24.0f / 360.0f) + 1.0f, 1.0f);
-			va = std::min(1.0f, va * (static_cast<int>(n) % 2 == 0 ? 0.80f : 1.20f));
-		} else {
-			std::uint32_t hash = 2166136261u;
-			for (const char c : rest) {
-				hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
-			}
-			va = std::clamp(va * (0.72f + static_cast<float>(hash % 7) * 0.09f), 0.12f, 1.0f);
-		}
-		ImGui::ColorConvertHSVtoRGB(hu, sa, va, r, g, b);
-		auto ch = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
-		return IM_COL32(ch(r), ch(g), ch(b), 255);
 	}
 
 	void SetCategoryIds(std::vector<std::string> a_ids)
 	{
 		std::ranges::sort(a_ids);
-		g_categoryIds = std::move(a_ids);
+		auto& palette = CategoryPalette();
+		for (const auto& id : a_ids) {
+			palette.Add(id);
+		}
 	}
 
 	std::uint32_t EditorApp::ContainerColour(const OpenCell& a_cell, int a_index) const

@@ -111,7 +111,7 @@
         {
           "check": "layout",
           "pointer": "/master",
-          "eq": "Dragonborn.esm|0x00036EF2"
+          "eq": "Dragonborn.esm|0x00036EB9"
         },
         {
           "do": "additem",
@@ -207,6 +207,10 @@
       "id": "3.8a",
       "title": "Restock to a keep quota (Severin's potion sack)",
       "steps": [
+        {
+          "do": "clearContainer",
+          "ref": "Dragonborn.esm|0x000359C0"
+        },
         {
           "do": "additem",
           "item": "Skyrim.esm|0x0003EADD",
@@ -312,7 +316,7 @@
         },
         {
           "do": "unbind",
-          "ref": "Dragonborn.esm|0x00036EB9",
+          "ref": "Dragonborn.esm|0x00036EF2",
           "category": "misc.clutter"
         },
         {

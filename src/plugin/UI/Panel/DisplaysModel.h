@@ -79,6 +79,9 @@ namespace dova::ui::panel
 		std::uint32_t cellId{ 0 };
 		std::string   homeName;
 		std::string   hereArea;  // multi-cell homes: the area the player is in
+		// Which displays fill (DESIGN §8.4): the home's own choice (nullopt: the settings'), and the settings' one.
+		std::optional<core::DisplayFill> homeFill;
+		core::DisplayFill                globalFill{ core::DisplayFill::All };
 
 		std::vector<DisplayRow>                                 rows;
 		std::vector<DisplayKindInfo>                            kinds;    // kinds present, in enum order

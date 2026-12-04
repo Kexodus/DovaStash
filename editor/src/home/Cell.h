@@ -87,6 +87,7 @@ namespace dova::editor::home
 		std::optional<esp::FormKey> destinationCell;
 		std::string                 destinationLabel;  // "WhiterunBreezehome", "Tamriel (5, -3)"...
 		bool                        destinationInterior{ false };
+		std::optional<esp::FormKey> destinationWorld;  // the worldspace it leads out to (drafts: which door is the front door)
 	};
 
 	// Exterior terrain (LAND): 33 x 33 points 128 units apart over the cell's 4096-unit square, south-west first.

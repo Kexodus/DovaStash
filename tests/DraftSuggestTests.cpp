@@ -131,9 +131,33 @@ TEST_CASE("Draft ignores respawning, upgrade, owned and scripted-bookshelf conta
 	// Ignored ones and the scripted one are never the master.
 	REQUIRE(plan.master);
 	CHECK(*plan.master == 5);
+
+	// A loot chest in a cell that never resets does not respawn, but is no master: it may take a category.
+	std::vector<DraftObject> loot{
+		Container("Skyrim.esm|0x00000A09", "TreasWarlockChest", "Chest", { 0, 0, 0 }),
+		Container("Skyrim.esm|0x00000A0A", "PlayerHouseChest", "Chest", { 900, 0, 0 }),
+		Thing(DraftObject::Kind::Door, "HouseDoor", "Door", { 0, 0, 0 }),
+	};
+	loot[0].respawnFlag = true;
+	loot[2].exteriorDoor = true;
+	const auto withLoot = SuggestDraft(loot, DefaultDraftRules());
+	CHECK_FALSE(withLoot.containers[0].ignored);
+	REQUIRE(withLoot.master);
+	CHECK(*withLoot.master == 1);
+
+	// A spouse's shop chest in the home restocks, though its base has no respawn flag.
+	std::vector<DraftObject> shop{
+		Container("Skyrim.esm|0x00000A07", "MerchantSpouseBlacksmithChest", "Chest", { 0, 0, 0 }),
+		Container("Skyrim.esm|0x00000A08", "PlayerHouseChest", "Chest", { 500, 0, 0 }),
+	};
+	const auto withShop = SuggestDraft(shop, DefaultDraftRules());
+	CHECK(withShop.containers[0].ignored);
+	CHECK_THAT(withShop.containers[0].note, Catch::Matchers::ContainsSubstring("merchant"));
+	REQUIRE(withShop.master);
+	CHECK(*withShop.master == 1);
 }
 
-TEST_CASE("Draft master: the largest usable chest near the entrance, with the reason", "[draft]")
+TEST_CASE("Draft master: the usable chest nearest to the entrance, with the reason", "[draft]")
 {
 	std::vector<DraftObject> objects{
 		Container("Skyrim.esm|0x00000B01", "Sack01", "Sack", { 0, 0, 0 }, { 120, 80, 60 }),            // big but a sack
@@ -152,7 +176,7 @@ TEST_CASE("Draft master: the largest usable chest near the entrance, with the re
 	CHECK(*plan.master == 2);
 	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring("named like a chest"));
 	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring("1.1 x 0.7 x 0.7 m, "));  // one unit: metres, as the door distance
-	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring(" m from the door to Whiterun"));
+	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring(" m from the entrance (the door to Whiterun), the nearest chest to it"));
 	CHECK_FALSE(plan.masterReason.contains("units"));
 	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring("; one of 4 that can be the master: "));
 	CHECK_FALSE(plan.masterRunnersUp.empty());
@@ -165,8 +189,59 @@ TEST_CASE("Draft master: the largest usable chest near the entrance, with the re
 	REQUIRE(alone.master);
 	CHECK_THAT(alone.masterReason, Catch::Matchers::ContainsSubstring("; the only container there from the start that can be the master: "));
 	CHECK_FALSE(alone.masterReason.contains("one of"));
+	CHECK_FALSE(alone.masterReason.contains("nearest"));
 	// The master gets no suggestions of its own.
 	CHECK(plan.Find(2)->suggestions.empty());
+}
+
+TEST_CASE("Draft master: the entrance is the door that leads outside, and nearness to it decides", "[draft]")
+{
+	std::vector<DraftObject> objects{
+		Container("Skyrim.esm|0x00001B01", "PlayerHouseChest", "Chest", { 300, 0, 0 }, { 60, 40, 40 }),      // small, by the front door
+		Container("Skyrim.esm|0x00001B02", "PlayerHouseChest", "Chest", { 1000, 0, 0 }, { 140, 80, 70 }),    // large, in the middle
+		Container("Skyrim.esm|0x00001B03", "PlayerHouseChest", "Chest", { 1900, 0, 0 }, { 140, 80, 70 }),    // large, by the cellar door
+		Container("Skyrim.esm|0x00001B04", "Wardrobe01", "Wardrobe", { 1000, 200, 0 }, { 120, 60, 200 }),
+		Container("Skyrim.esm|0x00001B05", "EndTable01", "End Table", { 60, 0, 0 }, { 40, 40, 40 }),         // nearer still, but no chest
+	};
+	DraftObject front = Thing(DraftObject::Kind::Door, "HouseDoor", "Door", { 0, 0, 0 });
+	front.exteriorDoor = true;
+	front.leadsTo = "Riften";
+	DraftObject cellar = Thing(DraftObject::Kind::Door, "CellarDoor", "Trapdoor", { 2000, 0, 0 });
+	cellar.leadsTo = "Cellar";
+	objects.push_back(front);
+	objects.push_back(cellar);
+	const auto plan = SuggestDraft(objects, DefaultDraftRules());
+	REQUIRE(plan.master);
+	CHECK(*plan.master == 0);  // not the bigger one in the middle, not the one by the cellar door, not the end table
+	CHECK_THAT(plan.masterReason, Catch::Matchers::ContainsSubstring("from the entrance (the door to Riften), the nearest chest to it"));
+
+	// Two doors lead outside: the nearest counts, unless the caller says which is the front door.
+	DraftObject back = Thing(DraftObject::Kind::Door, "HouseDoorBack", "Door", { 2000, 100, 0 });
+	back.exteriorDoor = true;
+	back.leadsTo = "Skyrim";
+	auto two = objects;
+	two.push_back(back);
+	two[0].center = { 700, 0, 0 };  // 7 m from the front door; the third chest stands 1 m from the back door
+	auto either = SuggestDraft(two, DefaultDraftRules());
+	REQUIRE(either.master);
+	CHECK(*either.master == 2);
+	two[5].mainEntrance = true;  // the front door
+	either = SuggestDraft(two, DefaultDraftRules());
+	REQUIRE(either.master);
+	CHECK(*either.master == 0);
+
+	// No door leads outside (a cellar on its own): the door it has is the way in.
+	std::vector<DraftObject> below{ objects[0], objects[1], objects[2], cellar };
+	const auto under = SuggestDraft(below, DefaultDraftRules());
+	REQUIRE(under.master);
+	CHECK(*under.master == 2);
+	CHECK_THAT(under.masterReason, Catch::Matchers::ContainsSubstring("from the door to Cellar, the nearest chest to it"));
+
+	// Without a chest-like name anywhere, the nearest plain container; an end table only when nothing else is there.
+	std::vector<DraftObject> plain{ Container("Skyrim.esm|0x00001B06", "Furniture01", "Container", { 1000, 200, 0 }, { 120, 60, 200 }), objects[4], front };
+	const auto noChest = SuggestDraft(plain, DefaultDraftRules());
+	REQUIRE(noChest.master);
+	CHECK(*noChest.master == 0);
 }
 
 TEST_CASE("Draft master prefers the main cell", "[draft]")

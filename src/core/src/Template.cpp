@@ -375,7 +375,8 @@ namespace dova::core
 			if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty() || !a_layout.declined.empty() ||
 				!a_layout.unparsedDeclined.empty() || !a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() ||
 				!a_layout.unparsedDisplays.empty() || !a_layout.unparsedCells.empty() || !masterOk ||
-				a_layout.keep.has_value() != t.keep.has_value() || (a_layout.keep && KeepConfigToJson(*a_layout.keep) != KeepConfigToJson(*t.keep))) {
+				a_layout.keep.has_value() != t.keep.has_value() || (a_layout.keep && KeepConfigToJson(*a_layout.keep) != KeepConfigToJson(*t.keep)) ||
+				a_layout.fillDisplays != t.fillDisplays) {
 				return false;
 			}
 			for (const auto& c : a_layout.containers) {
@@ -643,9 +644,12 @@ namespace dova::core
 			}
 		}
 
-		// The player's keep block replaces the template's.
+		// The player's keep block replaces the template's, and so does their choice of which displays fill.
 		if (a_existing->keep) {
 			layout.keep = a_existing->keep;
+		}
+		if (a_existing->fillDisplays) {
+			layout.fillDisplays = a_existing->fillDisplays;
 		}
 
 		// Unknown top-level keys and entries we could not parse are never dropped.

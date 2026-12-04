@@ -8,9 +8,11 @@
 // What is suggested:
 // - Ignored containers, with a note: the first `ignore` rule that applies (respawns, goes away with a house
 //   upgrade, owned by someone else, a scripted bookshelf...). They are never the master and get nothing.
-// - The master: the usable container (not ignored, no script beyond the harmless ones, present from the
-//   start) with the best score: a chest-like name, its size (up to a usual chest's: bigger is not better),
-//   how close it is to the home's entrance and to the middle of the containers. A container whose name says
+// - The master: of the usable containers (not ignored, no script beyond the harmless ones, present from the
+//   start), the chest nearest to the home's entrance, where the player drops everything on coming home. The
+//   entrance is the main cell's door the caller marked (DraftObject::mainEntrance), else its doors that lead
+//   outside, else any load door. A chest-like name comes before a plain one, a plain one before a sack or an end
+//   table; size and standing in the middle of the containers only settle near ties. A container whose name says
 //   what it holds ("Soul Gems", "Dragonpriest Masks") is only the master when nothing else is usable. The
 //   reason names what decided it.
 // - Categories per container, each with a confidence (0..1) and a reason a person can check:
@@ -98,11 +100,16 @@ namespace dova::core
 
 		// Containers
 		bool respawns{ false };
+		// Its base has the respawn flag, but the cell's encounter zone never resets, so it does not respawn (`respawns`
+		// is false). It may hold a category; it is never suggested as the master: a patch that drops the zone from the
+		// cell would empty the one container that holds everything without a place.
+		bool respawnFlag{ false };
 		bool removedByUpgrade{ false };  // disappears when its enable parent appears (a house upgrade)
 		bool ownedByOther{ false };      // owned by an NPC or a faction other than the player's
 
 		// Doors
-		bool exteriorDoor{ false };  // leads outside: the home's front door
+		bool exteriorDoor{ false };  // leads outside: an entrance of the home
+		bool mainEntrance{ false };  // the caller knows it is the home's front door (of several that lead outside)
 		std::string leadsTo;         // label of the other side (reasons)
 
 		// Items
@@ -170,13 +177,12 @@ namespace dova::core
 		std::vector<std::string>      harmlessScripts;  // scripts that do not stop a container from being the master
 		std::vector<std::vector<std::string>> masterWords;  // chest-like names
 		std::vector<std::vector<std::string>> masterAvoid;  // small or odd ones: sacks, satchels, urns
-		float                         masterSizeWeight{ 1.0f };
+		float                         masterSizeWeight{ 0.1f };  // size and the middle only settle near ties
 		float                         masterFullSize{ 100000.0f };  // cubic units at which size stops counting (about a small chest)
 		float                         masterWordWeight{ 1.5f };
-		float                         masterAvoidWeight{ 1.0f };
-		float                         masterEntranceWeight{ 1.0f };
-		float                         masterCentralWeight{ 0.5f };
-		float                         masterEntranceRange{ 1500.0f };
+		float                         masterAvoidWeight{ 1.3f };
+		float                         masterEntranceWeight{ 1.0f };  // the nearest usable container to the entrance over the farthest
+		float                         masterCentralWeight{ 0.1f };
 		std::vector<DraftNameRule>    names;
 		std::vector<DraftStationRule> stations;
 		std::vector<DraftWingRule>    wings;  // first match per wing

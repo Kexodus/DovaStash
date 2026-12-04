@@ -418,7 +418,12 @@ namespace dova::ui::panel
 				}
 				Tooltip(text::kDispUseTip);
 			} else {
-				const char* why = !a_row.loaded || !a_row.here ? text::kDispFillElsewhere : !a_row.available ? text::kDispFillNotBuilt : a_row.full ? text::kDispFillFull : nullptr;
+				const auto  mode = a_snap.homeFill.value_or(a_snap.globalFill);
+				const bool  modeTakes = !a_row.kind || core::DisplayFillTakes(mode, *a_row.kind);
+				const char* why = !modeTakes ? (mode == core::DisplayFill::Off ? text::kDispFillOffNote : text::kDispFillUniquesNote) :
+				                  !a_row.loaded || !a_row.here ? text::kDispFillElsewhere :
+				                  !a_row.available ? text::kDispFillNotBuilt :
+				                  a_row.full       ? text::kDispFillFull : nullptr;
 				ImGui::BeginDisabled(why != nullptr);
 				if (ImGui::Button(text::kDispFill)) {
 					Do([cellId, ref]() { Controller::Get().FillDisplay(cellId, ref); });
@@ -438,6 +443,35 @@ namespace dova::ui::panel
 				} else {
 					Disabled(text::kDispSetNeedsUse);
 				}
+			}
+		}
+
+		// Which displays this home fills (DESIGN §8.4): as in Settings, or its own choice (the setup's "fillDisplays").
+		void RenderFillMode(const DisplaysSnapshot& a_snap, bool a_canEdit)
+		{
+			const auto name = [](core::DisplayFill a_fill) {
+				return a_fill == core::DisplayFill::All ? text::kSetFillAll : a_fill == core::DisplayFill::UniquesOnly ? text::kSetFillUniques : text::kSetFillOff;
+			};
+			const auto                       settings = std::format(text::kDispFillModeSettings, name(a_snap.globalFill));
+			const std::array<const char*, 4> kNames{ settings.c_str(), text::kSetFillAll, text::kSetFillUniques, text::kSetFillOff };
+			constexpr std::array<core::DisplayFill, 3> kModes{ core::DisplayFill::All, core::DisplayFill::UniquesOnly, core::DisplayFill::Off };
+			int index = 0;
+			if (a_snap.homeFill) {
+				index = 1 + static_cast<int>(std::ranges::find(kModes, *a_snap.homeFill) - kModes.begin());
+			}
+			ImGui::BeginDisabled(!a_canEdit);
+			ImGui::SetNextItemWidth(220.0f);
+			if (ImGui::Combo(text::kDispFillMode, &index, kNames.data(), static_cast<int>(kNames.size()))) {
+				const auto fill = index == 0 ? std::nullopt : std::optional{ kModes[static_cast<std::size_t>(index - 1)] };
+				Do([cellId = a_snap.cellId, fill]() { Controller::Get().SetFillDisplays(cellId, fill); });
+			}
+			ImGui::EndDisabled();
+			Tooltip(text::kDispFillModeTip);
+			const auto mode = a_snap.homeFill.value_or(a_snap.globalFill);
+			if (mode == core::DisplayFill::UniquesOnly) {
+				Disabled(text::kDispFillUniquesNote);
+			} else if (mode == core::DisplayFill::Off) {
+				Disabled(text::kDispFillOffNote);
 			}
 		}
 
@@ -507,6 +541,9 @@ namespace dova::ui::panel
 				ColoredWrapped(kRed, text::kDispBroken);
 			} else if (!snap->enabled) {
 				Disabled(text::kNeedsSetup);
+			}
+			if (snap->enabled && !snap->broken) {
+				RenderFillMode(*snap, canEdit);
 			}
 			if (snap->rows.empty()) {
 				Disabled(text::kDispNone);

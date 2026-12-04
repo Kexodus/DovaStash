@@ -50,7 +50,7 @@ namespace dova::core
 	inline const FormRef kLockpickForm{ "Skyrim.esm", 0x0000000A };
 	inline const FormRef kTorchForm{ "Skyrim.esm", 0x0001D4EC };
 
-	// Global defaults: always = equipped, favorited, quest, gold, lockpick, torch.
+	// Global defaults: always = gold, lockpick, torch (worn, favorited and quest items are hard rules).
 	[[nodiscard]] KeepConfig DefaultKeepConfig();
 
 	// True when a quota rule in force restocks: the layout's (`a_layoutKeep`, may be null), and the global

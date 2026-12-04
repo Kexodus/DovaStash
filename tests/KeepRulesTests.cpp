@@ -24,7 +24,7 @@ namespace
 	}
 }
 
-TEST_CASE("Default keeps: equipped, favorited, quest, gold, lockpicks, torches", "[keep]")
+TEST_CASE("Default keeps: gold, lockpicks, torches; equipped, favorited and quest by the hard rules", "[keep]")
 {
 	auto equipped = Weapon(Sk(0x100), WeaponType::OneHandSword);
 	equipped.equipped = true;
@@ -43,7 +43,7 @@ TEST_CASE("Default keeps: equipped, favorited, quest, gold, lockpicks, torches",
 	CHECK(Keep(inv, DefaultKeepConfig()) == std::vector<std::int32_t>{ 1, 1, 1, 1500, 12, 3, 0, 0 });
 
 	const auto defaults = DefaultKeepConfig();
-	CHECK(defaults.always.size() == 6);
+	CHECK(defaults.always.size() == 3);  // equipped, favorited and quest are hard rules, not entries
 	CHECK(kGoldForm.ToString() == "Skyrim.esm|0x0000000F");
 	CHECK(kLockpickForm.ToString() == "Skyrim.esm|0x0000000A");
 	CHECK(kTorchForm.ToString() == "Skyrim.esm|0x0001D4EC");

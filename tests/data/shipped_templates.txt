@@ -10,7 +10,7 @@ CreationClub/Hendraheim.json 9124516c5ba17a58
 CreationClub/Myrwatch.json ff9d3d8824ce9b07
 CreationClub/Nchuanthumz.json f0ec8efb5376aa80
 CreationClub/ShadowfootSanctum.json 15218e2d63636257
-CreationClub/TundraHomestead.json 2ec1cda9b961bcc3
+CreationClub/TundraHomestead.json 2e034b63a5b34311
 Mods/Antennaria.json ea96fe3bcf98e0d2
 Mods/BalRuhn.json 63a5ac4d2927a343
 Mods/BlackFurRefuge.json bd39f9a456519fd7
@@ -18,7 +18,7 @@ Mods/Ebongrove.json 8b7b26b479abc9fe
 Mods/Hydda.json ea7b0707b10dad5d
 Mods/LostHall.json 2ff8f2941536eb86
 Mods/Niflholm.json 9f9129a48f9eb3ca
-Mods/PinegroveLodge.json 962dca50952fdf30
+Mods/PinegroveLodge.json bf3b4549063b29f7
 Mods/SecretCellar.json 9cbb3605fdcb2c0d
 Mods/SicariusRefuge.json f152fa302617b7a6
 Mods/TelJerdein.json 6eab26d3d54852b9
@@ -31,6 +31,6 @@ Vanilla/Hjerim.json 68ea017b4f37245a
 Vanilla/Honeyside.json 24ab9083934effea
 Vanilla/LakeviewManor.json 66eed681c09aebbe
 Vanilla/ProudspireManor.json c5e206f97ab22b6f
-Vanilla/SeverinManor.json 0cfd68989e333b3e
+Vanilla/SeverinManor.json 1eba1ecdc8eff988
 Vanilla/VlindrelHall.json 4571a1a23e06bf83
 Vanilla/WindstadManor.json ddd79d0c12db9f22

@@ -212,6 +212,14 @@ namespace dova::editor
 			if (!draft.plan.masterRunnersUp.empty()) {
 				Out("     runners-up: " + Join(draft.plan.masterRunnersUp) + "\n");
 			}
+			if (a_args.verbose && draft.plan.master) {
+				// The references, for comparing with a template by hand: the master's, then the runners-up's with their scores.
+				std::string refs = draft.objects[*draft.plan.master].id;
+				for (const auto& [object, score] : draft.plan.masterRunnersUpObjects) {
+					refs += std::format(", {} ({:.2f})", draft.objects[object].id, score);
+				}
+				Out("     master ref: " + refs + "\n");
+			}
 			for (const auto& c : draft.plan.containers) {
 				const auto& o = draft.objects[c.object];
 				if (draft.plan.master && *draft.plan.master == c.object) {
