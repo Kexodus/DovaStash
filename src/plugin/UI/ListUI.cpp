@@ -132,8 +132,9 @@ namespace dova::ui
 		}
 	}
 
-	ListUI::ListUI(std::shared_ptr<IStashUI> a_panel, std::shared_ptr<IStashUI> a_fallback) :
-		WorldMenuUI(std::move(a_panel), std::move(a_fallback))
+	ListUI::ListUI(std::shared_ptr<IStashUI> a_panel, std::shared_ptr<IStashUI> a_fallback, bool a_mannequinPopup) :
+		WorldMenuUI(std::move(a_panel), std::move(a_fallback)),
+		_mannequinPopup(a_mannequinPopup)
 	{}
 
 	bool ListUI::CanOpenTopLevel() const
@@ -173,6 +174,10 @@ namespace dova::ui
 
 	void ListUI::OpenDisplayMenu(const DisplayMenu& a_menu)
 	{
+		if (a_menu.kind == core::DisplayKind::Mannequin && _mannequinPopup && _panel) {
+			_panel->OpenDisplayMenu(a_menu);
+			return;
+		}
 		if (!CanOpenTopLevel()) {
 			return;
 		}

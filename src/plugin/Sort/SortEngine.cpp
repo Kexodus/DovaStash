@@ -124,60 +124,32 @@ namespace dova::sort
 				if (!ref) {
 					return;
 				}
-				out.push_back(core::ContainerContents{ a_ref, game::SnapshotInventory(ref, a_stacks) });
+				auto items = game::SnapshotInventory(ref, a_stacks);
+				game::SubtractBaseStock(ref, items, &a_stacks);
+				out.push_back(core::ContainerContents{ a_ref, std::move(items) });
 			};
 			if (a_layout.master) {
 				add(*a_layout.master);
 			}
+			for (const auto& m : core::AreaMasters(a_layout.cells, a_layout.master)) {
+				add(m);
+			}
 			for (const auto& c : a_layout.containers) {
-				// The sell chest is a target only: nothing is taken out of it but by selling (DESIGN §8.8), so it is
-				// no source for Sort all, Retrieve, its counts or the displays.
-				if (!c.ignored && !a_layout.IsSellChest(c.ref)) {
+				if (home::IsActiveStorageContainer(a_layout, c)) {
 					add(c.ref);
 				}
 			}
 			return out;
 		}
 
-		// What a container's base record stocks it with (the home mod's own items: a pre-filled chest, a
-		// vanilla alchemy sack's salt). Keyed by base form ID.
-		std::unordered_map<RE::FormID, std::int32_t> BaseStock(const core::FormRef& a_container)
-		{
-			std::unordered_map<RE::FormID, std::int32_t> out;
-			auto*                                        ref = game::LookupRef(a_container);
-			auto*                                        container = ref ? ref->GetContainer() : nullptr;
-			if (!container) {
-				return out;
-			}
-			container->ForEachContainerObject([&](RE::ContainerObject& a_entry) {
-				if (a_entry.obj && a_entry.count > 0) {
-					out[a_entry.obj->GetFormID()] += a_entry.count;
-				}
-				return RE::BSContainer::ForEachResult::kContinue;
-			});
-			return out;
-		}
-
-		// Every stack in the snapshots, as display stock, less what the container's base record stocks it with:
-		// the home mod's own items were never the player's, so they never go on display (DESIGN §8.4; a home
-		// mod's test chest holding every plaque's item put them all up on a fresh game).
+		// Every stack in the snapshots, as display stock (SnapshotManaged already excludes base-record stock
+		// and unbound/sell/ignored containers).
 		void AddStock(std::vector<core::DisplayStock>& a_stocks, const std::vector<core::ContainerContents>& a_contents)
 		{
 			for (const auto& c : a_contents) {
-				auto base = BaseStock(c.ref);
 				for (const auto& item : c.items) {
-					auto count = item.count;
-					if (!base.empty()) {
-						if (auto* form = game::LookupForm(item.form)) {
-							if (auto it = base.find(form->GetFormID()); it != base.end() && it->second > 0) {
-								const auto taken = std::min(it->second, count);
-								it->second -= taken;
-								count -= taken;
-							}
-						}
-					}
-					if (count > 0) {
-						a_stocks.push_back(core::DisplayStock{ core::ContainerRef(c.ref), item, count });
+					if (item.count > 0) {
+						a_stocks.push_back(core::DisplayStock{ core::ContainerRef(c.ref), item, item.count });
 					}
 				}
 			}
@@ -408,12 +380,21 @@ namespace dova::sort
 					return result;
 				}
 				auto* master = game::LookupRef(*source);
-				const auto                       contents = game::SnapshotInventory(master, stacks);
+				auto  contents = game::SnapshotInventory(master, stacks);
+				game::SubtractBaseStock(master, contents, &stacks);
 				std::vector<core::StackDecision> why;
 				const bool                       explain = spdlog::should_log(spdlog::level::info);
 				moves = planner.Distribute(contents, *source, explain ? &why : nullptr);
 				if (explain) {
 					LogDecisions(a_op, contents, why);
+				}
+				// Let open displays/mannequins pull matching gear before it gets stashed into generic containers.
+				if (fill) {
+					std::vector<core::DisplayStock> stock;
+					const auto                      managed = SnapshotManaged(layout, available, stacks);
+					AddStock(stock, managed);
+					displays = display::Prepare(a_home, cell, std::move(stock));
+					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
 			}
 			break;
@@ -533,7 +514,7 @@ namespace dova::sort
 		return a_home.layout && core::RestockApplies(home::Store::Get().GlobalKeep(), a_home.layout->keep ? &*a_home.layout->keep : nullptr);
 	}
 
-	Result FillDisplay(home::Home& a_home, const core::FormRef& a_display)
+	Result FillDisplay(home::Home& a_home, const core::FormRef& a_display, bool a_force)
 	{
 		Result result;
 		auto*  player = game::Player();
@@ -542,9 +523,12 @@ namespace dova::sort
 		if (!a_home.layout || !ref || !cell || cell->GetFormID() != a_home.cellId) {
 			return result;
 		}
-		const auto name = game::RefName(ref);
-		const auto mode = a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
-		const auto where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
+		const auto  found = game::DisplayAt(ref);
+		const auto* binding = a_home.layout->FindDisplay(a_display);
+		const auto  kind = found ? std::optional{ found->kind } : binding ? binding->kind : std::nullopt;
+		const auto  name = game::DisplayName(ref, kind);
+		const auto  mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto  where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
 		if (mode == core::DisplayFill::Off) {
 			result.message = std::format("Dova Stash: putting gear on displays is off {}", where);
 			result.failed = true;
@@ -555,9 +539,7 @@ namespace dova::sort
 			result.failed = true;
 			return result;
 		}
-		const auto found = game::DisplayAt(ref);
-		const auto* binding = a_home.layout->FindDisplay(a_display);
-		if (const auto kind = found ? std::optional{ found->kind } : binding ? binding->kind : std::nullopt; kind && !core::DisplayFillTakes(mode, *kind)) {
+		if (kind && !core::DisplayFillTakes(mode, *kind)) {
 			result.message = std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where);
 			result.failed = true;
 			return result;
@@ -568,7 +550,7 @@ namespace dova::sort
 				result.failed = true;
 				return result;
 			}
-			if (game::DisplayFullFor(*found, a_home.layout->FindDisplay(a_display))) {
+			if (game::DisplayFullFor(*found, binding)) {
 				result.message = std::format("Dova Stash: {} is full", name);
 				return result;
 			}
@@ -580,17 +562,125 @@ namespace dova::sort
 		if (a_home.extra) {
 			planner.SetPlayerArea(a_home.here);
 		}
-		game::StackTable  stacks;
-		const auto        inventory = game::SnapshotInventory(player, stacks);
-		std::vector<core::StackDecision> why;
-		(void)planner.Deposit(inventory, CompileKeep(layout), &why);
-		const auto displays = display::Prepare(a_home, cell, DepositStock(inventory, why, SnapshotManaged(layout, available, stacks)), ref->GetFormID());
+		game::StackTable stacks;
+		const auto       inventory = game::SnapshotInventory(player, stacks);
+		const auto       stored = SnapshotManaged(layout, available, stacks);
+		std::vector<core::DisplayStock> stock;
+		if (a_force) {
+			// Explicit redress: any movable, unequipped, unfavorited item in player inventory (matching HaveArmor)
+			// plus active stash containers, so Deposit keep rules never silently block a chosen outfit.
+			for (const auto& item : inventory) {
+				if (item.count > 0 && core::SortPlanner::CanMove(item) && !item.equipped && !item.favorited) {
+					stock.push_back(core::DisplayStock{ core::ContainerRef::Player(), item, item.count });
+				}
+			}
+			AddStock(stock, stored);
+		} else {
+			std::vector<core::StackDecision> why;
+			(void)planner.Deposit(inventory, CompileKeep(layout), &why);
+			stock = DepositStock(inventory, why, stored);
+		}
+		const auto displays = display::Prepare(a_home, cell, std::move(stock), ref->GetFormID(), a_force);
 		if (displays.plan.empty()) {
-			result.message = std::format("Dova Stash: nothing you have or store fits {}", name);
+			if (kind == core::DisplayKind::Mannequin && binding && binding->set) {
+				const auto index = game::GetArmorIndex();
+				result.message = std::format("Dova Stash: no pieces of {} found in your inventory or stash", game::SetName(*index, *binding->set));
+			} else {
+				result.message = std::format("Dova Stash: nothing you have or store fits {}", name);
+			}
 			return result;
 		}
 		result.ran = true;
 		display::Fill(a_home.cellId, displays, stacks);  // tells the player what went up
+		return result;
+	}
+
+	Result StashMannequinArmor(home::Home& a_home, const core::FormRef& a_mannequin, const std::set<core::FormRef>& a_keepForms)
+	{
+		Result result;
+		auto*  player = game::Player();
+		auto*  cell = player ? player->GetParentCell() : nullptr;
+		auto*  ref = game::LookupRef(a_mannequin);
+		auto*  actor = ref ? ref->As<RE::Actor>() : nullptr;
+		if (!a_home.layout || !actor || !cell || cell->GetFormID() != a_home.cellId) {
+			return result;
+		}
+		game::StackTable            stacks;
+		const auto                  inventory = game::SnapshotInventory(ref, stacks);
+		std::vector<core::ItemInfo> toStash;
+		for (auto item : inventory) {
+			if (item.type != core::ItemType::Armor || item.count <= 0 || item.questItem || !item.form.IsValid()) {
+				continue;
+			}
+			if (a_keepForms.contains(item.form)) {
+				continue;
+			}
+			// Worn/favorited flags on a mannequin actor must not block explicit stashing.
+			item.equipped = false;
+			item.favorited = false;
+			toStash.push_back(std::move(item));
+		}
+		if (toStash.empty()) {
+			return result;
+		}
+
+		const auto&       layout = *a_home.layout;
+		Availability      available(a_home);
+		core::SortPlanner planner(layout, home::Store::Get().Categories(), available);
+		if (a_home.extra) {
+			planner.SetPlayerArea(a_home.here);
+		}
+		std::vector<core::StackDecision> why;
+		const auto                       planned = planner.Deposit(toStash, core::KeepRules{}, &why);
+
+		std::map<std::uint64_t, core::ContainerRef> destByStack;
+		for (const auto& m : planned) {
+			destByStack.emplace(m.stackId, m.to);
+		}
+		auto* fallbackMaster = home::CatchAllHere(a_home);
+		auto* equipMgr = RE::ActorEquipManager::GetSingleton();
+
+		std::set<RE::FormID> targets;
+		std::int32_t         moved = 0;
+		{
+			game::ItemMover::SuppressScope suppress;
+			for (const auto& item : toStash) {
+				const auto* stack = stacks.Find(item.stackId);
+				if (!stack || !stack->object || stack->count <= 0) {
+					continue;
+				}
+				RE::TESObjectREFR* dest = nullptr;
+				if (const auto it = destByStack.find(item.stackId); it != destByStack.end()) {
+					dest = it->second.IsPlayer() ? static_cast<RE::TESObjectREFR*>(player) : game::LookupRef(it->second.Ref());
+				}
+				if (!dest) {
+					dest = fallbackMaster ? fallbackMaster : static_cast<RE::TESObjectREFR*>(player);
+				}
+				if (!dest || dest == ref) {
+					continue;
+				}
+				if (equipMgr) {
+					equipMgr->UnequipObject(actor, stack->object, stack->extra);
+				}
+				const auto before = game::LiveCount(dest, stack->object);
+				const auto reason = dest == player ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
+				ref->RemoveItem(stack->object, stack->count, reason, stack->extra, dest);
+				const auto after = game::LiveCount(dest, stack->object);
+				if (after > before) {
+					moved += after - before;
+					targets.insert(dest->GetFormID());
+				} else {
+					logger::warn("Mannequin stash: {} did not arrive in {}", item.name, game::Describe(dest));
+				}
+			}
+		}
+
+		result.ran = moved > 0;
+		result.items = moved;
+		if (moved > 0) {
+			result.message = std::format("Dova Stash: stashed {} piece{} from mannequin into {} container{}", moved, moved == 1 ? "" : "s",
+				targets.size(), targets.size() == 1 ? "" : "s");
+		}
 		return result;
 	}
 

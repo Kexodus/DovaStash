@@ -1,20 +1,23 @@
 #pragma once
 
-// ImGui side of the Menu Framework panel. PanelRender.cpp (This home, Settings, About), the Displays page
-// (UI/Panel/DisplaysPage.cpp, with UI/Panel/ArmorSetPicker.cpp), UI/Panel/KeyCapture.cpp and UI/MenuFramework.cpp
-// are the only translation units that include the vendored SKSEMenuFramework.h (it drags in <windows.h>). The
-// pages share UI/Panel/Widgets.h; the wording and layout conventions are at the top of UI/Panel/Strings.h.
-//
-// Render callbacks run on the RENDER thread: they read PanelModel snapshots only and turn every button
-// press into a PanelModel::Post() closure that runs on the main thread.
+// ImGui side of the Menu Framework panel. PanelRender.cpp (window shells & registration), PanelHome.cpp,
+// PanelSettings.cpp, PanelAbout.cpp, DisplaysPage.cpp, MannequinsPage.cpp, ArmorSetPicker.cpp,
+// KeyCapture.cpp and MenuFramework.cpp are the only TUs that include SKSEMenuFramework.h.
+
+#include <dova/core/FormRef.h>
 
 namespace dova::ui::panel
 {
-	// Main thread, kDataLoaded or later (the framework's function lookups are cached on first use).
-	// Registers the stash window (AddWindow) and the "Dova Stash" section pages. False if the framework
-	// is not loaded or refused the window; idempotent.
+	// Main thread, kDataLoaded or later (idempotent). Registers the stash window, the floating mannequin
+	// popup window, and the "Dova Stash" section pages.
 	[[nodiscard]] bool Register();
 
-	// Shows the stash window (any thread; the framework reads an atomic flag).
+	// Shows the main stash window (any thread).
 	void OpenWindow();
+
+	// Shows the floating contextual mannequin window focused on `a_mannequin` (main thread).
+	void OpenMannequinWindow(std::uint32_t a_cellId, const core::FormRef& a_mannequin);
+
+	// Closes the floating mannequin window (any thread).
+	void CloseMannequinWindow();
 }

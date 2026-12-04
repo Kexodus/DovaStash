@@ -29,7 +29,7 @@ namespace dova::ui::panel
 		struct PickerState
 		{
 			std::array<char, 96> search{};
-			bool                 onlyHave{ false };
+			bool                 onlyHave{ true };  // default to sets available in player inventory + non-display stash containers
 
 			// filter cache
 			std::uint64_t            filteredSerial{ 0 };
@@ -84,13 +84,6 @@ namespace dova::ui::panel
 	void RenderArmorSetPicker(std::uint32_t a_cellId, const core::FormRef& a_mannequin, const std::optional<core::FormRef>& a_set,
 		const std::function<void(std::function<void()>)>& a_post)
 	{
-		ImGui::BeginDisabled(!a_set);
-		if (ImGui::Button(text::kAuto)) {
-			a_post([a_cellId, a_mannequin]() { ChooseArmorSet(a_cellId, a_mannequin, std::nullopt); });
-		}
-		ImGui::EndDisabled();
-		Tooltip(text::kAutoTip);
-		ImGui::SameLine();
 		ImGui::SetNextItemWidth(220.0f);
 		ImGui::InputTextWithHint("##setsearch", text::kSetsSearchHint, g_picker.search.data(), g_picker.search.size());
 		Tooltip(text::kSetsSearchTip);

@@ -27,7 +27,7 @@ namespace dova::ui
 				logger::warn("UI: SKSE Menu Framework did not accept the panel");
 			}
 		}
-		const auto messageBoxes = std::make_shared<MessageBoxUI>(panel);  // "Open panel..." under Advanced...
+		const auto messageBoxes = std::make_shared<MessageBoxUI>(panel, mode == 0 && panel != nullptr);  // "Open panel..." under Advanced...
 
 		StashUIs uis;
 		uis.editor = panel ? panel : messageBoxes;
@@ -48,7 +48,7 @@ namespace dova::ui
 			break;
 		default:  // 0 auto, 3 UIExtensions
 			if (uiext::IsInstalled()) {
-				uis.world = std::make_shared<ListUI>(panel, messageBoxes);
+				uis.world = std::make_shared<ListUI>(panel, messageBoxes, mode != 3);
 				logger::info("UI: in-world menus are UIExtensions list menus");
 			} else {
 				uis.world = messageBoxes;

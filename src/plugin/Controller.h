@@ -87,6 +87,15 @@ namespace dova
 		// Racks and mannequins: the categories they take, like a container's (none: anything that fits).
 		void ToggleDisplayCategory(RE::FormID a_cellId, const core::FormRef& a_display, const std::string& a_pattern);
 		void FillDisplay(RE::FormID a_cellId, const core::FormRef& a_display);
+		// Mannequins: swap armor immediately (stashes non-matching worn armor back to Dova Stash, then fills
+		// the newly chosen set / category / custom outfit), stash all worn armor, remember the currently worn
+		// outfit as a Custom outfit (`items` + `only`), switch back to Auto/Category, or open its inventory to
+		// dress by hand (auto-learned on close when bLearn is on).
+		void RedressMannequin(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+		void StashMannequinArmor(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+		void RememberMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, bool a_fromHandClose = false);
+		void ClearMannequinMode(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+		void OpenMannequinInventory(RE::FormID a_cellId, const core::FormRef& a_mannequin);
 		// The panel's "Use all racks" (Displays page): adds the displays that are not in the layout yet, as
 		// SetDisplayUsed does, with one save and one line. Ones the layout lists (used, or turned off) stay as
 		// they are; a case the layout uses for storage is skipped. Nothing is moved.
@@ -254,6 +263,23 @@ namespace dova
 			std::optional<std::chrono::steady_clock::time_point> until;
 		};
 		std::optional<PendingUndo> _undo;
+		// Snapshot of a mannequin's worn armor when the player opens its inventory to dress by hand:
+		// if its armor changed on close and bLearn is on, the new outfit is learned (with K: undo).
+		struct OpenMannequin
+		{
+			RE::FormID                 cellId{ 0 };
+			core::FormRef              ref;
+			std::vector<core::FormRef> armorBefore;
+		};
+		std::optional<OpenMannequin> _openMannequin;
+		struct PendingMannequinUndo
+		{
+			RE::FormID                          cellId{ 0 };
+			core::FormRef                       ref;
+			std::optional<core::DisplayBinding> previous;  // nullopt: had no layout entry before
+			std::chrono::steady_clock::time_point until;
+		};
+		std::optional<PendingMannequinUndo> _mannequinUndo;
 		// Category suggestion waiting for the container to close (one at a time: the latest learn's).
 		struct PendingSuggestion
 		{

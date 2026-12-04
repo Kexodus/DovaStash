@@ -457,3 +457,45 @@ TEST_CASE("Applying a template merges display entries", "[display][template]")
 	CHECK(merged.displays[1].label == "Mask wall");
 	CHECK(merged.displays[2].ref == Sk(0xA09));
 }
+
+TEST_CASE("A mannequin's chosen set overrides conflicting categories", "[display]")
+{
+	auto mannequin = Spot(0xC1, DisplayKind::Mannequin);
+	mannequin.chosen = true;
+	mannequin.set = { Sk(0x31) };
+	mannequin.categories = { "armor.clothing" };
+
+	auto heavy = OnPlayer(Armor(Sk(0x31), 1u << 2, 1500, { "ArmorHeavy" }));
+	heavy.categories = { "armor.heavy" };
+	const std::vector<DisplaySpot>  spots{ mannequin };
+	const std::vector<DisplayStock> stocks{ heavy };
+	const auto                      plan = PlanDisplays(spots, stocks, {});
+	REQUIRE(plan.size() == 1);
+	CHECK(plan[0] == DisplayAssignment{ 0, 0, 1 });
+}
+
+TEST_CASE("Explicitly chosen mannequin set can wear a plaque item on redress, while Deposit still fills the plaque first", "[display]")
+{
+	const auto                      mask = Armor(Sk(0x61CC1), kHead, 2000);
+	const std::vector<DisplayStock> stocks{ OnPlayer(mask) };
+
+	auto plaque = Spot(0xB1, DisplayKind::Item, { Sk(0x61CC1) });
+	auto mannequin = Spot(0xC1, DisplayKind::Mannequin);
+	mannequin.chosen = true;
+	mannequin.set = { Sk(0x61CC1) };
+
+	// Full Deposit: the empty plaque runs first and takes the mask.
+	const auto depositPlan = PlanDisplays(std::vector{ plaque, mannequin }, stocks, {});
+	REQUIRE(depositPlan.size() == 1);
+	CHECK(depositPlan[0] == DisplayAssignment{ 0, 0, 1 });
+
+	// Explicit Fill/Redress on the mannequin (plaque is reserveOnly): the chosen mannequin gets it.
+	plaque.reserveOnly = true;
+	const auto redressPlan = PlanDisplays(std::vector{ plaque, mannequin }, stocks, {});
+	REQUIRE(redressPlan.size() == 1);
+	CHECK(redressPlan[0] == DisplayAssignment{ 1, 0, 1 });
+
+	// Already displayed on the plaque: mannequin does not take a duplicate.
+	const auto shownPlan = PlanDisplays(std::vector{ plaque, mannequin }, stocks, { Sk(0x61CC1) });
+	CHECK(shownPlan.empty());
+}

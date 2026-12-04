@@ -10,11 +10,17 @@ namespace dova::ui
 	class MessageBoxUI final : public WorldMenuUI
 	{
 	public:
-		explicit MessageBoxUI(std::shared_ptr<IStashUI> a_panel = {}) :
-			WorldMenuUI(std::move(a_panel))
+		explicit MessageBoxUI(std::shared_ptr<IStashUI> a_panel = {}, bool a_mannequinPopup = false) :
+			WorldMenuUI(std::move(a_panel)),
+			_mannequinPopup(a_mannequinPopup)
 		{}
+
+		void OpenDisplayMenu(const DisplayMenu& a_menu) override;
 
 	protected:
 		bool Present(std::shared_ptr<const WorldMenu> a_menu, bool a_topLevel, std::size_t a_page = 0) override;
+
+	private:
+		bool _mannequinPopup{ false };
 	};
 }

@@ -29,6 +29,12 @@ namespace dova::ui
 
 	// "Ebony" or "Auto": the set the mannequin's layout entry names (for "Armor set... (Ebony)").
 	[[nodiscard]] std::string ArmorSetSummary(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+	// True when the mannequin has a specific armor set chosen (not Auto): categories do not apply.
+	[[nodiscard]] bool HasChosenArmorSet(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+	// Number of pieces in a remembered custom outfit (`only && !set && !items.empty()`), or 0 if not in custom mode.
+	[[nodiscard]] std::size_t CustomOutfitCount(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+	// True when the mannequin is currently wearing armor pieces.
+	[[nodiscard]] bool MannequinHasArmor(const core::FormRef& a_mannequin);
 
 	// Builds the picker for the mannequin and opens it in the world UI.
 	void OpenArmorSets(RE::FormID a_cellId, const core::FormRef& a_mannequin);

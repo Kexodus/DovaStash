@@ -245,7 +245,7 @@ namespace dova::ui::panel
 					row.area = area->name;
 				}
 			}
-			row.name = a_binding && !a_binding->label.empty() ? a_binding->label : a_object ? game::RefName(a_object) : std::string{};
+			row.name = a_binding && !a_binding->label.empty() ? a_binding->label : a_object ? game::DisplayName(a_object, row.kind) : std::string{};
 			if (row.name.empty()) {
 				row.name = row.refText;
 			}

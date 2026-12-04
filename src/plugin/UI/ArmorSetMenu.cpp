@@ -14,12 +14,9 @@ namespace dova::ui
 		constexpr std::size_t kMaxChoices = 100;  // UIListMenu takes at most 128 entries
 		constexpr std::size_t kMaxBoxChoices = 15;  // message boxes: 3 pages at most
 
-		// Many mannequins have no name (Whitepeak Tower's, home mods' copies): menus and labels call one "Mannequin",
-		// as the display menu does (Controller's DisplayName).
 		std::string MannequinName(RE::TESObjectREFR* a_ref)
 		{
-			auto name = game::RefName(a_ref);
-			return name.empty() ? std::string("Mannequin") : name;
+			return game::DisplayName(a_ref, core::DisplayKind::Mannequin);
 		}
 
 		const core::DisplayBinding* FindBinding(RE::FormID a_cellId, const core::FormRef& a_mannequin)
@@ -35,14 +32,13 @@ namespace dova::ui
 		{
 			std::vector<const ArmorSetChoice*> picked;
 			for (const auto& c : a_menu.choices) {
-				if (!c.set || c.current) {
-					picked.push_back(&c);  // Auto (first), and the current set right after it
+				if (c.current) {
+					picked.push_back(&c);  // the current set first
 				}
 			}
-			std::ranges::stable_sort(picked, [](const auto* a_lhs, const auto* a_rhs) { return !a_lhs->set && a_rhs->set; });
 			std::size_t notShown = a_menu.notShown;
 			for (const auto& c : a_menu.choices) {
-				if (c.set && !c.current) {
+				if (!c.current) {
 					if (picked.size() < kMaxBoxChoices) {
 						picked.push_back(&c);
 					} else {
@@ -75,6 +71,28 @@ namespace dova::ui
 		return game::SetName(*game::GetArmorIndex(), *binding->set);
 	}
 
+	bool HasChosenArmorSet(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		const auto* binding = FindBinding(a_cellId, a_mannequin);
+		return binding && binding->set.has_value();
+	}
+
+	std::size_t CustomOutfitCount(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		const auto* binding = FindBinding(a_cellId, a_mannequin);
+		if (!binding || binding->set || !binding->only) {
+			return 0;
+		}
+		return binding->items.size();
+	}
+
+	bool MannequinHasArmor(const core::FormRef& a_mannequin)
+	{
+		auto*      ref = game::LookupRef(a_mannequin);
+		const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+		return found && found->kind == core::DisplayKind::Mannequin && !game::DisplayHolds(*found).empty();
+	}
+
 	void OpenArmorSets(RE::FormID a_cellId, const core::FormRef& a_mannequin)
 	{
 		auto* home = home::HomeRegistry::Get().CurrentIf(a_cellId);
@@ -83,7 +101,8 @@ namespace dova::ui
 		}
 		const auto* binding = home->layout->FindDisplay(a_mannequin);
 		const auto  index = game::GetArmorIndex();
-		const auto  have = game::HaveArmor(*index, *home, &a_mannequin);
+		// Only pieces in player inventory or non-display Dova Stash containers (never items on other displays/mannequins).
+		const auto  have = game::HaveArmor(*index, *home, nullptr);
 		const auto  current = binding && binding->set ? game::SetOf(*index, *binding->set) : std::nullopt;
 
 		struct Row
@@ -106,14 +125,19 @@ namespace dova::ui
 			return a_lhs.coverage.have > a_rhs.coverage.have;
 		});
 
+		if (rows.empty()) {
+			Controller::Get().Notify(menu_framework::IsLoaded() ? "Dova Stash: no armor sets owned (pick any set in Dova Stash > Displays)"s :
+			                                                      "Dova Stash: no armor sets in your inventory or home"s);
+			Controller::Get().ReopenDisplayMenu(a_cellId, a_mannequin);
+			return;
+		}
+
 		auto menu = std::make_shared<ArmorSetMenu>();
 		menu->cellId = a_cellId;
 		menu->ref = a_mannequin;
 		menu->name = MannequinName(game::LookupRef(a_mannequin));
-		const bool automatic = !binding || !binding->set;
-		menu->choices.push_back({ std::format("{} Auto", automatic ? "[x]" : "[ ]"), std::nullopt, false, automatic });
 		for (const auto& r : rows) {
-			if (menu->choices.size() > kMaxChoices) {
+			if (menu->choices.size() >= kMaxChoices) {
 				++menu->notShown;
 				continue;
 			}
@@ -161,27 +185,29 @@ namespace dova::ui
 		} else {
 			binding->set = a_set;  // Auto, or a set that is not loaded (kept as it is)
 		}
+		// Switching to a specific set or Auto clears any remembered custom outfit; a specific set also clears categories.
+		binding->only = false;
+		binding->items.clear();
+		if (binding->set) {
+			binding->categories.clear();
+		}
 		registry.Save(*home);
 
+		const bool inCell = ref && ref->GetParentCell() && ref->GetParentCell()->GetFormID() == a_cellId;
 		if (!binding->set) {
-			logger::info("Mannequin {} in {}: picks its own set", game::Describe(ref), home->name);
+			logger::info("Mannequin {} in {}: picks its own set (Auto)", game::Describe(ref), home->name);
 			Controller::Get().Notify(std::format("Dova Stash: {} picks its own set", name));
+			if (inCell) {
+				Controller::Get().RedressMannequin(a_cellId, a_mannequin);
+			}
 			return;
 		}
 		const auto setName = game::SetName(*index, *binding->set);
 		logger::info("Mannequin {} in {}: wears {} ({})", game::Describe(ref), home->name, setName, binding->set->ToString());
-		// Nothing is taken off a mannequin: armor of another set stays until the player takes it off.
-		bool other = false;
-		if (const auto found = ref ? game::DisplayAt(ref) : std::nullopt) {
-			for (auto* h : game::DisplayHolds(*found)) {
-				const auto form = game::ToFormRef(h);
-				if (!form || game::SetOf(*index, *form) != set) {
-					other = true;
-				}
-			}
+		Controller::Get().Notify(std::format("Dova Stash: {} wears {}", name, setName));
+		if (inCell) {
+			Controller::Get().RedressMannequin(a_cellId, a_mannequin);
 		}
-		Controller::Get().Notify(other ? std::format("Dova Stash: {} wears {} once you take its armor off", name, setName) :
-		                                 std::format("Dova Stash: {} wears {}", name, setName));
 	}
 
 	void IStashUI::OpenArmorSetMenu(const ArmorSetMenu& a_menu)

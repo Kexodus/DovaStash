@@ -306,10 +306,10 @@ TEST_CASE("A chosen set takes only its pieces, before mannequins that pick their
 	auto unknown = Mannequin(0xC4);
 	unknown.chosen = true;
 	CHECK(PlanDisplays(std::vector{ unknown }, stocks, {}).empty());
-	// Categories still apply.
+	// A chosen set overrides conflicting categories (categories only filter Auto).
 	auto light = chosen;
 	light.categories = { "armor.light" };
-	CHECK(PlanDisplays(std::vector{ light }, stocks, {}).empty());
+	CHECK(PlanDisplays(std::vector{ light }, stocks, {}).size() == 3);
 }
 
 TEST_CASE("A chosen set fills up as the pieces arrive, never over other armor", "[armorsets][display]")

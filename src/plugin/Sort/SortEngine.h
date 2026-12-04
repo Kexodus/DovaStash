@@ -38,9 +38,14 @@ namespace dova::sort
 	[[nodiscard]] bool Restocks(const home::Home& a_home);
 
 	// Fills one display the layout uses (DisplayFiller; "Fill now" in its menu): from what Deposit would
-	// move off the player and what the managed containers hold. `message` says why nothing
-	// went up; what does go up is reported by the filler.
-	[[nodiscard]] Result FillDisplay(home::Home& a_home, const core::FormRef& a_display);
+	// move off the player and what the managed containers hold. `a_force`: fill even when global/home
+	// display mode is Uniques only or Off (explicit mannequin dressing).
+	[[nodiscard]] Result FillDisplay(home::Home& a_home, const core::FormRef& a_display, bool a_force = false);
+
+	// Safely unequips and moves worn/held armor off `a_mannequin` back into the home's sorted Dova Stash
+	// containers (falling back to master, then player inventory — never loses an item). Base forms in
+	// `a_keepForms` stay on the mannequin (for swapping sets without stripping pieces that already belong).
+	[[nodiscard]] Result StashMannequinArmor(home::Home& a_home, const core::FormRef& a_mannequin, const std::set<core::FormRef>& a_keepForms = {});
 
 	// Item count per primary category id ("" = homeless) across the home's managed, available
 	// containers. Used by the Retrieve menu.

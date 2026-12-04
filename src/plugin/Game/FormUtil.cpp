@@ -232,6 +232,35 @@ namespace dova::game
 		return std::format("{:08X}", a_ref->GetFormID());
 	}
 
+	std::string DisplayName(RE::TESObjectREFR* a_ref, std::optional<core::DisplayKind> a_kind)
+	{
+		if (a_ref) {
+			if (const char* full = a_ref->GetDisplayFullName(); full && *full) {
+				return full;
+			}
+			if (const auto* base = a_ref->GetBaseObject()) {
+				if (const char* baseName = base->GetName(); baseName && *baseName) {
+					return baseName;
+				}
+			}
+		}
+		if (a_kind) {
+			switch (*a_kind) {
+			case core::DisplayKind::Mannequin:
+				return "Mannequin";
+			case core::DisplayKind::Rack:
+				return "Weapon rack";
+			case core::DisplayKind::Bookshelf:
+				return "Bookshelf";
+			case core::DisplayKind::Case:
+				return "Display case";
+			default:
+				break;
+			}
+		}
+		return "Display";
+	}
+
 	std::string CellName(RE::TESObjectCELL* a_cell)
 	{
 		if (!a_cell) {

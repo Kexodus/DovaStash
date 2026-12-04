@@ -1,8 +1,8 @@
 #include "UI/Panel/DisplaysPage.h"
 
 #include "Controller.h"
-#include "UI/Panel/ArmorSetPicker.h"
 #include "UI/Panel/DisplaysModel.h"
+#include "UI/Panel/MannequinsPage.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Panel/Strings.h"
 
@@ -61,6 +61,7 @@ namespace dova::ui::panel
 			int                              sort{ kByName };
 			std::optional<core::FormRef>     selected;
 			std::optional<core::FormRef>     aimedSeen;  // the aimed display last scrolled to
+			std::optional<core::FormRef>     aimedTabRef;  // aimed ref we last auto-switched tabs for
 			std::uint32_t                    cellId{ 0 };
 			std::string                      confirm;  // key of the inline confirmation being shown
 
@@ -103,6 +104,9 @@ namespace dova::ui::panel
 
 		bool Passes(const DisplayRow& a_row, std::string_view a_query)
 		{
+			if (a_row.mannequin) {
+				return false;  // mannequins have their own dedicated tab (MannequinsPage)
+			}
 			if (g_page.kind && a_row.kind != g_page.kind) {
 				return false;
 			}
@@ -216,6 +220,9 @@ namespace dova::ui::panel
 					g_page.kind.reset();
 				}
 				for (const auto& k : a_snap.kinds) {
+					if (k.kind == core::DisplayKind::Mannequin) {
+						continue;
+					}
 					const auto label = std::format(text::kNameDetail, k.name, k.total);
 					if (ImGui::Selectable(label.c_str(), g_page.kind == k.kind)) {
 						g_page.kind = k.kind;
@@ -383,19 +390,6 @@ namespace dova::ui::panel
 			ImGui::TreePop();
 		}
 
-		// A mannequin's armor set: Auto, or any set of the load order (UI/Panel/ArmorSetPicker.h), the sets the
-		// player has first. The search over every set lives here (it was the Armor sets page).
-		void RenderArmorSet(const DisplaysSnapshot& a_snap, const DisplayRow& a_row)
-		{
-			const bool open = ImGui::TreeNode("##armorset", "%s", std::format(text::kDispArmorSet, a_row.setName).c_str());
-			Tooltip(text::kDispSetTip);  // the section's explanation, open or not
-			if (!open) {
-				return;
-			}
-			RenderArmorSetPicker(a_snap.cellId, a_row.ref, a_row.hasSet ? a_row.set : std::nullopt, [](std::function<void()> a_fn) { Do(std::move(a_fn)); });
-			ImGui::TreePop();
-		}
-
 		void RenderSelected(const DisplaysSnapshot& a_snap, const DisplayRow& a_row, bool a_canEdit)
 		{
 			ImGui::SeparatorText(a_row.name.c_str());
@@ -437,13 +431,6 @@ namespace dova::ui::panel
 				Tooltip(text::kDispStopTip);
 				RenderCategories(a_snap, a_row);
 			}
-			if (a_row.mannequin) {
-				if (a_row.used) {
-					RenderArmorSet(a_snap, a_row);
-				} else {
-					Disabled(text::kDispSetNeedsUse);
-				}
-			}
 		}
 
 		// Which displays this home fills (DESIGN §8.4): as in Settings, or its own choice (the setup's "fillDisplays").
@@ -477,13 +464,13 @@ namespace dova::ui::panel
 
 		void RenderBulk(const DisplaysSnapshot& a_snap)
 		{
-			if (std::ranges::none_of(a_snap.kinds, [](const DisplayKindInfo& k) { return k.unlisted > 0; })) {
+			if (std::ranges::none_of(a_snap.kinds, [](const DisplayKindInfo& k) { return k.kind != core::DisplayKind::Mannequin && k.unlisted > 0; })) {
 				return;
 			}
 			ImGui::SeparatorText(text::kDispBulkHeader);
 			const auto cellId = a_snap.cellId;
 			for (const auto& k : a_snap.kinds) {
-				if (k.unlisted == 0) {
+				if (k.kind == core::DisplayKind::Mannequin || k.unlisted == 0) {
 					continue;
 				}
 				auto question = std::format(text::kDispConfirmUseAll, k.unlisted, k.plural);
@@ -523,6 +510,7 @@ namespace dova::ui::panel
 			g_page.cellId = snap->cellId;
 			g_page.selected.reset();
 			g_page.aimedSeen.reset();
+			g_page.aimedTabRef.reset();
 			g_page.confirm.clear();
 		}
 
@@ -534,49 +522,79 @@ namespace dova::ui::panel
 		}
 		Tooltip(text::kDispRefreshTip);
 		StatusLine(PanelModel::Get().Status(Page::Displays), PanelModel::Get().StatusIsError());  // in view of the buttons below
-		// Only what is below the status line scrolls, so it stays in view of the button pressed.
-		const auto body = [&]() {
-			const bool canEdit = snap->enabled && !snap->broken;
-			if (snap->broken) {
-				ColoredWrapped(kRed, text::kDispBroken);
-			} else if (!snap->enabled) {
-				Disabled(text::kNeedsSetup);
-			}
-			if (snap->enabled && !snap->broken) {
-				RenderFillMode(*snap, canEdit);
-			}
-			if (snap->rows.empty()) {
-				Disabled(text::kDispNone);
-				return;
-			}
 
-			// The display the player looks at is selected when nothing is (the table scrolls to it).
-			if (snap->aimedRow && *snap->aimedRow < snap->rows.size() && !g_page.selected && g_page.aimedSeen != snap->rows[*snap->aimedRow].ref) {
-				g_page.selected = snap->rows[*snap->aimedRow].ref;
-			}
-			RenderFilters(*snap);
-			const auto& rows = Filtered(*snap);
-			ImGui::SameLine();
-			Disabled(std::format(text::kDispCount, rows.size(), snap->rows.size()));
-			if (rows.empty()) {
-				Disabled(text::kDispNoMatch);
-			} else {
-				RenderTable(*snap, rows);
-			}
-
-			const auto selected = g_page.selected ? std::ranges::find(snap->rows, *g_page.selected, &DisplayRow::ref) : snap->rows.end();
-			if (selected != snap->rows.end()) {
-				RenderSelected(*snap, *selected, canEdit);
-			} else {
-				Disabled(text::kDispSelect);
-			}
-			if (canEdit) {
-				RenderBulk(*snap);
-			}
-		};
-		if (ImGui::BeginChild("##dispbody")) {
-			body();
+		const bool canEdit = snap->enabled && !snap->broken;
+		if (snap->broken) {
+			ColoredWrapped(kRed, text::kDispBroken);
+		} else if (!snap->enabled) {
+			Disabled(text::kNeedsSetup);
 		}
-		ImGui::EndChild();
+		if (snap->enabled && !snap->broken) {
+			RenderFillMode(*snap, canEdit);
+		}
+		if (snap->rows.empty()) {
+			Disabled(text::kDispNone);
+			return;
+		}
+
+		const auto mqCount = static_cast<std::size_t>(std::ranges::count_if(snap->rows, &DisplayRow::mannequin));
+		const auto otherCount = snap->rows.size() - mqCount;
+		int        selectMqFlags = 0;
+		int        selectOtherFlags = 0;
+		if (snap->aimedRow && *snap->aimedRow < snap->rows.size()) {
+			const auto& aimed = snap->rows[*snap->aimedRow];
+			if (g_page.aimedTabRef != aimed.ref) {
+				g_page.aimedTabRef = aimed.ref;
+				if (aimed.mannequin) {
+					selectMqFlags = ImGui::ImGuiTabItemFlags_SetSelected;
+				} else {
+					selectOtherFlags = ImGui::ImGuiTabItemFlags_SetSelected;
+				}
+			}
+		}
+
+		if (ImGui::BeginTabBar("##DovaStashDisplaysTabs")) {
+			const auto mqLabel = std::format("{}###mannequins", std::format(text::kDispTabMannequins, mqCount));
+			if (ImGui::BeginTabItem(mqLabel.c_str(), nullptr, selectMqFlags)) {
+				if (ImGui::BeginChild("##mqtab")) {
+					RenderMannequinsTab(*snap, canEdit);
+				}
+				ImGui::EndChild();
+				ImGui::EndTabItem();
+			}
+
+			const auto otherLabel = std::format("{}###otherdisplays", std::format(text::kDispTabOther, otherCount));
+			if (ImGui::BeginTabItem(otherLabel.c_str(), nullptr, selectOtherFlags)) {
+				if (ImGui::BeginChild("##dispbody")) {
+					if (snap->aimedRow && *snap->aimedRow < snap->rows.size() && !snap->rows[*snap->aimedRow].mannequin && !g_page.selected &&
+						g_page.aimedSeen != snap->rows[*snap->aimedRow].ref) {
+						g_page.selected = snap->rows[*snap->aimedRow].ref;
+					}
+					RenderFilters(*snap);
+					const auto& rows = Filtered(*snap);
+					ImGui::SameLine();
+					Disabled(std::format(text::kDispCount, rows.size(), otherCount));
+					if (rows.empty()) {
+						Disabled(text::kDispNoMatch);
+					} else {
+						RenderTable(*snap, rows);
+					}
+
+					const auto selected = g_page.selected ? std::ranges::find(snap->rows, *g_page.selected, &DisplayRow::ref) : snap->rows.end();
+					if (selected != snap->rows.end() && !selected->mannequin) {
+						RenderSelected(*snap, *selected, canEdit);
+					} else {
+						Disabled(text::kDispSelect);
+					}
+					if (canEdit) {
+						RenderBulk(*snap);
+					}
+				}
+				ImGui::EndChild();
+				ImGui::EndTabItem();
+			}
+
+			ImGui::EndTabBar();
+		}
 	}
 }

@@ -81,13 +81,27 @@ namespace dova::sort::crafting
 				if (!ref || !home::CheckHomeContainer(ref, a_home).ok) {
 					return;
 				}
-				out.push_back(cc::Stored{ a_ref, Stacks(ref, a_table) });
+				auto items = game::SnapshotInventory(ref, a_table);
+				game::SubtractBaseStock(ref, items, &a_table);
+				std::vector<cc::Stack> stacks;
+				stacks.reserve(items.size());
+				for (auto& item : items) {
+					std::optional<std::string> key;
+					if (const auto* stack = a_table.Find(item.stackId)) {
+						key = KeyOf(stack->extra);
+					}
+					stacks.push_back(cc::Stack{ std::move(item), std::move(key) });
+				}
+				out.push_back(cc::Stored{ a_ref, std::move(stacks) });
 			};
 			if (layout.master) {
 				add(*layout.master);
 			}
+			for (const auto& m : core::AreaMasters(layout.cells, layout.master)) {
+				add(m);
+			}
 			for (const auto& c : layout.containers) {
-				if (!c.ignored && !layout.IsSellChest(c.ref)) {  // nothing leaves the sell chest but by selling (DESIGN §8.8)
+				if (home::IsActiveStorageContainer(layout, c)) {
 					add(c.ref);
 				}
 			}

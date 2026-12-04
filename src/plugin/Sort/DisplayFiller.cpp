@@ -883,7 +883,7 @@ namespace dova::display
 		game::ShowDropped();  // the hidden-weapon id belongs to the old game; nothing in the new one is culled by it
 	}
 
-	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::optional<RE::FormID> a_only)
+	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::optional<RE::FormID> a_only, bool a_force)
 	{
 		Prepared out;
 		if (!a_home.layout || !a_cell) {
@@ -891,7 +891,8 @@ namespace dova::display
 		}
 		// Which displays fill (DESIGN §8.4): the home's own mode, else the global one. Uniques only: item plaques
 		// and cases; the racks, mannequins and bookshelves are left as the player dresses them.
-		const auto mode = a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		// Explicit mannequin actions (`a_force`) always run regardless of global/home fill mode.
+		const auto mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
 		if (mode == core::DisplayFill::Off) {
 			return out;
 		}

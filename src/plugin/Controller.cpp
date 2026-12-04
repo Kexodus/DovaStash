@@ -29,28 +29,9 @@ namespace dova
 		// the game's own activation reach is about 2.5 m).
 		constexpr float kDisplayReach = 250.0f;
 
-		// A display's name for menus and notices: its own, else what it is ("Mannequin": Whitepeak Tower's and
-		// many home mods' mannequins have no name, and the form id means nothing to a player).
 		std::string DisplayName(RE::TESObjectREFR* a_ref, core::DisplayKind a_kind)
 		{
-			const char* full = a_ref ? a_ref->GetDisplayFullName() : nullptr;
-			const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
-			const char* baseName = base ? base->GetName() : nullptr;
-			if ((full && *full) || (baseName && *baseName)) {
-				return game::RefName(a_ref);
-			}
-			switch (a_kind) {
-			case core::DisplayKind::Mannequin:
-				return "Mannequin";
-			case core::DisplayKind::Rack:
-				return "Weapon rack";
-			case core::DisplayKind::Bookshelf:
-				return "Bookshelf";
-			case core::DisplayKind::Case:
-				return "Display case";
-			default:
-				return "Display";
-			}
+			return game::DisplayName(a_ref, a_kind);
 		}
 
 		home::HomeRegistry& Registry()
@@ -688,6 +669,23 @@ namespace dova
 	{
 		_openContainer = a_target;
 		++_containerOpens;
+		_openMannequin.reset();
+		if (auto* home = Registry().Current(); home && home->layout) {
+			if (auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_target); ref && ref->Is(RE::FormType::ActorCharacter)) {
+				if (const auto found = game::DisplayAt(ref); found && found->kind == core::DisplayKind::Mannequin) {
+					if (const auto formRef = game::ToFormRef(ref)) {
+						std::vector<core::FormRef> before;
+						for (auto* obj : game::DisplayHolds(*found)) {
+							if (auto f = game::ToFormRef(obj)) {
+								before.push_back(std::move(*f));
+							}
+						}
+						std::ranges::sort(before);
+						_openMannequin = OpenMannequin{ home->cellId, *formRef, std::move(before) };
+					}
+				}
+			}
+		}
 		logger::debug("ContainerMenu opened on {:08X}", a_target);
 	}
 
@@ -695,10 +693,28 @@ namespace dova
 	{
 		const auto closed = _openContainer;
 		_openContainer = 0;
+		const auto openedMannequin = std::exchange(_openMannequin, std::nullopt);
 		_containerClosedAt = std::chrono::steady_clock::now().time_since_epoch().count();
 		logger::debug("ContainerMenu closed ({:08X})", closed);
 
 		Registry().Flush();  // debounced learned destinations
+		// Auto-learn a manually dressed mannequin outfit when its inventory closes.
+		if (openedMannequin && Settings::GetSingleton().GetSorting().learn) {
+			if (auto* ref = game::LookupRef(openedMannequin->ref)) {
+				if (const auto found = game::DisplayAt(ref); found && found->kind == core::DisplayKind::Mannequin) {
+					std::vector<core::FormRef> after;
+					for (auto* obj : game::DisplayHolds(*found)) {
+						if (auto f = game::ToFormRef(obj)) {
+							after.push_back(std::move(*f));
+						}
+					}
+					std::ranges::sort(after);
+					if (!after.empty() && after != openedMannequin->armorBefore) {
+						RememberMannequinOutfit(openedMannequin->cellId, openedMannequin->ref, true);
+					}
+				}
+			}
+		}
 		UI().OnHomeChanged();
 		if (&Editor() != &UI()) {
 			Editor().OnHomeChanged();
@@ -831,6 +847,35 @@ namespace dova
 
 	bool Controller::TryUndoLearn()
 	{
+		if (_mannequinUndo) {
+			if (std::chrono::steady_clock::now() <= _mannequinUndo->until) {
+				auto undo = std::move(*_mannequinUndo);
+				_mannequinUndo.reset();
+				if (auto* home = Registry().CurrentIf(undo.cellId); home && home->layout) {
+					auto& displays = home->layout->displays;
+					const auto it = std::ranges::find(displays, undo.ref, &core::DisplayBinding::ref);
+					if (undo.previous) {
+						if (it != displays.end()) {
+							*it = *undo.previous;
+						} else {
+							displays.push_back(*undo.previous);
+						}
+					} else if (it != displays.end()) {
+						displays.erase(it);
+					}
+					SaveLayout(*home);
+					UI().OnHomeChanged();
+					if (&Editor() != &UI()) {
+						Editor().OnHomeChanged();
+					}
+					logger::info("Learn: mannequin outfit undone in {}", home->name);
+					Notify("Dova Stash: undone, mannequin outfit not learned");
+					return true;
+				}
+			} else {
+				_mannequinUndo.reset();
+			}
+		}
 		if (!_undo || !_undo->until) {
 			return false;
 		}
@@ -1045,7 +1090,9 @@ namespace dova
 		_arrivalDeferredCell = 0;
 		_learnBatch.clear();
 		_openContainer = 0;
+		_openMannequin.reset();
 		_undo.reset();
+		_mannequinUndo.reset();
 		_suggestion.reset();
 		_suggestionRetries = 0;
 	}
@@ -1603,6 +1650,12 @@ namespace dova
 		if (!binding) {
 			return;
 		}
+		// Toggling a category on a mannequin switches it into Auto (by category) mode.
+		if (binding->kind == core::DisplayKind::Mannequin) {
+			binding->set.reset();
+			binding->only = false;
+			binding->items.clear();
+		}
 		auto&      patterns = binding->categories;
 		const auto it = std::ranges::find_if(patterns, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
 		const bool remove = it != patterns.end();
@@ -1626,6 +1679,210 @@ namespace dova
 			if (!result.message.empty()) {
 				Notify(result.message, result.failed);
 			}
+		});
+	}
+
+	void Controller::RedressMannequin(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		RunWhenContainerMenuClosed([this, a_cellId, a_mannequin, load = _loadSerial]() {
+			if (load != _loadSerial) {
+				return;
+			}
+			auto* home = Registry().CurrentIf(a_cellId);
+			if (!home || !home->layout) {
+				return;
+			}
+			const auto* binding = home->layout->FindDisplay(a_mannequin);
+			if (!binding || binding->ignored) {
+				return;
+			}
+			// Keep pieces that already match the target set or custom outfit so we don't strip and re-equip them.
+			std::set<core::FormRef> keepForms;
+			if (binding->set) {
+				const auto index = game::GetArmorIndex();
+				if (const auto s = game::SetOf(*index, *binding->set)) {
+					for (const auto p : index->sets[*s].pieces) {
+						keepForms.insert(index->pieces[p].form);
+					}
+				}
+			} else if (binding->only && !binding->items.empty()) {
+				keepForms.insert(binding->items.begin(), binding->items.end());
+			}
+
+			const auto stashed = sort::StashMannequinArmor(*home, a_mannequin, keepForms);
+			auto       dress = [this, a_cellId, a_mannequin, load, stashedCount = stashed.items]() {
+                if (load != _loadSerial) {
+                    return;
+                }
+                auto* current = Registry().CurrentIf(a_cellId);
+                if (!current || !current->layout) {
+                    return;
+                }
+                const auto result = sort::FillDisplay(*current, a_mannequin, true);
+                if (!result.ran && !result.message.empty()) {
+                    if (stashedCount > 0) {
+                        const auto* cur = current->layout->FindDisplay(a_mannequin);
+                        if (cur && cur->set) {
+                            const auto index = game::GetArmorIndex();
+                            Notify(std::format("Dova Stash: stashed {} old piece{}; no pieces of {} found in your inventory or stash",
+                                stashedCount, stashedCount == 1 ? "" : "s", game::SetName(*index, *cur->set)));
+                        } else {
+                            Notify(std::format("Dova Stash: stashed {} old piece{}; nothing in your inventory or stash fits", stashedCount, stashedCount == 1 ? "" : "s"));
+                        }
+                    } else {
+                        Notify(result.message, result.failed);
+                    }
+                }
+                UI().OnHomeChanged();
+                if (&Editor() != &UI()) {
+                    Editor().OnHomeChanged();
+                }
+			};
+			if (stashed.ran) {
+				// Let MannequinActivatorSCRIPT::OnItemRemoved clear its armor slots before adding new pieces.
+				Later(std::chrono::milliseconds(250), std::move(dress));
+			} else {
+				dress();
+			}
+		});
+	}
+
+	void Controller::StashMannequinArmor(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		RunWhenContainerMenuClosed([this, a_cellId, a_mannequin]() {
+			auto* home = Registry().CurrentIf(a_cellId);
+			if (!home || !home->layout) {
+				return;
+			}
+			const auto result = sort::StashMannequinArmor(*home, a_mannequin);
+			if (result.ran) {
+				Notify(result.message);
+				UI().OnHomeChanged();
+				if (&Editor() != &UI()) {
+					Editor().OnHomeChanged();
+				}
+			} else {
+				Notify("Dova Stash: mannequin has no armor to stash");
+			}
+		});
+	}
+
+	void Controller::RememberMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, bool a_fromHandClose)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			return;
+		}
+		auto*      ref = game::LookupRef(a_mannequin);
+		const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+		if (!found || found->kind != core::DisplayKind::Mannequin) {
+			return;
+		}
+		std::vector<core::FormRef> pieces;
+		for (auto* obj : game::DisplayHolds(*found)) {
+			if (auto f = game::ToFormRef(obj); f && std::ranges::find(pieces, *f) == pieces.end()) {
+				pieces.push_back(std::move(*f));
+			}
+		}
+		const auto name = DisplayName(ref, core::DisplayKind::Mannequin);
+		if (pieces.empty()) {
+			if (!a_fromHandClose) {
+				Notify(std::format("Dova Stash: {} is not wearing anything to remember", name), true);
+			}
+			return;
+		}
+
+		auto&      displays = home->layout->displays;
+		const auto it = std::ranges::find(displays, a_mannequin, &core::DisplayBinding::ref);
+		std::optional<core::DisplayBinding> previous;
+		if (it != displays.end()) {
+			previous = *it;
+		}
+		// Skip if already remembering this exact custom outfit.
+		if (a_fromHandClose && it != displays.end() && !it->ignored && !it->set && it->only) {
+			auto existing = it->items;
+			auto sortedNew = pieces;
+			std::ranges::sort(existing);
+			std::ranges::sort(sortedNew);
+			if (existing == sortedNew) {
+				return;
+			}
+		}
+
+		core::DisplayBinding* binding = nullptr;
+		if (it != displays.end()) {
+			binding = &*it;
+		} else {
+			core::DisplayBinding created;
+			created.ref = a_mannequin;
+			created.kind = core::DisplayKind::Mannequin;
+			displays.push_back(std::move(created));
+			binding = &displays.back();
+		}
+		binding->ignored = false;
+		binding->set.reset();
+		binding->categories.clear();
+		binding->items = pieces;
+		binding->only = true;
+		SaveLayout(*home);
+
+		const auto count = pieces.size();
+		if (a_fromHandClose) {
+			const auto undoSeconds = Settings::GetSingleton().GetSorting().learnUndoSeconds;
+			if (undoSeconds > 0) {
+				_mannequinUndo = PendingMannequinUndo{ a_cellId, a_mannequin, std::move(previous),
+					std::chrono::steady_clock::now() + std::chrono::seconds(undoSeconds) };
+				Notify(std::format("Dova Stash: {} outfit learned ({} piece{}). {}: undo", name, count, count == 1 ? "" : "s", HotkeyName()));
+			} else {
+				Notify(std::format("Dova Stash: {} outfit learned ({} piece{})", name, count, count == 1 ? "" : "s"));
+			}
+		} else {
+			Notify(std::format("Dova Stash: remembered {} outfit ({} piece{})", name, count, count == 1 ? "" : "s"));
+		}
+		logger::info("Mannequin {} in {}: remembered custom outfit ({} pieces)", game::Describe(ref), home->name, count);
+	}
+
+	void Controller::ClearMannequinMode(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout || home->layoutBroken) {
+			return;
+		}
+		auto* binding = home->layout->FindDisplay(a_mannequin);
+		if (!binding || binding->ignored) {
+			return;
+		}
+		binding->set.reset();
+		binding->only = false;
+		binding->items.clear();
+		SaveLayout(*home);
+		RedressMannequin(a_cellId, a_mannequin);
+	}
+
+	void Controller::OpenMannequinInventory(RE::FormID a_cellId, const core::FormRef& a_mannequin)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home) {
+			Notify("Dova Stash: you are no longer in that home", true);
+			return;
+		}
+		auto* ref = game::LookupRef(a_mannequin);
+		auto* player = game::Player();
+		const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+		if (!ref || !player || !found || found->kind != core::DisplayKind::Mannequin || !game::DisplayAvailable(*found)) {
+			Notify("Dova Stash: mannequin is not available here", true);
+			return;
+		}
+		RunWhenContainerMenuClosed([target = RE::NiPointer<RE::TESObjectREFR>(ref), player]() {
+			Later(std::chrono::milliseconds(150), [target, player]() {
+				if (target && player) {
+					target->ActivateRef(player, 0, nullptr, 0, false);
+				}
+			});
 		});
 	}
 
@@ -1676,9 +1933,11 @@ namespace dova
 			if (layout.IsAnyMaster(display) || (container && !container->ignored)) {
 				continue;  // storage, not a display
 			}
+			auto* ref = game::LookupRef(display);
+			const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
 			core::DisplayBinding binding;
 			binding.ref = display;
-			binding.label = game::RefName(game::LookupRef(display));
+			binding.label = game::DisplayName(ref, found ? std::optional{ found->kind } : std::nullopt);
 			layout.displays.push_back(std::move(binding));
 			++added;
 		}

@@ -440,6 +440,67 @@ namespace dova::game
 		return items;
 	}
 
+	void SubtractBaseStock(RE::TESObjectREFR* a_ref, std::vector<core::ItemInfo>& a_items, const StackTable* a_table)
+	{
+		if (!a_ref || a_items.empty()) {
+			return;
+		}
+		const auto* baseObj = a_ref->GetBaseObject();
+		auto*       container = baseObj && baseObj->Is(RE::FormType::Container) ? a_ref->GetContainer() : nullptr;
+		if (!container) {
+			return;
+		}
+		std::unordered_map<RE::FormID, std::int32_t> base;
+		container->ForEachContainerObject([&](RE::ContainerObject& a_entry) {
+			if (a_entry.obj && a_entry.count > 0) {
+				base[a_entry.obj->GetFormID()] += a_entry.count;
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		if (base.empty()) {
+			return;
+		}
+		// Deduct from plain remainder stacks (no extra list) first, then other non-customized stacks, so a
+		// player's tempered/enchanted/renamed copy is never mistaken for base-record stock.
+		const auto deduct = [&](bool a_plainRemainderOnly) {
+			for (auto& item : a_items) {
+				if (item.count <= 0 || item.customized) {
+					continue;
+				}
+				if (a_plainRemainderOnly && a_table) {
+					const auto* stack = a_table->Find(item.stackId);
+					if (stack && stack->extra) {
+						continue;
+					}
+				}
+				RE::FormID id = 0;
+				if (a_table) {
+					if (const auto* stack = a_table->Find(item.stackId); stack && stack->object) {
+						id = stack->object->GetFormID();
+					}
+				}
+				if (id == 0 && item.form.IsValid()) {
+					if (auto* form = LookupForm(item.form)) {
+						id = form->GetFormID();
+					}
+				}
+				if (id == 0) {
+					continue;
+				}
+				if (const auto it = base.find(id); it != base.end() && it->second > 0) {
+					const auto taken = std::min(it->second, item.count);
+					it->second -= taken;
+					item.count -= taken;
+				}
+			}
+		};
+		if (a_table) {
+			deduct(true);
+		}
+		deduct(false);
+		std::erase_if(a_items, [](const core::ItemInfo& a_item) { return a_item.count <= 0; });
+	}
+
 	std::int32_t LiveCount(RE::TESObjectREFR* a_ref, RE::TESBoundObject* a_object)
 	{
 		if (!a_ref || !a_object) {

@@ -4,6 +4,15 @@
 
 namespace dova::ui
 {
+	void MessageBoxUI::OpenDisplayMenu(const DisplayMenu& a_menu)
+	{
+		if (a_menu.kind == core::DisplayKind::Mannequin && _mannequinPopup && _panel) {
+			_panel->OpenDisplayMenu(a_menu);
+			return;
+		}
+		IStashUI::OpenDisplayMenu(a_menu);
+	}
+
 	bool MessageBoxUI::Present(std::shared_ptr<const WorldMenu> a_menu, bool a_topLevel, std::size_t a_page)
 	{
 		(void)a_topLevel;

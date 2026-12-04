@@ -59,6 +59,21 @@ namespace dova::home
 		[[nodiscard]] const Area* HereArea() const { return AreaById(cellId); }
 	};
 
+	// True when `a_container` is a storage container Dova Stash actually sorts into (not ignored, not the
+	// sell chest, and bound by categories, explicit forms, learned items, or as a master). Unbound entries
+	// listed in a template or editor draft (e.g. a home mod's untouched Test Chest or End Table) are never
+	// raided by Retrieve, Restock, Crafting Supply, Displays, or the Mannequin armor picker.
+	[[nodiscard]] inline bool IsActiveStorageContainer(const core::Layout& a_layout, const core::ContainerBinding& a_container)
+	{
+		if (a_container.ignored || a_layout.IsSellChest(a_container.ref)) {
+			return false;
+		}
+		if (!a_container.categories.empty() || !a_container.forms.empty() || a_layout.IsAnyMaster(a_container.ref)) {
+			return true;
+		}
+		return std::ranges::any_of(a_layout.learned, [&](const auto& a_kv) { return a_kv.second == a_container.ref; });
+	}
+
 	// Read-only copy of the current home for code that runs outside the task queue (the HUD/UI thread:
 	// overlay, activate prompt, QuickLoot handlers). On AE the SKSE task queue drains on worker threads,
 	// not on the UI thread, so those readers must never touch Home/Layout directly. Published by the

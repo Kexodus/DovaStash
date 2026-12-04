@@ -2,6 +2,7 @@
 
 #include "UI/Panel/DisplaysPage.h"
 #include "UI/Panel/KeyCapture.h"
+#include "UI/Panel/MannequinsPage.h"
 #include "UI/Panel/PanelInternal.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Panel/Strings.h"
@@ -17,8 +18,8 @@
 
 #include "UI/Panel/Widgets.h"  // needs ImGuiMCP from the header above
 
-// Panel shell: standalone stash window and SKSE Menu Framework section registration.
-// The four pages live in PanelHome.cpp, DisplaysPage.cpp, PanelSettings.cpp, and PanelAbout.cpp.
+// Panel shell: standalone stash window, floating mannequin window, and SKSE Menu Framework section registration.
+// Pages live in PanelHome.cpp, DisplaysPage.cpp, MannequinsPage.cpp, PanelSettings.cpp, and PanelAbout.cpp.
 
 namespace dova::ui::panel
 {
@@ -28,6 +29,7 @@ namespace dova::ui::panel
 		using namespace widgets;
 
 		std::atomic<SKSEMenuFramework::Model::WindowInterface*> g_window{ nullptr };
+		std::atomic<SKSEMenuFramework::Model::WindowInterface*> g_mannequinWindow{ nullptr };
 
 		void __stdcall RenderWindow()
 		{
@@ -71,6 +73,14 @@ namespace dova::ui::panel
 		if (auto* window = g_window.load()) {
 			window->IsOpen = false;
 		}
+		CloseMannequinWindow();
+	}
+
+	void CloseMannequinWindow()
+	{
+		if (auto* window = g_mannequinWindow.load()) {
+			window->IsOpen = false;
+		}
 	}
 
 	bool Register()
@@ -91,6 +101,7 @@ namespace dova::ui::panel
 			return false;
 		}
 		g_window = window;
+		g_mannequinWindow = SKSEMenuFramework::AddWindow(RenderMannequinWindow, true);
 
 		// Four pages: This home (Actions, Containers, Learned, Keep rules, Setup), Displays, Settings, About.
 		SKSEMenuFramework::SetSection(text::kSection);
@@ -101,13 +112,21 @@ namespace dova::ui::panel
 		static auto* event = SKSEMenuFramework::AddEvent(OnFrameworkEvent, 0.0f);
 		(void)event;
 		key_capture::Register();
-		logger::info("SKSE Menu Framework: stash window and \"{}\" section registered", text::kSection);
+		logger::info("SKSE Menu Framework: stash window, mannequin window, and \"{}\" section registered", text::kSection);
 		return true;
 	}
 
 	void OpenWindow()
 	{
 		if (auto* window = g_window.load()) {
+			window->IsOpen = true;
+		}
+	}
+
+	void OpenMannequinWindow(std::uint32_t a_cellId, const core::FormRef& a_mannequin)
+	{
+		if (auto* window = g_mannequinWindow.load()) {
+			FocusMannequinWindow(a_cellId, a_mannequin);
 			window->IsOpen = true;
 		}
 	}

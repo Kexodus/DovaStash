@@ -66,10 +66,10 @@ namespace dova::display
 	void Reset(std::string_view a_why);
 
 	// Finds the displays the layout uses (its `displays` entries that are not ignored) and plans what of
-	// `a_stocks` goes on them; `a_only`: that one display (tried even if it failed earlier this session).
-	// Empty plan when the setting is off, no display is used, nothing fits, or a Fill is running.
+	// `a_stocks` goes on them; `a_only`: that one display (tried even if it failed earlier this session);
+	// `a_force`: ignore the home/global fill mode (used when the player explicitly dresses a mannequin).
 	[[nodiscard]] Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks,
-		std::optional<RE::FormID> a_only = std::nullopt);
+		std::optional<RE::FormID> a_only = std::nullopt, bool a_force = false);
 
 	// Places the planned items (stack ids resolve through `a_stacks`), then notifies the player.
 	void Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks);

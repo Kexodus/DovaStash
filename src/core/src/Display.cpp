@@ -184,11 +184,16 @@ namespace dova::core
 				});
 			}
 
-			// Not taken yet, not reserved for a plaque or case, and not kept for another display's "only" items.
+			// Not taken yet, not reserved for a plaque or case (unless explicitly chosen for this mannequin), and
+			// not kept for another display's "only" items.
 			bool Free(std::size_t a_stock, const DisplaySpot& a_spot) const
 			{
 				const auto& item = _stocks[a_stock].item;
-				if (_left[a_stock] <= 0 || _used.contains(item.form) || _reserved.contains(item.form)) {
+				if (_left[a_stock] <= 0 || _used.contains(item.form)) {
+					return false;
+				}
+				const bool explicitMannequin = a_spot.kind == DisplayKind::Mannequin && (a_spot.chosen || !a_spot.set.empty() || OnlyApplies(a_spot));
+				if (_reserved.contains(item.form) && !explicitMannequin) {
 					return false;
 				}
 				if (OnlyApplies(a_spot)) {
@@ -197,13 +202,13 @@ namespace dova::core
 				return !_onlyFor.contains(item.form);
 			}
 
-			// Free armor this mannequin may wear (`a_only`: pieces of its chosen set), best first.
+			// Free armor this mannequin may wear (`a_only`: pieces of its chosen set, which overrides categories), best first.
 			std::vector<std::size_t> MannequinCandidates(const DisplaySpot& a_spot, const std::vector<FormRef>* a_only) const
 			{
 				std::vector<std::size_t> out;
 				for (std::size_t s = 0; s < _stocks.size(); ++s) {
 					const auto& item = _stocks[s].item;
-					if (Free(s, a_spot) && MannequinTakes(item) && Allowed(a_spot, s) && (!a_only || std::ranges::find(*a_only, item.form) != a_only->end())) {
+					if (Free(s, a_spot) && MannequinTakes(item) && (a_only ? std::ranges::find(*a_only, item.form) != a_only->end() : Allowed(a_spot, s))) {
 						out.push_back(s);
 					}
 				}

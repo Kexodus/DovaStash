@@ -39,6 +39,8 @@ namespace dova::game
 	[[nodiscard]] std::string Describe(const RE::TESForm* a_form);
 	// Display name of a reference ("Chest"), falling back to the base object's name / editor id.
 	[[nodiscard]] std::string RefName(RE::TESObjectREFR* a_ref);
+	// Human-readable name for a display ("Weapon Rack", "Mannequin"), never a raw hex FormID.
+	[[nodiscard]] std::string DisplayName(RE::TESObjectREFR* a_ref, std::optional<core::DisplayKind> a_kind = std::nullopt);
 	// Cell display name, falling back to its editor id.
 	[[nodiscard]] std::string CellName(RE::TESObjectCELL* a_cell);
 

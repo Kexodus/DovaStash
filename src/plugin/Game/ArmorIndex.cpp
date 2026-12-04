@@ -127,11 +127,15 @@ namespace dova::game
 	{
 		std::set<core::FormRef> out;
 		StackTable              stacks;
-		const auto              add = [&](RE::TESObjectREFR* a_ref) {
+		const auto              add = [&](RE::TESObjectREFR* a_ref, bool a_isContainer) {
 			if (!a_ref || a_ref->IsDisabled()) {
 				return;
 			}
-			for (const auto& item : SnapshotInventory(a_ref, stacks)) {
+			auto items = SnapshotInventory(a_ref, stacks);
+			if (a_isContainer) {
+				SubtractBaseStock(a_ref, items, &stacks);
+			}
+			for (const auto& item : items) {
 				// Worn and favorited pieces never leave the player (keep rules), so a set made of them could not fill.
 				if (item.type == core::ItemType::Armor && item.count > 0 && core::SortPlanner::CanMove(item) && !item.equipped && !item.favorited) {
 					if (auto form = IndexedForm(a_index, item.form)) {
@@ -140,14 +144,27 @@ namespace dova::game
 				}
 			}
 		};
-		add(Player());
+		add(Player(), false);
 		if (a_home.layout) {
+			std::set<core::FormRef> seen;
+			const auto              addContainer = [&](const core::FormRef& a_ref) {
+				if (!seen.insert(a_ref).second) {
+					return;
+				}
+				auto* ref = LookupRef(a_ref);
+				if (ref && home::CheckHomeContainer(ref, a_home).ok) {
+					add(ref, true);
+				}
+			};
 			if (a_home.layout->master) {
-				add(LookupRef(*a_home.layout->master));
+				addContainer(*a_home.layout->master);
+			}
+			for (const auto& m : core::AreaMasters(a_home.layout->cells, a_home.layout->master)) {
+				addContainer(m);
 			}
 			for (const auto& c : a_home.layout->containers) {
-				if (!c.ignored) {
-					add(LookupRef(c.ref));
+				if (home::IsActiveStorageContainer(*a_home.layout, c)) {
+					addContainer(c.ref);
 				}
 			}
 		}

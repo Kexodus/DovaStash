@@ -113,8 +113,58 @@ namespace dova::ui
 		const auto                 cellId = a_menu.cellId;
 		const auto                 ref = a_menu.ref;
 		std::vector<DisplayOption> out;
+		if (a_menu.kind == core::DisplayKind::Mannequin) {
+			const bool hasArmor = MannequinHasArmor(ref);
+			if (!a_menu.used) {
+				out.push_back({ "Use this mannequin", [cellId, ref]() {
+								   Controller::Get().SetDisplayUsed(cellId, ref, true);
+								   Controller::Get().ReopenDisplayMenu(cellId, ref);
+							   } });
+				if (hasArmor) {
+					out.push_back({ "Remember current outfit", [cellId, ref]() { Controller::Get().RememberMannequinOutfit(cellId, ref); } });
+				}
+				out.push_back({ "Dress by hand", [cellId, ref]() { Controller::Get().OpenMannequinInventory(cellId, ref); } });
+				return out;
+			}
+			const bool hasSet = HasChosenArmorSet(cellId, ref);
+			const auto customCount = CustomOutfitCount(cellId, ref);
+			if (hasSet) {
+				out.push_back({ std::format("Armor set... ({})", ArmorSetSummary(cellId, ref)), [cellId, ref]() { OpenArmorSets(cellId, ref); } });
+				out.push_back({ "Mode: Auto by category", [cellId, ref]() {
+									ChooseArmorSet(cellId, ref, std::nullopt);
+									Controller::Get().ReopenDisplayMenu(cellId, ref);
+								} });
+			} else if (customCount > 0) {
+				out.push_back({ std::format("Custom outfit ({} piece{}) - Redress", customCount, customCount == 1 ? "" : "s"),
+					[cellId, ref]() { Controller::Get().RedressMannequin(cellId, ref); } });
+				out.push_back({ "Mode: Choose armor set...", [cellId, ref]() { OpenArmorSets(cellId, ref); } });
+				out.push_back({ "Mode: Auto by category", [cellId, ref]() {
+									Controller::Get().ClearMannequinMode(cellId, ref);
+									Controller::Get().ReopenDisplayMenu(cellId, ref);
+								} });
+			} else {
+				if (!DisplayCategoryChoices(a_menu.fit).empty()) {
+					auto icon = a_menu.categories.empty() ? icons::ForCategory(std::string(Root(a_menu.kind))) : icons::ForPattern(a_menu.categories.front());
+					out.push_back({ std::format("Categories... ({})", Summary(a_menu)), std::move(a_openCategories), std::move(icon) });
+				}
+				out.push_back({ "Mode: Choose armor set...", [cellId, ref]() { OpenArmorSets(cellId, ref); } });
+			}
+			if (customCount == 0) {
+				out.push_back({ "Redress now", [cellId, ref]() { Controller::Get().RedressMannequin(cellId, ref); } });
+			}
+			if (hasArmor) {
+				out.push_back({ "Remember current outfit", [cellId, ref]() { Controller::Get().RememberMannequinOutfit(cellId, ref); } });
+			}
+			out.push_back({ "Dress by hand", [cellId, ref]() { Controller::Get().OpenMannequinInventory(cellId, ref); } });
+			if (hasArmor) {
+				out.push_back({ "Stash armor", [cellId, ref]() { Controller::Get().StashMannequinArmor(cellId, ref); } });
+			}
+			out.push_back({ "Stop using this mannequin", [cellId, ref]() { Controller::Get().SetDisplayUsed(cellId, ref, false); } });
+			return out;
+		}
+
 		if (!a_menu.used) {
-			// Then its options right away (categories, armor set, fill now), not another press of the hotkey.
+			// Then its options right away (categories, fill now), not another press of the hotkey.
 			out.push_back({ std::format("Use this {}", Noun(a_menu.kind)), [cellId, ref]() {
 							   Controller::Get().SetDisplayUsed(cellId, ref, true);
 							   Controller::Get().ReopenDisplayMenu(cellId, ref);
@@ -124,9 +174,6 @@ namespace dova::ui
 		if (!DisplayCategoryChoices(a_menu.fit).empty()) {
 			auto icon = a_menu.categories.empty() ? icons::ForCategory(std::string(Root(a_menu.kind))) : icons::ForPattern(a_menu.categories.front());
 			out.push_back({ std::format("Categories... ({})", Summary(a_menu)), std::move(a_openCategories), std::move(icon) });
-		}
-		if (a_menu.kind == core::DisplayKind::Mannequin) {
-			out.push_back({ std::format("Armor set... ({})", ArmorSetSummary(cellId, ref)), [cellId, ref]() { OpenArmorSets(cellId, ref); } });
 		}
 		if (!a_menu.full) {
 			out.push_back({ "Fill now", [cellId, ref]() { Controller::Get().FillDisplay(cellId, ref); } });

@@ -3,6 +3,8 @@
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
 #include "UI/MessageBox.h"
+#include "UI/Panel/ArmorSetsModel.h"
+#include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Panel/PanelRender.h"
 
@@ -46,6 +48,15 @@ namespace dova::ui
 		Open(a_home, a_container, panel::Tab::Actions);
 	}
 
+	void MenuFrameworkUI::OpenDisplayMenu(const DisplayMenu& a_menu)
+	{
+		if (a_menu.kind == core::DisplayKind::Mannequin) {
+			panel::OpenMannequinWindow(a_menu.cellId, a_menu.ref);
+			return;
+		}
+		IStashUI::OpenDisplayMenu(a_menu);
+	}
+
 	void MenuFrameworkUI::Notify(std::string_view a_message, bool a_failed)
 	{
 		logger::info("Notify: {}", a_message);
@@ -67,6 +78,8 @@ namespace dova::ui
 	{
 		if (panel::PanelModel::Get().RecentlyRendered()) {
 			panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
+			panel::DisplaysModel::Get().RequestRefresh(true);
+			panel::ArmorSetsModel::Get().RequestRefresh(true);
 		}
 	}
 

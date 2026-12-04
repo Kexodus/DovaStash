@@ -20,6 +20,7 @@ namespace dova::ui
 		void OpenMasterMenu(home::Home& a_home, RE::TESObjectREFR* a_master) override;
 		void OpenContainerMenu(home::Home& a_home, RE::TESObjectREFR* a_container) override;
 		void OpenSetupPrompt(home::Home& a_home, RE::TESObjectREFR* a_container) override;
+		void OpenDisplayMenu(const DisplayMenu& a_menu) override;
 		void Notify(std::string_view a_message, bool a_failed = false) override;
 		void OnHomeChanged() override;
 		void OnTemplatesChanged() override;

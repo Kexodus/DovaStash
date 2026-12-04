@@ -43,6 +43,7 @@ namespace dova::ui::panel::text
 	// - Settings: every INI setting, then the default keep rules.
 	// - About: version, Diagnostics (load problems), then For bug reports (collapsed).
 	inline constexpr auto kWindowTitle = "Dova Stash - This home##DovaStash";
+	inline constexpr auto kMannequinWindowTitle = "Dova Stash - Mannequin##DovaStashMannequin";
 	inline constexpr auto kSection = "Dova Stash";
 	inline constexpr auto kItemHome = "This home";  // same page as hotkey > Advanced... > Open panel...
 	inline constexpr auto kItemDisplays = "Displays";
@@ -526,8 +527,8 @@ namespace dova::ui::panel::text
 
 	// Armor set picker: a mannequin's Armor set on the Displays page (UI/Panel/ArmorSetPicker.cpp)
 	inline constexpr auto             kSetsSearchHint = "Search sets, mods, pieces";
-	inline constexpr auto             kSetsOnlyHave = "Only sets you have";
-	inline constexpr auto             kSetsOnlyHaveTip = "Shows only the sets you own a piece of.";
+	inline constexpr auto             kSetsOnlyHave = "Available (inventory + stash)";
+	inline constexpr auto             kSetsOnlyHaveTip = "Shows only armor sets you have in your inventory or Dova Stash containers (not on displays). Untick to browse every set in your load order.";
 	inline constexpr auto             kSetsSearchTip = "Shows only the sets whose name, mod or pieces contain every word.";
 	inline constexpr std::string_view kSetsCount = "{} of {} sets";
 	inline constexpr auto             kSetsNoMatch = "No set matches.";
@@ -613,9 +614,41 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kDispFillFull = "It is full.";
 	inline constexpr auto             kDispFillNotBuilt = "It is not built yet.";
 	inline constexpr auto             kDispFillElsewhere = "Only displays in the area you are in are filled.";
+	inline constexpr std::string_view kDispTabMannequins = "Mannequins ({})";
+	inline constexpr std::string_view kDispTabOther = "Racks, Shelves & Plaques ({})";
+	inline constexpr auto             kMqIntro = "Mannequins can auto-pull armor sets by category before stashing, wear a specific set from your inventory or Dova Stash containers, or remember a custom outfit you dress by hand.";
+	inline constexpr auto             kMqNone = "No mannequins found in this home.";
+	inline constexpr auto             kMqColMode = "Mode";
+	inline constexpr std::string_view kMqWearingLine = "Wearing: {}";
+	inline constexpr auto             kMqRedress = "Redress now";
+	inline constexpr auto             kMqRedressTip = "Stashes non-matching worn armor back to Dova Stash and equips the chosen set, category or custom outfit immediately.";
+	inline constexpr auto             kMqDressByHand = "Dress by hand";
+	inline constexpr auto             kMqDressByHandTip = "Closes this window and opens the mannequin's inventory in Skyrim. Closing it learns the outfit automatically (when learning is on).";
+	inline constexpr auto             kMqRemember = "Remember current outfit";
+	inline constexpr auto             kMqRememberTip = "Saves the exact pieces this mannequin is currently wearing as a Custom outfit in your setup and templates.";
+	inline constexpr auto             kMqStash = "Stash armor";
+	inline constexpr auto             kMqStashTip = "Unequips and safely moves all armor on this mannequin back into your Dova Stash containers.";
+	inline constexpr auto             kMqModeCustom = "Custom outfit";
+	inline constexpr auto             kMqModeCustomTip = "Remembers an exact set of pieces (learned when you dress the mannequin by hand or click Remember current outfit). Saved in templates.";
+	inline constexpr std::string_view kMqActiveMode = "Active mode: {}";
+	inline constexpr auto             kMqUseAuto = "Switch to Auto mode";
+	inline constexpr auto             kMqUseAutoTip = "Clears the chosen set or custom outfit, switches to Auto (by category), and redresses now.";
+	inline constexpr auto             kMqAutoHint = "Picks your best matching armor set automatically on Deposit, Sort all, or Redress. Nothing ticked: any armor.";
+	inline constexpr auto             kMqCustomHint = "Dress this mannequin by hand in Skyrim (closing it learns the outfit), or click Remember current outfit above.";
+	inline constexpr auto             kMqCustomEmpty = "No custom outfit remembered yet.";
+	inline constexpr std::string_view kMqModeSetShort = "Set: {}";
+	inline constexpr std::string_view kMqModeCustomShort = "Custom ({} pcs)";
+	inline constexpr std::string_view kMqModeAutoShort = "Auto: {}";
+	inline constexpr auto             kMqModeAutoAny = "Auto: any armor";
+	inline constexpr auto             kDispMannequinMode = "Dress by";
+	inline constexpr auto             kDispModeCategory = "Auto (by category)";
+	inline constexpr auto             kDispModeCategoryTip = "Picks your best matching armor set automatically, filtered by the categories below.";
+	inline constexpr auto             kDispModeSet = "Armor set";
+	inline constexpr auto             kDispModeSetTip = "Wears one specific armor set from your inventory or Dova Stash containers (swaps immediately when clicked).";
+	inline constexpr auto             kDispPickSetHint = "Click an armor set below to swap it onto this mannequin.";
 	inline constexpr std::string_view kDispCategories = "Categories ({})";  // summary
 	inline constexpr auto             kDispCategoriesTip = "Chooses what goes on it. Nothing ticked: anything that fits.";
-	inline constexpr std::string_view kDispArmorSet = "Armor set ({})";  // set name
+	inline constexpr std::string_view kDispArmorSet = "Armor set: {}";  // set name
 	inline constexpr auto             kDispSetTip = "Chooses what it wears, from every armor set in your load order, modded ones included. Sets you have come first; a set fills in as you get the pieces.";
 	inline constexpr auto             kDispSetNeedsUse = "Use it to choose its armor set.";
 	inline constexpr auto             kDispSearchTip = "Shows only the displays whose name, kind, area, items or categories contain every word.";

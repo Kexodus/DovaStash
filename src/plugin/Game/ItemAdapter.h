@@ -37,6 +37,11 @@ namespace dova::game
 	// keywords but are never learned or written to JSON.
 	[[nodiscard]] std::vector<core::ItemInfo> SnapshotInventory(RE::TESObjectREFR* a_ref, StackTable& a_table);
 
+	// Removes items pre-stocked by `a_ref`'s base container record (TESContainer: e.g. a home mod's test
+	// chest or pre-filled barrel) from `a_items`, counted per base form, deducting plain stacks first so
+	// only copies the player put there remain.
+	void SubtractBaseStock(RE::TESObjectREFR* a_ref, std::vector<core::ItemInfo>& a_items, const StackTable* a_table = nullptr);
+
 	// Base-form part of an ItemInfo (type, kinds, keywords, name, weight, value, base enchantment,
 	// playable). Objects with an empty base name (script tokens) are marked non-playable so they are
 	// never moved. Returns false for objects that are not storable item types.

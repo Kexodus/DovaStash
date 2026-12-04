@@ -113,6 +113,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/Panel/DisplaysModel.cpp
 	UI/Panel/DisplaysPage.h
 	UI/Panel/DisplaysPage.cpp
+	UI/Panel/MannequinsPage.h
+	UI/Panel/MannequinsPage.cpp
 	UI/Panel/EditorInfo.h
 	UI/Panel/EditorInfo.cpp
 	UI/Panel/KeyCapture.h
