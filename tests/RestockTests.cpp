@@ -146,6 +146,7 @@ TEST_CASE("RestockApplies follows the layers in force", "[restock][keep]")
 	CHECK(RestockApplies(restocking, &plain));
 	plain.inherit = false;
 	CHECK_FALSE(RestockApplies(restocking, &plain));  // the layout replaces the globals
+	CHECK_FALSE(RestockApplies(Only({ Restocking("alchemy.potions", 0) }), nullptr));  // a zero target brings nothing
 
 	CHECK(Compile(restocking).Restocks());
 	CHECK_FALSE(Compile(DefaultKeepConfig()).Restocks());

@@ -1,0 +1,92 @@
+#pragma once
+
+// The one Prisma UI view Dova Stash owns (docs/PRISMA-UI.md §3). Every surface (the context card the hotkey opens,
+// the home manager, questions, toasts) is a state of this single page: Prisma UI asks for one view per plugin.
+//
+// Messages are JSON both ways:
+//   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "open" | "close" |
+//                                          "toast" | "ask", ...}
+//   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh", ...}
+//
+// Main thread only. Messages sent before the page's DOM is ready wait in a queue.
+
+#include <nlohmann/json.hpp>
+
+namespace dova::ui::prisma
+{
+	using Json = nlohmann::json;
+
+	class Host
+	{
+	public:
+		[[nodiscard]] static Host& Get();
+
+		// kDataLoaded: creates the view when Prisma UI is installed. True when it did (or had already).
+		bool Init();
+		[[nodiscard]] bool Ready() const noexcept { return _view != 0; }
+		// The page is open and has the input (a card, the manager or a question).
+		[[nodiscard]] bool IsOpen() const noexcept { return _open.load(); }
+
+		// Shows `a_context` (the card for what the hotkey found, or the manager) and takes the input. The data it
+		// needs goes first (PushAll). `a_pause`: pause the game while it is open.
+		void Open(Json a_context, bool a_pause = true);
+		void Close();
+		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too).
+		void Toast(std::string_view a_text, bool a_failed);
+		// A question with buttons (native message boxes are retired, docs/PRISMA-UI.md §4.4). `a_answer` gets the index
+		// of the button, or nullopt when the player closed it without one. False when the view is not there.
+		bool Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer);
+
+		// The snapshots the page renders (PanelModel, DisplaysModel, ArmorSetsModel, settings) as JSON. Each push is
+		// skipped while the page is closed unless `a_force`; Open sends them all again.
+		void PushHome(bool a_force = false);
+		void PushDisplays(bool a_force = false);
+		void PushSets(bool a_force = false);
+		void PushGlobal(bool a_force = false);
+		void PushAll();
+
+		void Send(const Json& a_message);
+
+		// AutoTest only (checks prismaCard / prismaQuestion, steps prismaSend / prismaAnswer / prismaClose): the context
+		// Open last sent, the question Ask last sent, a message handled as if the page sent it, and Esc on the page.
+		struct Question
+		{
+			std::uint64_t            id{ 0 };
+			std::string              text;
+			std::vector<std::string> buttons;
+			bool                     alone{ false };    // asked with the page closed: answering it closes the page
+			bool                     pending{ false };  // not answered or dismissed yet
+		};
+		[[nodiscard]] const Json& LastOpened() const noexcept { return _lastOpen; }
+		[[nodiscard]] Question    LastQuestion() const;
+		void                      Inject(const Json& a_message) { Handle(a_message); }
+		void                      Dismiss();
+
+	private:
+		Host() = default;
+
+		static void OnDomReady(std::uint64_t a_view);
+		static void OnMessage(const char* a_json);
+		void        Handle(const Json& a_message);
+		void        Flush();
+
+		std::uint64_t     _view{ 0 };
+		bool              _domReady{ false };
+		std::atomic<bool> _open{ false };  // read by the input sink
+		std::vector<Json> _queue;  // sent before the DOM was ready
+
+		Json        _lastOpen;      // AutoTest: the last context Open sent
+		std::string _lastAskText;   // AutoTest: the last question Ask sent
+		std::vector<std::string> _lastAskButtons;
+		bool        _lastAskAlone{ false };
+
+		std::uint64_t _askSerial{ 0 };
+		std::map<std::uint64_t, std::function<void(std::optional<std::size_t>)>> _asks;
+
+		// Serials of the snapshots last sent: an unchanged one is not sent again.
+		std::uint64_t _homeSerial{ 0 };
+		std::uint64_t _displaysSerial{ 0 };
+		std::uint64_t _setsSerial{ 0 };
+		bool          _setsAll{ false };  // send every armor set, not only the ones the player has (the picker's "every set")
+	};
+}

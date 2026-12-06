@@ -33,7 +33,9 @@ Design principles, in priority order:
    only, with one exception the user asked for: the Dova Stash logo above the hotkey's UIExtensions
    lists (`Interface/DovaStash/logo.dds`, tinted with the skin's own list text colour; optional, §10.3).
    Every integration is detected at runtime, and each surface falls back to the next available one.
-   See §10.3.
+   See §10.3. **Being retired for menus** (the user's decision, 2026-12-04): the menus move to Prisma UI, a page
+   of our own in the brand's look (`docs/PRISMA-UI.md`); the player's own UI still draws the ContainerMenu,
+   QuickLoot IE's info bar and the activate prompt, and the stack below stays the fallback without Prisma UI.
 
 ### Non-goals (v1)
 
@@ -57,7 +59,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 | Secondary container → assign categories                | Same: any container in the cell can be bound to one or more categories             |
 | Items put in a container become its default destination | Same: **learned destinations**, recorded from `TESContainerChangedEvent`           |
 | Homeless items stay in master                          | Same                                                                                |
-| Ignored containers                                     | Same: an `ignored` flag excludes a container from sorting and learning; **Remove** forgets one instead |
+| Ignored containers                                     | Same: an `ignored` flag excludes a container from sorting and learning; **Remove from setup** forgets one instead |
 | Keep / always-remove / quotas, per cell or global      | Same: keep rules with quotas, global defaults plus per-home overrides              |
 | Keeps equipped / hotkeyed / pinned gear                | Keeps equipped, favorited, and quest items, plus gold, lockpicks and torches by default |
 | Retrieve by category / perk / repair / crafting list   | Retrieve by category; crafting materials come by themselves at a station (§8.5)   |
@@ -987,7 +989,7 @@ that applies decides, so a layout can override a global keep with `never`. The r
   (*Settings.json (default keep rules)*) and in the log.
 
 A quota says "Deposit leaves up to N on you". With `"restock": true` it also says "Restock brings you up to
-N" (§8.7). `restock` is optional and off when absent, so files written before it mean what they meant; it is
+N" (§8.7); a target of 0 brings nothing, so Restock isn't offered for it. `restock` is optional and off when absent, so files written before it mean what they meant; it is
 written only when on, and an older DLL keeps it as an unknown key of the rule.
 
 ---
@@ -1001,7 +1003,7 @@ down* at a full item plaque).
 **Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplays`, Settings → *Put gear on displays*):
 **All displays** (2, the default), **Uniques only** (1: only the displays made for their own items, item plaques
 and display cases, `core::DisplayFillTakes`; racks, mannequins and bookshelves stay as the player dresses them,
-however much gear is stored) or **Off** (0). A home can choose its own: the setup's optional `"fillDisplays"`
+however much gear is stored; the Prisma UI labels it *Plaques & cases*) or **Off** (0). A home can choose its own: the setup's optional `"fillDisplays"`
 (`"All"`, `"UniquesOnly"`, `"Off"`, case-insensitive; the Displays page's *Fill here*, *As in Settings (...)*
 removes it), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
 player's own choice, like keep rules, and it never counts as a change of the player's that a template switch
@@ -1795,6 +1797,9 @@ replaces the references a template for that home names. Two guards keep a templa
 ---
 
 ## 10. UI
+
+> The menus are being rebuilt on Prisma UI (`docs/PRISMA-UI.md`, `UI/Prisma/`, `iMode = 4`). This section
+> describes the UIExtensions, message-box and Menu Framework paths, which stay the fallback.
 
 ### 10.1 Facade
 

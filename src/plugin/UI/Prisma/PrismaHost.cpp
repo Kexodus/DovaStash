@@ -1,0 +1,386 @@
+#include "UI/Prisma/PrismaHost.h"
+
+#include "Controller.h"
+#include "Input/InputHandler.h"
+#include "Settings.h"
+#include "UI/Panel/ArmorSetsModel.h"
+#include "UI/Panel/DisplaysModel.h"
+#include "UI/Panel/ModelEvents.h"
+#include "UI/Panel/PanelModel.h"
+#include "UI/Prisma/PrismaActions.h"
+#include "UI/Prisma/PrismaApi.h"
+#include "UI/Prisma/PrismaJson.h"
+
+#include <DovaStash/Version.h>
+
+#include <cctype>
+#include <fstream>
+
+namespace dova::ui::prisma
+{
+	namespace
+	{
+		constexpr auto kViewPath = "DovaStash/index.html";  // under Data/PrismaUI/views/
+
+		// "send all Books to End Table?" once "Dova Stash: " is taken off: the page shows it as a sentence.
+		void Capitalise(std::string& a_text)
+		{
+			if (!a_text.empty()) {
+				a_text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(a_text[0])));
+			}
+		}
+
+		void OnRebuilt(panel::Model a_model)
+		{
+			auto& host = Host::Get();
+			switch (a_model) {
+			case panel::Model::Home:
+				host.PushHome();
+				break;
+			case panel::Model::Displays:
+				host.PushDisplays();
+				break;
+			case panel::Model::Sets:
+				host.PushSets();
+				break;
+			case panel::Model::Global:
+				host.PushGlobal();
+				break;
+			}
+		}
+
+		// Where the player moved and sized the page's windows: Documents/My Games/<edition>/SKSE/DovaStash, next to the
+		// home backups, so it survives a mod reinstall. The page owns the shape; this only stores it.
+		std::optional<std::filesystem::path> LayoutPath()
+		{
+			auto path = SKSE::log::log_directory();
+			if (!path) {
+				return std::nullopt;
+			}
+			return *path / "DovaStash" / "PrismaLayout.json";
+		}
+
+		Json LoadLayout()
+		{
+			const auto path = LayoutPath();
+			std::error_code ec;
+			if (!path || !std::filesystem::exists(*path, ec)) {
+				return Json::object();
+			}
+			std::ifstream in(*path, std::ios::binary);
+			auto layout = Json::parse(in, nullptr, false);
+			if (layout.is_discarded() || !layout.is_object()) {
+				logger::warn("Prisma UI: {} is not a JSON object; windows open where they start", path->string());
+				return Json::object();
+			}
+			return layout;
+		}
+
+		void SaveLayout(const Json& a_layout)
+		{
+			const auto path = LayoutPath();
+			if (!path || !a_layout.is_object()) {
+				return;
+			}
+			std::error_code ec;
+			std::filesystem::create_directories(path->parent_path(), ec);
+			std::ofstream out(*path, std::ios::binary | std::ios::trunc);
+			if (!out) {
+				logger::warn("Prisma UI: could not write {}", path->string());
+				return;
+			}
+			out << a_layout.dump(1, '	');
+			logger::debug("Prisma UI: window layout saved");
+		}
+
+		Json InitMessage()
+		{
+			const auto input = Settings::GetSingleton().GetInput();
+			return {
+				{ "t", "init" },
+				{ "version", version::kString },
+				{ "hotkey", { { "code", input.hotkey }, { "name", input::KeyName(input.hotkey) } } },
+				{ "gamepadHotkey", input.gamepadHotkey },
+				{ "vr", REL::Module::IsVR() },
+				{ "layout", LoadLayout() },
+			};
+		}
+	}
+
+	Host& Host::Get()
+	{
+		static Host host;
+		return host;
+	}
+
+	bool Host::Init()
+	{
+		if (_view) {
+			return true;
+		}
+		if (!Available()) {
+			return false;
+		}
+		_view = CreateView(kViewPath, &Host::OnDomReady);
+		if (!_view) {
+			logger::warn("Prisma UI: could not create the view {}", kViewPath);
+			return false;
+		}
+		Listen(_view, "dovaSend", &Host::OnMessage);
+		ForwardConsole(_view);
+		panel::SetRebuiltHook(&OnRebuilt);
+		logger::info("Prisma UI: view {} created", kViewPath);
+		return true;
+	}
+
+	void Host::OnDomReady(std::uint64_t a_view)
+	{
+		auto& host = Get();
+		if (a_view != host._view) {
+			return;
+		}
+		logger::debug("Prisma UI: page ready");
+		host._domReady = true;
+		host.Send(InitMessage());
+		host.Flush();
+	}
+
+	void Host::OnMessage(const char* a_json)
+	{
+		// Prisma calls back on the main thread; the message is still handled from the task queue, so a Controller
+		// action never runs inside Prisma's own callback (and may call back into the view).
+		std::string text = a_json ? a_json : "";
+		SKSE::GetTaskInterface()->AddTask([text = std::move(text)]() {
+			auto message = Json::parse(text, nullptr, false);
+			if (message.is_discarded() || !message.is_object()) {
+				logger::warn("Prisma UI: a message that is not JSON: {}", text.substr(0, 200));
+				return;
+			}
+			Get().Handle(message);
+		});
+	}
+
+	void Host::Handle(const Json& a_message)
+	{
+		const auto type = a_message.value("t", ""s);
+		if (type == "close") {
+			if (_open) {
+				Unfocus(_view);
+				_open = false;
+				logger::debug("Prisma UI: closed");
+			}
+			// A question closed with the page counts as dismissed.
+			for (auto& [id, answer] : std::exchange(_asks, {})) {
+				if (answer) {
+					answer(std::nullopt);
+				}
+			}
+		} else if (type == "act") {
+			if (a_message.value("close", false)) {
+				Close();
+			}
+			Dispatch(a_message);
+		} else if (type == "answer") {
+			const auto id = a_message.value("id", std::uint64_t{ 0 });
+			const auto it = _asks.find(id);
+			if (it == _asks.end()) {
+				return;
+			}
+			auto answer = std::move(it->second);
+			_asks.erase(it);
+			std::optional<std::size_t> button;
+			if (const auto b = a_message.find("button"); b != a_message.end() && b->is_number_unsigned()) {
+				button = b->get<std::size_t>();
+			}
+			if (a_message.value("close", false)) {
+				Close();
+			}
+			if (answer) {
+				answer(button);
+			}
+		} else if (type == "refresh") {
+			const auto what = a_message.value("what", ""s);
+			if (what == "counts") {
+				panel::PanelModel::Get().RequestRefresh(panel::Refresh::Full);
+			} else if (what == "displays") {
+				panel::DisplaysModel::Get().RequestRefresh(true, a_message.value("rescan", false));
+			} else if (what == "sets") {
+				_setsAll = a_message.value("all", _setsAll);
+				_setsSerial = 0;
+				panel::ArmorSetsModel::Get().RequestRefresh(true);
+			} else {
+				panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
+			}
+		} else if (type == "layout") {
+			SaveLayout(a_message.value("layout", Json::object()));
+		} else if (type == "ready") {
+			// The DOM-ready callback already sent init; a reloaded page (the inspector's reload) asks again.
+			_domReady = true;
+			Send(InitMessage());
+			PushAll();
+		} else {
+			logger::debug("Prisma UI: unknown message {}", type);
+		}
+	}
+
+	void Host::Open(Json a_context, bool a_pause)
+	{
+		if (!_view) {
+			return;
+		}
+		if (!panel::PanelModel::Get().Global()) {
+			panel::PanelModel::Get().BuildGlobal();  // the Settings tab's data, built once (then on every settings change)
+		}
+		PushAll();
+		_lastOpen = a_context;
+		Send({ { "t", "open" }, { "ctx", std::move(a_context) } });
+		if (!_open) {
+			_open = Focus(_view, a_pause);
+			if (!_open) {
+				logger::warn("Prisma UI: the view did not take the focus");
+			}
+		}
+		// Every card can open the manager, so every open brings the home's models up to date: the displays model
+		// was built only by a display's own card, and the manager's Displays tab came up empty from the master.
+		// Each rebuild pushes itself (OnRebuilt); the sets index is built once, then by the mannequin cards.
+		panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
+		panel::DisplaysModel::Get().RequestRefresh(true);
+		if (!panel::ArmorSetsModel::Get().Snapshot()) {
+			panel::ArmorSetsModel::Get().RequestRefresh(true);
+		}
+	}
+
+	void Host::Close()
+	{
+		if (!_view || !_open) {
+			return;
+		}
+		Unfocus(_view);
+		_open = false;
+		Send({ { "t", "close" } });
+	}
+
+	Host::Question Host::LastQuestion() const
+	{
+		return { _askSerial, _lastAskText, _lastAskButtons, _lastAskAlone, _asks.contains(_askSerial) };
+	}
+
+	void Host::Dismiss()
+	{
+		// Esc on the page: it closes, and a question still up counts as dismissed (its last button).
+		Close();
+		Handle({ { "t", "close" } });
+	}
+
+	void Host::Toast(std::string_view a_text, bool a_failed)
+	{
+		if (a_text.empty()) {
+			return;
+		}
+		// "Dova Stash: " opens every HUD line; the page is Dova Stash's own, so it goes.
+		auto text = std::string(a_text);
+		if (text.starts_with("Dova Stash: ")) {
+			text.erase(0, 12);
+			Capitalise(text);
+		}
+		Send({ { "t", "toast" }, { "text", std::move(text) }, { "failed", a_failed } });
+	}
+
+	bool Host::Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer)
+	{
+		if (!_view || a_buttons.empty()) {
+			return false;
+		}
+		if (a_text.starts_with("Dova Stash: ")) {
+			a_text.erase(0, 12);
+			Capitalise(a_text);
+		}
+		const auto id = ++_askSerial;
+		_asks.emplace(id, std::move(a_answer));
+		const bool wasOpen = _open;
+		_lastAskText = a_text;
+		_lastAskButtons = a_buttons;
+		_lastAskAlone = !wasOpen;
+		Send({ { "t", "ask" }, { "id", id }, { "text", std::move(a_text) }, { "buttons", std::move(a_buttons) }, { "alone", !wasOpen } });
+		if (!wasOpen) {
+			_open = Focus(_view, true);
+		}
+		return true;
+	}
+
+	void Host::PushHome(bool a_force)
+	{
+		if (!_view || (!_open && !a_force)) {
+			return;
+		}
+		const auto home = panel::PanelModel::Get().Home();
+		if (!home || (home->serial == _homeSerial && !a_force)) {
+			return;
+		}
+		_homeSerial = home->serial;
+		Send({ { "t", "home" }, { "data", HomeJson(*home) } });
+	}
+
+	void Host::PushDisplays(bool a_force)
+	{
+		if (!_view || (!_open && !a_force)) {
+			return;
+		}
+		const auto displays = panel::DisplaysModel::Get().Snapshot();
+		if (!displays || (displays->serial == _displaysSerial && !a_force)) {
+			return;
+		}
+		_displaysSerial = displays->serial;
+		Send({ { "t", "displays" }, { "data", DisplaysJson(*displays) } });
+	}
+
+	void Host::PushSets(bool a_force)
+	{
+		if (!_view || (!_open && !a_force)) {
+			return;
+		}
+		const auto sets = panel::ArmorSetsModel::Get().Snapshot();
+		if (!sets || (sets->serial == _setsSerial && !a_force)) {
+			return;
+		}
+		_setsSerial = sets->serial;
+		Send({ { "t", "sets" }, { "data", SetsJson(*sets, _setsAll) } });
+	}
+
+	void Host::PushGlobal(bool a_force)
+	{
+		if (!_view || (!_open && !a_force)) {
+			return;
+		}
+		if (const auto global = panel::PanelModel::Get().Global()) {
+			Send({ { "t", "global" }, { "data", GlobalJson(*global) } });
+		}
+	}
+
+	void Host::PushAll()
+	{
+		PushHome(true);
+		PushDisplays(true);
+		PushSets(true);
+		PushGlobal(true);
+	}
+
+	void Host::Send(const Json& a_message)
+	{
+		if (!_view) {
+			return;
+		}
+		if (!_domReady) {
+			_queue.push_back(a_message);
+			return;
+		}
+		Call(_view, "dovaReceive", a_message.dump(-1, ' ', false, Json::error_handler_t::replace));
+	}
+
+	void Host::Flush()
+	{
+		for (const auto& message : std::exchange(_queue, {})) {
+			Send(message);
+		}
+	}
+}

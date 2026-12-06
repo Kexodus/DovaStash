@@ -63,7 +63,7 @@ namespace dova::autotest
 			std::optional<core::FormRef> home;
 			std::string                  coc;
 			std::vector<Test>            tests;
-			std::vector<std::string>     required;   // plugins the plan needs ("requires": ["WynterBreezehomeRedux.esp"])
+			std::vector<std::string>     required;   // plugins the plan needs ("requires": ["WynterBreezehomeRedux.esp"], or an SKSE DLL: "PrismaUI.dll")
 			std::vector<std::string>     templates;  // the Templates/AutoTest files it uses ("templates": ["LakeviewManor.json"])
 			std::string                  refused;   // why the plan does not run although it should (status "blocked")
 			std::string                  skipped;   // why it does not run in this load order (a required plugin is missing)
@@ -597,7 +597,11 @@ namespace dova::autotest
 			if (plan->refused.empty()) {
 				auto* data = RE::TESDataHandler::GetSingleton();
 				for (const auto& name : plan->required) {
-					if (!data || (!data->LookupLoadedModByName(name) && !data->LookupLoadedLightModByName(name))) {
+					// A plugin file (.esp/.esm/.esl), or an SKSE DLL that is loaded ("PrismaUI.dll").
+					const bool dll = name.size() > 4 && core::IEquals(std::string_view(name).substr(name.size() - 4), ".dll");
+					const bool loaded = dll ? GetModuleHandleA(name.c_str()) != nullptr :
+					                          data && (data->LookupLoadedModByName(name) || data->LookupLoadedLightModByName(name));
+					if (!loaded) {
 						plan->skipped = std::format("needs {}", name);
 						logger::info("AutoTest: plan {} is skipped: it needs {} (not in this load order)", plan->file, name);
 						break;

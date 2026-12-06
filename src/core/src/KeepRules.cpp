@@ -17,7 +17,7 @@ namespace dova::core
 
 	bool RestockApplies(const KeepConfig& a_global, const KeepConfig* a_layoutKeep)
 	{
-		const auto any = [](const KeepConfig& a_keep) { return std::ranges::any_of(a_keep.quotas, [](const QuotaRule& a_q) { return a_q.restock; }); };
+		const auto any = [](const KeepConfig& a_keep) { return std::ranges::any_of(a_keep.quotas, [](const QuotaRule& a_q) { return a_q.restock && a_q.quota > 0; }); };
 		if (a_layoutKeep && any(*a_layoutKeep)) {
 			return true;
 		}
@@ -343,7 +343,7 @@ namespace dova::core
 	bool KeepRules::Restocks() const noexcept
 	{
 		return std::ranges::any_of(_layers, [](const Layer& a_layer) {
-			return std::ranges::any_of(a_layer.quotas, [](const Quota& a_q) { return a_q.restock; });
+			return std::ranges::any_of(a_layer.quotas, [](const Quota& a_q) { return a_q.restock && a_q.quota > 0; });
 		});
 	}
 

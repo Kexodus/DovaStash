@@ -84,6 +84,7 @@ namespace dova::diagnostics
 		logger::info("Environment:");
 		LogDll("QuickLootIE.dll", "info bar + button bar");
 		LogDll("SKSEMenuFramework.dll", "editor panel");
+		LogDll("PrismaUI.dll", "in-game UI (cards, manager)");
 		LogDll("InventoryInjector.dll", "I4: item icons in menus; not read by Dova Stash");
 		LogDll("InventoryInjectorImproved.dll", "I5: I4 cache layer; not read by Dova Stash");
 		LogDll("DynamicInventoryIconInjector.dll", "DIII: not read by Dova Stash");

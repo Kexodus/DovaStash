@@ -1,5 +1,7 @@
 #include "UI/Panel/PanelModel.h"
 
+#include "UI/Panel/ModelEvents.h"
+
 #include "Controller.h"
 #include "Events/EventSinks.h"
 #include "Game/Displays.h"
@@ -305,8 +307,11 @@ namespace dova::ui::panel
 
 		const auto previous = Home();
 		auto       publish = [&]() {
-			std::scoped_lock lock(_lock);
-			_home = std::move(snap);
+			{
+				std::scoped_lock lock(_lock);
+				_home = std::move(snap);
+			}
+			NotifyRebuilt(Model::Home);
 		};
 
 		std::string reason;
@@ -377,6 +382,7 @@ namespace dova::ui::panel
 			row.managed = a_master || a_binding != nullptr;
 			auto* ref = game::LookupRef(a_ref);
 			row.gameName = ref ? game::RefName(ref) : std::string{};
+			row.originalName = ref ? game::BaseName(ref) : std::string{};
 			row.label = a_binding && !a_binding->label.empty() ? a_binding->label : !row.gameName.empty() ? row.gameName : row.refText;
 			if (a_binding) {
 				row.patterns = a_binding->categories;
@@ -412,11 +418,12 @@ namespace dova::ui::panel
 						}
 					}
 				}
-				{
-					if (const auto it = layout->declined.find(a_ref); it != layout->declined.end()) {
-						for (const auto& id : it->second) {
-							row.declined.emplace_back(id, CategoryName(id));
-						}
+			}
+			// Declined suggestions, for every role: making the container the master or removing it forgets them.
+			if (a_binding && !a_master && layout) {
+				if (const auto it = layout->declined.find(a_ref); it != layout->declined.end()) {
+					for (const auto& id : it->second) {
+						row.declined.emplace_back(id, CategoryName(id));
 					}
 				}
 			}
@@ -501,6 +508,9 @@ namespace dova::ui::panel
 			sell.gold = quote.gold;
 			sell.what = quote.what;
 			sell.stays = quote.stays;
+			for (std::size_t i = 0; i < quote.chests.size() && i < quote.chestItems.size(); ++i) {
+				sell.byChest.emplace_back(quote.chests[i].ToString(), quote.chestItems[i]);
+			}
 			if (const auto offer = sort::selling::BuyBackOffer(*home)) {
 				sell.buyBack = std::pair{ offer->items, offer->gold };
 				sell.buyBackWhat = offer->what;
@@ -704,7 +714,10 @@ namespace dova::ui::panel
 		global->runtime = std::format("{} {}", RuntimeName(), REL::Module::get().version().string());
 		global->frameworkVersion = menu_framework::GetVersion();
 
-		std::scoped_lock lock(_lock);
-		_global = std::move(global);
+		{
+			std::scoped_lock lock(_lock);
+			_global = std::move(global);
+		}
+		NotifyRebuilt(Model::Global);
 	}
 }

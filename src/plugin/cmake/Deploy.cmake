@@ -13,6 +13,7 @@
 #                                       Templates/User/, AutoTest/: under MO2 those live in overwrite anyway)
 #   Interface/...                       dist/Data/Interface (if present: the list menu logo); Interface/DovaStash
 #                                       is an exact mirror
+#   PrismaUI/views/DovaStash/...        dist/Data/PrismaUI (the Prisma UI page, docs/PRISMA-UI.md), an exact mirror
 #
 # The Dova Stash Editor (Tools/DovaStashEditor.exe and .com) is not copied here: the editor build deploys itself
 # (preset editor-release), so a plugin build never replaces a newer editor with an older build/editor one.
@@ -31,7 +32,7 @@ file(MAKE_DIRECTORY "${_plugins}")
 file(GLOB _top RELATIVE "${DEPLOY_DIR}" "${DEPLOY_DIR}/*")
 set(_stray "")
 foreach(_entry IN LISTS _top)
-	if(NOT _entry MATCHES "^(SKSE|Interface|Tools|meta\\.ini)$")
+	if(NOT _entry MATCHES "^(SKSE|Interface|PrismaUI|Tools|meta\\.ini)$")
 		list(APPEND _stray "${_entry}")
 	endif()
 endforeach()
@@ -174,4 +175,11 @@ if(DEFINED INTERFACE_DIR AND IS_DIRECTORY "${INTERFACE_DIR}")
 		file(COPY ${_interface_entries} DESTINATION "${DEPLOY_DIR}/Interface")
 		message(STATUS "Deployed interface files from ${INTERFACE_DIR}")
 	endif()
+endif()
+
+# The Prisma UI page (Data/PrismaUI/views/DovaStash): Prisma UI loads it by that path.
+if(DEFINED PRISMA_DIR AND IS_DIRECTORY "${PRISMA_DIR}/views/DovaStash")
+	_dova_prune("${PRISMA_DIR}/views/DovaStash" "${DEPLOY_DIR}/PrismaUI/views/DovaStash" "PrismaUI/views/DovaStash")
+	file(COPY "${PRISMA_DIR}/views/DovaStash" DESTINATION "${DEPLOY_DIR}/PrismaUI/views")
+	message(STATUS "Deployed the Prisma UI page from ${PRISMA_DIR}")
 endif()

@@ -9,6 +9,10 @@ namespace dova::ui
 	using MessageBoxCallback = std::function<void(std::size_t a_button)>;
 
 	bool ShowMessageBox(std::string_view a_body, const std::vector<std::string>& a_buttons, MessageBoxCallback a_callback);
+	// While another UI asks the questions (Prisma UI, docs/PRISMA-UI.md §4.4), ShowMessageBox hands every box to it
+	// first; it returns false when it could not show it (the native box is used). Null: native boxes. Main thread.
+	using QuestionHandler = std::function<bool(std::string_view a_body, const std::vector<std::string>& a_buttons, MessageBoxCallback a_callback)>;
+	void SetQuestionHandler(QuestionHandler a_handler);
 	// The buttons of the last box ShowMessageBox queued (AutoTest's menuEntries check, while that box is open).
 	[[nodiscard]] std::vector<std::string> LastMessageBoxButtons();
 

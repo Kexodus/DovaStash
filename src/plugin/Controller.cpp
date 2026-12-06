@@ -340,6 +340,11 @@ namespace dova
 				OpenAreaPrompt(*offer);
 				return;
 			}
+			// Anywhere else the hotkey opens the global settings, where the UI has a page for them (Prisma UI).
+			if (UI().OpenSettings()) {
+				logger::debug("Hotkey outside a home ({}): settings", reason);
+				return;
+			}
 			Notify(std::format("Dova Stash: not a player home ({})", reason), true);
 			return;
 		}
@@ -416,7 +421,9 @@ namespace dova
 				}
 			}
 			if (home->layoutBroken) {
-				Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+				if (!UI().OpenSetupRecovery(*home)) {
+					Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+				}
 				return;
 			}
 			if (!home->layout) {
@@ -435,7 +442,9 @@ namespace dova
 			return;
 		}
 		if (home->layoutBroken) {
-			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			if (!UI().OpenSetupRecovery(*home)) {
+				Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			}
 			return;
 		}
 		if (home->BestTemplate() || home->backup || Registry().OfferArea()) {
@@ -448,6 +457,9 @@ namespace dova
 	void Controller::OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer)
 	{
 		logger::debug("Hotkey -> add {} to {}?", a_offer.cell.ToString(), a_offer.homeName);
+		if (UI().OpenAreaPrompt(a_offer)) {
+			return;
+		}
 		const auto cellId = a_offer.cellId;
 		ui::ShowMessageBox(std::format(ui::kConfirmAddArea, a_offer.homeName), { std::format(ui::kAddArea, a_offer.homeName), "Cancel" },
 			[cellId](std::size_t a_button) {

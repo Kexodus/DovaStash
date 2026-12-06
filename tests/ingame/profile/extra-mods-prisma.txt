@@ -1,0 +1,6 @@
+# Prisma UI (PrismaUI.dll, no plugin file): the in-game menus on the Prisma UI page (docs/PRISMA-UI.md). Its own
+# profile, made once with
+#   pwsh -File tests\ingame\install.ps1 -Profile -ProfileName "Dova Stash AutoTest - prisma" -ExtraMods tests\ingame\profile\extra-mods-prisma.txt
+# (run.ps1 runs the plans that require PrismaUI.dll, 26_PrismaCards, in it after the usual run). Not in the usual
+# profile: plan 17 runs iMode = 0 (Auto), which picks Prisma UI wherever it is installed.
+Prisma UI

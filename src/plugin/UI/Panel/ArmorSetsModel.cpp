@@ -1,5 +1,7 @@
 #include "UI/Panel/ArmorSetsModel.h"
 
+#include "UI/Panel/ModelEvents.h"
+
 #include "Home/HomeRegistry.h"
 
 #include <mutex>
@@ -60,7 +62,10 @@ namespace dova::ui::panel
 			snap->coverage.push_back(core::CoverageOf(set, snap->index->pieces, snap->have));
 		}
 
-		std::scoped_lock lock(_lock);
-		_snapshot = std::move(snap);
+		{
+			std::scoped_lock lock(_lock);
+			_snapshot = std::move(snap);
+		}
+		NotifyRebuilt(Model::Sets);
 	}
 }

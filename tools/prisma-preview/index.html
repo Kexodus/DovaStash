@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Dova Stash Prisma preview</title>
+	<!-- Open with ?card=container|unmanaged|unavailable|home|setup|display|plaque|bookshelf|mannequin|area|partOf|manager|settings|ask -->
+	<!-- Paths resolve against the page folder, as in game (the logo is img/logo.png there). -->
+	<base href="../../dist/Data/PrismaUI/views/DovaStash/">
+	<link rel="stylesheet" href="style.css">
+	<style>
+		/* A stand-in for the game behind the page: dark, warm, uneven, so the panel's opacity reads as in game. */
+		html, body { background: radial-gradient(ellipse at 30% 40%, #4a3b2a 0%, #241c15 45%, #0c0a08 100%) !important; }
+		#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 4px; padding: 6px; overflow-x: auto; background: #000c; font: 12px monospace; z-index: 0; }
+		#bar button { font: 12px monospace; background: #222; color: #ccc; border: 1px solid #444; padding: 2px 6px; cursor: pointer; }
+		#log { color: #888; margin-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	</style>
+</head>
+<body>
+	<div id="root"></div>
+	<div id="bar"></div>
+	<script src="lib/preact.umd.js"></script>
+	<script src="lib/hooks.umd.js"></script>
+	<script src="lib/htm.umd.js"></script>
+	<script src="app.js"></script>
+	<script src="../../../../../tools/prisma-preview/categories.js"></script>
+	<script src="../../../../../tools/prisma-preview/mock.js"></script>
+	<script>
+		// Fonts live next to the page in game; here the CSS's relative url() resolves against the stylesheet, so they load as is.
+		const bar = document.getElementById("bar");
+		for (const name of ["container", "unmanaged", "unavailable", "home", "setup", "display", "plaque", "bookshelf", "mannequin", "area", "partOf", "manager", "settings", "ask"]) {
+			const b = document.createElement("button");
+			b.textContent = name;
+			b.onclick = () => window.previewOpen(name);
+			bar.appendChild(b);
+		}
+		const log = document.createElement("span");
+		log.id = "log";
+		bar.appendChild(log);
+	</script>
+</body>
+</html>

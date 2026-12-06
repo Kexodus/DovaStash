@@ -3,7 +3,9 @@
 #include "Settings.h"
 #include "UI/MenuFramework.h"
 #include "UI/MenuFrameworkUI.h"
+#include "UI/MessageBox.h"
 #include "UI/MessageBoxUI.h"
+#include "UI/Prisma/PrismaStashUI.h"
 #include "UI/ListUI.h"
 #include "UI/UIExtensions.h"
 
@@ -31,6 +33,23 @@ namespace dova::ui
 
 		StashUIs uis;
 		uis.editor = panel ? panel : messageBoxes;
+
+		// Prisma UI (docs/PRISMA-UI.md): the one in-game interface when it is installed. Auto leaves VR to the
+		// other surfaces until the cards are checked there; iMode 4 asks for it on VR too.
+		if (mode == 4 || (mode == 0 && !REL::Module::IsVR())) {
+			if (auto prisma = PrismaStashUI::Create()) {
+				uis.world = std::move(prisma);
+				logger::info("UI: in-world menus are Prisma UI (iMode = {})", mode);
+				logger::info("UI: editor is {}", panel ? "the SKSE Menu Framework panel" : "native message boxes");
+				return uis;
+			}
+			if (mode == 4) {
+				logger::warn("UI: iMode = 4 but Prisma UI is not installed; using auto");
+			}
+		}
+		// A Prisma UI an earlier mode made stays alive (the Controller keeps retired UIs for callbacks in flight), so its
+		// destructor never clears the question handler: without this, questions would still go to the page.
+		SetQuestionHandler({});
 
 		switch (mode) {
 		case 1:

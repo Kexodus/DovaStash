@@ -240,6 +240,7 @@ namespace dova::sort::selling
 			std::map<cs::Verdict, std::int32_t> stays;
 			for (const auto& chest : a_chests) {
 				quote.chests.push_back(chest.ref);
+				quote.chestItems.push_back(chest.plan.items);
 				quote.items += chest.plan.items;
 				quote.gold += chest.plan.gold;
 				for (const auto& line : chest.plan.lines) {

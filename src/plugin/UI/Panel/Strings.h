@@ -367,10 +367,11 @@ namespace dova::ui::panel::text
 	inline constexpr auto kSetTabKeep = "Default keep rules";
 	inline constexpr auto kSetTabTroubleshoot = "Troubleshooting";
 	inline constexpr auto kSetMode = "What the hotkey opens";
-	inline constexpr auto kSetModeTip = "Chooses the hotkey's menus. Auto uses UIExtensions lists when installed (any skin), else native message boxes.";
-	inline constexpr auto kSetModeAuto = "Auto (UIExtensions / Message boxes)";
+	inline constexpr auto kSetModeTip = "Chooses the hotkey's menus. Auto uses Prisma UI when installed, else UIExtensions lists when installed (any skin), else native message boxes.";
+	inline constexpr auto kSetModeAuto = "Auto (Prisma UI / UIExtensions / Message boxes)";
 	inline constexpr auto kSetModeMessageBoxes = "Message boxes";
 	inline constexpr auto kSetModePanel = "SKSE Menu Framework window";
+	inline constexpr auto kSetModePrisma = "Prisma UI";
 	inline constexpr auto kSetCenter = "Open the lists in the middle of the screen";
 	inline constexpr auto kSetCenterTip = "Moves UIExtensions' lists and the rename box to the middle of the screen, whatever your skin does.";
 	inline constexpr auto kSetNoUIExtensions = "UIExtensions is not installed.";
@@ -421,7 +422,7 @@ namespace dova::ui::panel::text
 	inline constexpr auto kSetSellPrice = "Price";
 	inline constexpr auto kSetSellPriceFormat = "%d%% of the game's";
 	inline constexpr auto kSetSellPriceTip = "Sets what a sale pays, in percent of what a merchant would pay you (your Speech, Haggling and Fortify Barter).";
-	inline constexpr auto kSetAutoSell = "Sell by itself after";
+	inline constexpr auto kSetAutoSell = "Auto-sell delay";
 	inline constexpr auto kSetAutoSellFormat = "%d game hours";
 	inline constexpr auto kSetAutoSellOff = "off";
 	inline constexpr auto kSetAutoSellTip = "Sells what has been in the sell chest this long when you come home, close a container or wake up there, with one HUD line. Off: only Sell now sells, after you confirm.";

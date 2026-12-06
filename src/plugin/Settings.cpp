@@ -113,8 +113,8 @@ namespace dova
 			logger::warn("Settings: iLogLevel={} is not 0-6, using default {}", v.general.logLevel, def.general.logLevel);
 			v.general.logLevel = def.general.logLevel;
 		}
-		if (v.ui.mode < 0 || v.ui.mode > 3) {
-			logger::warn("Settings: iMode={} is not 0-3, using default {}", v.ui.mode, def.ui.mode);
+		if (v.ui.mode < 0 || v.ui.mode > 4) {
+			logger::warn("Settings: iMode={} is not 0-4, using default {}", v.ui.mode, def.ui.mode);
 			v.ui.mode = def.ui.mode;
 		}
 		if (v.sorting.fillDisplays < 0 || v.sorting.fillDisplays > 2) {

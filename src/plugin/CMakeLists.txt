@@ -130,6 +130,17 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/AreaPrompt.h
 	UI/AreaPrompt.cpp
 	UI/Factory.cpp
+	UI/Panel/ModelEvents.h
+	UI/Prisma/PrismaApi.h
+	UI/Prisma/PrismaApi.cpp
+	UI/Prisma/PrismaHost.h
+	UI/Prisma/PrismaHost.cpp
+	UI/Prisma/PrismaJson.h
+	UI/Prisma/PrismaJson.cpp
+	UI/Prisma/PrismaActions.h
+	UI/Prisma/PrismaActions.cpp
+	UI/Prisma/PrismaStashUI.h
+	UI/Prisma/PrismaStashUI.cpp
 	UI/UIExtensions.h
 	UI/UIExtensions.cpp
 	UI/ListUI.h
@@ -175,6 +186,7 @@ target_include_directories(DovaStash SYSTEM
 	PRIVATE
 		"${PROJECT_SOURCE_DIR}/extern/SKSEMenuFramework"
 		"${PROJECT_SOURCE_DIR}/extern/QuickLootIE"
+		"${PROJECT_SOURCE_DIR}/extern/PrismaUI"
 		"${SIMPLEINI_INCLUDE_DIRS}"
 )
 # dova::core: engine-independent logic (categories, layouts, templates, keep rules, sort planner).
@@ -239,6 +251,7 @@ set(_dova_deploy_cmd
 	"-DPDB=$<TARGET_PDB_FILE:DovaStash>"
 	"-DDIST_DIR=${PROJECT_SOURCE_DIR}/dist/Data/SKSE/Plugins/DovaStash"
 	"-DINTERFACE_DIR=${PROJECT_SOURCE_DIR}/dist/Data/Interface"
+	"-DPRISMA_DIR=${PROJECT_SOURCE_DIR}/dist/Data/PrismaUI"
 	"-DDEFAULT_INI=${CMAKE_CURRENT_SOURCE_DIR}/DovaStash.ini.default"
 	"-DDEPLOY_DIR=${DOVASTASH_DEPLOY_DIR}"
 	-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Deploy.cmake"
@@ -271,6 +284,7 @@ add_custom_target(DovaStash_package
 		"-DPDB=$<TARGET_PDB_FILE:DovaStash>"
 		"-DDIST_DIR=${PROJECT_SOURCE_DIR}/dist/Data/SKSE/Plugins/DovaStash"
 		"-DINTERFACE_DIR=${PROJECT_SOURCE_DIR}/dist/Data/Interface"
+		"-DPRISMA_DIR=${PROJECT_SOURCE_DIR}/dist/Data/PrismaUI"
 		"-DDEFAULT_INI=${CMAKE_CURRENT_SOURCE_DIR}/DovaStash.ini.default"
 		"-DOUT_DIR=${PROJECT_SOURCE_DIR}/build/release"
 		"-DVERSION=${PROJECT_VERSION}"

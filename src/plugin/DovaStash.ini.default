@@ -104,13 +104,14 @@ iSellPricePercent = 100
 iAutoSellHours = 0
 
 [UI]
-; What the hotkey opens in the world. Dova Stash draws no menus of its own art: every option below
-; uses a menu you already have, so whatever UI skin you use applies (any UIExtensions skin, or none).
-; 0 = auto: UIExtensions list menus when UIExtensions is installed (not on VR), else native
-;     message boxes. The SKSE Menu Framework panel stays available from that framework's menu.
+; What the hotkey opens in the world.
+; 0 = auto: Prisma UI when it is installed (not on VR), else UIExtensions list menus when UIExtensions
+;     is installed (not on VR), else native message boxes. The SKSE Menu Framework panel stays
+;     available from that framework's menu.
 ; 1 = always native message boxes
 ; 2 = the SKSE Menu Framework panel (falls back to message boxes if the framework is not loaded)
 ; 3 = always UIExtensions (falls back to message boxes if it is not installed)
+; 4 = always Prisma UI, VR included (falls back to auto if Prisma UI is not installed)
 iMode = 0
 
 ; true = UIExtensions lists and the rename box open in the middle of the screen, whatever position

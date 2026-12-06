@@ -41,6 +41,15 @@ namespace dova::ui
 		// Use template "<name>" (Controller::UsePartOfTemplate), which sets up the whole home from here. The default
 		// is a native message box (UI/AreaPrompt.cpp).
 		virtual void OpenPartOfPrompt(home::Home& a_home, std::string_view a_template);
+		// Outside a home, in a cell that can join the home the player came from (DESIGN §6.7). False: this UI has no
+		// card for it, and the Controller asks with a native message box and the UIExtensions name box.
+		virtual bool OpenAreaPrompt(const home::HomeRegistry::AreaOffer&) { return false; }
+		// The hotkey outside any home: the UI's global settings, when it has a page for them (Prisma UI). False: the
+		// Controller says "not a player home" as before.
+		virtual bool OpenSettings() { return false; }
+		// The hotkey in a home whose setup file is broken: the UI's recovery card (its latest backup and Reset home),
+		// when it has one (Prisma UI). False: the Controller says the file is broken, as before.
+		virtual bool OpenSetupRecovery(home::Home&) { return false; }
 		// Turn a display on or off, pick its categories, or fill it now. The default is native message boxes
 		// (UI/DisplayMenu.cpp).
 		virtual void OpenDisplayMenu(const DisplayMenu& a_menu);

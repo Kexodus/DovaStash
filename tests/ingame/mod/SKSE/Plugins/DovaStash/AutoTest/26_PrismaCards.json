@@ -1,0 +1,139 @@
+{
+  "$schema": "dovastash-autotest-1",
+  "name": "Prisma UI cards (iMode = 4): the hotkey opens the right card for each target (setup, home, container, display, area, settings), a question goes to the page, and back on message boxes questions are boxes again",
+  "home": "Skyrim.esm|0x000165A8",
+  "coc": "WhiterunBreezehome",
+  "requires": ["PrismaUI.dll"],
+  "tests": [
+    {
+      "id": "prisma-setup", "title": "No setup, at nothing: the setup card (no ref, the template fits); the page's Use template sets the home up and closes it",
+      "steps": [
+        {"do": "settings", "set": {"iMode": 4}},
+        {"do": "enter"},
+        {"do": "wait", "seconds": 3},
+        {"do": "reset"},
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "setup", "ref": null, "fields": {"mayNotFit": false}, "within": 5},
+        {"do": "prismaSend", "message": {"t": "act", "a": "useTemplate", "close": true}},
+        {"check": "home", "layout": true, "within": 5},
+        {"check": "layout", "pointer": "/basedOn", "contains": "Breezehome"},
+        {"check": "prismaCard", "kind": "setup", "open": false},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-home", "title": "Set up, at nothing: the home card on the master; at the master itself: the home card too",
+      "steps": [
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "home", "ref": "Skyrim.esm|0x000F3922", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "prismaCard", "kind": "home", "open": false},
+        {"do": "hotkey", "target": "Skyrim.esm|0x000F3922"},
+        {"check": "prismaCard", "kind": "home", "ref": "Skyrim.esm|0x000F3922", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-container", "title": "A sorted container (the alchemy corner chest): the container card with its ref and name",
+      "steps": [
+        {"do": "enable", "ref": "Skyrim.esm|0x0010EB84"},
+        {"do": "require", "enabled": "Skyrim.esm|0x0010EB84", "why": "the alchemy corner chest comes with Breezehome's alchemy laboratory"},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x0010EB84"}},
+        {"do": "hotkey", "target": "Skyrim.esm|0x0010EB84"},
+        {"check": "prismaCard", "kind": "container", "ref": "Skyrim.esm|0x0010EB84", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-rename", "title": "Rename from the page, then Restore name (an empty label): the custom name goes on and comes off again",
+      "steps": [
+        {"do": "prismaSend", "message": {"t": "act", "a": "setLabel", "ref": "Skyrim.esm|0x0010EB84", "label": "Potion Chest"}},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x0010EB84", "label": "Potion Chest"}, "within": 5},
+        {"do": "prismaSend", "message": {"t": "act", "a": "setLabel", "ref": "Skyrim.esm|0x0010EB84", "label": ""}},
+        {"check": "layout", "pointer": "/containers", "lacks": {"ref": "Skyrim.esm|0x0010EB84", "label": "Potion Chest"}, "within": 5},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-display", "title": "A weapon rack: the display card, used and not used (Breezehome has no mannequin)",
+      "steps": [
+        {"do": "enable", "ref": "Skyrim.esm|0x00102A41"},
+        {"do": "require", "enabled": "Skyrim.esm|0x00102A41", "why": "Breezehome's racks come with the living room decoration"},
+        {"do": "displayUse", "ref": "Skyrim.esm|0x00102A41", "on": true},
+        {"do": "hotkey", "target": "Skyrim.esm|0x00102A41"},
+        {"check": "prismaCard", "kind": "display", "ref": "Skyrim.esm|0x00102A41", "fields": {"used": true}, "within": 5},
+        {"do": "prismaClose"},
+        {"do": "displayUse", "ref": "Skyrim.esm|0x00102A41", "on": false},
+        {"do": "hotkey", "target": "Skyrim.esm|0x00102A41"},
+        {"check": "prismaCard", "kind": "display", "ref": "Skyrim.esm|0x00102A41", "fields": {"used": false}, "within": 5},
+        {"do": "prismaClose"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-question", "title": "Sell now from the page: the sell question goes to the page (Yes / No); No sells nothing",
+      "steps": [
+        {"do": "enable", "ref": "Skyrim.esm|0x000CB45E"},
+        {"do": "require", "enabled": "Skyrim.esm|0x000CB45E", "why": "the large kitchen sack comes with Breezehome's kitchen decoration"},
+        {"do": "clearContainer", "ref": "Skyrim.esm|0x000CB45E"},
+        {"do": "sellChest", "ref": "Skyrim.esm|0x000CB45E"},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x000CB45E", "sell": true}},
+        {"do": "additem", "item": "Skyrim.esm|0x000319E3", "count": 5},
+        {"do": "store", "to": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000319E3", "count": 5},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000319E3", "eq": 5},
+        {"do": "prismaSend", "message": {"t": "act", "a": "sellNow"}},
+        {"check": "prismaQuestion", "contains": "Sell 5 items for ", "buttons": ["Yes", "No"], "within": 5},
+        {"do": "prismaAnswer", "button": 1},
+        {"check": "prismaQuestion", "contains": "Sell 5 items for ", "pending": false},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000319E3", "eq": 5, "within": 2},
+        {"do": "prismaSend", "message": {"t": "act", "a": "sellNow"}},
+        {"check": "prismaQuestion", "contains": "Sell 5 items for ", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "prismaQuestion", "pending": false},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000319E3", "eq": 5},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-back-to-boxes", "title": "Back on message boxes (iMode = 1): the sell question is a native box again, not the page's",
+      "steps": [
+        {"do": "settings", "set": {"iMode": 1}},
+        {"do": "prismaSend", "message": {"t": "act", "a": "sellNow"}},
+        {"check": "menuEntries", "eq": ["Yes", "No"], "body": "Sell 5 items for ", "within": 5},
+        {"do": "choose", "entry": "No"},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000319E3", "eq": 5},
+        {"do": "settings", "set": {"iMode": 4}},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-area", "title": "Straight out of the set-up home into a cell that can join it (coc Riverwood): the area card offers it to Breezehome",
+      "steps": [
+        {"do": "settings", "set": {"iMode": 4}},
+        {"do": "enter", "coc": "Riverwood", "any": true},
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "area", "name": "Riverwood", "fields": {"home": "Breezehome"}, "within": 5},
+        {"do": "prismaClose"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-settings", "title": "Outside any home, not straight from one (from Riverwood to the Bannered Mare): the settings card",
+      "steps": [
+        {"do": "settings", "set": {"iMode": 4}},
+        {"do": "enter", "coc": "WhiterunBanneredMare", "any": true},
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "settings", "within": 5},
+        {"do": "prismaClose"},
+        {"do": "settings", "set": {"iMode": 1}},
+        {"check": "noErrors"}
+      ]
+    }
+  ]
+}

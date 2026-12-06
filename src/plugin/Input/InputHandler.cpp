@@ -4,6 +4,7 @@
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
 #include "Settings.h"
+#include "UI/Prisma/PrismaHost.h"
 
 namespace dova::input
 {
@@ -11,6 +12,19 @@ namespace dova::input
 	{
 		using Control = RE::BSEventNotifyControl;
 		using Pad = RE::BSWin32GamepadDevice::Key;
+
+		// Keys the open page navigates with (app.js keydown, Prisma's gamepad events): Enter, Num Enter, Space, Tab,
+		// the arrows; d-pad and A.
+		bool IsMenuKey(std::int32_t a_code)
+		{
+			switch (a_code) {
+			case 0x1C: case 0x9C: case 0x39: case 0x0F: case 0xC8: case 0xD0: case 0xCB: case 0xCD:
+			case 266: case 267: case 268: case 269: case 276:
+				return true;
+			default:
+				return false;
+			}
+		}
 
 		std::optional<std::int32_t> GamepadCode(std::uint32_t a_idCode)
 		{
@@ -96,6 +110,16 @@ namespace dova::input
 					const auto code = ToSKSEKeyCode(event->GetDevice(), button->GetIDCode());
 					if (!code || (*code != input.hotkey && *code != input.gamepadHotkey)) {
 						continue;
+					}
+					if (ui::prisma::Host::Get().IsOpen()) {
+						// A menu key bound as the hotkey (Enter, Space, Tab, arrows; d-pad, A) keeps its menu job while
+						// the page is open: Esc or B closes it.
+						if (IsMenuKey(*code)) {
+							continue;
+						}
+						// The hotkey closes the card it opened (the page also maps it, should Prisma keep the key).
+						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Close(); });
+						break;
 					}
 					if (!GameplayAcceptsHotkey()) {
 						logger::debug("Hotkey ignored (menu open / paused / text input)");

@@ -34,6 +34,12 @@ namespace dova::ui
 
 		std::mutex               g_lastLock;
 		std::vector<std::string> g_lastButtons;  // the last box we queued (AutoTest reads its entries)
+		QuestionHandler          g_questions;    // main thread
+	}
+
+	void SetQuestionHandler(QuestionHandler a_handler)
+	{
+		g_questions = std::move(a_handler);
 	}
 
 	std::vector<std::string> LastMessageBoxButtons()
@@ -46,6 +52,11 @@ namespace dova::ui
 	{
 		if (a_buttons.empty()) {
 			return false;
+		}
+		if (g_questions && g_questions(a_body, a_buttons, a_callback)) {
+			std::scoped_lock lock(g_lastLock);
+			g_lastButtons = a_buttons;
+			return true;
 		}
 		auto* data = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
 		if (!data) {

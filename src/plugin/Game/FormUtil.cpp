@@ -232,6 +232,19 @@ namespace dova::game
 		return std::format("{:08X}", a_ref->GetFormID());
 	}
 
+	std::string BaseName(RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!base) {
+			return {};
+		}
+		if (const char* name = base->GetName(); name && *name) {
+			return name;
+		}
+		const char* edid = base->GetFormEditorID();
+		return edid ? edid : std::string{};
+	}
+
 	std::string DisplayName(RE::TESObjectREFR* a_ref, std::optional<core::DisplayKind> a_kind)
 	{
 		if (a_ref) {

@@ -13,7 +13,8 @@
   - With -Only <regex>: only the plans whose file name matches are installed (plus _run.json), so one run stays
     under the run timeout. Without it, every plan.
   - A plan that names plugins it needs ("requires": ["WynterBreezehomeRedux.esp"]) is not installed when the profile
-    does not enable them (its plugins.txt; the base game files count as enabled). Installed anyway (by hand), the
+    does not enable them (its plugins.txt; the base game files count as enabled). An SKSE DLL ("PrismaUI.dll") counts
+    when a mod the profile enables has it in SKSE\Plugins. Installed anyway (by hand), the
     plugin marks its tests "skip" in a load order without them.
   - Extra home mods for the profile: tests/ingame/profile/extra-mods.txt, one "Mod folder name|plugin.esp[,more.esp]"
     per line (# comments; -ExtraMods <file> names another list, e.g. extra-mods-wynter.txt). They are enabled below the base mods, their plugins after the base plugins, so plans
@@ -114,6 +115,15 @@ function Remove-UnmetPlans([string]$profileDir) {
 	if (Test-Path $loadOrder) {
 		foreach ($l in Get-Content $loadOrder) {
 			if ($l -match '^(Skyrim|Update|Dawnguard|HearthFires|Dragonborn)\.esm$' -or $l -match '^cc\w+.*\.es[ml]$') { $enabled[$l.Trim().ToLower()] = $true }
+		}
+	}
+	# An SKSE DLL ("PrismaUI.dll") counts when a mod the profile enables has it in SKSE\Plugins.
+	$modlistFile = Join-Path $profileDir 'modlist.txt'
+	if (Test-Path $modlistFile) {
+		foreach ($l in Get-Content $modlistFile) {
+			if (-not $l.StartsWith('+')) { continue }
+			$dllDir = Join-Path (Join-Path $modsDir $l.Substring(1)) 'SKSE\Plugins'
+			foreach ($d in Get-ChildItem $dllDir -Filter '*.dll' -File -ErrorAction SilentlyContinue) { $enabled[$d.Name.ToLower()] = $true }
 		}
 	}
 	foreach ($f in Get-ChildItem $plans -Filter '*.json') {

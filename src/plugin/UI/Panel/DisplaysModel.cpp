@@ -1,5 +1,7 @@
 #include "UI/Panel/DisplaysModel.h"
 
+#include "UI/Panel/ModelEvents.h"
+
 #include "Events/EventSinks.h"
 #include "Game/ArmorIndex.h"
 #include "Game/FormUtil.h"
@@ -166,8 +168,11 @@ namespace dova::ui::panel
 		auto snap = std::make_shared<DisplaysSnapshot>();
 		snap->serial = ++_serial;
 		const auto publish = [&]() {
-			std::scoped_lock lock(_lock);
-			_snapshot = std::move(snap);
+			{
+				std::scoped_lock lock(_lock);
+				_snapshot = std::move(snap);
+			}
+			NotifyRebuilt(Model::Displays);
 		};
 
 		auto* home = home::HomeRegistry::Get().Current();

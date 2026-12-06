@@ -8,6 +8,7 @@
 #                                         is missing (Settings::Load), so an update never overwrites the player's INI
 #     SKSE/Plugins/DovaStash/             dist/Data/SKSE/Plugins/DovaStash (categories, templates)
 #     Interface/                          dist/Data/Interface (the list menu logo)
+#     PrismaUI/views/DovaStash/           dist/Data/PrismaUI (the Prisma UI page)
 #   <OUT_DIR>/DovaStash-<VERSION>.zip     that folder's contents, zipped: SKSE/ and Interface/ at the top, with
 #                                         no wrapping folder, so the zip maps onto Data/ (extracted by hand too)
 #
@@ -42,6 +43,10 @@ file(REMOVE_RECURSE "${_stage}/SKSE/Plugins/DovaStash/Templates/User")
 
 if(DEFINED INTERFACE_DIR AND IS_DIRECTORY "${INTERFACE_DIR}")
 	file(COPY "${INTERFACE_DIR}/" DESTINATION "${_stage}/Interface")
+endif()
+
+if(DEFINED PRISMA_DIR AND IS_DIRECTORY "${PRISMA_DIR}")
+	file(COPY "${PRISMA_DIR}/" DESTINATION "${_stage}/PrismaUI")
 endif()
 
 set(_zip "${OUT_DIR}/DovaStash-${VERSION}.zip")

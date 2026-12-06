@@ -1,0 +1,194 @@
+// Browser preview of the Prisma UI page (docs/PRISMA-UI.md §8): mock snapshots through the page's own dovaReceive,
+// and a tiny fake plugin behind dovaSend so toggles and roles change as they would in game. Not shipped.
+"use strict";
+
+(() => {
+	const cats = window.PREVIEW_CATEGORIES;
+	const counts = { "weapons": 38, "weapons.swords": 9, "weapons.daggers": 6, "weapons.bows": 4, "armor": 51, "armor.heavy": 22, "armor.light": 14,
+		"armor.jewelry": 9, "armor.clothing": 6, "alchemy": 112, "alchemy.potions": 70, "alchemy.poisons": 12, "alchemy.ingredients": 30,
+		"books": 44, "books.skill": 7, "books.spelltomes": 11, "books.other": 26, "soulgems": 9, "soulgems.filled": 5, "soulgems.empty": 4,
+		"misc": 158, "misc.ores_ingots": 61, "misc.gems": 18, "misc.hides_pelts": 33, "misc.clutter": 46, "ammo": 240, "ammo.arrows": 240 };
+	for (const n of cats.nodes) if (counts[n.id]) n.count = counts[n.id];
+
+	const C = (ref, label, extra = {}) => ({ ref: "Skyrim.esm|0x000" + ref, label, gameName: extra.gameName ?? label, patterns: [], master: false, managed: true,
+		ignored: false, sell: false, available: true, learned: 0, forms: 0, ...extra });
+
+	const home = {
+		serial: 1, inHome: true, cell: 0x165a7, name: "Breezehome", enabled: true, broken: false, ownChanges: true, hereArea: "",
+		basedOn: "Breezehome v1.0.2", areas: [{ cell: "Skyrim.esm|0x000165A7", name: "Breezehome", main: true, here: true },
+			{ cell: "Skyrim.esm|0x00001234", name: "Breezehome Grounds", main: false, here: false }],
+		containers: [
+			C("A0001", "Chest", { master: true, gameName: "Chest" }),
+			C("A0002", "End Table", { patterns: ["alchemy.potions", "alchemy.poisons"], learned: 12, learnedText: "Books · Ingredients",
+				suggestion: { category: "alchemy.ingredients", name: "Ingredients", count: 4 } }),
+			C("A0003", "Armor Cabinet", { gameName: "Wardrobe", patterns: ["armor.*"] }),
+			C("A0004", "Weapon Chest", { patterns: ["weapons.*", "ammo.*"] }),
+			C("A0005", "Satchel", { patterns: ["misc.clutter"], sell: true }),
+			C("A0006", "Barrel", { managed: false, gameName: "Barrel" }),
+			C("A0007", "Sack", { ignored: true, gameName: "Sack", note: "Respawns: what you store here can disappear." }),
+			C("A0008", "Knapsack", { available: false, reason: "Not built yet", patterns: ["books.*"] }),
+		],
+		masterRow: 0,
+		learned: [
+			{ item: "Skyrim.esm|0x0003AD5B", name: "Deathbell", container: "Skyrim.esm|0x000A0002", containerLabel: "End Table" },
+			{ item: "Skyrim.esm|0x0001A332", name: "The Lusty Argonian Maid", container: "Skyrim.esm|0x000A0002", containerLabel: "End Table" },
+			{ item: "Skyrim.esm|0x0001A333", name: "Iron Ingot", container: "Skyrim.esm|0x000A0009", containerLabel: "Old Crate", stale: "Not in the setup", unused: true },
+		],
+		templates: [
+			{ source: "Templates/Vanilla/Breezehome.json", name: "Breezehome", author: "Dova Stash", version: "1.0.2", best: true, applied: true },
+			{ source: "Templates/User/Breezehome.json", name: "Breezehome (mine)", author: "Kexodus", version: "1.0.4" },
+		],
+		backups: [{ path: "a.json", date: "2026-12-01 18:22" }, { path: "b.json", date: "2026-11-29 09:10", history: true }],
+		sell: { reachable: true, items: 14, gold: 862, byChest: { "Skyrim.esm|0x000A0005": 14 } },
+		total: 652,
+		categories: cats,
+		inventory: [{ name: "Iron Dagger", ref: "Skyrim.esm|0x0001397E" }, { name: "Torch", ref: "Skyrim.esm|0x0001D4EC" }],
+		keepNames: { "Skyrim.esm|0x0000000F": "Gold", "Skyrim.esm|0x0000000A": "Lockpick" },
+		keep: { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: true }] },
+		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },  // the plugin sends every home's rules with the home
+		sales: [{ time: "Day 12, 14:02", chests: "Satchel", items: 14, gold: 862, timed: false, boughtBack: false,
+			lines: [{ name: "Iron Sword", count: 3, gold: 72 }, { name: "Leather Armor", count: 2, gold: 130 }] }],
+	};
+
+	const displays = {
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 2,
+		rows: [
+			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
+				full: false, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", fit: "rack:1:1" },
+			{ ref: "Skyrim.esm|0x000B0002", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: false, used: false,
+				full: false, empty: true, categories: [], holds: "", fit: "rack:1:1" },
+			{ ref: "Skyrim.esm|0x000B0003", name: "Mannequin", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
+				used: true, full: true, empty: false, categories: [], holds: "Ebony Cuirass, Ebony Boots, Ebony Gauntlets, Ebony Helmet", fit: "mannequin:0:1",
+				mannequin: true, set: "Skyrim.esm|0x00013961", setName: "Ebony" },
+			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
+				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"] },
+			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
+				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3", fit: "bookshelf:0:1" },
+		],
+		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 2, unlisted: ["Skyrim.esm|0x000B0002"], ignored: 0 },
+			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 1, unlisted: [], ignored: 0 }],
+		choices: {
+			"rack:1:1": [{ pattern: "weapons.*", label: "All Weapons" }, { pattern: "weapons.swords", label: "Swords" }, { pattern: "weapons.daggers", label: "Daggers" },
+				{ pattern: "weapons.maces", label: "Maces" }, { pattern: "weapons.bows", label: "Bows" }],
+			"mannequin:0:1": [{ pattern: "armor.*", label: "All Armor" }, { pattern: "armor.heavy", label: "Heavy armor" }, { pattern: "armor.light", label: "Light armor" }],
+			"bookshelf:0:1": [{ pattern: "books.*", label: "All books" }, { pattern: "books.skill", label: "Skill books" }],
+		},
+	};
+
+	const sets = { serial: 1, all: false, sets: [
+		{ id: "Skyrim.esm|0x00013961", name: "Ebony", have: 4, total: 4, pieces: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"] }, { id: "Skyrim.esm|0x00013952", name: "Daedric", have: 2, total: 4, pieces: ["Daedric Armor", "Daedric Boots", "Daedric Gauntlets", "Daedric Helmet"] },
+		{ id: "Skyrim.esm|0x0001396B", name: "Glass", have: 1, total: 5, pieces: ["Glass Armor", "Glass Boots", "Glass Gauntlets", "Glass Helmet", "Glass Shield"] }, { id: "Skyrim.esm|0x00013957", name: "Elven", have: 5, total: 5, pieces: ["Elven Armor", "Elven Boots", "Elven Gauntlets", "Elven Helmet", "Elven Shield"] },
+		{ id: "Dawnguard.esm|0x0000F3F9", name: "Dawnguard Heavy", have: 3, total: 4, pieces: ["Dawnguard Heavy Armor", "Dawnguard Heavy Boots", "Dawnguard Heavy Gauntlets", "Dawnguard Heavy Helmet"] }] };
+	const unowned = [{ id: "Skyrim.esm|0x00013960", name: "Steel", have: 0, total: 4, pieces: ["Steel Armor", "Steel Boots", "Steel Gauntlets", "Steel Helmet"] }];
+
+	const global = {
+		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, uiExtensions: true, craftingMode: "storage", craftingWhy: "",
+		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1 }, templates: { autoEnable: true },
+			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 2,
+				restockAfterDeposit: true, craftingSupply: 0, craftingSupplyGear: false },
+			selling: { pricePercent: 100, autoSellHours: 0 }, ui: { mode: 0, centerMenus: true },
+			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
+			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
+		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },
+		framework: 3.2, editor: "E:/modding/Tools/DovaStashEditor.exe", hotkeyClash: "",
+		diagnostics: { categories: [{ error: false, source: "Categories/50_OCF.json", message: "keyword OCF_Foo is not loaded" }], templates: [], settings: [], selfSorting: [] },
+		templates: [{ source: "c", name: "Hjerim", version: "1.0.0", cell: "Hjerim", installed: false, missing: ["Hjerim Rebuilt.esp"] },{ source: "a", name: "Breezehome", version: "1.0.2", cell: "Breezehome", installed: true },
+			{ source: "b", name: "Lakeview Manor", version: "1.1.0", cell: "Lakeview Manor", installed: true }],
+	};
+	const deliver = (m) => window.dovaReceive(JSON.stringify(m));
+	const push = () => { home.serial++; deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
+	const row = (ref) => home.containers.find((r) => r.ref === ref);
+	const drow = (ref) => displays.rows.find((r) => r.ref === ref);
+	const say = (text, failed = false) => deliver({ t: "toast", text, failed });
+
+	// The fake plugin: enough of the Controller to see the cards react.
+	window.dovaSend = (text) => {
+		const m = JSON.parse(text);
+		console.log("dovaSend", m);
+		document.getElementById("log").textContent = text;
+		if (m.t === "layout") { try { localStorage.setItem("dovaLayout", JSON.stringify(m.layout)); } catch (e) { /* a file:// page may have none */ } return; }
+		if (m.t === "refresh" && m.what === "sets") {
+			sets.all = !!m.all;
+			sets.serial += 1;
+			deliver({ t: "sets", data: { ...sets, sets: m.all ? [...sets.sets, ...unowned] : sets.sets } });
+			return;
+		}
+		if (m.t !== "act") return;
+		const r = row(m.ref);
+		const d = drow(m.ref);
+		switch (m.a) {
+		case "toggleCategory": { const i = r.patterns.indexOf(m.pattern); i >= 0 ? r.patterns.splice(i, 1) : r.patterns.push(m.pattern); r.managed = true; break; }
+		case "setIgnored": r.ignored = m.on; r.managed = true; break;
+		case "setSell": r.sell = m.on; if (m.on) { r.ignored = false; if (!r.patterns.length && !r.forms && !r.learned) r.patterns = ["misc.clutter"]; } r.managed = true; break;
+		case "makeMaster": {
+			// As Controller::MakeMaster: the new master's binding, learned items and declined suggestions go.
+			const old = home.containers[home.masterRow];
+			old.master = false; old.managed = !!(old.patterns.length || old.sell || old.ignored);
+			Object.assign(r, { master: true, managed: true, patterns: [], learned: 0, forms: 0, sell: false, ignored: false, declined: [] });
+			delete r.learnedText; delete r.learnedBy; delete r.suggestion;
+			home.masterRow = home.containers.indexOf(r);
+			break;
+		}
+		case "setLabel": r.label = m.label || r.gameName; break;
+		case "acceptSuggestion": r.patterns.push(m.category); delete r.suggestion; say(`${r.label} takes Ingredients`); break;
+		case "declineSuggestion": delete r.suggestion; break;
+		case "forgetLearned": r.learned = 0; delete r.learnedText; break;
+		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
+		case "op": say(m.op === "Deposit" ? "Deposited 34 items" : m.op === "SortAll" ? "Sorted 12 items" : `Retrieved ${m.pattern}`); break;
+		case "setDisplayUsed": d.used = m.on; d.listed = true; break;
+		case "fillDisplay": if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); break;
+		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); break;
+		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
+		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
+		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = (d.holds ?? "").split(", ").filter(Boolean); break;
+		case "setFillDisplays": displays.homeFill = m.fill ?? null; break;
+		case "clearMode": d.only = false; break;
+		case "applySettings": for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv); deliver({ t: "global", data: global }); return;
+		case "resetSettings": say("Settings reset"); return;
+		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
+		case "setKeep": home.keep = m.keep ?? undefined; break;
+		case "renameArea": home.areas.find((a) => a.cell === m.area).name = m.label; break;
+		case "removeArea": home.areas = home.areas.filter((a) => a.cell !== m.area); break;
+		case "sellNow": deliver({ t: "ask", id: 1, text: "Sell 14 items for 862 gold?", buttons: ["Yes", "No"], alone: false }); return;
+		default: say(`${m.a}`); break;
+		}
+		push();
+	};
+
+	const fixtures = {
+		container: { kind: "container", cell: home.cell, ref: "Skyrim.esm|0x000A0002", name: "End Table" },
+		unmanaged: { kind: "container", cell: home.cell, ref: "Skyrim.esm|0x000A0006", name: "Barrel" },
+		unavailable: { kind: "container", cell: home.cell, ref: "Skyrim.esm|0x000A0008", name: "Knapsack" },
+		home: { kind: "home", cell: home.cell, ref: "Skyrim.esm|0x000A0001", name: "Chest", restock: true },
+		setup: { kind: "setup", cell: home.cell, ref: "Skyrim.esm|0x000A0001", name: "Chest" },
+		display: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", displayKind: "rack", used: true, categories: ["weapons.swords"],
+			choices: displays.choices["rack:1:1"] },
+		plaque: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", displayKind: "item", used: true },
+		bookshelf: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", displayKind: "bookshelf", used: true },
+		mannequin: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0003", name: "Mannequin", displayKind: "mannequin", used: true, hasSet: true, set: "Ebony" },
+		area: { kind: "area", cell: 0x1234, name: "Breezehome Grounds", home: "Breezehome" },
+		partOf: { kind: "partOf", cell: 0x1234, name: "Lakeview Cellar", template: "Lakeview Manor" },
+		manager: { kind: "manager", cell: home.cell },
+		settings: { kind: "settings", cell: 0 },
+	};
+
+	window.previewOpen = (name) => {
+		if (name === "ask") {
+			deliver({ t: "ask", id: 7, text: "Send all Ingredients to End Table?", buttons: ["Yes", "No"], alone: true });
+			return;
+		}
+		const setup = name === "setup";
+		home.enabled = !setup;
+		push();
+		deliver({ t: "sets", data: sets });
+		deliver({ t: "global", data: global });
+		deliver({ t: "open", ctx: fixtures[name] });
+	};
+
+	let layout = {};
+	try { layout = JSON.parse(localStorage.getItem("dovaLayout") || "{}"); } catch (e) { /* none saved */ }
+	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout });
+	deliver({ t: "toast", text: "Breezehome: Deposited 34 items" });
+	const start = new URLSearchParams(location.search).get("card") ?? "container";
+	window.previewOpen(start);
+})();

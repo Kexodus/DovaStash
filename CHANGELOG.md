@@ -35,6 +35,229 @@
 - The editor's *Draft all homes* marks its files `"autoDraft": true`; saving one by hand takes the mark away.
 - The Template panel has *Displays* › *Fill*: whether the template fills all displays, uniques only (plaques and cases) or none, or leaves it to the player's setting.
 
+### Prisma UI (in development, not in a release yet)
+
+- Design pass, graded by three reviewers on the project's design skills until each scored it 9 or more: text and
+  verbs line up on one edge, one switch and one disclosure look everywhere, hover no longer draws the focus
+  border, every visible verb has a number key (hidden on a gamepad), card footers keep *Manage home* in its
+  corner, warnings are amber text rather than a dot that looked like a category, and the crafting and fill
+  explanations became the control itself (*Auto · From storage*, *Default · All*).
+- Manager: the master's card has Deposit, Sort all, Restock, Retrieve and Sell as on the hotkey card; Displays has a
+  bar for what applies to the whole home; Settings has a rail of its sections; keep rules are one choice
+  (*From: Every home · Both · This home*); the template list is a filter (*Installed* · *All*).
+- Questions and messages in the page start with a capital once the *Dova Stash:* prefix is taken off.
+- Hands-on review pass (the judges used the page, by mouse and keyboard, at two sizes):
+  - Off → Sorted no longer brings back Sell; Sell now shows only on a sell chest in use; one role question at a time.
+  - An open confirmation takes the keys; Esc closes one layer at a time; Settings opened by the hotkey closes on one Esc.
+  - Windows stay whole on screen while dragged, when restored and when the resolution changes.
+  - Retrieve keeps its search while typing and has the card to itself while open.
+  - The container card leaves what it learned and its item bindings to the manager; Restore name moved into
+    Rename; a container out of reach shows its reason and Manage home.
+  - The category picker shows no stock counts and hides the chips while open; a chip a wider one covers is hidden.
+  - The setup card offers the best template and *Other ways*; the mannequin's set is one button, and picking a
+    set has the card to itself.
+  - The Home tab is folded rows, one open at a time; Settings shows one section, picked in its rail; using one
+    more display applies at once; a question hides the window behind it until answered.
+  - The home card names the master on its button; the setup card reads *Use template* when the template has the
+    home's name; a plaque can be taken down with Auto-fill off; the mannequin modes read *By category* / *Set*.
+  - The selected row in the manager's rail leaves its summary to the detail; removing a chip moves focus to the next
+    one; the Setup file part folds its backup dates under *Restore backup*; Clear categories shows with two or more.
+  - A question, a removal, an open Retrieve or a set picker has the card to itself; Remove asks only when it would
+    clear something; a new container shows its role control and Manage home only.
+  - The master's detail in the manager has *Change master*; a category a wider one covers shows *Included* instead of
+    a checkbox; the set picker has *Back*; *By category* applies only once a category is picked.
+  - Keep rules open one picker at a time; the backup dates close on their own Esc; a card dragged low rises as far as
+    its content needs and returns to its place; the displays rail names duplicate displays by area.
+  - A picker's Done (and the set picker's Back) sits in the card's title row; Right / Left fold a category group.
+  - The home card's Sell and Buy back carry their count and gold; a plaque names its item once; Fill now hides when
+    it can't fill; a mannequin already wearing its outfit shows it once; the save form's learned switch shows only
+    when something was learned.
+  - Change master is one list in place of the rail; a role question shows the question alone; the category picker
+    opens fully folded; a rule already added isn't offered again; the backup dates and the restore and reset
+    questions show only their own part; Other ways lists every template with Back; a card opening a picker near the
+    bottom of the screen rises to fit it.
+  - Restore name shows again after a rename (the snapshot now sends the base object's name); a sell chest set Off and
+    then Sorted no longer comes back as a sell chest; a mannequin's first category is one action; the d-pad folds
+    and unfolds category groups; the Displays tab folds its home-wide options under *Fill here*.
+  - One task at a time in the manager too: a picker, Rename, a role question, Remove, Clear categories and Forget
+    hide the rail, the display bar and the tabs until they close, and Esc or Done returns focus to the control that
+    opened them (a Home tab row, *By category*, *Add category*). Learned is a folded row with its count. Remove on the
+    hotkey card is for a container set Off; the rest remove it in the manager. Master and Remove no longer warn that
+    a custom name is lost (it stays). Save name is disabled while the name is blank.
+  - Keep rules: typed text is offered as a rule only when it reads as one (`Plugin.esm|0x…`, a pattern, a keyword's
+    EditorID); a quota isn't offered a category another quota holds; every home's rules fold under their own row.
+  - The set picker shows a plugin only where it tells two sets apart; a mannequin wearing three or more pieces folds
+    them to a count; Outfit is offered only when the mannequin wears something; *Can't fill* shows only when a display
+    can't; *Everything* is the last category; Problems and About open alone; a broken setup file offers its latest
+    backup and Reset; the resize grip is larger.
+  - Retrieve on the master in the manager opens on the first click (it closed itself before). Every question, form
+    and picker in the manager hides the tabs, the rail, Back and Close, so its own Cancel, Done or Back is the one way
+    out: Change master's candidates, Forget unused, Use over your own setup, an area's rename or removal, a backup's
+    restore, Reset settings and the keep pickers. Change master says on each candidate what it would clear.
+  - Keep rules take typed text only as a form reference the game accepts (`Plugin.esm|0x00ABCDEF`); a quota takes
+    a listed category only.
+  - Sell asks only when the chest will sell by itself (timed selling on). The master question reads *Replace Chest
+    as master*. A container made the master turns into the home card; Open is quiet on a container set Off.
+  - A display's covered choices show again, as *Included*, under the wider one (a bookshelf on All books shows
+    Skill books). A mannequin's set is named on its segment, which reopens the set picker. Worn pieces and Learned
+    fold back on a second click or Esc. A covered category found by search can be narrowed in place.
+  - Save as template folds Author and Version under *Details*, and Enter saves. A backup is one row per date. The
+    Sorting segments no longer clip *Uniques*.
+  - Retrieve: a group's row unfolds it; *All books* under it takes the whole group (a click on Books took all 44).
+  - Category search lists what matches and the groups above it; a group holding chosen categories shows a mark;
+    a covered category is plain *Included* text. A display's chips use the picker's names.
+  - Keep rules read a typed form reference as the game does (1-8 hex digits up to 0xFFFFFF) and treat two spellings
+    of one reference as one rule. A quota's picker doesn't offer its own category.
+  - The manager keeps the container being edited when the edit makes the rail filter stop matching it. The bumpers
+    don't switch tabs during a task. Moving or sizing a window keeps an open question. Change master sits in the
+    master's title row, shows only when another container can take over, and tells two of one name apart.
+  - Using several more displays asks alone. A broken setup file offers its latest backup and Reset home on the hotkey
+    card. Past sales fold under *Sales history*. Esc folds Save as template's Details before the form. A picker in a
+    short manager scrolls only its list.
+  - Retrieve's search lists a matching group as one *All books* row (Books above it did nothing), an open group's
+    count moves to *All books*, and each opening starts folded.
+  - A mannequin in Outfit mode wearing other pieces offers *Remember outfit* for any number of pieces (it was missing
+    at three or more); the saved outfit folds like Wears.
+  - Everything, once chosen, leads the category picker. A keep picker has one heading (*Always keep*) with Done, and
+    in a short manager its search and Done stay in view. Clicking a question's own text no longer cancels it.
+  - Sales history, an open sale and Every home's rules fold back on Esc one at a time; Selling reopens folded.
+    Restore and Reset questions drop the Setup file title. Right on a Settings section enters its pane. The shipped
+    template's button drops the *Dova Stash* line.
+  - The hotkey in a home with a broken setup file opens the recovery card (latest backup, Reset home) instead of a
+    message.
+  - Retrieve survives a count refresh: losing the row asked about returns to the list, an emptied home closes it.
+    Its Take question replaces the list. A group whose one stocked category is all of it has no *All* row.
+  - Everything, once chosen, is the category picker's one row; a category under a chosen wider one is *Included*
+    even when saved too. Keep pickers name their scope (*Always keep · Every home*); changing a quota's category has
+    its own heading and Back. The backup dates have one heading with Back.
+  - Answering a question that leaves the card returns focus to the button that asked. A display the home's fill mode
+    leaves out keeps its settings in the manager. Joining a nearby area moves under Other ways. The manager's rail
+    search finds a container by the categories it covers; an area already in a display's name isn't repeated.
+    Templates shows only with templates, Problems' count only while folded, and an empty set picker says *No owned
+    sets*. A mannequin's folded Wears no longer holds the first Esc after it empties.
+  - Retrieve lists Arrows directly when it is all the ammo, and *All items* last. Add category hides when every
+    choice is chosen or covered. A hotkey card whose home doesn't fill it drops Auto-fill, Made for and Takes.
+  - The manager folds a container's specific items and declined suggestions under *Routing*, keeps "looking at" off
+    the selected row, and doesn't repeat an area or "Unused". Using more displays asks only when ignored ones stay
+    off. Empty keep lists are one action (*Add never-keep rule*); a quota's own group stays a fold to reach the
+    categories under it. The backup dates open on the first date; Settings folds the template catalogue and puts the
+    version inside *About*. Narrow settings rows wrap their segments instead of covering the label.
+  - A keep search lists an existing rule as *Already added*. Display filters show only the segments that narrow the
+    list. Retrieve asks only while the count is over 50. The rail's dots leave out covered categories, and Right on a
+    rail row goes into its detail. Routing folds only declined suggestions (*Items 3* otherwise). Joining a nearby
+    area is one *Add to <home>* row. The open template catalogue has the section to itself. Questions name the
+    quantity (*12 learned items*); Change master's question drops its title; Keep rules' Both reads *This home +
+    every home*; a mannequin's card says *Home auto-fill off*.
+  - Display filters count what the search found. Restock follows the home's rules as they change. A chip that covers
+    every choice opens the picker from its name; covered display choices fold into the wider row (*4 included*).
+    Retrieve's group rows are one fold button. Quotas fold to one row each (*Arrows 50 · Restock*). Sell now shows
+    only for a chest with something to sell, and Forget unused only on the unfiltered Learned list. Restoring into a
+    home with no setup doesn't ask; declined suggestions count as a loss. Set pickers open on owned sets. A home's
+    fill choice stays on the Displays bar (*Include when enabled*); "Uniques" is now *Plaques & cases*. Menus says
+    *· Prisma* only beside Auto, and centring shows for message boxes. Replacing a template asks *Yes / No*.
+  - A chip removes only from its ×. Questions start on *No*. An open quota is the only rule shown, its Restock only
+    with a target above 0 (Restock itself needs one). Equipped, Favorited and Quest items aren't offered as keep rules
+    (always kept anyway). The Displays filter stays on while you search. Change master names what it clears beside
+    each container. Save as template says when a name can't be a file.
+  - Questions draw Yes and No alike. A chosen category group is one row; a one-result search shows just that row.
+    Losses name one or two categories (*Clears Potions, Poisons*). A quota opens as its own pane, its amount typed or
+    stepped. Right after you make a container the master, the home card offers *Change master*. Settings' window
+    reads *Dova Stash*, and Sorting's row is *Default display fill*. An unbuilt mannequin's card is its reason.
+  - Losses read *Clears routing: Potions, Poisons · 12 learned*. Change master shows each container's warning and
+    returns to the card it came from. A Never rule Always overrides says *Always wins*. Settings sections come in
+    three groups. Selling's summary is the live quote. With Fill here Off, *Use n more* goes.
+  - Master from the card warns like Change master (the Sack's respawn note). Sorted on an empty Off container opens
+    the picker. *Use n more* and the unused count follow Fill here. Questions sit beside their buttons. *Remove* reads
+    *Remove from setup*. Retrieve drops *All items* when one category is the whole stash, and an open group's rows
+    stop repeating its dot; a rack's chips lose theirs. Keep-rule search marks *Every home* and says *Item* only
+    when a category name competes. About starts with the version.
+  - Sorted on an Off container always clears the sell flag Off hides. After a promotion focus starts on *Change
+    master*; a master changed from the card returns to that card. Display pickers offer *Only Skill books* under a
+    wider choice. A set that would clear a mannequin's categories or saved outfit asks. *Fill here* opens as its own
+    task; keep pickers' exit is *Back*; *Reset home* reads *Reset setup*. Up and Down step between rows (role, chips,
+    verbs); Left on a category goes to its group. A card's picker keeps its place while you search.
+  - *Only Skill books* ends with exactly that choice, even when others were saved under the wider one; several
+    fold under the group. Outfit, and a category after Outfit, ask when they would clear routing or a saved outfit.
+    An Off card has no Rename, an Off display no Holds; a plaque reads *Take down Golden Claw*. *Sell by itself
+    after* reads *Auto-sell delay*; *Every home's rules* reads *Inherited rules*. The Sack's warning stays above its
+    picker. Down into the categories lands on *Add category*. A picker stays on screen when the window resizes.
+  - Use n more applies at once. Losses name the routes the card shows (*Alchemy*, not Potions and Poisons). An
+    empty plaque reads *Place Golden Claw*. A container's warning note shows on its hotkey card. A category search
+    says why a container matched (*Daggers via Weapons*). The Outfit question has the pane to itself. A template name
+    of dots only can't be saved. Questions keep their text beside the answers on cards too.
+  - A rail match through a wider route reads *Potions via Alchemy* on its own line. *Clear categories* counts covered
+    routes. The set picker's *Every set* row is now an *Include unowned sets* switch, and a piece match names its
+    piece. A Never rule under a wider Always rule says *Always wins*. Keep rules' scope reads *Rules from*. A sell
+    chest's role reads *Sell chest* and its action *Sell 14 items*. World folds the icon options. A bookshelf folds
+    many titles. Held counts include the plugin's *+N*. A card keeps its top as its content changes. A focused
+    segment no longer looks chosen.
+  - The Never picker can't save a rule an Always rule overrides (*Daggers · Always kept here*). Save as template
+    moved to Templates. Change master reads *Replace Chest as master*. Icon options open as their own pane. Clearing
+    a search keeps the container being edited, and a card lifted by a search picker goes back down when it closes.
+    Master and Remove count covered routes. Retrieve's search shows *Arrows 240* for ammo, without empty slots or
+    repeated dots. Inherited rules leave out the home's own. Fill here hides during a display search. A bookshelf's
+    open list reads *4 of 7 titles*, and Esc no longer stops at it when it is hidden.
+  - Save as template opens on a home without templates. Icon options hide the tabs and the section rail. The Never
+    picker shows a group Always keeps as one row. Keep rules' scope reads *Apply rules from*. Steppers are named
+    (*Decrease range*). Where the setup came from is in Templates, and only with a source. A card's place follows
+    the screen height. Retrieve opens one group at a time. A one-task card and Restore backup's dates keep a reading
+    width. Manage home fits beside Open and Rename on a narrow card.
+  - The setup card leads with *Restore last setup* when there is one. The template in use can be reapplied over
+    the home's changes. Wears folds while categories are picked. Change master keeps a reading width. Reset asks
+    "Current setup backed up first". The set picker keeps Back, search and its switch in a short manager. A double
+    click puts a card back both ways, and sizing it keeps its resting place. A set search doesn't repeat the query.
+    A keyboard-focused category group shows → (or ←) for opening it.
+  - A category search can't uncheck a whole group through a narrower match (*Bows, Crossbows · via Weapons*).
+    Unchecking Everything clears its search. Template questions say *Replaces your changes*. The chosen set lists
+    first. Every template in Other ways is named. Retrieve's search for a group's name is that group's row. A chip's ×
+    is a bigger target. Inherited rules leave out what the home overrides and stay folded under Every home. A click
+    on a window's head moves nothing, and moving the manager keeps its height. An open Wears list says *4 of 6
+    pieces*.
+  - Retrieve's search for "ammo" lists Arrows again, and "All books" or "All items" find those rows. A chosen category
+    group opens to *Only* rows that narrow it in one step, and opening a group folds the others. A display without
+    categories says *Any weapon*, *Any armor* or *Any book*. Number keys skip a digit used as the Dova Stash hotkey.
+    The template question names the template once. Search results line up with the field. An opened Home section
+    scrolls into view in a short manager, and the Home sections stay within 40rem. The chosen armor set is underlined.
+  - A covered category search leads on: *Only Daggers · replaces Weapons*, or the group's Only rows. Keep-rule
+    pickers open one group at a time, and an exact name's status leads. Removing a home's own keep rules is its own
+    verb, not the Every home choice. Retrieve's "all b" lists whole groups. A quick second click where Other ways
+    was clicked takes nothing. Settings opened on its own is just Settings. The Displays search finds "Weapon Rack 2"
+    and says why a display can't fill. Back from the manager lands on Manage home. A menu key bound as the hotkey
+    keeps its menu job while a card is open. Reset says what it removes; the sell question reads *Auto-sell after
+    6 h*. Everything has no colour dot, and the rail calls it Everything.
+  - Covered category matches narrow inside the search (*Only Bows · replaces Weapons*), and a narrowing that would
+    clear other saved routes asks first. Holds and Wears open as their own view. The keep scope with a home's own
+    rules is one switch, *Also apply every home's rules*, and a hidden Inherited rules fold no longer catches Esc.
+    *In use* shows only where there's no Reapply. Settings on its own is headed Settings. Retrieve's "all" lists the
+    whole groups. A display auto-fill leaves out says *Home auto-fill off*.
+  - Narrowing a category never asks: it replaces the group, and a category saved inside it on its own stays. Keep
+    rules are one switch, *Also apply every home's rules*, over the home's own Always, Never and Quotas lines;
+    *Remove this home's rules* and the three-way scope are gone.
+  - A search matching a chosen group by name ("armor") lists each covered match as its own Only row, not as
+    *Includes* on the group's checkbox. A footer verb with a long name wraps instead of running over Manage home. The
+    open Retrieve trigger stays frameless under the pointer, and after a click.
+  - Leaving a mannequin's set for Outfit or By category asks first, naming the set. Retrieve's "all arrows" finds
+    Arrows. A long set name breaks between words on the dressing-mode control. A card title shows the whole name,
+    wrapping as it needs, at any width. Accepting a mannequin's category question keeps focus on that category, and a
+    key pressed right after clicking a key binding is never missed.
+- Category trees (Add category, Retrieve, keep rules) open folded: groups only, each opened by its chevron; a group
+  over a chosen category opens on its own and a search shows every match.
+- Making a container the master asks only when it would clear its categories or learned items, on one line under
+  the role control, which stays in place; becoming a sell chest asks there too.
+- A category suggestion is no longer a row on the container card or a line in the manager's list: it is asked
+  once, when the container closes.
+- Only what does something now shows: Settings leaves out (instead of greying) the QuickLoot options without
+  QuickLoot IE, the icon range and size with icons off, the suggestion count with learning off and gear for crafting
+  with crafting off; the learn undo window is gone from the page. The Home tab folds Save as template, the backups
+  and Reset into one *Save, restore, reset* row, open on its own when the setup file is broken.
+
+- In-game menus on Prisma UI (`docs/PRISMA-UI.md`): the hotkey opens one card for what you look at (a container, the master, a display, a mannequin, a new area), with its state as controls and no explanatory text, and *Home ▸* opens a manager of the whole home. `iMode = 4` picks it; *Auto* (0) prefers it when Prisma UI is installed (not in VR). Needs Prisma UI 1.5.1; without it the UIExtensions lists and message boxes stay.
+- The Prisma manager has every setting: a Settings tab (hotkeys bound by pressing a key or button, sorting, learning, crafting, selling, QuickLoot, world icons, keep rules for every home, log level, reset) and a Home tab (templates, save as template, areas, this home's keep rules, sales, backups, reset). Outside a home the hotkey opens Settings. Windows fade in and out under the Dova Stash logo.
+- Prisma windows move and resize: drag a card, the manager or a question by its head, size it by the corner grip; each keeps its place across saves (`SKSE/DovaStash/PrismaLayout.json`), a double click on the head or Settings › Menus › Windows puts them back. Windows rise in, fade out, and switch with a short fade; toasts, questions and pickers ease in and out.
+- Prisma reaches the old panel's last features: categories at every depth (OCF's third level), Retrieve by subcategory, a broken setup's restore and reset, the "may not fit" question before a template, sell readouts and a sell chest's own Sell now, the setup's master and area name, save as template with author, version and learned items as bindings, keep quotas by category with typed entries and every home's rules shown, display filters, rescan, fill "as in Settings", the reasons Fill now or Redress can't run, owned or every armor set searched by plugin and piece, key clashes, numpad, arrow, modifier and mouse hotkeys, the crafting hints, diagnostics and the template catalogue.
+- `tools/prisma-preview/index.html` runs the page in a browser on mock data, every card state in its fixture bar.
+- Test harness: checks `prismaCard` (the card the hotkey opened: kind, ref, fields) and `prismaQuestion`, steps `prismaSend`, `prismaAnswer` and `prismaClose`; a plan's `requires` takes an SKSE DLL (`PrismaUI.dll`); plan 26 (Prisma cards) runs in the profile `Dova Stash AutoTest - prisma` (`tests/ingame/profile/extra-mods-prisma.txt`). Fixed: after switching from Prisma UI to another `iMode`, questions (sell, suggestions) still went to the closed page instead of a message box.
+
 ### Development
 
 - Dova Stash Editor: preset `editor`; decided (EDITOR.md, Decisions): objects are picked on the 2D floor plan and in a Creation Kit style 3D view, and the whole load order loads by default (toggle: home plugin + masters only). `docs/EDITOR-UX.md` specifies the one-workspace UI; EDITOR.md §2 and §9, the user guide's text, BUILDING.md and the editor checklist (TESTING.md §8) describe it.

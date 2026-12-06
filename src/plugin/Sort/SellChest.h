@@ -17,6 +17,7 @@ namespace dova::sort::selling
 		std::string                what;   // "Iron Dagger x5, Tankard x3 +4 more"
 		std::string                stays;  // "3 stay: 2 stolen, 1 quest item" ("" when nothing stays)
 		std::vector<core::FormRef> chests;  // the sell chests it covers (reachable from here)
+		std::vector<std::int32_t>  chestItems;  // what goes from each of `chests`, in the same order
 
 		[[nodiscard]] bool Empty() const noexcept { return items <= 0; }
 	};

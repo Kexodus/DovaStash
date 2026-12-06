@@ -209,11 +209,11 @@ namespace dova::ui::panel
 
 				ImGui::SeparatorText(text::kSetMenusHeader);
 				{
-					// iMode 3 (legacy "always UIExtensions") behaves like 0 (Auto): show 3 clean choices.
-					static constexpr std::array kModes{ text::kSetModeAuto, text::kSetModeMessageBoxes, text::kSetModePanel };
-					std::int32_t                displayMode = v.ui.mode == 3 ? 0 : v.ui.mode;
+					// iMode 3 (legacy "always UIExtensions") behaves like 0 (Auto); iMode 4 (Prisma UI) is the 4th choice.
+					static constexpr std::array kModes{ text::kSetModeAuto, text::kSetModeMessageBoxes, text::kSetModePanel, text::kSetModePrisma };
+					std::int32_t                displayMode = v.ui.mode == 3 ? 0 : v.ui.mode == 4 ? 3 : v.ui.mode;
 					if (IndexCombo(text::kSetMode, displayMode, kModes)) {
-						v.ui.mode = displayMode;
+						v.ui.mode = displayMode == 3 ? 4 : displayMode;
 						apply = true;
 					}
 					Help(text::kSetModeTip, "[UI] iMode");

@@ -952,7 +952,7 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
 8. **Panel.** Containers tab: the sell chest is tagged *[Sell]*, its page says what it is, *Stop selling from it*
    turns it off (HUD), *Make sell chest...* asks inline. Actions tab: *Sales this session* lists each sale (game
    time, chest, items, gold, *(bought back)*); each opens to its items.
-9. **Timed selling.** Settings → *Sell by itself after* = 1 h. Put 3 tankards in the sell chest, close it.
+9. **Timed selling.** Settings → *Auto-sell delay* = 1 h. Put 3 tankards in the sell chest, close it.
    **Expected:** nothing sold yet (log at debug: `timed selling (a container closed): 1 kinds of item seen since
    day ...`). Wait 1 hour in the home (T): HUD *Dova Stash: sold 3 items for N gold*; the log says `(timed)`.
    Put 2 more in, wait 30 minutes: nothing; wait another hour: they go. Leave the home for a day and come back:
@@ -1616,7 +1616,10 @@ one is chosen and applied, and plans 41-46 and 51-57 use the shipped `Templates/
 the `-look` placement entries are manual). Shipped-template checks do not pin a version (`/basedOn` contains `"<source>@"`, template log
 lines use a version regex). A plan for a
 mod's version of a home names it: `"requires": ["WynterBreezehomeRedux.esp"]` makes its tests `skip` (*needs X*) in a
-load order without it, and `install.ps1` does not install it when the profile's `plugins.txt` does not enable it. A
+load order without it, and `install.ps1` does not install it when the profile's `plugins.txt` does not enable it. An
+SKSE DLL counts too: plan 26 (`26_PrismaCards`, the Prisma UI cards) requires `PrismaUI.dll`, which an enabled mod of
+the profile must have in `SKSE\Plugins`; it runs in its own profile, `Dova Stash AutoTest - prisma`
+(`tests/ingame/profile/extra-mods-prisma.txt`), since plan 17's `iMode = 0` picks Prisma UI wherever it is installed. A
 plan:
 
 ```json
@@ -1658,6 +1661,7 @@ plan:
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
 | `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write), `clearContainer` | the plan's own home |
 | `console`, `snapshot`, `wait`, `waitIdle` | |
+| `prismaSend` (`message`: handled as if the Prisma UI page sent it, e.g. `{"t": "act", "a": "sellNow"}`; an `act` without `cell` gets the player's home), `prismaAnswer` (`button`: the pending question's button, as a click), `prismaClose` (Esc on the page: it closes, a pending question is dismissed) | the Prisma UI page (`iMode = 4`, plan 26) |
 
 | Checks (`check`; `within`: seconds to wait for it) | |
 |---|---|
@@ -1667,6 +1671,8 @@ plan:
 | `layout`, `templateFile`, `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`), `layoutFile`, `files` | files |
 | `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
 | `menuEntries` (`contains` / `lacks` / `eq` / `order`: these entries in this order, others between allowed; `includes`: substrings that must appear in the entries, in this order; `body` / `bodyLacks`: the message box's text contains it / does not) | the open UIExtensions list, or the last message box's buttons |
+| `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
+| `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |
 | `displayHolds` (`ref`, or `refs`: an array, one of them holds the item, none with `holds: false`; `item`, `holds`) | what a display holds: a mannequin, case or bookshelf by its inventory, a rack by the loose reference in its trigger, an item plaque by its script's placed flag (the script keeps the item in no inventory: `conserved` counts a plaque made for one item that shows it, not one made for a list) |
 | `home`, `bestTemplate` (`source`: null = no template offered), `menu`, `quote`, `crafting`, `hookedCount`, `hooks` | state |

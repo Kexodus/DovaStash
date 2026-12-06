@@ -47,6 +47,7 @@ namespace dova::ui::panel
 		std::string              refText;   // "Skyrim.esm|0x000AAAAA"
 		std::string              label;     // binding label, else the game name
 		std::string              gameName;  // reference display name ("" if not loaded)
+		std::string              originalName;  // the name without our rename (the base object's), "" if not loaded
 		std::string              note;      // the binding's note (why a template ignores it...)
 		std::vector<std::string> patterns;  // bound category patterns
 		std::string              patternsText;  // display names, comma separated
@@ -145,6 +146,7 @@ namespace dova::ui::panel
 		std::int64_t gold{ 0 };
 		std::string  what;
 		std::string  stays;
+		std::vector<std::pair<std::string, std::int32_t>> byChest;  // what goes from each reachable sell chest (ref text)
 		std::optional<std::pair<std::int32_t, std::int64_t>> buyBack;  // items, gold
 		std::string  buyBackWhat;
 		std::vector<SaleRow> log;  // newest first

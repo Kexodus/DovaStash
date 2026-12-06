@@ -19,6 +19,7 @@
 #include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/KeyCapture.h"
 #include "UI/Panel/PanelModel.h"
+#include "UI/Prisma/PrismaHost.h"
 #include "UI/UIExtensions.h"
 
 #include <fstream>
@@ -860,6 +861,88 @@ namespace dova::autotest
 					}
 					r.ok = !entries.empty() && problems.empty();
 					r.detail = entries.empty() ? "no hotkey menu is up" : std::format("{} ({}: {})", problems, source, shown);
+					return r;
+				});
+			}
+			if (a_kind == "prismaCard") {
+				// The card the Prisma UI page was last told to open (Host::Open's context): "kind" (home, container, setup,
+				// partOf, area, settings, display, mannequin), "ref" (a form ref, or null: the card names no reference),
+				// "name" (its name contains it), "fields" (each key of the context equals this value: {"mayNotFit": false})
+				// and "open" (true by default: the page has the input now; false: it is closed).
+				return Check(s, c, [s]() {
+					auto&       host = ui::prisma::Host::Get();
+					const auto& ctx = host.LastOpened();
+					CheckRecord r{ false, std::format("Prisma card {}", s.value("kind", "(any)"s)), {} };
+					if (!host.Ready()) {
+						r.detail = "the Prisma UI view is not there (iMode, Prisma UI installed?)";
+						return r;
+					}
+					std::string problems;
+					auto        problem = [&problems](std::string a_text) { problems += std::format("{}{}", problems.empty() ? "" : "; ", a_text); };
+					if (!ctx.is_object()) {
+						problem("no card opened yet");
+					} else {
+						if (s.contains("kind") && ctx.value("kind", ""s) != s["kind"].get<std::string>()) {
+							problem(std::format("kind is \"{}\"", ctx.value("kind", ""s)));
+						}
+						if (s.contains("ref")) {
+							const auto want = Ref(s["ref"]);
+							const auto got = ctx.contains("ref") ? Ref(ctx["ref"]) : std::nullopt;
+							r.what += std::format(" ref {}", want ? want->ToString() : "none"s);
+							if (want != got) {
+								problem(std::format("ref is {}", got ? got->ToString() : "none"s));
+							}
+						}
+						if (s.contains("name")) {
+							const auto want = s["name"].get<std::string>();
+							r.what += std::format(" name \"{}\"", want);
+							if (ctx.value("name", ""s).find(want) == std::string::npos) {
+								problem(std::format("name is \"{}\"", ctx.value("name", ""s)));
+							}
+						}
+						for (const auto& [key, value] : s.value("fields", Json::object()).items()) {
+							r.what += std::format(" {}={}", key, value.dump());
+							if (!ctx.contains(key) || ctx[key] != value) {
+								problem(std::format("{} is {}", key, ctx.contains(key) ? ctx[key].dump() : "absent"s));
+							}
+						}
+					}
+					const bool wantOpen = s.value("open", true);
+					if (host.IsOpen() != wantOpen) {
+						problem(wantOpen ? "the page is closed" : "the page is open");
+					}
+					r.ok = problems.empty();
+					auto shown = ctx.is_object() ? ctx.dump(-1, ' ', false, Json::error_handler_t::replace) : "nothing"s;
+					if (shown.size() > 400) {
+						shown = shown.substr(0, 400) + "...";
+					}
+					r.detail = r.ok ? shown : std::format("{} (opened: {})", problems, shown);
+					return r;
+				});
+			}
+			if (a_kind == "prismaQuestion") {
+				// The question the Prisma UI page was last asked (Host::Ask: sell, buy back, suggestions, Replace ...?):
+				// "contains" (its text contains it), "buttons" (exactly these buttons), "pending" (true by default: not
+				// answered yet; false: answered or dismissed).
+				return Check(s, c, [s]() {
+					const auto  q = ui::prisma::Host::Get().LastQuestion();
+					CheckRecord r{ false, std::format("Prisma question{}", s.contains("contains") ? " \"" + s["contains"].get<std::string>() + "\"" : ""s), {} };
+					std::string problems;
+					auto        problem = [&problems](std::string a_text) { problems += std::format("{}{}", problems.empty() ? "" : "; ", a_text); };
+					if (q.id == 0) {
+						problem("no question asked yet");
+					}
+					if (s.contains("contains") && q.text.find(s["contains"].get<std::string>()) == std::string::npos) {
+						problem("text differs");
+					}
+					if (s.contains("buttons") && s["buttons"].get<std::vector<std::string>>() != q.buttons) {
+						problem(std::format("buttons are not {}", s["buttons"].dump()));
+					}
+					if (q.pending != s.value("pending", true)) {
+						problem(q.pending ? "still pending" : "already answered");
+					}
+					r.ok = problems.empty();
+					r.detail = std::format("{}{}\"{}\" {}", problems, problems.empty() ? "" : ": ", q.text, Json(q.buttons).dump());
 					return r;
 				});
 			}
@@ -2223,6 +2306,42 @@ namespace dova::autotest
 					},
 						c, false);
 				});
+			}
+			if (a_kind == "prismaSend") {
+				// "message": handled as if the Prisma UI page sent it (Host::Handle), e.g. {"t": "act", "a": "sellNow"}.
+				// An "act" without "cell" gets the player's home.
+				auto message = s.value("message", Json::object());
+				if (!message.is_object() || !message.contains("t")) {
+					AbortTest(c, "prismaSend", "\"message\" is not a page message ({\"t\": ...})");
+					return std::nullopt;
+				}
+				if (message["t"] == "act" && !message.contains("cell")) {
+					const auto cell = cellId();
+					if (!cell) {
+						return std::nullopt;
+					}
+					message["cell"] = *cell;
+				}
+				logger::info("AutoTest: Prisma UI page sends {}", message.dump());
+				ui::prisma::Host::Get().Inject(message);
+				return std::nullopt;
+			}
+			if (a_kind == "prismaAnswer") {
+				// The pending Prisma question answered with "button" (its index), as a click on the page does.
+				const auto q = ui::prisma::Host::Get().LastQuestion();
+				if (!q.pending) {
+					AbortTest(c, "prismaAnswer", "no Prisma question is pending");
+					return std::nullopt;
+				}
+				const auto button = s.value("button", 0);
+				logger::info("AutoTest: answering the Prisma question \"{}\" with button {}", q.text, button);
+				ui::prisma::Host::Get().Inject({ { "t", "answer" }, { "id", q.id }, { "button", static_cast<std::uint64_t>(std::max(button, 0)) }, { "close", q.alone } });
+				return std::nullopt;
+			}
+			if (a_kind == "prismaClose") {
+				// Esc on the Prisma UI page: it closes; a pending question is dismissed (its last button).
+				ui::prisma::Host::Get().Dismiss();
+				return std::nullopt;
 			}
 			if (a_kind == "answerMessageBox") {
 				const auto text = MessageBoxText();

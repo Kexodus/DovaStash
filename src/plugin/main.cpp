@@ -21,6 +21,7 @@
 #include "Sort/SellChest.h"
 #include "UI/MenuFramework.h"
 #include "UI/Overlay.h"
+#include "UI/Prisma/PrismaHost.h"
 #include "UI/UIExtensions.h"
 
 #include <DovaStash/Version.h>
@@ -79,6 +80,7 @@ namespace
 			dova::autotest::OnDataLoaded();  // a test run only (AutoTest/AutoTest.h); else nothing
 			break;
 		case SKSE::MessagingInterface::kPreLoadGame:
+			dova::ui::prisma::Host::Get().Close();
 			dova::sort::crafting::Reset("loading a game");
 			dova::sort::selling::Reset("loading a game");
 			dova::display::Reset("loading a game");
@@ -87,6 +89,7 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kNewGame:
 			logger::info("kNewGame");
+			dova::ui::prisma::Host::Get().Close();
 			dova::sort::crafting::Reset("new game");
 			dova::sort::selling::Reset("new game");
 			dova::display::Reset("new game");
