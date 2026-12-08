@@ -17,7 +17,9 @@
 #include <array>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 
 namespace dova::ui::prisma
@@ -238,78 +240,139 @@ namespace dova::ui::prisma
 			return out;
 		}
 
-		// Verbs on the page that the game also has, and the Game Setting holding the game's word for each. An
-		// interaction-icon mod (Oblivion Interaction Icons) rewrites these into a font tag around one glyph; the page
-		// then shows that glyph before its own word. Verbs with no game counterpart (Deposit, Sort all) stay words.
+		// fontconfig.txt and every font its fontlibs hold: read once a session, for the theme's font and for icon glyphs.
+		struct FontLibrary
+		{
+			bool                           loaded{ false };
+			std::string                    path;  // the fontconfig read, "" when there is none
+			core::FontConfig               cfg;
+			std::vector<core::SwfFontData> fonts;
+		};
+
+		// Guards Fonts() and Glyphs(). Taken after the theme cache's lock, never before it.
+		std::mutex& FontLock()
+		{
+			static std::mutex lock;
+			return lock;
+		}
+
+		const FontLibrary& Fonts()
+		{
+			static FontLibrary library;
+			if (!library.loaded) {
+				library.loaded = true;
+				for (const auto& candidate : FontConfigCandidates()) {
+					if (auto text = ReadResourceText(candidate); text && !text->empty()) {
+						library.cfg = core::ParseFontConfig(*text);
+						library.path = candidate;
+						break;
+					}
+				}
+				for (const auto& lib : library.cfg.fontLibs) {
+					if (const auto body = LoadSwfBody(lib)) {
+						auto parsed = core::ParseSwfFonts(*body);
+						for (auto& f : parsed) {
+							library.fonts.push_back(std::move(f));
+						}
+					}
+				}
+			}
+			return library;
+		}
+
+		// Icon glyphs as SVG paths, by key ("<face>|<codepoint>"): null when the font or the glyph is missing. `sent`:
+		// the keys the page already has.
+		struct GlyphRegistry
+		{
+			std::map<std::string, nlohmann::json> paths;
+			std::set<std::string>                 sent;
+		};
+
+		GlyphRegistry& Glyphs()
+		{
+			static GlyphRegistry registry;
+			return registry;
+		}
+
+		// The key of an icon's glyph, its path made once: the silhouette (the holes cut into an icon drawn for a large
+		// prompt turn to noise at button size), cropped to its outline so the page sizes and centres it exactly, which a
+		// glyph drawn as text (a full-em advance, sat on the baseline) does not allow. Call with FontLock held.
+		std::optional<std::string> RegisterGlyph(const core::FontTagIcon& a_icon)
+		{
+			auto       key = std::format("{}|{}", core::ToLower(a_icon.face), a_icon.codepoint);
+			auto&      registry = Glyphs();
+			const auto it = registry.paths.find(key);
+			if (it != registry.paths.end()) {
+				return it->second.is_null() ? std::nullopt : std::optional(key);
+			}
+
+			const auto&       library = Fonts();
+			core::FontMapping mapping;
+			if (const auto* mapped = library.cfg.FindMapping(a_icon.face)) {
+				mapping = *mapped;
+			} else {
+				mapping.fontName = a_icon.face;
+			}
+			nlohmann::json path = nullptr;
+			if (const auto* source = core::MatchSwfFont(library.fonts, mapping)) {
+				const auto glyph = std::ranges::find_if(source->glyphs, [&](const core::SwfGlyph& a_glyph) { return a_glyph.codepoint == a_icon.codepoint; });
+				if (glyph != source->glyphs.end()) {
+					if (auto svg = core::GlyphSvgPath(*glyph, true)) {
+						path = { { "d", std::move(svg->d) }, { "w", svg->width }, { "h", svg->height } };
+					}
+				}
+				if (path.is_null()) {
+					logger::info("Prisma UI icons: glyph {} '{}' is not in font '{}'; that verb stays a word", a_icon.codepoint, a_icon.glyph, source->name);
+				} else {
+					logger::debug("Prisma UI icons: glyph {} '{}' from font '{}'", a_icon.codepoint, a_icon.glyph, source->name);
+				}
+			} else {
+				logger::info("Prisma UI icons: font '{}' is not in the fontlibs; its verbs stay words", a_icon.face);
+			}
+			const bool found = !path.is_null();
+			registry.paths.emplace(key, std::move(path));
+			return found ? std::optional(std::move(key)) : std::nullopt;
+		}
+
+		// The verb Game Settings the page shares: Retrieve takes from the stash as the container menu's Take All does. An
+		// interaction-icon mod (Oblivion Interaction Icons) rewrites it into a font tag around one glyph. The verbs that
+		// activate a thing (Open, Dress by hand, Take down) take that thing's own prompt instead (PromptIconOf).
 		struct VerbSetting
 		{
 			const char* verb;
 			const char* setting;
 		};
-		constexpr std::array<VerbSetting, 4> kVerbSettings{ {
-			{ "open", "sOpen" },
+		constexpr std::array<VerbSetting, 1> kVerbSettings{ {
 			{ "takeAll", "sTakeAll" },
-			{ "take", "sTake" },
-			{ "activate", "sActivate" },
 		} };
 
-		// `{ "icons": { verb: { "d", "w", "h", "color" } } }` (an SVG path in a w x h box), or empty when no verb string
-		// is an icon or the icon font cannot be found in the fontlibs.
-		nlohmann::json BuildVerbIcons(const core::FontConfig& a_cfg, const std::vector<core::SwfFontData>& a_fonts)
+		// `{ "icons": { verb: { "key", "color" } } }` (the glyph's path goes to the page with TakeNewGlyphs), or empty
+		// when no verb string is an icon or its font lacks it.
+		nlohmann::json BuildVerbIcons()
 		{
 			auto* settings = RE::GameSettingCollection::GetSingleton();
 			if (!settings) {
 				return {};
 			}
-			std::vector<std::pair<const char*, core::FontTagIcon>> found;
+			nlohmann::json   icons = nlohmann::json::object();
+			std::scoped_lock guard(FontLock());
 			for (const auto& [verb, name] : kVerbSettings) {
 				const auto* setting = settings->GetSetting(name);
 				if (!setting || setting->GetType() != RE::Setting::Type::kString) {
 					continue;
 				}
 				const char* text = setting->GetString();
-				if (auto icon = text ? core::ParseFontTagIcon(text) : std::nullopt) {
-					found.emplace_back(verb, std::move(*icon));
-				}
-			}
-			if (found.empty()) {
-				return {};
-			}
-
-			// One icon font: the face of the first icon (an interaction-icon mod uses one font throughout).
-			const auto& face = found.front().second.face;
-			core::FontMapping mapping;
-			if (const auto* mapped = a_cfg.FindMapping(face)) {
-				mapping = *mapped;
-			} else {
-				mapping.fontName = face;
-			}
-			const auto* source = core::MatchSwfFont(a_fonts, mapping);
-			if (!source) {
-				logger::info("Prisma UI theme: verb icons use font '{}', not found in the fontlibs; verbs stay words", face);
-				return {};
-			}
-
-			// Each glyph ships as an SVG path cropped to its outline: the page sizes and centres it exactly, which a
-			// glyph drawn as text (a full-em advance, sat on the baseline) does not allow. Its silhouette only: the
-			// detail cut into an icon made for a large prompt turns to noise at button size.
-			nlohmann::json icons = nlohmann::json::object();
-			for (const auto& [verb, icon] : found) {
-				if (!core::IEquals(icon.face, face)) {
+				const auto  icon = text ? core::ParseFontTagIcon(text) : std::nullopt;
+				if (!icon) {
 					continue;
 				}
-				const auto glyph = std::ranges::find_if(source->glyphs, [&](const core::SwfGlyph& a_glyph) { return a_glyph.codepoint == icon.codepoint; });
-				if (glyph == source->glyphs.end()) {
-					continue;
-				}
-				if (auto path = core::GlyphSvgPath(*glyph, true)) {
-					icons[verb] = { { "d", std::move(path->d) }, { "w", path->width }, { "h", path->height }, { "color", icon.color } };
+				if (auto key = RegisterGlyph(*icon)) {
+					icons[verb] = { { "key", std::move(*key) }, { "color", icon->color } };
 				}
 			}
 			if (icons.empty()) {
 				return {};
 			}
-			logger::info("Prisma UI theme: {} verb icon(s) from font '{}'", icons.size(), source->name);
 			return { { "icons", std::move(icons) } };
 		}
 
@@ -389,71 +452,86 @@ namespace dova::ui::prisma
 			}
 
 			// ---- 2. Primary UI font from fontconfig.txt -> fontlib SWF -> static TTF --------------------------
-			std::optional<std::string> fontConfigText;
-			std::string                fontConfigPath;
-			for (const auto& candidate : FontConfigCandidates()) {
-				if (auto text = ReadResourceText(candidate); text && !text->empty()) {
-					fontConfigText = std::move(text);
-					fontConfigPath = candidate;
-					break;
-				}
-			}
-			if (!fontConfigText) {
-				logger::info("Prisma UI theme: Interface/fontconfig.txt not found; keeping bundled Jost");
-				return data;
-			}
+			{
+				std::scoped_lock guard(FontLock());
+				const auto&      library = Fonts();
+				if (library.path.empty()) {
+					logger::info("Prisma UI theme: Interface/fontconfig.txt not found; keeping bundled Jost");
+				} else if (const auto resolved = core::ResolvePrimaryFonts(library.cfg); resolved.regular) {
+					if (const auto* regSrc = core::MatchSwfFont(library.fonts, *resolved.regular)) {
+						if (const auto compiledReg = core::BuildTrueTypeFont(*regSrc, "DovaSkin", 400)) {
+							nlohmann::json fontJson{
+								{ "name", compiledReg->sourceName },
+								{ "scale", compiledReg->recommendedScale },
+								{ "regular", core::Base64Encode(compiledReg->ttf) },
+							};
 
-			const auto                     cfg = core::ParseFontConfig(*fontConfigText);
-			std::vector<core::SwfFontData> allFonts;
-			for (const auto& lib : cfg.fontLibs) {
-				if (const auto body = LoadSwfBody(lib)) {
-					auto parsed = core::ParseSwfFonts(*body);
-					for (auto& f : parsed) {
-						allFonts.push_back(std::move(f));
-					}
-				}
-			}
-
-			const auto resolved = core::ResolvePrimaryFonts(cfg);
-			if (resolved.regular) {
-				if (const auto* regSrc = core::MatchSwfFont(allFonts, *resolved.regular)) {
-					if (const auto compiledReg = core::BuildTrueTypeFont(*regSrc, "DovaSkin", 400)) {
-						nlohmann::json fontJson{
-							{ "name", compiledReg->sourceName },
-							{ "scale", compiledReg->recommendedScale },
-							{ "regular", core::Base64Encode(compiledReg->ttf) },
-						};
-
-						std::string mediumNote;
-						if (resolved.mediumDistinct && resolved.medium) {
-							if (const auto* medSrc = core::MatchSwfFont(allFonts, *resolved.medium)) {
-								if (const auto compiledMed = core::BuildTrueTypeFont(*medSrc, "DovaSkin", 500)) {
-									fontJson["medium"] = core::Base64Encode(compiledMed->ttf);
-									mediumNote = std::format(" + '{}' ({} glyphs)", compiledMed->sourceName, compiledMed->glyphCount);
+							std::string mediumNote;
+							if (resolved.mediumDistinct && resolved.medium) {
+								if (const auto* medSrc = core::MatchSwfFont(library.fonts, *resolved.medium)) {
+									if (const auto compiledMed = core::BuildTrueTypeFont(*medSrc, "DovaSkin", 500)) {
+										fontJson["medium"] = core::Base64Encode(compiledMed->ttf);
+										mediumNote = std::format(" + '{}' ({} glyphs)", compiledMed->sourceName, compiledMed->glyphCount);
+									}
 								}
 							}
-						}
 
-						data["font"] = std::move(fontJson);
-						logger::info("Prisma UI theme: extracted font '{}' ({} glyphs, scale {:.2f}){} from {}", compiledReg->sourceName,
-							compiledReg->glyphCount, compiledReg->recommendedScale, mediumNote, fontConfigPath);
+							data["font"] = std::move(fontJson);
+							logger::info("Prisma UI theme: extracted font '{}' ({} glyphs, scale {:.2f}){} from {}", compiledReg->sourceName,
+								compiledReg->glyphCount, compiledReg->recommendedScale, mediumNote, library.path);
+						} else {
+							logger::info("Prisma UI theme: matched font '{}' in {} lacks Latin coverage; keeping bundled Jost",
+								regSrc->name, library.path);
+						}
 					} else {
-						logger::info("Prisma UI theme: matched font '{}' in {} lacks Latin coverage; keeping bundled Jost",
-							regSrc->name, fontConfigPath);
+						logger::info("Prisma UI theme: font '{}' from {} not found in fontlibs; keeping bundled Jost",
+							resolved.regular->fontName, library.path);
 					}
-				} else {
-					logger::info("Prisma UI theme: font '{}' from {} not found in fontlibs; keeping bundled Jost",
-						resolved.regular->fontName, fontConfigPath);
 				}
 			}
 
 			// ---- 3. Verb icons from the game's own verb strings (PRISMA-UI §3.3) ------------------------------
-			if (auto verbs = BuildVerbIcons(cfg, allFonts); !verbs.empty()) {
+			if (auto verbs = BuildVerbIcons(); !verbs.empty()) {
 				data["verbs"] = std::move(verbs);
 			}
 
 			return data;
 		}
+	}
+
+	std::optional<PromptIcon> PromptIconOf(std::string_view a_prompt)
+	{
+		auto             icon = core::ParsePromptIcon(a_prompt);
+		std::scoped_lock guard(FontLock());
+		auto             key = icon ? RegisterGlyph(*icon) : std::nullopt;
+		// Each distinct prompt once, so a session log shows what the game's activate text looks like.
+		static std::set<std::string> logged;
+		if (logged.size() < 256 && logged.emplace(a_prompt).second) {
+			logger::debug("Prisma: activate prompt \"{}\" -> {}", a_prompt, key ? *key : std::string("no icon"));
+		}
+		if (!key) {
+			return std::nullopt;
+		}
+		return PromptIcon{ std::move(*key), icon->color };
+	}
+
+	nlohmann::json TakeNewGlyphs()
+	{
+		std::scoped_lock guard(FontLock());
+		auto&            registry = Glyphs();
+		nlohmann::json   out = nlohmann::json::object();
+		for (const auto& [key, path] : registry.paths) {
+			if (!path.is_null() && registry.sent.insert(key).second) {
+				out[key] = path;
+			}
+		}
+		return out;
+	}
+
+	void ResendGlyphs()
+	{
+		std::scoped_lock guard(FontLock());
+		Glyphs().sent.clear();
 	}
 
 	nlohmann::json ThemePayload(bool a_enabled)

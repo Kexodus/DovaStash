@@ -298,6 +298,7 @@ namespace dova::ui::panel
 			auto* ref = game::LookupRef(a_ref);
 			row.gameName = ref ? game::RefName(ref) : std::string{};
 			row.originalName = ref ? game::BaseName(ref) : std::string{};
+			row.activateText = ref ? game::ActivateText(ref) : std::string{};
 			row.label = a_binding && !a_binding->label.empty() ? a_binding->label : !row.gameName.empty() ? row.gameName : row.refText;
 			if (a_binding) {
 				row.patterns = a_binding->categories;

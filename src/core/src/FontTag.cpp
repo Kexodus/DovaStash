@@ -165,6 +165,38 @@ namespace dova::core
 		}
 	}
 
+	std::optional<FontTagIcon> ParsePromptIcon(std::string_view a_prompt)
+	{
+		auto line = a_prompt.substr(0, a_prompt.find('\n'));
+		for (std::size_t at = 0; at < line.size();) {
+			std::size_t open = std::string_view::npos;
+			for (std::size_t i = at; i + 5 <= line.size(); ++i) {
+				if (StartsWithI(line.substr(i), "<font") && (i + 5 == line.size() || IsSpace(line[i + 5]) || line[i + 5] == '>')) {
+					open = i;
+					break;
+				}
+			}
+			if (open == std::string_view::npos) {
+				return std::nullopt;
+			}
+			std::size_t close = std::string_view::npos;
+			for (std::size_t i = open; i + 7 <= line.size(); ++i) {
+				if (StartsWithI(line.substr(i), "</font>")) {
+					close = i + 7;
+					break;
+				}
+			}
+			if (close == std::string_view::npos) {
+				return std::nullopt;
+			}
+			if (auto icon = ParseFontTagIcon(line.substr(open, close - open))) {
+				return icon;
+			}
+			at = close;
+		}
+		return std::nullopt;
+	}
+
 	std::optional<FontTagIcon> ParseFontTagIcon(std::string_view a_text)
 	{
 		const auto text = Trim(a_text);

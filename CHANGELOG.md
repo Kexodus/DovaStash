@@ -50,8 +50,11 @@
   and every button with a key is framed.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
-- With an interaction-icon mod such as Oblivion Interaction Icons, *Open*, *Retrieve*, *Take down* and *Dress by hand*
-  carry the same icon the game shows for Open, Take All, Take and Activate, in its colour (with *Match game UI skin and font* on).
+- With an interaction-icon mod such as Oblivion Interaction Icons, a verb that acts on a thing carries the icon the
+  game shows when you look at that thing: *Open* on a chest shows the chest's icon, *Take down* and *Dress by hand* the
+  display's, and *Retrieve* the Take All icon, in the game's colour (with *Match game UI skin and font* on).
+- The home card's quick keys now run in reading order: 1 Deposit, 2 Sort all, 3 Restock, 4 Open master, 5 Sell, and
+  the card lays its verbs out in that order. Keys you rebound keep their binding.
 - Hover any setting, role or mode for a short explanation of what it does. Settings › About lists the author and
   credits.
 - Displays: the rail groups displays by kind (weapon racks, mannequins, item plaques, display cases, bookshelves) under

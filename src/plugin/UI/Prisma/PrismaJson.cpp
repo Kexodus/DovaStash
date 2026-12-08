@@ -5,6 +5,7 @@
 #include "UI/Overlay.h"
 #include "UI/Panel/EditorInfo.h"
 #include "UI/Panel/KeyCapture.h"
+#include "UI/Prisma/PrismaTheme.h"
 
 namespace dova::ui::prisma
 {
@@ -24,6 +25,15 @@ namespace dova::ui::prisma
 		{
 			if (!a_value.empty()) {
 				a_out[a_key] = a_value;
+			}
+		}
+
+		// The icon the game shows on the thing (its activate text, when an interaction-icon mod put one there): the page puts
+		// it on the verbs that activate it (Open, Dress by hand, Take down).
+		void PutAct(json& a_out, const std::string& a_activateText)
+		{
+			if (const auto icon = PromptIconOf(a_activateText)) {
+				a_out["act"] = { { "key", icon->key }, { "color", icon->color } };
 			}
 		}
 
@@ -48,6 +58,7 @@ namespace dova::ui::prisma
 			}
 			PutIf(c, "note", a_row.note);
 			PutIf(c, "learnedText", a_row.learnedText);
+			PutAct(c, a_row.activateText);
 			if (!a_row.learnedByCategory.empty()) {
 				c["learnedBy"] = a_row.learnedByCategory;
 			}
@@ -270,6 +281,7 @@ namespace dova::ui::prisma
 				r["marked"] = true;
 			}
 			PutIf(r, "takes", row.takesText);
+			PutAct(r, row.activateText);
 			if (!row.holdsNames.empty()) {
 				r["holdsNames"] = row.holdsNames;
 				if (std::ranges::any_of(row.holdsCategories, [](const std::string& c) { return !c.empty(); })) {

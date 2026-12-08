@@ -101,7 +101,7 @@ namespace dova
 		std::array<std::pair<const char*, std::int32_t*>, 5> QuickKeys(Settings::Input& a_input)
 		{
 			return { { { "iQuickDeposit", &a_input.quickDeposit }, { "iQuickSortAll", &a_input.quickSortAll },
-				{ "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickRestock", &a_input.quickRestock }, { "iQuickSell", &a_input.quickSell } } };
+				{ "iQuickRestock", &a_input.quickRestock }, { "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickSell", &a_input.quickSell } } };
 		}
 	}
 

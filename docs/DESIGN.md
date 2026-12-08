@@ -1998,9 +1998,9 @@ shows the Dova Stash logo (the word "Master" with `bQuickLootIcons` off).
 ### 11.1 Quick keys
 
 Verbs without a menu: hold the modifier (`[Input] iQuickModifier`; for Shift, Ctrl and Alt either side counts)
-and press a verb's key: `iQuickDeposit` 1, `iQuickSortAll` 2, `iQuickOpenMaster` 3, `iQuickRestock` 4,
+and press a verb's key: `iQuickDeposit` 1, `iQuickSortAll` 2, `iQuickRestock` 3, `iQuickOpenMaster` 4,
 `iQuickSell` 5 (scan codes; -1 unbinds one, a modifier of -1 turns them all off). The home card numbers its verbs
-with these keys, so a chord does what the card's same number does (a verb bound off the number row shows no number;
+with these keys and lays them out in that order, so a chord does what the card's same number does (a verb bound off the number row shows no number;
 Buy back and Retrieve have none). Keyboard keys and mouse
 buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modifier itself, is unbound on load
 (the first verb keeps a shared key; the Settings tab moves a key to the verb it was just pressed for).
@@ -2018,9 +2018,9 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
   bound to one of those letters keeps it.
 
 - **Where:** only in a set-up home, under the hotkey's conditions (no menu open, not paused, no text entry). The
-  verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Open master (the
-  area's own master where the player stands in an area that has one), Restock (*no
-  keep quota restocks here* without one), Sell (every reachable sell chest, asking first unless `[Selling]
+  verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Restock (*no
+  keep quota restocks here* without one), Open master (the
+  area's own master where the player stands in an area that has one), Sell (every reachable sell chest, asking first unless `[Selling]
   bConfirmSell` is off).
 - **The game never sees it there:** MenuControls' and PlayerControls' `ProcessEvent` are hooked (vtable), and
   the key's events are blanked (no value, no held time) from its press until its release, so Shift+1 does not also

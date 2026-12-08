@@ -157,6 +157,7 @@ namespace dova::ui::prisma
 		host._domReady = true;
 		host._iconsSent = false;
 		host._themeSentEnabled.reset();
+		ResendGlyphs();
 		host.Send(InitMessage());
 		host.PushTheme(true);
 		host.Flush();
@@ -237,6 +238,7 @@ namespace dova::ui::prisma
 			_domReady = true;
 			_iconsSent = false;
 			_themeSentEnabled.reset();
+			ResendGlyphs();
 			Send(InitMessage());
 			PushTheme(true);
 			PushAll();
@@ -255,6 +257,7 @@ namespace dova::ui::prisma
 		}
 		PushAll();
 		_lastOpen = a_context;
+		PushGlyphs();
 		Send({ { "t", "open" }, { "ctx", std::move(a_context) } });
 		if (!_open) {
 			_open = Focus(_view, a_pause);
@@ -347,7 +350,9 @@ namespace dova::ui::prisma
 			return;
 		}
 		_homeSerial = home->serial;
-		Send({ { "t", "home" }, { "data", HomeJson(*home) } });
+		auto data = HomeJson(*home);
+		PushGlyphs();
+		Send({ { "t", "home" }, { "data", std::move(data) } });
 	}
 
 	void Host::PushDisplays(bool a_force)
@@ -360,7 +365,9 @@ namespace dova::ui::prisma
 			return;
 		}
 		_displaysSerial = displays->serial;
-		Send({ { "t", "displays" }, { "data", DisplaysJson(*displays) } });
+		auto data = DisplaysJson(*displays);
+		PushGlyphs();
+		Send({ { "t", "displays" }, { "data", std::move(data) } });
 	}
 
 	void Host::PushSets(bool a_force)
@@ -397,7 +404,16 @@ namespace dova::ui::prisma
 			return;
 		}
 		_themeSentEnabled = enabled;
-		Send({ { "t", "theme" }, { "data", ThemePayload(enabled) } });
+		auto data = ThemePayload(enabled);
+		PushGlyphs();
+		Send({ { "t", "theme" }, { "data", std::move(data) } });
+	}
+
+	void Host::PushGlyphs()
+	{
+		if (auto glyphs = TakeNewGlyphs(); !glyphs.empty()) {
+			Send({ { "t", "glyphs" }, { "data", std::move(glyphs) } });
+		}
 	}
 
 	void Host::PushIcons()

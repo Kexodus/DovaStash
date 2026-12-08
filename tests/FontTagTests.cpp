@@ -93,3 +93,16 @@ TEST_CASE("A solid icon path keeps the shapes and drops the holes cut in them", 
 	CHECK(solid->width == 200);
 	CHECK(solid->height == 200);
 }
+
+TEST_CASE("A crosshair prompt's icon is the font tag in its verb", "[fonttag]")
+{
+	const auto icon = ParsePromptIcon("<font face='$Iconographia' color='#E5C7AA'>V</font>\nChest");
+	REQUIRE(icon);
+	CHECK(icon->glyph == "V");
+	CHECK(icon->color == "#E5C7AA");
+	CHECK(ParsePromptIcon(" <font face='$Iconographia' color='#E5C7AA'>B</font> <br> Locked Dwelling ")->glyph == "B");
+	CHECK(ParsePromptIcon("<font color='#FF0000'>Steal</font> <font face='Icons'>S</font>\nSword")->glyph == "S");
+	CHECK_FALSE(ParsePromptIcon("Search\nChest"));
+	CHECK_FALSE(ParsePromptIcon("Search\n<font face='Icons'>V</font>"));  // only the verb's line
+	CHECK_FALSE(ParsePromptIcon(""));
+}

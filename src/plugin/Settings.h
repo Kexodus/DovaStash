@@ -49,12 +49,12 @@ namespace dova
 			std::int32_t quickModifier{ kHotkeyModifier };
 			// Each verb's key (keyboard scan code or mouse 256-265), or kNoKey. While the modifier is held the key
 			// does only that: in a set-up home the game never sees it (Shift+1 does not also use favorite 1).
-			// The defaults match the home card's numbers (the card shows each verb's own key): 1 Deposit, 2 Sort all,
-			// 3 Open master, 4 Restock, 5 Sell.
+			// The defaults match the home card's numbers (the card shows each verb's own key, in reading order): 1 Deposit,
+			// 2 Sort all, 3 Restock, 4 Open master, 5 Sell.
 			std::int32_t quickDeposit{ 0x02 };     // 1
 			std::int32_t quickSortAll{ 0x03 };     // 2
-			std::int32_t quickOpenMaster{ 0x04 };  // 3
-			std::int32_t quickRestock{ 0x05 };     // 4
+			std::int32_t quickRestock{ 0x04 };     // 3
+			std::int32_t quickOpenMaster{ 0x05 };  // 4
 			std::int32_t quickSell{ 0x06 };        // 5
 
 			bool operator==(const Input&) const = default;
@@ -90,11 +90,11 @@ namespace dova
 			if (a_code == a_input.quickSortAll) {
 				return QuickVerb::SortAll;
 			}
-			if (a_code == a_input.quickOpenMaster) {
-				return QuickVerb::OpenMaster;
-			}
 			if (a_code == a_input.quickRestock) {
 				return QuickVerb::Restock;
+			}
+			if (a_code == a_input.quickOpenMaster) {
+				return QuickVerb::OpenMaster;
 			}
 			if (a_code == a_input.quickSell) {
 				return QuickVerb::Sell;

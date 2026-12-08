@@ -41,6 +41,9 @@ namespace dova::game
 	[[nodiscard]] std::string RefName(RE::TESObjectREFR* a_ref);
  // The base object's name (else its EditorID), ignoring a custom name on the reference.
  [[nodiscard]] std::string BaseName(RE::TESObjectREFR* a_ref);
+	// What the crosshair prompt says for this reference (the verb, then the name on the next line; an interaction-icon
+	// mod's font tag in place of the verb), "" when the game gives none.
+	[[nodiscard]] std::string ActivateText(RE::TESObjectREFR* a_ref);
 	// Human-readable name for a display ("Weapon Rack", "Mannequin"), never a raw hex FormID.
 	[[nodiscard]] std::string DisplayName(RE::TESObjectREFR* a_ref, std::optional<core::DisplayKind> a_kind = std::nullopt);
 	// Cell display name, falling back to its editor id.

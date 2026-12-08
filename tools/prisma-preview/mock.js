@@ -97,7 +97,7 @@
 
 	const global = {
 		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
-		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 }, templates: { autoEnable: true },
+		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 }, templates: { autoEnable: true },
 			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
 				restockAfterDeposit: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true },
@@ -267,7 +267,7 @@
 	let layout = {};
 	try { layout = JSON.parse(localStorage.getItem("dovaLayout") || "{}"); } catch (e) { /* none saved */ }
 	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout,
-		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 } });
+		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 } });
 	// Once per page load, as the plugin sends them (?icons=0 shows the dots the page falls back to).
 	if (window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0") deliver({ t: "icons", data: window.PREVIEW_ICONS });
 	deliver({ t: "toast", text: "Breezehome: Deposited 34 items" });

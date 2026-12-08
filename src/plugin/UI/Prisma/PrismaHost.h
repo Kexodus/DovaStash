@@ -51,6 +51,8 @@ namespace dova::ui::prisma
 		// SkyUI's icon sources changed (icons::Refresh): send the icons again now if the page is open, else on the next Open.
 		void IconsChanged();
 		void PushTheme(bool a_force = false);
+		// The icon glyphs the data about to go refers to and the page lacks (PrismaTheme TakeNewGlyphs), sent first.
+		void PushGlyphs();
 		void PushAll();
 
 		void Send(const Json& a_message);

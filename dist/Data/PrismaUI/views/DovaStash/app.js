@@ -16,6 +16,7 @@ const store = {
 	displays: null,
 	sets: null,
 	global: null,
+	glyphs: {},     // interaction-icon glyphs by key -> {d, w, h} (VerbIcon)
 	icons: null,    // the category icons: Map of category id ("*" for All) -> {url, key} (PRISMA-UI §3.2)
 	ctx: null,      // what the hotkey found: {kind, cell, ref?, name?, ...}
 	open: false,
@@ -160,14 +161,16 @@ function applyTheme(data) {
 	}
 }
 
-// Verb icons: an interaction-icon mod (Oblivion Interaction Icons) turns the game's own verb strings into a glyph from
-// its icon font; the plugin sends each verb's glyph as a path cropped to its outline, drawn before the verb's word.
-// `verb`: the game's verb (open, takeAll, take, activate). Nothing when the player has no icon for it.
-function VerbIcon({ verb }) {
-	const icon = store.theme?.enabled ? store.theme.verbs?.icons?.[verb] : null;
-	if (!icon?.d || !(icon.w > 0) || !(icon.h > 0)) return null;
-	return html`<svg class="verb-icon" viewBox=${`0 0 ${icon.w} ${icon.h}`} aria-hidden="true"
-		style=${`width: ${(VERB_ICON_EM * icon.w / icon.h).toFixed(3)}em;${icon.color ? ` color: ${icon.color};` : ""}`}><path d=${icon.d} /></svg>`;
+// Verb icons: an interaction-icon mod (Oblivion Interaction Icons) puts a glyph from its icon font in the game's prompts.
+// A verb that does what activating a thing does shows that thing's own prompt icon (`icon`: a row's `act`, {key, color}:
+// Open on a chest is the chest's icon, Dress by hand the mannequin's); Retrieve shows Take All's (`verb`: "takeAll").
+// The plugin sends each glyph once as a path cropped to its outline (`glyphs`). Nothing when the player has no icon.
+function VerbIcon({ verb, icon: own }) {
+	const icon = !store.theme?.enabled ? null : own ?? store.theme.verbs?.icons?.[verb];
+	const path = icon?.key ? store.glyphs[icon.key] : null;
+	if (!path?.d || !(path.w > 0) || !(path.h > 0)) return null;
+	return html`<svg class="verb-icon" viewBox=${`0 0 ${path.w} ${path.h}`} aria-hidden="true"
+		style=${`width: ${(VERB_ICON_EM * path.w / path.h).toFixed(3)}em;${icon.color ? ` color: ${icon.color};` : ""}`}><path d=${path.d} /></svg>`;
 }
 const VERB_ICON_EM = 1.5;  // style.css .verb-icon height
 
@@ -188,6 +191,7 @@ window.dovaReceive = (json) => {
 	case "sets": set({ sets: m.data }); break;
 	case "global": set({ global: m.data }); applyScale(m.data?.settings?.ui?.scale); break;
 	case "icons": set({ icons: iconMap(m.data) }); break;
+	case "glyphs": set({ glyphs: { ...store.glyphs, ...m.data } }); break;
 	case "escape": escapeKey(); break;
 	case "open":
 		layers.length = 0;
@@ -880,7 +884,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		<${Btn} kind="primary" disabled=${!canSave} onClick=${rename}>Save name<//>
 		${renamed ? html`<${Btn} onClick=${() => { closeRename(); act("setLabel", { ref, label: "" }); }}>Restore name<//>` : null}
 		<${Btn} onClick=${closeRename}>Cancel<//>` : unavailable && !inManager ? null : html`
-		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} onClick=${() => act("browse", { ref }, true)}><${VerbIcon} verb="open" />Open<//>` : null}
+		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} onClick=${() => act("browse", { ref }, true)}><${VerbIcon} icon=${row?.act} />Open<//>` : null}
 		${inManager || (role !== null && role !== "off") ? html`<${Btn} buttonRef=${renameButton} hotkey=${key()} onClick=${() => { setLabel(row.label); setRenaming(true); }}>Rename<//>` : null}
 		${role === "sell" && row.available && home?.sell?.items && (home.sell.byChest ? home.sell.byChest[ref] > 0 : true) ? html`<${Btn} hotkey=${key()} onClick=${() => act("sellNow", { ref })}>${home.sell.byChest?.[ref] > 0 ? (home.sell.byChest[ref] === 1 ? "Sell 1 item" : `Sell ${home.sell.byChest[ref]} items`) : "Sell now"}<//>` : null}
 		${inManager && row.patterns.length > 2 && (role === "sorted" || role === "sell") ? html`<${Btn} tip=${TIPS.clearCategories} onClick=${clearCategories}>Clear categories<//>` : null}
@@ -1067,21 +1071,27 @@ function restocks(home) {
 	return store.ctx?.kind === "home" && !!store.ctx.restock;
 }
 
-function HomeVerbs({ keys = {} }) {
+// The verbs read in their keys' order, left to right and down (1 Deposit, 2 Sort all, 3 Restock, 4 Open master, 5 Sell
+// by default; a rebind reorders them): the big verbs first, then the rows. `open`: the master's Open row (the card).
+function HomeVerbs({ keys = {}, open = null }) {
 	const home = store.home;
-	return html`${html`<div class="verbs home-verbs">
-			<${Btn} kind="big primary" hotkey=${keys.deposit} onClick=${() => act("op", { op: "Deposit" }, true)}>Deposit<//>
-			<${Btn} kind="big framed" hotkey=${keys.sort} onClick=${() => act("op", { op: "SortAll" }, true)}>Sort all<//>
-			${restocks(home) ? html`<${Btn} kind="big framed" hotkey=${keys.restock} onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>` : null}
-		</div>`}
-		<${SellBlock} sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />
+	const byKey = (a, b) => (a.key ?? 99) - (b.key ?? 99);
+	const big = [{ key: keys.deposit, el: html`<${Btn} key="deposit" kind="big primary" hotkey=${keys.deposit} onClick=${() => act("op", { op: "Deposit" }, true)}>Deposit<//>` },
+		{ key: keys.sort, el: html`<${Btn} key="sort" kind="big framed" hotkey=${keys.sort} onClick=${() => act("op", { op: "SortAll" }, true)}>Sort all<//>` },
+		restocks(home) ? { key: keys.restock, el: html`<${Btn} key="restock" kind="big framed" hotkey=${keys.restock} onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>` } : null]
+		.filter(Boolean).sort(byKey);
+	const rows = [open ? { key: keys.open, el: html`<div key="open" class="sell-block">${open}</div>` } : null,
+		{ key: keys.sell, el: html`<${SellBlock} key="sell" sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />` }]
+		.filter(Boolean).sort(byKey);
+	return html`<div class="verbs home-verbs">${big.map((v) => v.el)}</div>
+		${rows.map((v) => v.el)}
 		<${RetrieveRow} />`;
 }
 
 // The home card's number keys are the quick keys (DESIGN §11.1), so K+3 does what the card's 3 does. Quick keys off: the
 // default numbers. A verb bound off the number row shows none; Retrieve and Buy back never have one (a stray digit
 // never fills your pockets).
-const QUICK_DEFAULTS = { quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 };
+const QUICK_DEFAULTS = { quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 };
 function homeKeys(home, master) {
 	const input = store.global?.settings?.input;
 	const quick = input ? { ...input, modifier: modifierKey(input) } : store.init?.quick;
@@ -1108,15 +1118,14 @@ function HomeCard() {
 	const master = aimed?.master ? aimed : home.containers[home.masterRow];
 	const meta = home.hereArea ?? "";
 	const keys = homeKeys(home, master);
-	const foot = html`
-		${master?.available ? html`<${Btn} kind="framed" hotkey=${keys.open} onClick=${() => act("browse", { ref: master.ref }, true)}><${VerbIcon} verb="open" />Open ${master.label}<//>` : null}`;
+	const open = master?.available ? html`<${Btn} kind="framed" hotkey=${keys.open} onClick=${() => act("browse", { ref: master.ref }, true)}><${VerbIcon} icon=${master.act} />Open ${master.label}<//>` : null;
 	const nav = html`<${ManageHome} tab="containers" sel=${master?.ref ?? null} />`;
 	const changeBack = master && store.promoted === master.ref && masterCandidates(home, master).length
 		? html`<${Btn} kind="head-action"
 			onClick=${() => { store.changeFrom = "card"; set({ view: "manager", tab: "containers", sel: master.ref, changingMaster: true }); }}>Change master<//>` : null;
-	return html`<${Card} title=${home.name} meta=${meta} foot=${foot} nav=${nav} action=${changeBack}>
+	return html`<${Card} title=${home.name} meta=${meta} nav=${nav} action=${changeBack}>
 		${master && !master.available ? html`<div class="reason">${master.label}: ${master.reason ?? "out of reach"}</div>` : null}
-		<${HomeVerbs} keys=${keys} />
+		<${HomeVerbs} keys=${keys} open=${open} />
 	<//>`;
 }
 
@@ -1271,7 +1280,7 @@ function displayOf(ctx) {
 		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
-		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
+		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing, act: row?.act ?? ctx.act,
 	};
 }
 
@@ -1351,9 +1360,9 @@ function DisplayCard({ ctx, inManager }) {
 	useEffect(() => { if (holdsOpen && !holdsShown) setHoldsOpen(false); });
 	const placeName = !inManager && canFill && d.kind === "item" && d.madeFor.length === 1 ? d.madeFor[0] : "";
 	const foot = html`
-		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} onClick=${() => act("fillDisplay", { ref })}>${placeName ? `Place ${placeName}` : "Fill now"}<//>` : null}
+		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} onClick=${() => act("fillDisplay", { ref })}>${placeName ? html`<${VerbIcon} icon=${d.act} />Place ${placeName}` : "Fill now"}<//>` : null}
 		${canTake ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"}
-			onClick=${() => act("takeDown", { ref }, !inManager)}><${VerbIcon} verb="take" />${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
+			onClick=${() => act("takeDown", { ref }, !inManager)}><${VerbIcon} icon=${d.act} />${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	// "Weapon Rack" says Rack already: the kind shows only when the name doesn't.
 	const kind = d.kindName && !d.name.toLowerCase().includes(d.kindName.toLowerCase()) ? d.kindName : "";
@@ -1469,7 +1478,7 @@ function MannequinCard({ ctx, inManager }) {
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
 	const foot = html`
 		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} onClick=${() => act("redress", { ref })}>Redress<//>` : null}
-		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} onClick=${() => act("dressByHand", { ref }, true)}><${VerbIcon} verb="activate" />Dress by hand<//>` : null}
+		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} onClick=${() => act("dressByHand", { ref }, true)}><${VerbIcon} icon=${d.act} />Dress by hand<//>` : null}
 		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} onClick=${() => act("stashArmor", { ref })}>Return to stash<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
@@ -2243,8 +2252,8 @@ function setting(section, key, value) {
 const QUICK_WHERE = " Held with the modifier in a home you set up; elsewhere the key works as usual.";
 const QUICK = [{ key: "quickDeposit", label: "Deposit", tip: "Moves your items into their containers; keep rules decide what stays with you." },
 	{ key: "quickSortAll", label: "Sort all", tip: "Moves everything in the master and in containers with categories to where it belongs." },
-	{ key: "quickOpenMaster", label: "Open master", tip: "Opens the master, or the area's own master where an area has one." },
 	{ key: "quickRestock", label: "Restock", tip: "Tops you up from your containers to your keep quotas marked Restock." },
+	{ key: "quickOpenMaster", label: "Open master", tip: "Opens the master, or the area's own master where an area has one." },
 	{ key: "quickSell", label: "Sell", tip: "Sells what is in the sell chest; asks first while Ask before selling is on." }];
 // Shift, Ctrl and Alt count on either side (DX codes), so the modifier is named without one.
 const sideless = (code) => ({ 54: 42, 157: 29, 184: 56 })[code] ?? code;
@@ -2632,7 +2641,7 @@ function CardFor() {
 	case "container": {
 		const row = store.home?.containers.find((r) => r.ref === ctx.ref);
 		return row?.master ? html`<${HomeCard} />` : row ? html`<${ContainerCard} key=${row.ref} row=${row} />`
-			: html`<${Card} title=${ctx.name ?? "Container"} foot=${html`<${Btn} kind="primary" hotkey="1" onClick=${() => act("browse", { ref: ctx.ref }, true)}><${VerbIcon} verb="open" />Open<//>`} />`;
+			: html`<${Card} title=${ctx.name ?? "Container"} foot=${html`<${Btn} kind="primary" hotkey="1" onClick=${() => act("browse", { ref: ctx.ref }, true)}><${VerbIcon} icon=${ctx.act} />Open<//>`} />`;
 	}
 	case "setup": return html`<${SetupCard} />`;
 	case "partOf": return html`<${PartOfCard} />`;

@@ -138,6 +138,7 @@ C++ → JS: `window.dovaReceive(json)`
 |---|---|---|
 | `init` | `hotkey {code, name}`, `gamepad`, `version`, `scale`, `layout` (where the windows were left), `prefs` (what they showed, §2) | DOM ready |
 | `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}`, `verbs {icons}?` (§3.3) | DOM ready and when `bMatchGameUI` changes |
+| `glyphs` | `{"<face>\|<code point>": {d, w, h}}`, the prompt-icon paths not yet sent (§3.3); rows and contexts name them in `act {key, color}` | Before the message that first names a glyph; all again after DOM ready |
 | `home` | HomeSnapshot (§4) | serial changed |
 | `displays` | DisplaysSnapshot | serial changed |
 | `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
@@ -219,19 +220,23 @@ page to the player's installed UI reskin and font mod at runtime (no per-mod pat
   but readable; the verb leads). A keyed
   button is always framed (a filled one already is), so the key sits in a frame's corner, and pads its left to clear
   it; a big centred verb needs no pad. With a gamepad the keys hide and so does the pad.
-- **Verb icons (`core::ParseFontTagIcon`, `core::GlyphSvgPath`, `BuildVerbIcons` in `PrismaTheme.cpp`):** an
-  interaction-icon mod (Oblivion Interaction Icons) rewrites the game's verb Game Settings into a font tag around one
-  glyph (`sOpen` = `<font face='$Iconographia' color='#E5C7AA'>X</font>`). The plugin reads `sOpen`, `sTakeAll`,
-  `sTake` and `sActivate`; each that holds such a tag gives its verb an icon. The tag's face resolves through the same
-  fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), and each glyph ships as an SVG path
-  cropped to its outline, its silhouette only (the holes cut into a detailed prompt icon, a door's planks, turn to noise
-  at button size): `verbs {icons {open, takeAll, take, activate: {d, w, h, color}}}`. Not as a font: a glyph drawn
-  as text brings a full-em advance and sits on the baseline, so it can be neither sized nor centred. The page draws it
-  1.5em tall, centred, before the verb it matches: *Open* (container, master, *Open master*) → `open`, *Retrieve* →
-  `takeAll`, *Take down* → `take`, *Dress by hand* → `activate`, in the tag's colour (the button's text colour on a
-  filled button). Verbs the game has no word for (*Deposit*, *Sort all*, *Rename*) stay words, as does every verb
-  when no string is a tag, the font is missing, or the glyph is not in it. The source mod is never named: any font tag
-  around a single glyph counts.
+- **Verb icons (`core::ParsePromptIcon`, `core::GlyphSvgPath`, `PromptIconOf` and `BuildVerbIcons` in
+  `PrismaTheme.cpp`):** an interaction-icon mod (Oblivion Interaction Icons) puts a font tag around one glyph into the
+  game's prompts (`<font face='$Iconographia' color='#E5C7AA'>V</font>`), a different glyph per action: a chest's
+  Search, a door's Open, a mannequin's Talk. A verb that activates a thing carries **that thing's own prompt icon**:
+  the plugin asks the game for the reference's activate text (`game::ActivateText`, `TESBoundObject::GetActivateText`,
+  what the crosshair shows) and takes the icon from its first line, so *Open* on a chest shows the chest's icon, never
+  a door's. Rows and the context carry it as `act {key, color}`: container rows and the master (*Open*, *Open master*),
+  the unmanaged container, display rows (*Take down*, *Dress by hand*, *Place*). *Retrieve* has no reference and takes
+  `sTakeAll`'s icon (`verbs {icons {takeAll: {key, color}}}`). Each distinct prompt is logged once at debug. The tag's
+  face resolves through the same fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), and each
+  glyph ships once, in a `glyphs` message keyed `"<face>|<code point>"`, as an SVG path cropped to its outline, its
+  silhouette only (the holes cut into a detailed prompt icon, a door's planks, turn to noise at button size):
+  `{d, w, h}`. Not as a font: a glyph drawn as text brings a full-em advance and sits on the baseline, so it can be
+  neither sized nor centred. The page draws it 1.5em tall, centred, before the verb, in the tag's colour (the button's
+  text colour on a filled button). Verbs the game has no prompt for (*Deposit*, *Sort all*, *Rename*) stay words, as
+  does every verb when its prompt has no tag, the font is missing, or the glyph is not in it. The source mod is never
+  named: any font tag around a single glyph counts.
 
 Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling, plain verbs included.
 
@@ -306,7 +311,8 @@ End Table                                  Upstairs
   control that opened it.
 - A container that is out of reach shows its reason and **Manage home**; renaming or removing it is the manager's.
 - Every visible verb carries a number key in reading order (hidden on a gamepad): 1 to 9, then 0. The home card is the exception: its verbs
-  carry their quick keys (DESIGN §11.1: Deposit 1, Sort all 2, Open master 3, Restock 4, Sell 5 by default), so a chord
+  carry their quick keys (DESIGN §11.1: Deposit 1, Sort all 2, Restock 3, Open master 4, Sell 5 by default) and sit in the order of
+  those keys, reading left to right and line by line (*Open master* is a row above Sell, not a footer verb), so a chord
   in the world does what the card's same number does; Retrieve and Buy back have none. A card's title shows the whole name, wrapping onto as many lines as it needs. The foot's verbs wrap among
   themselves, and a long one (Open <a renamed master>) wraps its own label at the card's minimum width; **Manage home** keeps the top-right corner. Red marks only the verb that confirms a loss, never the
   one that asks.
@@ -557,7 +563,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   *Default display fill*). Every `Settings::Values` field the SMF panel had except the learn undo window (the
   feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
-  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Open master, Restock and Sell, each with Off; the verbs hide while the
+  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, each with Off; the verbs hide while the
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
   **Size**, 70–150 % in steps of 5, `[UI] iMenuScale`: the page multiplies its root font size by it, so every rem
   scales, live, and `init` carries it so the first frame has it), QuickLoot, World (the activate prompt, then the heading *Icons over containers*

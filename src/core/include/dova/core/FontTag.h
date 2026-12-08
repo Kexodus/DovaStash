@@ -28,4 +28,8 @@ namespace dova::core
 	// HTML entities &amp; &lt; &gt; &quot; &apos; decoded). Returns nullopt for plain text, a tag without a face, a tag
 	// around more than one character, or text outside the tag.
 	[[nodiscard]] std::optional<FontTagIcon> ParseFontTagIcon(std::string_view a_text);
+
+	// The icon in a crosshair prompt's verb (TESBoundObject::GetActivateText: the verb, then the name on the next line):
+	// the first font tag around one glyph on its first line. nullopt when the verb is plain text.
+	[[nodiscard]] std::optional<FontTagIcon> ParsePromptIcon(std::string_view a_prompt);
 }

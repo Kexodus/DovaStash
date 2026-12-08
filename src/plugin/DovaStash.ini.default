@@ -33,13 +33,14 @@ iGamepadHotkey = -1
 ; its menu when you let go, unless you pressed a quick key meanwhile). Or a key of its own: 42 = Shift
 ; (either Shift counts; Ctrl 29 and Alt 56 work the same way). -1 = no quick keys.
 iQuickModifier = -2
-; 2 = 1, 3 = 2, 4 = 3, 5 = 4, 6 = 5 (the number row). The home card shows the same numbers.
+; 2 = 1, 3 = 2, 4 = 3, 5 = 4, 6 = 5 (the number row). The home card shows the same numbers, its verbs in
+; their keys' order.
 iQuickDeposit = 2
 iQuickSortAll = 3
-; Opens the master container (the area's own master in an area that has one).
-iQuickOpenMaster = 4
 ; Tops you up to your Restock keep quotas (nothing happens without one).
-iQuickRestock = 5
+iQuickRestock = 4
+; Opens the master container (the area's own master in an area that has one).
+iQuickOpenMaster = 5
 ; Sell asks first unless bConfirmSell (under [Selling]) is false.
 iQuickSell = 6
 
