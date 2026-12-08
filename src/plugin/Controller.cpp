@@ -1928,7 +1928,8 @@ namespace dova
 			return;
 		}
 		// The page closes first: a bare activation 150 ms later was dropped while it was still closing (nothing opened).
-		ActivateWatched(ref, player);
+		// Opened with Actor.OpenInventory(true), as the mannequin's script does: activating it from code opened nothing.
+		ActivateWatched(ref, player, [](RE::TESObjectREFR* a_ref) { return game::PapyrusOpenInventory(a_ref); });
 	}
 
 	void Controller::SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill)
@@ -2012,7 +2013,7 @@ namespace dova
 
 	// Opens a ref's ContainerMenu by activating it as the player (a container, or a mannequin's inventory): waits for the
 	// game to settle, retries the console's way, and says so when nothing opened. Shared by Open and Dress by hand.
-	void Controller::ActivateWatched(RE::TESObjectREFR* ref, RE::PlayerCharacter* player)
+	void Controller::ActivateWatched(RE::TESObjectREFR* ref, RE::PlayerCharacter* player, std::function<bool(RE::TESObjectREFR*)> a_open)
 	{
 		// Default activation of a container by the player opens its ContainerMenu, exactly as if the player had
 		// walked up to it. An activation while a ContainerMenu is still closing is dropped by the game, so it waits
@@ -2024,7 +2025,7 @@ namespace dova
 		auto                 step = std::make_shared<Step>();
 		std::weak_ptr<Step>  weak = step;
 		*step = [this, weak, target = RE::NiPointer<RE::TESObjectREFR>(ref), player, name = game::RefName(ref), load = _loadSerial,
-					opens = _containerOpens.load()](int a_retries, int a_waits, bool a_activate) {
+					opens = _containerOpens.load(), open = std::move(a_open)](int a_retries, int a_waits, bool a_activate) {
 			auto self = weak.lock();
 			if (!self || load != _loadSerial) {
 				return;
@@ -2049,7 +2050,12 @@ namespace dova
 				}
 			}
 			if (a_activate) {
-				if (a_retries > 0) {
+				if (a_retries > 0 && open) {
+					if (!open(target.get())) {
+						logger::info("Browse: {} could not be opened its own way; activating it", name);
+						target->ActivateRef(player, 0, nullptr, 1, false);
+					}
+				} else if (a_retries > 0) {
 					target->ActivateRef(player, 0, nullptr, 1, false);  // as the game's own activation and ObjectReference.Activate
 				} else {
 					ConsoleActivate(target.get());

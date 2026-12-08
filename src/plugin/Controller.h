@@ -204,7 +204,8 @@ namespace dova
 		void RunWhenContainerMenuClosed(std::function<void()> a_fn, int a_retries = 50);
 		// Browse: a ContainerMenu that just closed has settled (none open, nothing pauses the game, activation
 		// controls on, 500 ms since the close). An activation before that is dropped by the game.
-		void               ActivateWatched(RE::TESObjectREFR* a_ref, RE::PlayerCharacter* a_player);
+		// `a_open` replaces the first activation (Dress by hand opens the mannequin the way its script does).
+		void               ActivateWatched(RE::TESObjectREFR* a_ref, RE::PlayerCharacter* a_player, std::function<bool(RE::TESObjectREFR*)> a_open = {});
 		[[nodiscard]] bool BrowseSettled() const;
 		// What may keep an activation from opening a menu, for the log ("paused no, activate controls on, ...").
 		[[nodiscard]] std::string ActivationState() const;

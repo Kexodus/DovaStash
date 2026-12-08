@@ -149,6 +149,11 @@ namespace dova::game
 	// call WeaponRackActivateSCRIPT makes. Runs on the VM's next update; the flag turns true once it ran.
 	// Null if it could not be sent (no VM, no handle for `a_item`).
 	[[nodiscard]] std::shared_ptr<std::atomic<bool>> PapyrusMoveToNode(RE::TESObjectREFR* a_item, RE::TESObjectREFR* a_target, std::string_view a_node);
+
+	// Opens a mannequin's inventory with Papyrus' own Actor.OpenInventory(true), the call MannequinActivatorSCRIPT's
+	// OnActivate makes (vanilla and its replacers). An activation from code did not reach the script's menu, so Dress by
+	// hand calls it directly. Runs on the VM's next update; false if it could not be sent (no VM, not an actor, no handle).
+	bool PapyrusOpenInventory(RE::TESObjectREFR* a_mannequin);
 	// The same move done directly (when the VM can't do it): CommonLib's TESObjectREFR::MoveToNode, with
 	// the node's rotation turned into angles correctly. CommonLib's NiMatrix3::ToEulerAnglesXYZ uses its
 	// NiFastATan2, whose result has the wrong sign whenever |y| <= |x| (any angle within 45 degrees of 0 or

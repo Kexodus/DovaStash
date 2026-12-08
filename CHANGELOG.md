@@ -50,6 +50,11 @@
   and every button with a key is framed.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
+- A container's role reads *Storage | Master | Sell chest | Off* (*Sorted* is now *Storage*). Choosing Storage on a container with nothing to route shows it chosen with the category picker open, and Off, another role or Esc drops it; before, the switch kept showing Off and Off did nothing.
+- *Sell chest* is offered only while there is no sell chest: like the master, change it from the sell chest's own card.
+- *Dress by hand* opens the mannequin's inventory: it is opened the way the mannequin's own script does (`Actor.OpenInventory`), since activating it from code opened nothing.
+- Search fields show a magnifying glass instead of words. The Displays tab's filters (Kind and Status, before *Kind* and *Show*) sit behind a funnel in the search field, so the rail's head is one line.
+- Cards no longer show a sideways scrollbar.
 - Display kinds have icons of Dova Stash's own (weapon rack, mannequin, wall mount, display case, uniques, bookshelf) on
   the Displays list's headings and in its *Kind* filter, coloured by your UI skin.
 - The sell chest's icon is the *All* icon with your gold icon in its corner: in QuickLoot, over the chest and in the

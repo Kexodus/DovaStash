@@ -254,7 +254,7 @@ actions. The cards leave the crosshair and the thing the player looks at visible
 
 ```
 End Table                                  Upstairs
-[ Sorted | Master | Sell | Off ]
+[ Storage | Master | Sell chest | Off ]
 ● Potions ×   ● Poisons ×   Add category
 ─────────────────────────────────────────────
 [1 Open]  2 Rename                     Manage home
@@ -264,8 +264,11 @@ End Table                                  Upstairs
   closes (§4.4).
 - What it learned, its item bindings and its declined suggestions show only in the manager (§4.2).
 - A container that isn't set up shows the role control and **Manage home** alone (Open and Rename come with a
-  role): **Sorted** opens the category picker, whose exit reads **Back** until a category is picked. So does Sorted on
-  an Off container with nothing to route: it stays Off until the first category (Back keeps it Off). **Remove from
+  role): **Storage** opens the category picker, whose exit reads **Back** until a category is picked. So does Storage on
+  an Off container with nothing to route. Storage shows as chosen while that picker is open; nothing is saved until the
+  first category, so Back, Esc or another role (Off included) drops it and the container stays as it was. **Sell
+  chest** is offered only while no other container (in the same area) is the sell chest: like the master, it is
+  changed from the sell chest's own card. **Remove from
   setup** shows on the card only for a container set Off; otherwise it is the manager's, whose detail reads *Not set
   up* beside the name of a container without a role.
 - **Add category** opens the category picker under the chips, the rest of the card staying where it is (the user's
@@ -301,7 +304,7 @@ End Table                                  Upstairs
   asks, so the role applies at once. While it asks the card shows only the title and the question (the role control returns with Cancel, focused on
   the role that asked), and one question is open at a time.
 - Rename edits the title in place with **Save name** (disabled while the field is blank), **Restore name** (once renamed: the snapshot's `gameName` is
-  the base object's name, since the rename is written onto the reference) and **Cancel**. **Sorted** from Off or Sell
+  the base object's name, since the rename is written onto the reference) and **Cancel**. **Storage** from Off or Sell
   clears the sell flag Off keeps underneath, so a sell chest set Off never comes back as one. **Remove from setup**
   (the container leaves the setup; its items stay) asks only when it would clear something, with the card to itself, and puts focus on **Cancel**. An open confirmation takes the keys: number keys and arrows don't reach
   the verbs behind it.
@@ -482,9 +485,12 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   **Learned** is a folded row with its count ("Learned · 12 items ›"), opening what it learned and **Forget**;
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
   count is a plain line ("Items 3"). The rails mark the row the
-  player looks at ("· looking at"), and the Unused filter doesn't repeat "Unused", and the detail's meta leaves out an area the rail heads it with. A **Show**
-  dropdown (All, Used, Unused, Can't fill, each with its count) appears only when it narrows what the search found; the
-  chosen one stays applied to the search's matches, with All as the way out.
+  player looks at ("· looking at"), and the Unused filter doesn't repeat "Unused", and the detail's meta leaves out an area the rail heads it with. A
+  **Status** filter (All, Used, Unused, Can't fill, each with its count) appears only when it narrows what the search found; the
+  chosen one stays applied to the search's matches, with All as the way out. Search fields carry a magnifying glass
+  instead of placeholder words (what they search is their tooltip and name); a list's filters sit in the same field
+  behind a funnel at its right end, one list with a heading per filter (Kind, Status), the funnel in the accent while
+  any is not All. The whole rail head is one line.
   **Clear categories** (two or more) and **Forget** ask with the card to themselves ("Potions, Poisons", "Alchemy · 2
   covered routes", "12 learned items"; the button carries the verb). Right on a rail row selects it and goes into its detail. **Change master** is the
   only way to move the master once there is one (the role control offers **Master** only while the home, or that
@@ -507,7 +513,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Switching a kind while the default is on starts the home's own set from Settings' set. Use n more covers only the
   kinds the home fills. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
-  or more a **Kind** dropdown under the search filters it, beside Show: All, **Uniques** (item plaques and scripted display
+  or more a **Kind** filter (in the search field's funnel, over Status) filters it: All, **Uniques** (item plaques and scripted display
   cases, made for one item each; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
   the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of

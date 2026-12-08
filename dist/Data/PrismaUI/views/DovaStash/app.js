@@ -443,7 +443,7 @@ function Seg({ label, value, options, onChange, disabled }) {
 
 // A filter is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
 // <select> popup, so the list is the page's own). Esc or a click elsewhere closes it; the d-pad moves through it.
-function Dropdown({ label, value, options, onChange, tip, shown = true }) {
+function Dropdown({ label, value, options, onChange, tip, shown = true, icon }) {
 	const [open, setOpen] = useState(false);
 	const trigger = useRef(null);
 	const list = useRef(null);
@@ -461,8 +461,8 @@ function Dropdown({ label, value, options, onChange, tip, shown = true }) {
 	// Auto says what it comes to ("Auto · Prisma"), as the segmented control did.
 	const resolved = options.find((o) => o.inherited);
 	return html`<div class="dropdown">
-		<button ref=${trigger} class="dropdown-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label || undefined} data-tip=${tip} onClick=${() => setOpen(!open)}>
-			${shown ? html`<span class="muted">${label}</span>` : null}<span class="grow">${current?.label}${resolved && resolved !== current ? html` <span class="muted">· ${resolved.label}</span>` : null}</span>
+		<button ref=${trigger} class="dropdown-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label || undefined} data-tip=${tip ?? (icon ? label : undefined)} onClick=${() => setOpen(!open)}>
+			${icon ? html`<span class="trigger-icon"><${UiIcon} name=${icon} /></span>` : shown ? html`<span class="muted">${label}</span>` : null}<span class="grow">${current?.label}${resolved && resolved !== current ? html` <span class="muted">· ${resolved.label}</span>` : null}</span>
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
 			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== value) onChange(o.value); }}>
@@ -526,10 +526,56 @@ function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
 	return html`<${ConfirmActions} label=${confirmLabel ?? label} onYes=${() => { close(); onYes(); }} onCancel=${close} />`;
 }
 
+// The page's own control icons, drawn like the display-kind icons (32 grid, square caps, the text's colour).
+const UI_ICONS = {
+	// A magnifying glass: the lens and its handle.
+	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
+	// A funnel narrowing to its spout.
+	filter: html`<path d="M5 6 H27 L18.5 16.5 V24.5 L13.5 27 V16.5 Z" />`,
+};
+
+function UiIcon({ name }) {
+	return html`<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true">${UI_ICONS[name]}</svg>`;
+}
+
+// A search field reads as its magnifying glass, not as words; what it searches is its name and its tooltip. Filters, when
+// a list has any, sit in the same field behind its funnel (one line for the whole head).
+function SearchBox({ value, onInput, label, inputRef, cls = "search", filters }) {
+	return html`<div class=${"search-box" + (filters ? " filtered" : "")}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
+		onInput=${(e) => onInput(e.target.value)} /></label>${filters ? html`<${FilterMenu} sections=${filters} />` : null}</div>`;
+}
+
+// The funnel in a search field: one list of every filter, a heading per filter ("Kind", "Status"), each choice with its
+// count. The funnel takes the accent while any filter is not All; the empty list's Clear resets them.
+function FilterMenu({ sections }) {
+	const [open, setOpen] = useState(false);
+	const trigger = useRef(null);
+	const list = useRef(null);
+	const close = () => { setOpen(false); focusAfterRender(trigger); };
+	useLayer(open, close);
+	useLayoutEffect(() => { if (open) (list.current?.querySelector("[aria-selected='true']") ?? list.current?.querySelector("button"))?.focus(); }, [open]);
+	useEffect(() => {
+		if (!open) return undefined;
+		const away = (e) => { if (!list.current?.contains(e.target) && !trigger.current?.contains(e.target)) setOpen(false); };
+		window.addEventListener("mousedown", away, true);
+		return () => window.removeEventListener("mousedown", away, true);
+	}, [open]);
+	const on = sections.filter((x) => x.value !== "all");
+	const tip = on.length ? on.map((x) => `${x.label}: ${x.options.find((o) => o.value === x.value)?.label ?? ""}`).join(" · ") : "Filter";
+	return html`<button ref=${trigger} class=${"search-filter" + (on.length ? " on" : "")} aria-haspopup="listbox" aria-expanded=${open} aria-label=${tip} data-tip=${tip}
+			onClick=${() => setOpen(!open)}><${UiIcon} name="filter" /></button>
+		${open ? html`<div class="dropdown-list filter-list" ref=${list}>${sections.map((x) => {
+			const iconed = x.options.some((o) => o.icon);
+			return html`<div key=${x.label} class="filter-head">${x.label}</div><div role="listbox" aria-label=${x.label}>${x.options.map((o) => html`<button key=${String(o.value)} role="option"
+				aria-selected=${o.value === x.value} class=${o.value === x.value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== x.value) x.onChange(o.value); }}>
+				${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>`;
+		})}</div>` : null}`;
+}
+
 function Search({ value, onInput, placeholder }) {
 	const ref = useRef(null);
 	useLayoutEffect(() => ref.current?.focus(), []);
-	return html`<input ref=${ref} class="search" value=${value} aria-label=${placeholder} placeholder=${placeholder} onInput=${(e) => onInput(e.target.value)} />`;
+	return html`<${SearchBox} inputRef=${ref} value=${value} label=${placeholder} onInput=${onInput} />`;
 }
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
@@ -804,7 +850,7 @@ function ContainerCard({ row, inManager, railArea }) {
 	const [label, setLabel] = useState(row.label);
 	const [categoriesOpen, setCategoriesOpen] = useState(false);
 	const [ask, setAsk] = useState(null);  // the one role question open: "master" or "sell"
-	const [pending, setPending] = useState(false);  // Sorted chosen on an empty Off container: Off ends with its first category
+	const [pending, setPending] = useState(false);  // Storage chosen on a container with nothing to route: it is set up by its first category
 	const masterButton = useRef(null);
 	const sellButton = useRef(null);
 	const renameButton = useRef(null);
@@ -844,6 +890,8 @@ function ContainerCard({ row, inManager, railArea }) {
 	const setRole = (r) => {
 		// Master clears the container's categories and what it learned (Controller::MakeMaster): asked only when there is any.
 		if (r === "master") { setCategoriesOpen(false); setPending(false); if (loses.length || row.warning || row.note) setAsk("master"); else makeMaster(); return; }
+		// Storage picked but no category yet: nothing was saved, so any other role just drops it.
+		if (pending) { setPending(false); setCategoriesOpen(false); if (r === "off") return; }
 		// A sell chest sells by itself only with timed selling on: asked then; otherwise selling waits for Sell (which asks).
 		if (r === "sell") { setCategoriesOpen(false); if (sellHours() === 0) { setAsk(null); act("setSell", { ref, on: true }); } else setAsk("sell"); return; }
 		setAsk(null);
@@ -853,11 +901,11 @@ function ContainerCard({ row, inManager, railArea }) {
 				"Turn off", () => { setCategoriesOpen(false); setPending(false); act("setIgnored", { ref, on: true }); });
 			return;
 		}
-		if (role === "off" && !row.patterns.length && !row.forms && !row.learned) { setPending(true); setCategoriesOpen(true); return; }
-		// r === "sorted": Off keeps the sell flag underneath, unseen in the snapshot, so it is cleared first.
+		// r === "sorted" (Storage). With nothing to route it shows as chosen with the picker open; the first category sets it up.
+		if (role === null || (role === "off" && !row.patterns.length && !row.forms && !row.learned)) { setPending(true); setCategoriesOpen(true); return; }
+		// Off keeps the sell flag underneath, unseen in the snapshot, so it is cleared first.
 		if (row.sell || role === "off") act("setSell", { ref, on: false });
 		if (role === "off") act("setIgnored", { ref, on: false });
-		if (role === null) setCategoriesOpen(true);
 	};
 	const makeMaster = () => {
 		setAsk(null);
@@ -879,8 +927,8 @@ function ContainerCard({ row, inManager, railArea }) {
 	const meta = [row.master ? "Master" : role === null && inManager && !unavailable ? "Not set up" : "", row.area && row.area === railArea ? "" : row.area || (inManager ? "" : home?.hereArea), row.remote ? "Remote" : ""].filter(Boolean).join(" · ");
 
 	const key = keyCounter(inManager);
-	// A new container's categories come with Sorted (it opens the picker); an unbuilt one shows them only in the manager.
-	const showCategories = (role === "sorted" || role === "sell" || ((role === null || pending) && categoriesOpen)) && (!unavailable || inManager);
+	// A new container's categories come with Storage (it opens the picker); an unbuilt one shows them only in the manager.
+	const showCategories = (role === "sorted" || role === "sell" || (pending && categoriesOpen)) && (!unavailable || inManager);
 	// In the manager the master's verbs above are the white fill; Open steps back.
 	const openKind = inManager || role === null || role === "off" ? "" : "primary";
 	const foot = renaming ? html`
@@ -900,11 +948,15 @@ function ContainerCard({ row, inManager, railArea }) {
 	// A question, a removal, Retrieve or a new master has the card to itself.
 	// Once there is a master, only Change master (on the master's card) picks another: a stray click never moves it.
 	const masterTaken = row.extraArea ? home?.containers?.some((c) => c.master && c.extraArea === row.extraArea) : !!masterNow;
-	// A container not in the setup sorts nothing: it reads Off (the user's ask), and Sorted or Sell chest sets it up.
-	const roleSeg = html`<${Seg} label="Container role" value=${role ?? "off"} onChange=${setRole} options=${[
-		{ value: "sorted", label: "Sorted", tip: TIPS.roleSorted },
+	// Like the master, the sell chest is changed from its own card: no other container offers Sell chest while one is set.
+	const sellTaken = home?.containers?.some((c) => c.ref !== ref && c.sell && !c.ignored && !c.master && (c.extraArea ?? null) === (row.extraArea ?? null));
+	// A container not in the setup sorts nothing: it reads Off (the user's ask), and Storage or Sell chest sets it up.
+	// A role picked but not yet saved (Storage waiting for its first category) shows as the chosen one.
+	const roleSeg = html`<${Seg} label="Container role" value=${pending ? "sorted" : role ?? "off"} onChange=${setRole} options=${[
+		{ value: "sorted", label: "Storage", tip: TIPS.roleSorted },
 		...(masterTaken && role !== "master" ? [] : [{ value: "master", label: "Master", buttonRef: masterButton, tip: TIPS.roleMaster }]),
-		{ value: "sell", label: "Sell chest", buttonRef: sellButton, tip: TIPS.roleSell }, { value: "off", label: "Off", tip: TIPS.roleOff }]} />`;
+		...(sellTaken && role !== "sell" ? [] : [{ value: "sell", label: "Sell chest", buttonRef: sellButton, tip: TIPS.roleSell }]),
+		{ value: "off", label: "Off", tip: TIPS.roleOff }]} />`;
 	if (ask) return html`<${Card} titleNode=${titleNode}>
 		${ask === "master" ? html`<div class="ask-row"><span class="muted grow">${lossText(row)}${row.warning || row.note ? html`<span class=${"reason" + (lossText(row) ? " sub-line" : "")}>${row.warning || row.note}</span>` : null}</span>
 			<${ConfirmActions} label=${masterNow && masterNow.ref !== ref ? `Replace ${masterNow.label} as master` : "Make master"} danger=${!!lossText(row)} onYes=${makeMaster} onCancel=${() => { setAsk(null); focusAfterRender(masterButton); }} /></div>`
@@ -1567,8 +1619,7 @@ function MannequinCard({ ctx, inManager }) {
 
 function Rail({ groups, sel, onSelect, filter, setFilter, placeholder, empty }) {
 	const marks = groups.some((g) => g.items.some((it) => it.dots?.length || it.logo));
-	return html`<div class="rail"><div class="rail-search"><input class="search" value=${filter} aria-label=${placeholder}
-		placeholder=${placeholder} onInput=${(e) => setFilter(e.target.value)} /></div>
+	return html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label=${placeholder} onInput=${setFilter} /></div>
 		<div class="rail-list">${groups.map((g) => html`<div key=${g.name}>
 			${g.name && !g.items.every((it) => it.name.toLowerCase().includes(g.name.toLowerCase())) ? html`<div class="group"><span>${g.name}</span></div>` : null}
 			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub ? " match" : "")} aria-current=${sel === it.ref}
@@ -1779,11 +1830,10 @@ function DisplaysTab() {
 			${fills.map((k) => html`<${UseAll} key=${k.kind} kind=${k} />`)}
 			${rescan}</div>` : null}</div>` : null}
 		${html`<div class="manager-main">
-		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><input class="search" value=${filter} aria-label="Display or item"
-			placeholder="Display or item" onInput=${(e) => setFilter(e.target.value)} />
-			${kindOptions.length || showOptions.length > 1 ? html`<div class="filters">
-				${kindOptions.length ? html`<${Dropdown} label="Kind" value=${kindNow} options=${kindOptions} onChange=${setKindFilter} />` : null}
-				${showOptions.length > 1 ? html`<${Dropdown} label="Show" value=${showNow} options=${showOptions.map((o) => ({ ...o, count: counts[o.value] }))} onChange=${setShow} />` : null}</div>` : null}</div>
+		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
+			filters=${kindOptions.length || showOptions.length > 1 ? [
+				...(kindOptions.length ? [{ label: "Kind", value: kindNow, options: kindOptions, onChange: setKindFilter }] : []),
+				...(showOptions.length > 1 ? [{ label: "Status", value: showNow, options: showOptions.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }] : [])] : null} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
 				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
@@ -1793,7 +1843,7 @@ function DisplaysTab() {
 						<span class="pills">${it.pills.map((x, i) => html`<span key=${i} class="pill">${x.p || itemIconUrl(x.icon) ? html`<${HeldMark} icon=${x.icon} p=${x.p} />` : null}${x.name}</span>`)}</span></span>`
 					: html`<span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`}
 					${it.books ? html`<span class="num muted">${it.books}</span>` : null}
-					${it.sub && !(showNow === "unused" && it.sub === "Unused") ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}</button>`)}</div>`)}
+					${it.sub && !(showNow === "unused" && it.sub === "Unused") && !it.pills?.some((x) => x.name === it.sub) ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}</button>`)}</div>`)}
 				${!groups.size ? html`<div class="rail-empty"><div class="empty">No matching displays</div>
 					<${Btn} onClick=${() => { setFilter(""); setShow("all"); setKindFilter("all"); }}>Clear<//></div>` : null}</div></div>`}
 		<div class=${"detail" + (store.detailSolo ? " solo" : "")}>
@@ -1812,7 +1862,7 @@ function LearnedTab() {
 	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again. No items move.`,
 		"Forget unused", () => act("forgetStale", {}));
 	return html`<div class="manager-main"><div class="detail">
-		<div class="line learned-search"><input class="field grow" value=${filter} aria-label="Item or container" placeholder="Item or container" onInput=${(e) => setFilter(e.target.value)} />
+		<div class="line learned-search"><${SearchBox} cls="field" value=${filter} label="Item or container" onInput=${setFilter} />
 			${unused > 1 && !q ? html`<${Btn} onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
 		<div class="list learned-list">${rows.map((l) => html`<div class="list-row"><span class="grow">${l.name}</span>
 			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>

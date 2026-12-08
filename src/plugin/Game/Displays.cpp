@@ -1097,6 +1097,22 @@ namespace dova::game
 		return flag;
 	}
 
+	bool PapyrusOpenInventory(RE::TESObjectREFR* a_mannequin)
+	{
+		auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+		auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+		auto* actor = a_mannequin ? a_mannequin->As<RE::Actor>() : nullptr;
+		if (!policy || !actor) {
+			return false;
+		}
+		const auto handle = policy->GetHandleForObject(actor->GetFormType(), actor);
+		if (handle == policy->EmptyHandle()) {
+			return false;
+		}
+		RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+		return vm->DispatchMethodCall(handle, "Actor", "OpenInventory", RE::MakeFunctionArguments(true), callback);
+	}
+
 	std::shared_ptr<std::atomic<int>> RefreshBookshelf(const FoundDisplay& a_shelf)
 	{
 		auto       status = std::make_shared<std::atomic<int>>(0);
