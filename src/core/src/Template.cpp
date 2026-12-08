@@ -194,9 +194,22 @@ namespace dova::core
 		const auto unknown = [&](std::string_view a_pattern) {
 			return "category pattern \"" + std::string(a_pattern) + "\" matches no known category" + detail::DidYouMean(a_pattern, known);
 		};
+		// A filter the layout carries in its own "categories" block (DESIGN §7.3) is known.
+		std::vector<std::string> carried;
+		if (a_layout.categories.is_array()) {
+			for (const auto& entry : a_layout.categories) {
+				if (const auto it = entry.find("id"); entry.is_object() && it != entry.end() && it->is_string()) {
+					carried.push_back(ToLower(it->get<std::string>()));
+				}
+			}
+		}
+		const auto known_ = [&](std::string_view a_pattern) {
+			return a_categories.AnyMatches(a_pattern) ||
+			       std::ranges::any_of(carried, [&](const std::string& a_id) { return CategoryPatternMatches(a_pattern, a_id); });
+		};
 		for (const auto& c : a_layout.containers) {
 			for (const auto& p : c.categories) {
-				if (!a_categories.AnyMatches(p)) {
+				if (!known_(p)) {
 					a_diags.Warn(source, "container " + c.ref.ToString() + ": " + unknown(p));
 				}
 			}
@@ -206,7 +219,7 @@ namespace dova::core
 				continue;
 			}
 			for (const auto& p : d.categories) {
-				if (!a_categories.AnyMatches(p)) {
+				if (!known_(p)) {
 					a_diags.Warn(source, "display " + d.ref.ToString() + ": " + unknown(p));
 				}
 			}
@@ -218,7 +231,7 @@ namespace dova::core
 			auto checkList = [&](const std::vector<std::string>& a_list, std::string_view a_name) {
 				for (const auto& e : a_list) {
 					const auto sel = KeepSelector::Parse(e);
-					if (sel.kind == KeepSelector::Kind::Category && !a_categories.AnyMatches(sel.pattern)) {
+					if (sel.kind == KeepSelector::Kind::Category && !known_(sel.pattern)) {
 						a_diags.Warn(source, "keep." + std::string(a_name) + ": category pattern \"" + e + "\" matches no known category" +
 							detail::DidYouMean(e, keepKnown));
 					}
@@ -227,7 +240,7 @@ namespace dova::core
 			checkList(a_layout.keep->always, "always");
 			checkList(a_layout.keep->never, "never");
 			for (const auto& q : a_layout.keep->quotas) {
-				if (q.category && !a_categories.AnyMatches(*q.category)) {
+				if (q.category && !known_(*q.category)) {
 					a_diags.Warn(source, "keep quota: " + unknown(*q.category));
 				}
 			}
@@ -506,6 +519,7 @@ namespace dova::core
 		layout.autoDraft = false;  // the player's layout now, not a file "Draft all homes" may refresh
 		layout.hiddenTemplates.clear();  // the player's, never a template's
 		layout.replaces.clear();  // which retired files the template takes over: the template's business
+		layout.categories = nlohmann::json::array();  // its filters go to the player's Filters.json (DESIGN §7.3), not the setup
 
 		if (!a_existing) {
 			return layout;

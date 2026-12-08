@@ -180,6 +180,10 @@ namespace dova::core
 		// layouts only; written only when there is one. A value of the wrong shape is kept verbatim in `extra`.
 		std::vector<std::string>      hiddenTemplates;
 		std::optional<std::string>    basedOn;  // "Templates/Vanilla/Breezehome.json@1.0.0"
+		// "categories" (templates): the player filters (DESIGN §7.3) the setup names, as category entries of a categories
+		// file, so the template brings them along (core::CarryFilters writes it, applying a template imports what the player
+		// lacks). Kept verbatim; written only when there is one.
+		nlohmann::json categories = nlohmann::json::array();
 
 		nlohmann::json extra = nlohmann::json::object();               // unknown top-level keys
 		nlohmann::json unparsedContainers = nlohmann::json::array();   // entries we could not parse

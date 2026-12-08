@@ -59,6 +59,11 @@
       "propertyNames": {"$ref": "#/$defs/formRef"},
       "additionalProperties": {"type": "array", "items": {"type": "string", "minLength": 1}}
     },
+    "categories": {
+      "description": "Templates: the player filters (user.*) the setup names, as entries of a categories file (dovastash-categories-1, DESIGN 7.3). Applying the template adds the ones the player lacks to Filters.json.",
+      "type": "array",
+      "items": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "pattern": "^[uU][sS][eE][rR]\\."}}}
+    },
     "hiddenTemplates": {
       "description": "Player layouts only: templates the player removed from this home.",
       "type": "array",

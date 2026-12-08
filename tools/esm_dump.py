@@ -1452,11 +1452,12 @@ ENUMS = {
     "ammo": ["Arrow", "Bolt"],
 }
 MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms", "formLists", "plugins",
-              "weaponTypes", "armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo"}
+              "weaponTypes", "armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo",
+              "nameContains", "nameNone", "any", "all", "not"}  # the last five: player filters (DESIGN 7.3)
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "fillDisplays", "keep", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+               "displays", "fillDisplays", "keep", "categories", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
 FILL_DISPLAYS = {"all", "uniquesonly", "off"}
 PLAYER_ONLY_KEYS = ("learned", "declined", "basedOn", "hiddenTemplates")
 KEEP_KEYS = {"inherit", "always", "never", "quotas", "rules"}
@@ -1768,6 +1769,15 @@ def orphan_ordinals(labelled):
 
 
 def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, kid_keywords=frozenset()):
+    carried = doc.get("categories", [])  # the player filters a template carries (DESIGN 7.3)
+    if not isinstance(carried, list) or not all(isinstance(c, dict) for c in carried):
+        errors.append("categories must be a list of category entries")
+    elif category_ids is not None:
+        for c in carried:
+            cid = str(c.get("id", ""))
+            if not cid.lower().startswith("user."):
+                errors.append(f"categories: {cid!r} is not a player filter (user.*)")
+        category_ids = list(category_ids) + [str(c.get("id", "")) for c in carried]
     for k in doc:
         if k not in LAYOUT_KEYS:
             warnings.append(f"unknown top-level key {k!r}")

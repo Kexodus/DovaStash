@@ -126,10 +126,19 @@ namespace dova::home
 	{
 		core::Diagnostics diags;
 		try {
-			auto defs = core::LoadCategoryDirectory(Root() / "Categories", diags);
-			_categories = core::CategorySet::Compile(std::move(defs), ResolveFormList, diags);
+			_shippedCategories = core::LoadCategoryDirectory(Root() / "Categories", diags);
 		} catch (const std::exception& e) {
 			logger::error("Categories: failed to load: {}", e.what());
+			_shippedCategories.clear();
+		}
+		LoadFilters();
+		try {
+			auto defs = _shippedCategories;
+			defs.insert(defs.end(), _filters.begin(), _filters.end());
+			_categories = core::CategorySet::Compile(std::move(defs), ResolveFormList, diags);
+			++_categoriesSerial;
+		} catch (const std::exception& e) {
+			logger::error("Categories: failed to compile: {}", e.what());
 			_categories = {};
 		}
 		LogDiagnostics(diags, "Categories");
@@ -138,6 +147,17 @@ namespace dova::home
 		if (_categories.Size() == 0) {
 			logger::warn("Categories: none loaded; everything will be treated as homeless (master container)");
 		}
+	}
+
+	void Store::CompileCategories()
+	{
+		core::Diagnostics diags;
+		auto              defs = _shippedCategories;
+		defs.insert(defs.end(), _filters.begin(), _filters.end());
+		_categories = core::CategorySet::Compile(std::move(defs), ResolveFormList, diags);
+		++_categoriesSerial;
+		LogDiagnostics(diags, "Categories");
+		logger::debug("Categories: compiled again ({} with {} filters)", _categories.Size(), _filters.size());
 	}
 
 	void Store::ReloadTemplates()

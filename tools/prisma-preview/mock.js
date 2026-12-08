@@ -130,6 +130,47 @@
 		templates: [{ source: "c", name: "Hjerim", version: "1.0.0", cell: "Hjerim", installed: false, missing: ["Hjerim Rebuilt.esp"] },{ source: "a", name: "Breezehome", version: "1.0.2", cell: "Breezehome", installed: true },
 			{ source: "b", name: "Lakeview Manor", version: "1.1.0", cell: "Lakeview Manor", installed: true }],
 	};
+	// The player's filters (DESIGN §7.3): Filters.json as the plugin holds it, the tree rebuilt with them under their group,
+	// and a few items in this home for the builder's live count.
+	const shippedTree = JSON.parse(JSON.stringify(cats));
+	const filterRoots = { WEAP: "weapons", ARMO: "armor", AMMO: "ammo", ALCH: "alchemy", INGR: "alchemy", BOOK: "books", SCRL: "scrolls", SLGM: "soulgems", MISC: "misc", LIGH: "misc", KEYM: "keys" };
+	const homeItems = [
+		{ name: "Rolff's Journal", type: "BOOK" }, { name: "Journal of a Dead Mage", type: "BOOK" }, { name: "Old Journal", type: "BOOK", plugin: "Dawnguard.esm" },
+		{ name: "Letter from Jarl Balgruuf", type: "BOOK" }, { name: "Note from Delphine", type: "BOOK" }, { name: "The Lusty Argonian Maid", type: "BOOK" },
+		{ name: "Journal Entry (torn page)", type: "MISC" }, { name: "Ebony Sword", type: "WEAP", weaponType: "OneHandSword" },
+		{ name: "Ebony Sword of Frost", type: "WEAP", weaponType: "OneHandSword", enchanted: true }, { name: "Iron Dagger", type: "WEAP", weaponType: "OneHandDagger" },
+		{ name: "Ebony Cuirass", type: "ARMO", armorType: "Heavy" }, { name: "Silver Ring of Wisdom", type: "ARMO", armorType: "Clothing", enchanted: true, keywords: ["ArmorJewelry"] },
+	];
+	const filters = [];
+	const treeWithFilters = () => {
+		const tree = JSON.parse(JSON.stringify(shippedTree));
+		const at = (id) => tree.nodes.findIndex((n) => n.id === id);
+		for (const f of filters) {
+			let parent = f.parent ? at(f.parent) : -1;
+			if (parent < 0) {
+				parent = at("user");
+				if (parent < 0) { tree.nodes.push({ id: "user", name: "Filters", children: [] }); parent = tree.nodes.length - 1; tree.roots.push(parent); }
+			}
+			tree.nodes.push({ id: f.id, name: f.name });
+			(tree.nodes[parent].children ??= []).push(tree.nodes.length - 1);
+		}
+		return tree;
+	};
+	const rowTakes = (c, item) => {
+		const v = c.value.toLowerCase();
+		const yes = c.field === "type" ? item.type === c.value : c.field === "name" ? item.name.toLowerCase().includes(v)
+			: c.field === "keyword" ? (item.keywords ?? []).some((k) => k.toLowerCase() === v) : c.field === "plugin" ? (item.plugin ?? "Skyrim.esm").toLowerCase() === v
+			: c.field === "enchanted" ? !!item.enchanted === (c.value === "true") : c.field === "weaponType" ? item.weaponType === c.value : item.armorType === c.value;
+		return c.op === "not" ? !yes : yes;
+	};
+	const filterTakes = (spec, item) => spec.groups.every((g) => (g.any ? g.conditions.some((c) => rowTakes(c, item)) : g.conditions.every((c) => rowTakes(c, item))));
+	const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "filter";
+	const syncFilters = () => {
+		home.filters = filters.map((f) => ({ id: f.id, name: f.name, ...(f.parent ? { parent: f.parent } : {}), spec: f.spec }));
+		home.categories = treeWithFilters();
+	};
+	syncFilters();
+
 	const deliver = (m) => window.dovaReceive(JSON.stringify(m));
 	const push = () => { home.serial++; deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
 	const row = (ref) => home.containers.find((r) => r.ref === ref);
@@ -154,6 +195,31 @@
 		switch (m.a) {
 		case "toggleCategory": { const i = r.patterns.indexOf(m.pattern); i >= 0 ? r.patterns.splice(i, 1) : r.patterns.push(m.pattern); r.managed = true; break; }
 		case "setIgnored": r.ignored = m.on; r.managed = true; break;
+		case "previewFilter": {
+			const taken = homeItems.filter((i) => filterTakes(m.filter, i));
+			deliver({ t: "filterPreview", seq: m.seq, items: taken.length, names: taken.slice(0, 3).map((i) => i.name) });
+			return;
+		}
+		case "saveFilter": {
+			const spec = m.filter;
+			const type = spec.groups.flatMap((g) => g.conditions).find((c) => c.field === "type" && c.op === "is");
+			const old = filters.find((f) => f.id === spec.id);
+			let id = spec.id;
+			if (!old) { id = "user." + slug(spec.name); for (let n = 2; filters.some((f) => f.id === id); n++) id = `user.${slug(spec.name)}-${n}`; }
+			const f = { id, name: spec.name, parent: type ? filterRoots[type.value] : undefined, spec: { ...spec, id } };
+			if (old) filters.splice(filters.indexOf(old), 1, f); else filters.push(f);
+			if (!old && r) { r.patterns.push(id); r.managed = true; }
+			syncFilters();
+			break;
+		}
+		case "deleteFilter": {
+			const i = filters.findIndex((f) => f.id === m.id);
+			if (i >= 0) filters.splice(i, 1);
+			for (const c of home.containers) c.patterns = c.patterns.filter((p) => p !== m.id);
+			syncFilters();
+			break;
+		}
+		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored"); break;
 		case "setSell": r.sell = m.on; if (m.on) { r.ignored = false; if (!r.patterns.length && !r.forms && !r.learned) r.patterns = ["misc.clutter"]; } r.managed = true; break;
 		case "makeMaster": {
 			// As Controller::MakeMaster: the new master's binding, learned items and declined suggestions go.

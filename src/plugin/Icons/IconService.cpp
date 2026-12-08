@@ -371,8 +371,13 @@ namespace dova::icons
 		const auto& categories = home::Store::Get().Categories();
 		auto        id = core::ToLower(PatternCategory(a_categoryId));
 		while (!id.empty()) {
-			if (const auto* category = categories.Find(id); category && category->icon && !category->icon->Empty()) {
+			const auto* category = categories.Find(id);
+			if (category && category->icon && !category->icon->Empty()) {
 				return WithPlayerSources(*category->icon);
+			}
+			if (category && !category->parent.empty() && category->parent != id) {
+				id = category->parent;  // a player filter shows its group's icon (DESIGN §7.3)
+				continue;
 			}
 			const auto dot = id.rfind('.');
 			if (dot == std::string::npos) {

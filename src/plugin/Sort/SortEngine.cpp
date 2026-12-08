@@ -796,8 +796,45 @@ namespace dova::sort
 					continue;
 				}
 				counts[categories.Classify(item).value_or(std::string{})] += item.count;
+				for (const auto& filter : categories.MatchFilters(item)) {
+					counts[filter] += item.count;
+				}
 			}
 		}
 		return counts;
+	}
+
+	FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, std::size_t a_names)
+	{
+		FilterPreview preview;
+		auto*         player = game::Player();
+		if (!player) {
+			return preview;
+		}
+		core::Diagnostics diags;
+		auto              def = a_filter;
+		def.id = "user.preview";
+		const auto set = core::CategorySet::Compile({ def }, {}, diags);
+		game::StackTable stacks;
+		const auto       count = [&](const std::vector<core::ItemInfo>& a_items) {
+            for (const auto& item : a_items) {
+                if (!core::SortPlanner::CanMove(item) || !set.ItemMatches("user.preview", item)) {
+                    continue;
+                }
+                preview.items += item.count;
+                if (preview.names.size() < a_names && std::ranges::find(preview.names, item.name) == preview.names.end()) {
+                    preview.names.push_back(item.name);
+                }
+            }
+		};
+		count(game::SnapshotInventory(player, stacks));
+		auto* cell = player->GetParentCell();
+		if (a_home.layout && cell && cell->GetFormID() == a_home.cellId) {
+			Availability available(a_home, true);
+			for (const auto& contents : SnapshotManaged(*a_home.layout, available, stacks)) {
+				count(contents.items);
+			}
+		}
+		return preview;
 	}
 }

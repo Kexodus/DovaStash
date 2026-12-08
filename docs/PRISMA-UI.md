@@ -175,6 +175,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `close` | — | the game closed it (load, cell change) |
 | `toast` | `text`, `failed` | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
+| `filterPreview` | `seq`, `items`, `names[]` (the first few) | answer to `previewFilter` (§6): what the filter being built takes in this home |
 
 JS → C++: `window.dovaSend(json)`
 
@@ -242,7 +243,11 @@ of ours:
   - `template` (the template page, `templates.svg`): Use, Use ‹template›, Reapply; `share` (an arrow leaving a
     chest, `export.svg`): Save as template; `hide` (the eye struck through): Hide;
   - `restore` (the clock turned back): Restore backup, Restore last setup; `reset` (the arrow alone): Reset setup,
-    Reset settings, Put back; `search`: Look again.
+    Reset settings, Put back; `search`: Look again;
+  - filters (DESIGN §7.3): `filter` (a funnel): the category picker's Advanced; `tag`: the filter's name field;
+    `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off); the builder's
+    row out is `remove`, its row in `add`, its Save `done`, its tree pencil `rename`. Alone (no word) they are icon
+    buttons (`IconBtn`, `.btn.icon`: square, a row high, named by their tooltip).
 - **Protocol:** the host sends `{t: "icons"}` once per page load (`PrismaJson::IconsJson`), each distinct SVG once.
   The page keeps each as an `<img>` data URI. Ultralight draws SVG images, and an image keeps its gradient and clip
   ids to itself.
@@ -345,6 +350,21 @@ End Table                                  Upstairs
   and removing it shows the exact one. A group's learned count shows
   only where its categories don't already show the same number. Retrieve and the
   keep-rule picker fold the same way.
+- **Advanced** is the funnel at the right of the category picker's search field (container cards only, DESIGN §7.3).
+  It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
+  "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
+  `previewFilter`), the lit funnel goes back to the tree. Under it the rows, each a phrase: field and operator as quiet
+  dropdown words (Type, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type; is / is not, contains / excludes for
+  Name), the value in its box (a dropdown, or text for Name, Keyword and Plugin, where commas list several), a minus to
+  take the row out. One line under them: + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
+  switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
+  verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon; off without
+  a name and one filled row): it saves, binds a new filter to this container and closes the picker. A new filter starts
+  from the container's type and an empty Name row. Saved filters show in the tree under their group (Books ›
+  Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Esc
+  closes an open list, then a delete question, then the builder (back to the tree), then the picker. When
+  `Filters.json` is broken or missing the builder says so with **Restore** (the backup copy); Save stays off while it is
+  broken.
 - **Master** asks only when it would clear something (its categories, what it learned, its item bindings; a custom
   name stays, since it is written onto the reference) or the container has a warning or note (the Sack's "Respawns:
   what you store here can disappear.", under the loss line), the same test as Change master: one line under the role, "Clears routing: Potions, Poisons · 12 learned · Replace Chest as master · Cancel" (the
@@ -770,6 +790,10 @@ Each action maps one to one onto a Controller call, with the cell checked there:
 - `op {op: Deposit|SortAll|Restock|Retrieve, pattern?}`;
 - `makeMaster`, `makeAreaMaster {area}`, `setIgnored {on}`, `setSell {on}`, `remove`;
 - `toggleCategory {pattern}`, `clearCategories`, `setLabel {label}`, `browse`;
+- `saveFilter {filter, ref?}` (`filter`: `{id, name, overLearned, groups: [{any, conditions: [{field, op: is|not, value}]}]}`,
+  `id` empty for a new one, bound to `ref`), `deleteFilter {id}`, `restoreFilters`, `previewFilter {filter, seq}`
+  (answered by `filterPreview`, §3.1); the home snapshot carries `filters [{id, name, parent?, spec?}]`,
+  `filtersProblem` (`missing` \| `broken`) and `filtersBackup` (the copy's date);
 - `forgetLearned`, `removeLearned {item}`, `forgetStale`;
 - `acceptSuggestion` / `declineSuggestion` / `clearDeclined {category}`;
 - `sellNow {ref?}`, `buyBack`;

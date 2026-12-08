@@ -59,6 +59,7 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Game/ArmorIndex.cpp
 	Home/Store.h
 	Home/Store.cpp
+	Home/Filters.cpp
 	Home/HomeRegistry.h
 	Home/HomeRegistry.cpp
 	Home/Areas.h

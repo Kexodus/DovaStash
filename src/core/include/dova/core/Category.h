@@ -25,6 +25,15 @@
 // - Keyword EditorIDs and plugin names compare case-insensitively.
 // - Ordering: priority (desc), then specificity = number of id segments (desc), then definition order.
 //   Classify() returns the first match; MatchAll() returns every match in that order.
+// - Player filters (DESIGN §7.3): a category whose id starts with "user." is the player's own (Filters.json, or the
+//   `categories` block of a template that uses it). It never becomes an item's primary category (Classify skips it, so
+//   keep rules, Retrieve and counts by category see the shipped one), a binding reaches it only by naming it ("user.x"
+//   or "user.*", never "*"), and among filters of equal priority the one with more conditions is checked first.
+//   "parent" names the group it shows under in the pickers; "overLearned": true puts it before learned destinations.
+// - Name tests ("nameContains", "nameNone") compare case-folded text (FoldName): ASCII and the UTF-8 Latin-1, Latin
+//   Extended-A, Greek and Cyrillic letters.
+// - "any" / "all" / "not" (a match object or a list of them) nest: at least one / every one / none of them must match,
+//   ANDed with the rest of the match like any other predicate.
 // - Optional "icon" (DESIGN §7.1, §10.3): a SkyUI icon label or {"label","source","color"} (see
 //   ParseIconRef in Icons.h). It is cosmetic, so a malformed icon is a warning and is dropped; the
 //   category itself still loads.
@@ -56,6 +65,16 @@
 namespace dova::core
 {
 	inline constexpr std::string_view kCategoriesSchema = "dovastash-categories-1";
+	// The root of the player's own categories (filters, DESIGN §7.3): "user.journals".
+	inline constexpr std::string_view kUserCategoryRoot = "user";
+	// Starts a filter's priority (DESIGN §7.3): above every shipped category of the same item.
+	inline constexpr std::int32_t kFilterPriority = 150;
+
+	// "user" or "user.<anything>" (any case); a pattern counts too ("user.*", "user.journals").
+	[[nodiscard]] bool IsUserCategoryId(std::string_view a_idOrPattern) noexcept;
+	// Case-folded text for name tests: ASCII letters and the 2-byte UTF-8 letters of Latin-1, Latin Extended-A, Greek and
+	// Cyrillic map to lower case; anything else (other bytes, code-page text) is kept as it is.
+	[[nodiscard]] std::string FoldName(std::string_view a_text);
 
 	// Raw predicate set as written in JSON (after parsing/validation). nullopt = predicate absent.
 	struct CategoryMatch
@@ -74,8 +93,15 @@ namespace dova::core
 		std::optional<std::vector<SoulGemState>> soulGem;
 		std::optional<bool>                      enchanted;
 		std::optional<std::vector<AmmoKind>>     ammo;
+		std::optional<std::vector<std::string>>  nameContains;  // any of these in the item's name (case-insensitive)
+		std::optional<std::vector<std::string>>  nameNone;      // none of these in the item's name
+		std::vector<CategoryMatch>               any;   // at least one matches (empty: absent)
+		std::vector<CategoryMatch>               all;   // every one matches
+		std::vector<CategoryMatch>               none;  // JSON "not": none matches
 
 		[[nodiscard]] bool Empty() const noexcept;
+		// How many conditions it holds, nested ones included (a filter with more is checked first, DESIGN §7.3).
+		[[nodiscard]] std::size_t Conditions() const noexcept;
 	};
 
 	struct CategoryDef
@@ -85,6 +111,8 @@ namespace dova::core
 		std::int32_t  priority{ 0 };
 		CategoryMatch match;
 		std::string   source;  // file it came from (for diagnostics/UI)
+		std::string   parent;  // "parent": the group a player filter shows under ("books"); empty: none
+		bool          overLearned{ false };  // "overLearned": checked before learned destinations (DESIGN §7.3)
 
 		std::optional<IconRef> icon;  // container icon for this category (SkyUI icon SWFs by default)
 	};
@@ -136,6 +164,9 @@ namespace dova::core
 
 			std::optional<IconRef> icon;
 			CategoryMatch          match;  // as written (what it can match: DisplayCategories.h)
+			std::string            parent;
+			bool                   overLearned{ false };
+			bool                   user{ false };  // a player filter (IsUserCategoryId)
 		};
 
 		CategorySet() = default;
@@ -143,10 +174,16 @@ namespace dova::core
 		// `a_resolver` may be empty; formLists are then unresolvable (warning per reference).
 		[[nodiscard]] static CategorySet Compile(std::vector<CategoryDef> a_defs, const FormListResolver& a_resolver, Diagnostics& a_diags);
 
-		// Highest-ranked matching category id, or nullopt for "homeless".
+		// Highest-ranked matching category id, or nullopt for "homeless". Player filters never count here (the primary
+		// category is a shipped one, DESIGN §7.3).
 		[[nodiscard]] std::optional<std::string> Classify(const ItemInfo& a_item) const;
-		// Every matching category id, best first.
+		// Every matching category id, best first (player filters included).
 		[[nodiscard]] std::vector<std::string> MatchAll(const ItemInfo& a_item) const;
+		// The player filters the item matches, best first.
+		[[nodiscard]] std::vector<std::string> MatchFilters(const ItemInfo& a_item) const;
+		// Does a keep rule's or Retrieve's pattern take the item? Its primary category (Classify, passed in), or for a
+		// filter pattern ("user.x", "user.*") a filter the item matches. No primary: only "*".
+		[[nodiscard]] bool PatternTakes(std::string_view a_pattern, const ItemInfo& a_item, const std::optional<std::string>& a_primary) const;
 		// Does the item satisfy this specific category's predicates?
 		[[nodiscard]] bool ItemMatches(std::string_view a_categoryId, const ItemInfo& a_item) const;
 
@@ -165,10 +202,8 @@ namespace dova::core
 		[[nodiscard]] std::vector<std::string_view> Ids() const;
 
 	private:
-		struct Compiled
+		struct CompiledMatch
 		{
-			std::size_t                              info{ 0 };  // index into _info
-			bool                                     groupOnly{ false };
 			std::optional<std::vector<ItemType>>     formTypes;
 			std::optional<std::vector<std::string>>  keywordsAny;  // lower-cased
 			std::optional<std::vector<std::string>>  keywordsAll;  // lower-cased
@@ -182,9 +217,29 @@ namespace dova::core
 			std::optional<std::vector<SoulGemState>> soulGem;
 			std::optional<bool>                      enchanted;
 			std::optional<std::vector<AmmoKind>>     ammo;
+			std::optional<std::vector<std::string>>  nameContains;  // folded
+			std::optional<std::vector<std::string>>  nameNone;      // folded
+			std::vector<CompiledMatch>               any;
+			std::vector<CompiledMatch>               all;
+			std::vector<CompiledMatch>               none;
+		};
+		struct Compiled
+		{
+			std::size_t   info{ 0 };  // index into _info
+			bool          groupOnly{ false };
+			bool          user{ false };
+			CompiledMatch match;
+		};
+		// What one evaluation computes once per item: lower-cased keywords and the folded name.
+		struct ItemKeys
+		{
+			std::vector<std::string> keywords;
+			std::string              name;
 		};
 
-		[[nodiscard]] static bool Evaluate(const Compiled& a_category, const ItemInfo& a_item, std::span<const std::string> a_lowerKeywords);
+		[[nodiscard]] static ItemKeys KeysOf(const ItemInfo& a_item);
+		[[nodiscard]] static bool     Evaluate(const Compiled& a_category, const ItemInfo& a_item, const ItemKeys& a_keys);
+		[[nodiscard]] static bool     EvaluateMatch(const CompiledMatch& a_match, const ItemInfo& a_item, const ItemKeys& a_keys);
 
 		std::vector<Category>                        _info;      // definition order
 		std::vector<Compiled>                        _ranked;    // evaluation order

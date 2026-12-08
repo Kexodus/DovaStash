@@ -11,6 +11,7 @@
 #include "dova/core/DisplayCategories.h"
 #include "dova/core/DraftSuggest.h"
 #include "dova/core/Enums.h"
+#include "dova/core/Filter.h"
 #include "dova/core/FormRef.h"
 #include "dova/core/HomeCells.h"
 #include "dova/core/Icons.h"

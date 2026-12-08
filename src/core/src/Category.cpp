@@ -99,7 +99,85 @@ namespace dova::core
 	bool CategoryMatch::Empty() const noexcept
 	{
 		return !formTypes && !keywordsAny && !keywordsAll && !keywordsNone && !forms && !formLists && !plugins && !weaponTypes &&
-		       !armorTypes && !bookTeaches && !alchemy && !soulGem && !enchanted && !ammo;
+		       !armorTypes && !bookTeaches && !alchemy && !soulGem && !enchanted && !ammo && !nameContains && !nameNone && any.empty() &&
+		       all.empty() && none.empty();
+	}
+
+	std::size_t CategoryMatch::Conditions() const noexcept
+	{
+		std::size_t n = 0;
+		const auto  count = [&](const auto& a_opt) { n += a_opt ? 1 : 0; };
+		count(formTypes);
+		count(keywordsAny);
+		count(keywordsAll);
+		count(keywordsNone);
+		count(forms);
+		count(formLists);
+		count(plugins);
+		count(weaponTypes);
+		count(armorTypes);
+		count(bookTeaches);
+		count(alchemy);
+		count(soulGem);
+		count(enchanted);
+		count(ammo);
+		count(nameContains);
+		count(nameNone);
+		for (const auto* list : { &any, &all, &none }) {
+			for (const auto& m : *list) {
+				n += m.Conditions();
+			}
+		}
+		return n;
+	}
+
+	bool IsUserCategoryId(std::string_view a_id) noexcept
+	{
+		if (a_id.size() < kUserCategoryRoot.size() || !IEquals(a_id.substr(0, kUserCategoryRoot.size()), kUserCategoryRoot)) {
+			return false;
+		}
+		return a_id.size() == kUserCategoryRoot.size() || a_id[kUserCategoryRoot.size()] == '.';
+	}
+
+	std::string FoldName(std::string_view a_text)
+	{
+		std::string out;
+		out.reserve(a_text.size());
+		const auto put = [&](std::uint32_t a_cp) {
+			if (a_cp < 0x80) {
+				out.push_back(static_cast<char>(a_cp));
+			} else {
+				out.push_back(static_cast<char>(0xC0 | (a_cp >> 6)));
+				out.push_back(static_cast<char>(0x80 | (a_cp & 0x3F)));
+			}
+		};
+		for (std::size_t i = 0; i < a_text.size(); ++i) {
+			const auto c = static_cast<unsigned char>(a_text[i]);
+			if (c < 0x80) {
+				out.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : static_cast<char>(c));
+				continue;
+			}
+			// A 2-byte UTF-8 letter (U+0080..U+07FF); anything else is copied byte for byte.
+			if ((c & 0xE0) == 0xC0 && i + 1 < a_text.size() && (static_cast<unsigned char>(a_text[i + 1]) & 0xC0) == 0x80) {
+				std::uint32_t cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(a_text[i + 1]) & 0x3Fu);
+				if ((cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) || (cp >= 0x391 && cp <= 0x3AB && cp != 0x3A2) || (cp >= 0x410 && cp <= 0x42F)) {
+					cp += 0x20;  // Latin-1, Greek and basic Cyrillic capitals
+				} else if (cp >= 0x400 && cp <= 0x40F) {
+					cp += 0x50;  // Cyrillic Ѐ..Џ
+				} else if (cp >= 0x100 && cp <= 0x177 && cp != 0x130 && cp != 0x138 && ((cp < 0x139 || cp > 0x148) ? cp % 2 == 0 : cp % 2 == 1)) {
+					cp += 1;  // Latin Extended-A pairs (odd capitals between U+0139 and U+0148)
+				} else if (cp == 0x178) {
+					cp = 0xFF;
+				} else if (cp >= 0x179 && cp <= 0x17E && cp % 2 == 1) {
+					cp += 1;
+				}
+				put(cp);
+				++i;
+				continue;
+			}
+			out.push_back(static_cast<char>(c));
+		}
+		return out;
 	}
 
 	// --- Parsing -----------------------------------------------------------------------------------
@@ -202,6 +280,33 @@ namespace dova::core
 			return out;
 		}
 
+		std::optional<CategoryMatch> ParseMatch(Ctx& a_ctx, const json& a_match, const std::string& a_where);
+
+		// "any" / "all" / "not": one match object or a list of them.
+		std::vector<CategoryMatch> ReadNested(Ctx& a_ctx, const json& a_value, const std::string& a_where)
+		{
+			std::vector<CategoryMatch> out;
+			if (a_value.is_object()) {
+				if (auto m = ParseMatch(a_ctx, a_value, a_where)) {
+					out.push_back(std::move(*m));
+				}
+				return out;
+			}
+			if (!a_value.is_array()) {
+				a_ctx.Error(a_where + ": expected a match object or a list of them, got " + detail::TypeName(a_value));
+				return out;
+			}
+			for (std::size_t i = 0; i < a_value.size(); ++i) {
+				if (auto m = ParseMatch(a_ctx, a_value[i], a_where + "[" + std::to_string(i) + "]")) {
+					out.push_back(std::move(*m));
+				}
+			}
+			if (out.empty() && !a_ctx.failed) {
+				a_ctx.Warn(a_where + ": empty list (ignored)");
+			}
+			return out;
+		}
+
 		std::optional<CategoryMatch> ParseMatch(Ctx& a_ctx, const json& a_match, const std::string& a_where)
 		{
 			CategoryMatch m;
@@ -237,6 +342,16 @@ namespace dova::core
 					m.soulGem = ReadEnumList<SoulGemState>(a_ctx, value, where, ParseSoulGemState);
 				} else if (key == "ammo") {
 					m.ammo = ReadEnumList<AmmoKind>(a_ctx, value, where, ParseAmmoKind);
+				} else if (key == "nameContains") {
+					m.nameContains = ReadKeywordList(a_ctx, value, where, true);
+				} else if (key == "nameNone") {
+					m.nameNone = ReadKeywordList(a_ctx, value, where, false);
+				} else if (key == "any") {
+					m.any = ReadNested(a_ctx, value, where);
+				} else if (key == "all") {
+					m.all = ReadNested(a_ctx, value, where);
+				} else if (key == "not") {
+					m.none = ReadNested(a_ctx, value, where);
 				} else if (key == "enchanted") {
 					if (!value.is_boolean()) {
 						a_ctx.Error(where + ": expected true or false, got " + detail::TypeName(value));
@@ -247,9 +362,9 @@ namespace dova::core
 					// comment-style keys
 				} else {
 					a_ctx.Error(where + ": unknown predicate \"" + key + "\" (one of formTypes, keywordsAny, keywordsAll, keywordsNone, forms, formLists, plugins, " +
-								"weaponTypes, armorTypes, bookTeaches, alchemy, soulGem, enchanted, ammo)" +
+								"weaponTypes, armorTypes, bookTeaches, alchemy, soulGem, enchanted, ammo, nameContains, nameNone, any, all, not)" +
 								detail::DidYouMean(key, { "formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms", "formLists", "plugins", "weaponTypes",
-															"armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo" }));
+															"armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo", "nameContains", "nameNone", "any", "all", "not" }));
 				}
 			}
 			if (m.forms && m.forms->empty() && !m.formLists) {
@@ -302,6 +417,18 @@ namespace dova::core
 					if (auto m = ParseMatch(a_ctx, value, where + ".match")) {
 						def.match = std::move(*m);
 					}
+				} else if (key == "parent") {
+					if (value.is_string() && IsValidCategoryId(value.get<std::string>())) {
+						def.parent = ToLower(value.get<std::string>());
+					} else {
+						a_ctx.Warn(where + ".parent: expected a category id (ignored)");
+					}
+				} else if (key == "overLearned") {
+					if (value.is_boolean()) {
+						def.overLearned = value.get<bool>();
+					} else {
+						a_ctx.Error(where + ".overLearned: expected true or false, got " + detail::TypeName(value));
+					}
 				} else if (key == "icon") {
 					// Cosmetic: problems are warnings and only drop the icon, never the category.
 					Diagnostics iconDiags;
@@ -313,7 +440,7 @@ namespace dova::core
 					// documentation only
 				} else {
 					a_ctx.Warn(where + ": unknown field \"" + key + "\" (ignored)" +
-							   detail::DidYouMean(key, { "id", "name", "priority", "match", "icon", "description" }));
+							   detail::DidYouMean(key, { "id", "name", "parent", "priority", "overLearned", "match", "icon", "description" }));
 				}
 			}
 			if (def.name.empty()) {
@@ -379,6 +506,96 @@ namespace dova::core
 		return ParseCategoryDocument(*doc, a_source, a_diags);
 	}
 
+	namespace
+	{
+		nlohmann::ordered_json MatchToJson(const CategoryMatch& a_match)
+		{
+			using ojson = nlohmann::ordered_json;
+			ojson      match = ojson::object();
+			const auto strings = [](const std::vector<std::string>& a_list) { return ojson(a_list); };
+			const auto forms = [](const std::vector<FormRef>& a_list) {
+				ojson arr = ojson::array();
+				for (const auto& f : a_list) {
+					arr.push_back(f.ToString());
+				}
+				return arr;
+			};
+			const auto enums = [](const auto& a_list) {
+				ojson arr = ojson::array();
+				for (const auto v : a_list) {
+					arr.push_back(std::string(ToString(v)));
+				}
+				return arr;
+			};
+			const auto nested = [](const std::vector<CategoryMatch>& a_list) {
+				ojson arr = ojson::array();
+				for (const auto& m : a_list) {
+					arr.push_back(MatchToJson(m));
+				}
+				return arr;
+			};
+			const auto& m = a_match;
+			if (m.formTypes) {
+				match["formTypes"] = enums(*m.formTypes);
+			}
+			if (m.keywordsAny) {
+				match["keywordsAny"] = strings(*m.keywordsAny);
+			}
+			if (m.keywordsAll) {
+				match["keywordsAll"] = strings(*m.keywordsAll);
+			}
+			if (m.keywordsNone) {
+				match["keywordsNone"] = strings(*m.keywordsNone);
+			}
+			if (m.forms) {
+				match["forms"] = forms(*m.forms);
+			}
+			if (m.formLists) {
+				match["formLists"] = forms(*m.formLists);
+			}
+			if (m.plugins) {
+				match["plugins"] = strings(*m.plugins);
+			}
+			if (m.weaponTypes) {
+				match["weaponTypes"] = enums(*m.weaponTypes);
+			}
+			if (m.armorTypes) {
+				match["armorTypes"] = enums(*m.armorTypes);
+			}
+			if (m.bookTeaches) {
+				match["bookTeaches"] = enums(*m.bookTeaches);
+			}
+			if (m.alchemy) {
+				match["alchemy"] = enums(*m.alchemy);
+			}
+			if (m.soulGem) {
+				match["soulGem"] = enums(*m.soulGem);
+			}
+			if (m.enchanted) {
+				match["enchanted"] = *m.enchanted;
+			}
+			if (m.ammo) {
+				match["ammo"] = enums(*m.ammo);
+			}
+			if (m.nameContains) {
+				match["nameContains"] = strings(*m.nameContains);
+			}
+			if (m.nameNone) {
+				match["nameNone"] = strings(*m.nameNone);
+			}
+			if (!m.any.empty()) {
+				match["any"] = nested(m.any);
+			}
+			if (!m.all.empty()) {
+				match["all"] = nested(m.all);
+			}
+			if (!m.none.empty()) {
+				match["not"] = m.none.size() == 1 ? MatchToJson(m.none.front()) : nested(m.none);
+			}
+			return match;
+		}
+	}
+
 	nlohmann::ordered_json CategoryToJson(const CategoryDef& a_def)
 	{
 		using ojson = nlohmann::ordered_json;
@@ -387,76 +604,21 @@ namespace dova::core
 		if (!a_def.name.empty() && a_def.name != a_def.id) {
 			out["name"] = a_def.name;
 		}
+		if (!a_def.parent.empty()) {
+			out["parent"] = a_def.parent;
+		}
 		if (a_def.priority != 0) {
 			out["priority"] = a_def.priority;
+		}
+		if (a_def.overLearned) {
+			out["overLearned"] = true;
 		}
 		if (a_def.icon) {
 			out["icon"] = ojson::parse(IconRefToJson(*a_def.icon).dump());
 		}
-
-		const auto& m = a_def.match;
-		if (m.Empty()) {
-			return out;
+		if (!a_def.match.Empty()) {
+			out["match"] = MatchToJson(a_def.match);
 		}
-		ojson match = ojson::object();
-		const auto strings = [](const std::vector<std::string>& a_list) { return ojson(a_list); };
-		const auto forms = [](const std::vector<FormRef>& a_list) {
-			ojson arr = ojson::array();
-			for (const auto& f : a_list) {
-				arr.push_back(f.ToString());
-			}
-			return arr;
-		};
-		const auto enums = [](const auto& a_list) {
-			ojson arr = ojson::array();
-			for (const auto v : a_list) {
-				arr.push_back(std::string(ToString(v)));
-			}
-			return arr;
-		};
-		if (m.formTypes) {
-			match["formTypes"] = enums(*m.formTypes);
-		}
-		if (m.keywordsAny) {
-			match["keywordsAny"] = strings(*m.keywordsAny);
-		}
-		if (m.keywordsAll) {
-			match["keywordsAll"] = strings(*m.keywordsAll);
-		}
-		if (m.keywordsNone) {
-			match["keywordsNone"] = strings(*m.keywordsNone);
-		}
-		if (m.forms) {
-			match["forms"] = forms(*m.forms);
-		}
-		if (m.formLists) {
-			match["formLists"] = forms(*m.formLists);
-		}
-		if (m.plugins) {
-			match["plugins"] = strings(*m.plugins);
-		}
-		if (m.weaponTypes) {
-			match["weaponTypes"] = enums(*m.weaponTypes);
-		}
-		if (m.armorTypes) {
-			match["armorTypes"] = enums(*m.armorTypes);
-		}
-		if (m.bookTeaches) {
-			match["bookTeaches"] = enums(*m.bookTeaches);
-		}
-		if (m.alchemy) {
-			match["alchemy"] = enums(*m.alchemy);
-		}
-		if (m.soulGem) {
-			match["soulGem"] = enums(*m.soulGem);
-		}
-		if (m.enchanted) {
-			match["enchanted"] = *m.enchanted;
-		}
-		if (m.ammo) {
-			match["ammo"] = enums(*m.ammo);
-		}
-		out["match"] = std::move(match);
 		return out;
 	}
 
@@ -540,6 +702,23 @@ namespace dova::core
 		}
 	}
 
+	namespace
+	{
+		using FoldedList = std::optional<std::vector<std::string>>;
+
+		FoldedList FoldAll(const std::optional<std::vector<std::string>>& a_in)
+		{
+			if (!a_in) {
+				return std::nullopt;
+			}
+			std::vector<std::string> out;
+			for (const auto& s : *a_in) {
+				out.push_back(FoldName(s));
+			}
+			return out;
+		}
+	}
+
 	CategorySet CategorySet::Compile(std::vector<CategoryDef> a_defs, const FormListResolver& a_resolver, Diagnostics& a_diags)
 	{
 		CategorySet set;
@@ -568,55 +747,82 @@ namespace dova::core
 				set._info.push_back(Category{ def.id, def.name.empty() ? def.id : def.name, def.priority, CategoryDepth(def.id), idx, def.source, def.icon });
 				compiled.emplace_back();
 			}
-			set._info[idx].match = def.match;
+			auto& info = set._info[idx];
+			info.match = def.match;
+			info.parent = def.parent;
+			info.overLearned = def.overLearned;
+			info.user = IsUserCategoryId(def.id);
+
+			// Recursive: "any" / "all" / "not" nest whole matches.
+			std::function<CompiledMatch(const CategoryMatch&)> compile = [&](const CategoryMatch& m) {
+				CompiledMatch c;
+				c.formTypes = m.formTypes;
+				if (m.keywordsAny) {
+					c.keywordsAny = LowerAll(*m.keywordsAny);
+				}
+				if (m.keywordsAll) {
+					c.keywordsAll = LowerAll(*m.keywordsAll);
+				}
+				if (m.keywordsNone) {
+					c.keywordsNone = LowerAll(*m.keywordsNone);
+				}
+				if (m.plugins) {
+					c.plugins = LowerAll(*m.plugins);
+				}
+				if (m.forms || m.formLists) {
+					std::unordered_set<FormRef> members;
+					if (m.forms) {
+						members.insert(m.forms->begin(), m.forms->end());
+					}
+					if (m.formLists) {
+						for (const auto& list : *m.formLists) {
+							std::vector<FormRef> resolved;
+							if (a_resolver) {
+								resolved = a_resolver(list);
+							}
+							if (resolved.empty()) {
+								a_diags.Warn(def.source, "category \"" + def.id + "\": formList " + list.ToString() +
+															 " could not be resolved (missing plugin, wrong form type or empty list)");
+							}
+							members.insert(resolved.begin(), resolved.end());
+						}
+					}
+					c.membership = std::move(members);
+				}
+				c.weaponTypes = m.weaponTypes;
+				c.armorTypes = m.armorTypes;
+				c.bookTeaches = m.bookTeaches;
+				c.alchemy = m.alchemy;
+				c.soulGem = m.soulGem;
+				c.enchanted = m.enchanted;
+				c.ammo = m.ammo;
+				c.nameContains = FoldAll(m.nameContains);
+				c.nameNone = FoldAll(m.nameNone);
+				for (const auto& sub : m.any) {
+					c.any.push_back(compile(sub));
+				}
+				for (const auto& sub : m.all) {
+					c.all.push_back(compile(sub));
+				}
+				for (const auto& sub : m.none) {
+					c.none.push_back(compile(sub));
+				}
+				return c;
+			};
 
 			auto& c = compiled[idx];
 			c = Compiled{};
 			c.info = idx;
-			const auto& m = def.match;
-			c.groupOnly = m.Empty();
-			c.formTypes = m.formTypes;
-			if (m.keywordsAny) {
-				c.keywordsAny = LowerAll(*m.keywordsAny);
-			}
-			if (m.keywordsAll) {
-				c.keywordsAll = LowerAll(*m.keywordsAll);
-			}
-			if (m.keywordsNone) {
-				c.keywordsNone = LowerAll(*m.keywordsNone);
-			}
-			if (m.plugins) {
-				c.plugins = LowerAll(*m.plugins);
-			}
-			if (m.forms || m.formLists) {
-				std::unordered_set<FormRef> members;
-				if (m.forms) {
-					members.insert(m.forms->begin(), m.forms->end());
-				}
-				if (m.formLists) {
-					for (const auto& list : *m.formLists) {
-						std::vector<FormRef> resolved;
-						if (a_resolver) {
-							resolved = a_resolver(list);
-						}
-						if (resolved.empty()) {
-							a_diags.Warn(def.source, "category \"" + def.id + "\": formList " + list.ToString() + " could not be resolved (missing plugin, wrong form type or empty list)");
-						}
-						members.insert(resolved.begin(), resolved.end());
-					}
-				}
-				c.membership = std::move(members);
-			}
-			c.weaponTypes = m.weaponTypes;
-			c.armorTypes = m.armorTypes;
-			c.bookTeaches = m.bookTeaches;
-			c.alchemy = m.alchemy;
-			c.soulGem = m.soulGem;
-			c.enchanted = m.enchanted;
-			c.ammo = m.ammo;
+			c.groupOnly = def.match.Empty();
+			c.user = info.user;
+			c.match = compile(def.match);
 		}
 
-		// Rank: priority desc, depth desc, definition order asc.
+		// Rank: priority desc, depth desc, (two player filters: more conditions first), definition order asc.
+		std::vector<std::size_t> conditions(set._info.size());
+		for (std::size_t i = 0; i < conditions.size(); ++i) {
+			conditions[i] = set._info[i].match.Conditions();
+		}
 		std::vector<std::size_t> order(set._info.size());
 		for (std::size_t i = 0; i < order.size(); ++i) {
 			order[i] = i;
@@ -630,6 +836,9 @@ namespace dova::core
 			if (l.depth != r.depth) {
 				return l.depth > r.depth;
 			}
+			if (l.user && r.user && conditions[a_lhs] != conditions[a_rhs]) {
+				return conditions[a_lhs] > conditions[a_rhs];
+			}
 			return l.order < r.order;
 		});
 		set._rankOfInfo.assign(set._info.size(), 0);
@@ -641,11 +850,19 @@ namespace dova::core
 		return set;
 	}
 
-	bool CategorySet::Evaluate(const Compiled& a_c, const ItemInfo& a_item, std::span<const std::string> a_kw)
+	CategorySet::ItemKeys CategorySet::KeysOf(const ItemInfo& a_item)
 	{
-		if (a_c.groupOnly) {
-			return false;
-		}
+		return ItemKeys{ LowerAll(a_item.keywords), FoldName(a_item.name) };
+	}
+
+	bool CategorySet::Evaluate(const Compiled& a_c, const ItemInfo& a_item, const ItemKeys& a_keys)
+	{
+		return !a_c.groupOnly && EvaluateMatch(a_c.match, a_item, a_keys);
+	}
+
+	bool CategorySet::EvaluateMatch(const CompiledMatch& a_c, const ItemInfo& a_item, const ItemKeys& a_keys)
+	{
+		const auto& a_kw = a_keys.keywords;
 		if (a_c.formTypes && std::ranges::find(*a_c.formTypes, a_item.type) == a_c.formTypes->end()) {
 			return false;
 		}
@@ -685,14 +902,31 @@ namespace dova::core
 		if (a_c.ammo && !ContainsOpt(a_c.ammo, a_item.ammoKind)) {
 			return false;
 		}
+		const auto inName = [&](const std::string& a_needle) { return !a_needle.empty() && a_keys.name.find(a_needle) != std::string::npos; };
+		if (a_c.nameContains && std::ranges::none_of(*a_c.nameContains, inName)) {
+			return false;
+		}
+		if (a_c.nameNone && std::ranges::any_of(*a_c.nameNone, inName)) {
+			return false;
+		}
+		const auto holds = [&](const CompiledMatch& m) { return EvaluateMatch(m, a_item, a_keys); };
+		if (!a_c.any.empty() && std::ranges::none_of(a_c.any, holds)) {
+			return false;
+		}
+		if (!std::ranges::all_of(a_c.all, holds)) {
+			return false;
+		}
+		if (std::ranges::any_of(a_c.none, holds)) {
+			return false;
+		}
 		return true;
 	}
 
 	std::optional<std::string> CategorySet::Classify(const ItemInfo& a_item) const
 	{
-		const auto kw = LowerAll(a_item.keywords);
+		const auto keys = KeysOf(a_item);
 		for (const auto& c : _ranked) {
-			if (Evaluate(c, a_item, kw)) {
+			if (!c.user && Evaluate(c, a_item, keys)) {
 				return _info[c.info].id;
 			}
 		}
@@ -702,13 +936,39 @@ namespace dova::core
 	std::vector<std::string> CategorySet::MatchAll(const ItemInfo& a_item) const
 	{
 		std::vector<std::string> out;
-		const auto               kw = LowerAll(a_item.keywords);
+		const auto               keys = KeysOf(a_item);
 		for (const auto& c : _ranked) {
-			if (Evaluate(c, a_item, kw)) {
+			if (Evaluate(c, a_item, keys)) {
 				out.push_back(_info[c.info].id);
 			}
 		}
 		return out;
+	}
+
+	std::vector<std::string> CategorySet::MatchFilters(const ItemInfo& a_item) const
+	{
+		std::vector<std::string> out;
+		if (std::ranges::none_of(_ranked, &Compiled::user)) {
+			return out;
+		}
+		const auto keys = KeysOf(a_item);
+		for (const auto& c : _ranked) {
+			if (c.user && Evaluate(c, a_item, keys)) {
+				out.push_back(_info[c.info].id);
+			}
+		}
+		return out;
+	}
+
+	bool CategorySet::PatternTakes(std::string_view a_pattern, const ItemInfo& a_item, const std::optional<std::string>& a_primary) const
+	{
+		if (a_primary ? CategoryPatternMatches(a_pattern, *a_primary) : a_pattern == "*") {
+			return true;
+		}
+		if (!IsUserCategoryId(a_pattern)) {
+			return false;
+		}
+		return std::ranges::any_of(MatchFilters(a_item), [&](const std::string& a_id) { return CategoryPatternMatches(a_pattern, a_id); });
 	}
 
 	bool CategorySet::ItemMatches(std::string_view a_categoryId, const ItemInfo& a_item) const
@@ -717,8 +977,7 @@ namespace dova::core
 		if (it == _byId.end()) {
 			return false;
 		}
-		const auto kw = LowerAll(a_item.keywords);
-		return Evaluate(_ranked[_rankOfInfo[it->second]], a_item, kw);
+		return Evaluate(_ranked[_rankOfInfo[it->second]], a_item, KeysOf(a_item));
 	}
 
 	const CategorySet::Category* CategorySet::Find(std::string_view a_id) const

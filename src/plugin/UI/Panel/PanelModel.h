@@ -56,6 +56,7 @@ namespace dova::ui::panel
 
 		// main thread only
 		std::shared_ptr<const CategoryTree> _categories;
+		std::uint64_t                       _categoriesSerial{ 0 };  // Store::CategoriesSerial the tree was built for
 		std::optional<core::FormRef>        _focus;
 		std::uint32_t                       _focusCell{ 0 };
 		std::uint64_t                       _focusSerial{ 0 };

@@ -24,6 +24,7 @@ namespace dova::ui::panel::text
 	// A category pattern reads as its name.
 	inline constexpr auto             kEverything = "Everything";
 	inline constexpr std::string_view kAllOf = "All {}";  // category name
+	inline constexpr auto             kFiltersGroup = "Filters";  // the player filters that name no group (DESIGN §7.3)
 
 	// Why a learned destination is no longer used (ForgetStaleLearned).
 	inline constexpr auto kStaleMaster = "the master";

@@ -484,6 +484,15 @@ namespace dova::home
 		const auto source = a_template.source;  // a_template may live in the store; copy what we log
 		const auto version = a_template.layout.version;
 		const auto before = !a_home.layout ? "no setup"s : a_home.layout->basedOn ? *a_home.layout->basedOn : "a custom setup"s;
+		// The filters the template carries (DESIGN §7.3) join the player's own; one the player has by that id is kept.
+		{
+			core::Diagnostics filterDiags;
+			const auto        carried = core::CarriedFilters(a_template.layout, a_template.source, filterDiags);
+			Store::LogDiagnostics(filterDiags, "Template filters");
+			if (const auto added = Store::Get().ImportFilters(carried); added > 0) {
+				logger::info("Template {}: {} filter(s) added to Filters.json", source, added);
+			}
+		}
 		auto       layout = core::ApplyTemplate(a_template, a_home.layout ? &*a_home.layout : nullptr);
 		layout.cell = a_home.cell;
 		a_home.layout = std::move(layout);

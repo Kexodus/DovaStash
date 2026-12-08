@@ -54,8 +54,18 @@ namespace dova::sort
 	[[nodiscard]] Result StashMannequinArmor(home::Home& a_home, const core::FormRef& a_mannequin, const std::set<core::FormRef>& a_keepForms = {});
 
 	// Item count per primary category id ("" = homeless) across the home's managed, available
-	// containers. Used by the Retrieve menu.
+	// containers, and per player filter ("user.*", DESIGN §7.3: those items are counted under their primary category
+	// too). Used by the Retrieve menu.
 	[[nodiscard]] std::map<std::string, std::int32_t> CountByCategory(home::Home& a_home);
+
+	// What a filter being built would take in this home (the category picker's Advanced builder, DESIGN §7.3): the
+	// items it matches in the managed containers and on the player, and the first `a_names` distinct names.
+	struct FilterPreview
+	{
+		std::int32_t             items{ 0 };
+		std::vector<std::string> names;
+	};
+	[[nodiscard]] FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, std::size_t a_names = 3);
 
 	// Learned destinations pointing at `a_container`, counted per primary category id of the item (items
 	// that resolve to no category are left out). The category picker and the learned-only icon use it.

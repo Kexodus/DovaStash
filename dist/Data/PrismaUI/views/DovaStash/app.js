@@ -16,6 +16,7 @@ const store = {
 	displays: null,
 	sets: null,
 	global: null,
+	filterPreview: null,  // what the Advanced builder's filter takes here: {seq, items, names} (PRISMA-UI §3.1)
 	icons: null,    // the category icons: Map of category id ("*" for All) -> {url, key} (PRISMA-UI §3.2)
 	ctx: null,      // what the hotkey found: {kind, cell, ref?, name?, ...}
 	open: false,
@@ -177,6 +178,7 @@ window.dovaReceive = (json) => {
 	case "sets": set({ sets: m.data }); break;
 	case "global": set({ global: m.data }); applyScale(m.data?.settings?.ui?.scale); break;
 	case "icons": set({ icons: iconMap(m.data) }); break;
+	case "filterPreview": set({ filterPreview: m }); break;
 	case "escape": escapeKey(); break;
 	case "open":
 		layers.length = 0;
@@ -215,6 +217,7 @@ const COLOURS = {
 };
 function colourOf(pattern) {
 	const id = pattern.replace(/\.\*$/, "");
+	if (isFilterId(id)) return colourOf(filterGroup(id));  // a filter wears its group's colour
 	if (COLOURS[id]) return COLOURS[id];
 	const root = id.split(".")[0];
 	return COLOURS[root] ?? "#9c9c9c";
@@ -230,7 +233,8 @@ function iconMap(data) {
 }
 
 function iconOf(pattern) {
-	return store.icons?.get(pattern === "*" ? "*" : pattern.replace(/\.\*$/, "")) ?? null;
+	const id = pattern === "*" ? "*" : pattern.replace(/\.\*$/, "");
+	return store.icons?.get(id) ?? (isFilterId(id) ? store.icons?.get(filterGroup(id)) ?? null : null);
 }
 
 // What marks a category: its icon, else its colour. Two equal marks say the same (a category showing its group's).
@@ -290,7 +294,7 @@ function categoryRows(tree, query, counted = false, open = null) {
 		const self = !q || node.name.toLowerCase().includes(q);
 		const at = rows.length;
 		const folded = !q && open && kids.length > 0 && !open.has(node.id);
-		rows.push({ pattern: kids.length ? node.id + ".*" : node.id, id: node.id, name: node.name, count: node.count, depth, group: kids.length > 0, open: kids.length > 0 && !folded, match: !q || self || shown });
+		rows.push({ pattern: kids.some((k) => k.id.startsWith(node.id + ".")) ? node.id + ".*" : node.id, id: node.id, name: node.name, count: node.count, depth, group: kids.length > 0, open: kids.length > 0 && !folded, match: !q || self || shown });
 		let any = false;
 		if (!folded) for (const k of kids) any = visit(k, depth + 1, false) || any;
 		if (!(shown || self || any)) { rows.length = at; return false; }
@@ -450,6 +454,7 @@ function Dropdown({ label, value, options, onChange, tip, shown = true, icon }) 
 	const list = useRef(null);
 	const close = () => { setOpen(false); focusAfterRender(trigger); };
 	useLayer(open, close);
+	useLayoutEffect(() => roomFor(open && list.current), [open]);
 	useLayoutEffect(() => { if (open) (list.current?.querySelector("[aria-selected='true']") ?? list.current?.querySelector("button"))?.focus(); }, [open]);
 	useEffect(() => {
 		if (!open) return undefined;
@@ -468,6 +473,19 @@ function Dropdown({ label, value, options, onChange, tip, shown = true, icon }) 
 		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
 			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== value) onChange(o.value); }}>
 			${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
+}
+
+// An open list that would run past the foot of the card's body (a short card: the filter builder's Type) makes the body
+// that much taller while it is open, up to the card's own limit (past that the body scrolls), so the list is never cut
+// off. Returns the effect's cleanup.
+function roomFor(el) {
+	const body = el?.closest?.(".card-body");
+	if (!body || !/(auto|scroll)/.test(getComputedStyle(body).overflowY)) return undefined;
+	const lack = Math.ceil(el.getBoundingClientRect().bottom + 8 - body.getBoundingClientRect().bottom);
+	if (lack <= 0) return undefined;
+	const pad = parseFloat(getComputedStyle(body).paddingBottom) || 0;
+	body.style.paddingBottom = `${pad + lack}px`;
+	return () => { body.style.paddingBottom = ""; };
 }
 
 // 10005 -> "10,005".
@@ -619,12 +637,20 @@ const UI_ICONS = {
 	hide: html`<path d="M3.5 16 Q16 4.5 28.5 16 Q16 27.5 3.5 16 Z" /><circle cx="16" cy="16" r="4" /><path d="M6 26 L26 6" />`,
 	// Back: an arrow left.
 	back: html`<path d="M6 16 H26 M13 9 L6 16 L13 23" />`,
+	// Filters (DESIGN §7.3). The funnel in the category picker's search field opens the builder.
+	filter: html`<path d="M5 6 H27 L18.5 16.5 V24.5 L13.5 27 V16.5 Z" />`,
+	// A tag with its hole: a filter's name.
+	tag: html`<path d="M5 5 H15 L27 17 L17 27 L5 15 Z" /><circle cx="10.5" cy="10.5" r="1.5" />`,
+	// A pin: what it takes stays pinned here, over what was learned.
+	beats: html`<path d="M12 5 H20 L19 13 L23 18 H9 L13 13 Z" /><path d="M16 18 V27" />`,
+	// Delete (a filter of your own: it is gone from every home): a bin with its lid.
+	trash: html`<path d="M6 9 H26" /><path d="M13 9 V5 H19 V9" /><path d="M9 9 L10.5 27 H21.5 L23 9" />`,
 };
 
 // The icon of a question's answer the plugin or confirmBox names only by its word (Host::Ask, ConfirmActions).
 const ANSWER_ICONS = { Yes: "done", No: "close", Cancel: "close", Sell: "sell", "Look inside": "open", "Turn off": "off",
 	"Clear categories": "remove", "Remove from setup": "remove", Forget: "remove", "Clear all": "remove", "Remove area": "remove",
-	"Reset setup": "reset", "Reset settings": "reset" };
+	"Reset setup": "reset", "Reset settings": "reset", Delete: "trash" };
 function answerIcon(label) {
 	return ANSWER_ICONS[label] ?? (/^Look inside /.test(label ?? "") ? "open" : /^Forget /.test(label ?? "") ? "remove" : undefined);
 }
@@ -641,12 +667,21 @@ function AddTrigger({ label, exit = "Done", expanded, buttonRef, onClick }) {
 		<${UiIcon} name=${!expanded ? "add" : exit === "Back" ? "close" : "done"} /><//>`;
 }
 
+// An icon button (the button set's icon kind): the icon alone, square, named by its tooltip. `on`: a switch, in the accent
+// while on.
+function IconBtn({ icon, label, tip, onClick, cls = "", on, buttonRef, disabled }) {
+	return html`<button ref=${buttonRef} class=${"btn icon " + cls + (on ? " on" : "")} aria-label=${label} data-tip=${tip ?? label}
+		aria-pressed=${on == null ? undefined : !!on} disabled=${disabled} onClick=${onClick}><${UiIcon} name=${icon} /></button>`;
+}
+
 // A search field reads as its magnifying glass, not as words; what it searches is its name and its tooltip. A list's
-// filters sit in the same field as icon buttons at its right end (one line for the whole head).
-function SearchBox({ value, onInput, label, inputRef, cls = "search", filters }) {
+// filters sit in the same field as icon buttons at its right end (one line for the whole head); `action`, one more icon
+// button there (the category picker's funnel).
+function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, action }) {
 	const shown = filters?.filter(Boolean) ?? [];
-	return html`<div class="search-box" style=${shown.length ? `--filters: ${shown.length}` : ""}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
-		onInput=${(e) => onInput(e.target.value)} /></label>${shown.length ? html`<div class="search-filters">${shown.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}</div>` : null}</div>`;
+	const n = shown.length + (action ? 1 : 0);
+	return html`<div class="search-box" style=${n ? `--filters: ${n}` : ""}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
+		onInput=${(e) => onInput(e.target.value)} /></label>${n ? html`<div class="search-filters">${shown.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}${action ?? null}</div>` : null}</div>`;
 }
 
 // One filter in a search field: its icon opens its choices, each with a box, its icon and its count. Several can be
@@ -682,17 +717,221 @@ function FilterMenu({ section: x }) {
 				<span class=${"box" + (isOn(o) ? " on" : "")} aria-hidden="true"></span>${o.icon ? html`<${KindIcon} kind=${o.icon} />` : o.uiIcon ? html`<span class="kind-tile" aria-hidden="true"><${UiIcon} name=${o.uiIcon} /></span>` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}`;
 }
 
-function Search({ value, onInput, placeholder }) {
+function Search({ value, onInput, placeholder, action }) {
 	const ref = useRef(null);
 	useLayoutEffect(() => ref.current?.focus(), []);
-	return html`<${SearchBox} inputRef=${ref} value=${value} label=${placeholder} onInput=${onInput} />`;
+	return html`<${SearchBox} inputRef=${ref} value=${value} label=${placeholder} onInput=${onInput} action=${action} />`;
+}
+
+// ---- Filters (DESIGN §7.3) ------------------------------------------------------------------------------------
+
+// The player's own categories, "user.<slug>": in the tree under the group they name (Books > Journals), else under
+// "Filters"; made and changed behind the funnel in the category picker's search field. `spec` is the builder's form
+// of one (none: a filter written by hand that the builder can't show).
+const isFilterId = (id) => /^user\./i.test(id ?? "");
+function filterOf(id) {
+	return isFilterId(id) ? store.home?.filters?.find((f) => f.id === id) ?? null : null;
+}
+// The group a filter stands under, for its mark: its parent, else the "Filters" group.
+function filterGroup(id) {
+	return filterOf(id)?.parent || "user";
+}
+// A node's own children ("books.skill" under "books"), without the filters shown under it.
+function ownChildren(tree, node) {
+	return (node.children ?? []).map((i) => tree.nodes[i]).filter((k) => k.id.startsWith(node.id + "."));
+}
+
+const FILTER_TYPES = [{ value: "WEAP", label: "Weapon" }, { value: "ARMO", label: "Armor" }, { value: "AMMO", label: "Ammo" },
+	{ value: "ALCH", label: "Potion or food" }, { value: "INGR", label: "Ingredient" }, { value: "BOOK", label: "Book" }, { value: "SCRL", label: "Scroll" },
+	{ value: "SLGM", label: "Soul gem" }, { value: "MISC", label: "Misc item" }, { value: "KEYM", label: "Key" }, { value: "LIGH", label: "Torch" }];
+const IS_OPS = [{ value: "is", label: "is" }, { value: "not", label: "is not" }];
+// `text`: typed, and a comma lists several ("journal, diary": any of them; with "excludes", none of them).
+const FILTER_FIELDS = [
+	{ value: "type", label: "Type", choices: FILTER_TYPES },
+	{ value: "name", label: "Name", text: true, ops: [{ value: "is", label: "contains" }, { value: "not", label: "excludes" }] },
+	{ value: "keyword", label: "Keyword", text: true },
+	{ value: "plugin", label: "Plugin", text: true },
+	{ value: "enchanted", label: "Enchanted", choices: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] },
+	{ value: "weaponType", label: "Weapon type", choices: [{ value: "OneHandSword", label: "Sword" }, { value: "OneHandDagger", label: "Dagger" },
+		{ value: "OneHandAxe", label: "War axe" }, { value: "OneHandMace", label: "Mace" }, { value: "TwoHandSword", label: "Greatsword" },
+		{ value: "TwoHandAxe", label: "Battleaxe or warhammer" }, { value: "Bow", label: "Bow" }, { value: "Crossbow", label: "Crossbow" },
+		{ value: "Staff", label: "Staff" }, { value: "HandToHand", label: "Hand to hand" }] },
+	{ value: "armorType", label: "Armor type", choices: [{ value: "Light", label: "Light" }, { value: "Heavy", label: "Heavy" }, { value: "Clothing", label: "Clothing" }] },
+];
+const filterField = (f) => FILTER_FIELDS.find((x) => x.value === f) ?? FILTER_FIELDS[0];
+const MATCH_OPTIONS = [{ value: "all", label: "All" }, { value: "any", label: "Any" }];
+const FILTER_TIPS = {
+	open: "Advanced: a filter of your own, by type, name, keyword or plugin",
+	name: "Filter name",
+	values: "Several: separate with commas",
+	match: "All conditions, or any one of them",
+	add: "Add condition",
+	beats: "Beats learned: what it takes comes here even when another container learned it",
+	remove: "Remove condition",
+	del: "Delete filter",
+};
+
+// The type a new filter starts from: the container's own (a Books chest: Book).
+const ROOT_TYPES = { weapons: "WEAP", armor: "ARMO", ammo: "AMMO", alchemy: "ALCH", "alchemy.ingredients": "INGR", books: "BOOK", scrolls: "SCRL",
+	soulgems: "SLGM", misc: "MISC", keys: "KEYM" };
+function startType(patterns) {
+	for (const p of patterns) {
+		const id = isFilterId(p) ? filterGroup(p) : p.replace(/\.\*$/, "");
+		const type = ROOT_TYPES[id] ?? ROOT_TYPES[id.split(".")[0]];
+		if (type) return type;
+	}
+	return "BOOK";
+}
+
+// The builder's draft: one list of rows, All or Any, a text row's commas standing for several values. `extra`: the
+// groups of a saved filter that don't fold into that (written by hand), kept and shown as they are.
+function newDraft(patterns) {
+	return { id: "", name: "", overLearned: false, any: false, rows: [{ field: "type", op: "is", value: startType(patterns) }, { field: "name", op: "is", value: "" }], extra: [] };
+}
+function draftOf(spec) {
+	const [first = { any: false, conditions: [] }, ...rest] = spec.groups;
+	const any = !!first.any;
+	const rows = [];
+	// Rows of one text field that one comma row says: positive ones under Any, negative ones under All.
+	const merges = (c) => filterField(c.field).text && (any ? c.op === "is" : c.op === "not");
+	for (const c of first.conditions) {
+		const same = merges(c) && rows.find((r) => r.field === c.field && r.op === c.op);
+		if (same) same.value += ", " + c.value; else rows.push({ ...c });
+	}
+	const extra = [];
+	for (const g of rest) {
+		const c0 = g.conditions[0];
+		if (!any && g.any && c0 && filterField(c0.field).text && g.conditions.every((c) => c.field === c0.field && c.op === "is")) {
+			rows.push({ field: c0.field, op: "is", value: g.conditions.map((c) => c.value).join(", ") });
+		} else {
+			extra.push(JSON.parse(JSON.stringify(g)));
+		}
+	}
+	// Read back in one order (fields as listed, "is" before "not"), as the file keeps no order of its own.
+	const rank = (r) => FILTER_FIELDS.findIndex((f) => f.value === r.field) * 2 + (r.op === "not" ? 1 : 0);
+	rows.sort((a, b) => rank(a) - rank(b));
+	return { id: spec.id, name: spec.name, overLearned: !!spec.overLearned, any, rows, extra };
+}
+
+// What the builder sends ({id, name, overLearned, groups}): empty rows left out; "journal, diary" under All becomes a
+// group of its own (any of them), under Any or with "excludes" one row per value.
+function filterSpec(draft) {
+	const main = [];
+	const groups = [];
+	for (const r of draft.rows) {
+		const values = filterField(r.field).text ? String(r.value ?? "").split(",").map((v) => v.trim()).filter(Boolean) : [String(r.value ?? "").trim()].filter(Boolean);
+		const rows = values.map((value) => ({ field: r.field, op: r.op, value }));
+		if (values.length > 1 && !draft.any && r.op === "is") groups.push({ any: true, conditions: rows }); else main.push(...rows);
+	}
+	const extra = draft.extra.map((g) => ({ any: g.any, conditions: g.conditions.filter((c) => String(c.value ?? "").trim()) }));
+	return { id: draft.id ?? "", name: draft.name.trim(), overLearned: !!draft.overLearned,
+		groups: [{ any: draft.any, conditions: main }, ...groups, ...extra].filter((g) => g.conditions.length) };
+}
+
+// What the filter being built takes in this home, asked of the plugin a moment after the last change
+// ({t: "filterPreview", seq, items, names}); the last answer stays up while the next is on its way.
+let filterPreviewSeq = 0;
+function useFilterPreview(spec) {
+	const from = useRef(filterPreviewSeq);
+	const key = JSON.stringify(spec.groups);
+	useEffect(() => {
+		if (!spec.groups.length) return undefined;
+		const timer = setTimeout(() => act("previewFilter", { filter: spec, seq: ++filterPreviewSeq }), 250);
+		return () => clearTimeout(timer);
+	}, [key]);
+	const p = store.filterPreview;
+	return spec.groups.length && p && p.seq > from.current ? p : null;
+}
+
+// One condition as a phrase: field and operator as quiet words, the value in its box, a minus to take it out. Four grid cells.
+function FilterRow({ c, onChange, onRemove }) {
+	const f = filterField(c.field);
+	const setField = (field) => {
+		const next = filterField(field);
+		onChange({ field, op: "is", value: next.text ? (f.text ? c.value : "") : field === "type" ? "BOOK" : next.choices[0].value });
+	};
+	return html`<div class="filter-field"><${Dropdown} label="Field" shown=${false} value=${c.field} options=${FILTER_FIELDS} onChange=${setField} /></div>
+		<div class="filter-op"><${Dropdown} label="Operator" shown=${false} value=${c.op} options=${f.ops ?? IS_OPS} onChange=${(op) => onChange({ op })} /></div>
+		<div class="filter-value">${f.text ? html`<input class="field" value=${c.value} aria-label=${f.label} data-tip=${FILTER_TIPS.values} onInput=${(e) => onChange({ value: e.target.value })} />`
+			: html`<${Dropdown} label=${f.label} shown=${false} value=${c.value} options=${f.choices} onChange=${(value) => onChange({ value })} />`}</div>
+		<${IconBtn} cls="filter-x" icon="remove" label=${`${FILTER_TIPS.remove}: ${f.label}`} tip=${FILTER_TIPS.remove} onClick=${onRemove} />`;
+}
+
+// The funnel in the picker's search field: opens the builder in place of the tree, and closes it again.
+function FilterToggle({ open, onClick, buttonRef }) {
+	return html`<button ref=${buttonRef} class=${"search-filter" + (open ? " on" : "")} aria-expanded=${open} aria-label=${open ? "Back to categories" : "Advanced"}
+		data-tip=${open ? "Back to categories · Esc" : FILTER_TIPS.open} onClick=${onClick}><${UiIcon} name="filter" /></button>`;
+}
+
+// The builder (DESIGN §7.3): the name where the search was, the conditions, one line of controls under them.
+// `id`: the filter changed, else a new one for this container (`filterRef`).
+function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) {
+	const saved = id ? filterOf(id) : null;
+	const [draft, setDraft] = useState(() => (saved?.spec ? draftOf(saved.spec) : newDraft(patterns)));
+	// Its Esc layer goes on after the picker's, also when a chip opens the two at once (a child's effects run first).
+	const [ready, setReady] = useState(false);
+	useEffect(() => setReady(true), []);
+	useLayer(ready, onClose);
+	const box = useRef(null);
+	const nameField = useRef(null);
+	useLayoutEffect(() => { nameField.current?.focus(); }, []);
+	const spec = filterSpec(draft);
+	const preview = useFilterPreview(spec);
+	const problem = store.home?.filtersProblem;
+	const backup = store.home?.filtersBackup;
+	const setRows = (change) => setDraft((d) => ({ ...d, rows: change(d.rows) }));
+	const focusRow = (i, what) => requestAnimationFrame(() => {
+		const rows = box.current?.querySelectorAll(".filter-value") ?? [];
+		const cell = rows[Math.min(i, rows.length - 1)];
+		(what === "add" || !cell ? box.current?.querySelector(".filter-add") : cell.querySelector("input") ?? cell.querySelector(".dropdown-trigger"))?.focus();
+	});
+	const remove = (i) => { setRows((rows) => rows.filter((_, j) => j !== i)); focusRow(i, draft.rows.length > 1 ? "row" : "add"); };
+	const add = () => { setRows((rows) => [...rows, { field: "name", op: "is", value: "" }]); focusRow(draft.rows.length, "row"); };
+	const canSave = !!spec.name && spec.groups.length > 0 && problem !== "broken";
+	const save = () => {
+		if (!canSave) return;
+		act("saveFilter", saved ? { filter: spec } : { filter: { ...spec, id: "" }, ref: filterRef });
+		onDone();
+	};
+	// Delete asks in place of the card's body (Question); Cancel brings the builder back as it was.
+	const del = () => confirmBox(`Delete ${saved.name}?\nThis home's containers stop taking it. No items move.`, "Delete",
+		() => { act("deleteFilter", { id: saved.id }); onDone(); });
+	const items = preview?.items ?? 0;
+	const extraRows = (gi, g) => g.conditions.map((c, ci) => html`<${FilterRow} key=${`${gi}-${ci}`} c=${c}
+		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
+		onRemove=${() => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.filter((_, l) => l !== ci) })).filter((x) => x.conditions.length) }))} />`);
+	return html`<div class="filter-builder" ref=${box} onKeyDown=${(e) => { if (e.target.tagName === "INPUT" && e.key === "Enter" && !e.repeat) save(); }}>
+		<div class="search-box" style="--filters: 1"><label data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
+			onInput=${(e) => { const name = e.target.value; setDraft((d) => ({ ...d, name })); }} />
+			${preview ? html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>` : null}</label><div class="search-filters"><${FilterToggle} open=${true} buttonRef=${toggleRef} onClick=${onClose} /></div></div>
+		${problem ? html`<div class="line filter-problem"><span class="reason err grow">${problem === "broken" ? "Filters.json can't be read" : "Filters.json is missing"}</span>
+			${backup ? html`<${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreFilters")}>Restore<//>` : null}</div>` : null}
+		<div class="filter-rows">${draft.rows.map((c, i) => html`<${FilterRow} key=${i} c=${c} onChange=${(patch) => setRows((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))}
+			onRemove=${() => remove(i)} />`)}
+			${draft.extra.map((g, gi) => html`<div key=${"sep" + gi} class="filter-sep" data-tip=${g.any ? "And any of" : "And all of"}></div>${extraRows(gi, g)}`)}</div>
+		<div class="filter-foot">
+			<${IconBtn} cls="filter-add" icon="add" label=${FILTER_TIPS.add} onClick=${add} />
+			${draft.rows.length > 1 ? html`<div class="filter-match"><${Dropdown} label="Match" shown=${false} tip=${FILTER_TIPS.match} value=${draft.any ? "any" : "all"} options=${MATCH_OPTIONS}
+				onChange=${(v) => setDraft((d) => ({ ...d, any: v === "any" }))} /></div>` : null}
+			<${IconBtn} cls="filter-beats" icon="beats" label="Beats learned" tip=${FILTER_TIPS.beats} on=${draft.overLearned}
+				onClick=${() => setDraft((d) => ({ ...d, overLearned: !d.overLearned }))} />
+			<span class="grow"></span>
+			${saved ? html`<${IconBtn} cls="filter-delete" icon="trash" label=${FILTER_TIPS.del} onClick=${del} />` : null}
+			<${Btn} kind="primary" icon="done" disabled=${!canSave} onClick=${save}>Save<//></div></div>`;
 }
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
-function CategoryPicker({ patterns, onToggle, onClose, everything = true, learnedBy }) {
+function CategoryPicker({ patterns, onToggle, onClose, everything = true, learnedBy, filterRef, edit, onBuilding }) {
 	const [query, setQuery] = useState("");
 	const [open, toggleOne] = useFolds();
 	const toggle = foldOne(open, toggleOne);
+	// The Advanced builder in place of the tree: {id} of the filter changed, {id: null} for a new one.
+	const [advanced, setAdvanced] = useState(() => (filterRef && edit ? { id: edit } : null));
+	const advancedButton = useRef(null);
+	const closeAdvanced = () => { setAdvanced(null); focusAfterRender(advancedButton); };
+	// The chip row's ✓ (Done) hides while the builder shows: it would close the picker past an unsaved filter.
+	useLayoutEffect(() => { onBuilding?.(!!advanced); }, [!!advanced]);
+	useLayoutEffect(() => () => onBuilding?.(false), []);
 	useLayer(true, onClose);
 	const only = useRef(null);
 	const box = useRef(null);
@@ -700,6 +939,8 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 	useLayoutEffect(() => { if (all) only.current?.focus(); }, [all]);
 	const tree = categoryTree();
 	if (!tree) return null;
+	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef}
+		toggleRef=${advancedButton} onClose=${closeAdvanced} onDone=${onClose} /></div>`;
 	if (all) return html`<div class="picker"><div class="options"><button ref=${only} class="opt" role="checkbox" aria-checked=${true} onClick=${() => { setQuery(""); onToggle("*"); }}>
 		<span class="box on"></span><span class="name">Everything</span></button></div></div>`;
 	const q = query.trim().toLowerCase();
@@ -707,8 +948,10 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 	if (everything && (!q || "everything".includes(q))) rows.push({ pattern: "*", name: "Everything", depth: 0 });
 	const hits = q ? rows.filter((r) => r.match !== false) : [];
 	if (hits.length === 1 && choiceState(patterns, hits[0].pattern) !== "part") rows = [{ ...hits[0], depth: 0, flat: true }];
-	const kidsOf = (id) => (id === "*" ? tree.roots : (tree.byId.get(id)?.children ?? []).map((i) => tree.nodes[i]));
-	const patternOf = (n) => (n.children?.length ? n.id + ".*" : n.id);
+	// A group's own categories: a filter shown under it isn't one ("*" and "books.*" don't take it).
+	const kidsOf = (id) => (id === "*" ? tree.roots.filter((k) => k.id !== "user") : tree.byId.has(id) ? ownChildren(tree, tree.byId.get(id)) : []);
+	const patternOf = (n) => (ownChildren(tree, n).length ? n.id + ".*" : n.id);
+	const filterChosen = (r) => (tree.byId.get(r.id)?.children ?? []).some((i) => isFilterId(tree.nodes[i].id) && !tree.nodes[i].id.startsWith(r.id + ".") && patterns.includes(tree.nodes[i].id));
 	const idOf = (pattern) => pattern.replace(/\.\*$/, "");
 	// The chosen group a category sits in: the widest one ("*" when Everything is chosen without its own row).
 	const coveredBy = (pattern) => patterns.filter((p) => covers(p, pattern)).sort((a, b) => (a === "*" ? -1 : b === "*" ? 1 : a.length - b.length))[0];
@@ -732,6 +975,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 	};
 	// Checking the last unchecked category of a group checks the group: the group in, then its categories out.
 	const include = (r) => {
+		if (isFilterId(r.id)) { onToggle(r.pattern); focusOn(r.pattern); return; }  // a filter is chosen alone, never as its group
 		const parentId = r.id?.includes(".") ? r.id.slice(0, r.id.lastIndexOf(".")) : null;
 		const parent = parentId ? tree.byId.get(parentId) : null;
 		const siblings = parent ? kidsOf(parent.id) : [];
@@ -745,15 +989,16 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 		for (const p of patterns) if (patternMatches(group, idOf(p))) onToggle(p);
 		focusOn(group);
 	};
-	const quietDot = (r) => (r.pattern === "*" && !iconOf("*")) || (!q && r.depth > 0 && markOf(r.pattern) === markOf(r.pattern.split(".")[0]));
+	const quietDot = (r) => (r.pattern === "*" && !iconOf("*")) || (!q && r.depth > 0 && markOf(r.pattern) === markOf(isFilterId(r.id) ? filterGroup(r.id) : r.pattern.split(".")[0]));
 	// What this container learned per category: a hint at what it already takes.
 	const learned = (pattern) => learnedBy ? Object.entries(learnedBy).filter(([id]) => patternMatches(pattern, id)).reduce((n, [, c]) => n + c, 0) : 0;
-	return html`<div class="picker" ref=${box}>
-		<${Search} value=${query} onInput=${setQuery} placeholder="Category" />
+	return html`<div key="tree" class="picker" ref=${box}>
+		<${Search} value=${query} onInput=${setQuery} placeholder="Category"
+			action=${filterRef ? html`<${FilterToggle} open=${false} buttonRef=${advancedButton} onClick=${() => setAdvanced({ id: null })} />` : null} />
 		<div class="options">${rows.map((r) => {
 			const state0 = choiceState(patterns, r.pattern);
 			// A group whose own categories are chosen (Potions under Alchemy) shows a mark, still choosable as a whole.
-			const state = !state0 && r.group && patterns.some((p) => p !== "*" && patternMatches(r.pattern, p.replace(/\.\*$/, ""))) ? "some" : state0;
+			const state = !state0 && r.group && (patterns.some((p) => p !== "*" && patternMatches(r.pattern, p.replace(/\.\*$/, ""))) || filterChosen(r)) ? "some" : state0;
 			if (r.match === false && state !== "on" && state !== "part") return html`<${TreeRow} key=${r.pattern} row=${r} searching=${true} inline=${true}><div class="opt path">${r.name}</div><//>`;
 			// A chosen group shown only because it holds the matches: unchecking it there would take the whole group off
 			// for a narrower search, so it is a label and its matches below are checked.
@@ -767,7 +1012,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 				aria-checked=${state === "some" ? "mixed" : checked} onClick=${click}>
 				<span class=${"box " + (checked ? "on" : state)}></span><${Mark} p=${r.pattern} quiet=${quietDot(r)} />
 				<span class="name">${r.name}</span>${l ? html`<span class="count">${l} learned</span>` : null}
-				</button><//>`;
+				</button>${filterRef && filterOf(r.id)?.spec ? html`<button class="row-edit" aria-label=${`Edit ${r.name}`} data-tip="Edit filter" onClick=${() => setAdvanced({ id: r.id })}><${UiIcon} name="rename" /></button>` : null}<//>`;
 		})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>`;
 }
 
@@ -814,9 +1059,12 @@ function ChoicePicker({ patterns, choices, onToggle, onClose }) {
 	})}</div></div>`;
 }
 
-function Categories({ patterns, choices, onToggle, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done" }) {
+function Categories({ patterns, choices, onToggle, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef }) {
 	const trigger = useRef(null);
 	const shown = open && !disabled;
+	const [editing, setEditing] = useState(null);  // the filter whose chip opened the picker, straight into its builder
+	const [building, setBuilding] = useState(false);  // the picker shows the filter builder (its Save and Esc close it)
+	useEffect(() => { if (!shown) setEditing(null); }, [shown]);
 	const close = () => { setOpen(false); if (headDone) refocusCard(refocus); else focusAfterRender(trigger); };
 	const chips = useRef(null);
 	const removeAt = (pattern, i) => { onToggle(pattern); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
@@ -824,18 +1072,21 @@ function Categories({ patterns, choices, onToggle, open, setOpen, disabled, lear
 	const full = choices ? choices.length > 0 && choices.every((c) => choiceState(patterns, c.pattern)) : patterns.includes("*");
 	const chipDots = !choices || new Set(choices.map((c) => markOf(c.pattern))).size > 1;
 	return html`<div class="category-control">
-		${shown && headDone ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
+		${shown && (headDone || building) ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
 			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
 			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
 				onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button><button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
+			// A filter's chip opens its builder; × still takes it off the container.
+			if (!choices && !disabled && filterRef && filterOf(pattern)?.spec) return html`<span key=${pattern} class="chip split"><button class="chip-open" aria-label=${`Edit ${name}`}
+				onClick=${() => { setEditing(pattern); setOpen(true); }}>${content}</button><button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
 				: html`<span key=${pattern} class="chip removable">${content}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && (shown || !full) ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" exit=${exitLabel} expanded=${shown} onClick=${shown ? close : () => setOpen(true)} />` : null}</div>`}
-		${shown ? html`<${Picker} patterns=${patterns} choices=${choices} learnedBy=${learnedBy} onToggle=${onToggle} onClose=${close} />` : null}
+		${shown ? html`<${Picker} patterns=${patterns} choices=${choices} learnedBy=${learnedBy} onToggle=${onToggle} onClose=${close} filterRef=${filterRef} edit=${editing} onBuilding=${setBuilding} />` : null}
 	</div>`;
 }
 
@@ -1086,7 +1337,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.warning && r ? html`<div class="reason">${row.warning}</div>` : null}
 			${row.note && r && !inManager && !unavailable && role !== null && row.note !== row.warning ? html`<div class="reason">${row.note}</div>` : null}
 		${!row.master && !unavailable ? roleSeg : null}
-		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null}
+		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref}
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }} />` : null}
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>

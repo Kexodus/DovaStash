@@ -68,15 +68,18 @@ namespace dova::core
 		{
 			const ItemInfo*            item{ nullptr };
 			std::optional<std::string> primary;
+			std::vector<std::string>   filters;   // the player filters it matches (DESIGN §7.3)
 			std::vector<std::string>   keywords;  // lower-cased
 		};
 
 		bool PatternMatchesItem(std::string_view a_pattern, const ItemView& a_view)
 		{
-			if (a_view.primary) {
-				return CategoryPatternMatches(a_pattern, *a_view.primary);
+			if (a_view.primary ? CategoryPatternMatches(a_pattern, *a_view.primary) : a_pattern == "*") {
+				return true;
 			}
-			return a_pattern == "*";
+			// A filter pattern ("user.journals") takes what the filter matches: a filter is never the primary category.
+			return IsUserCategoryId(a_pattern) &&
+			       std::ranges::any_of(a_view.filters, [&](const std::string& a_id) { return CategoryPatternMatches(a_pattern, a_id); });
 		}
 
 		bool SelectorMatches(const KeepSelector& a_sel, const ItemView& a_view)
@@ -156,6 +159,7 @@ namespace dova::core
 			ItemView view;
 			view.item = &a_item;
 			view.primary = a_categories.Classify(a_item);
+			view.filters = a_categories.MatchFilters(a_item);
 			for (const auto& k : a_item.keywords) {
 				view.keywords.push_back(ToLower(k));
 			}
@@ -283,6 +287,7 @@ namespace dova::core
 		ItemView view;
 		view.item = &a_item;
 		view.primary = a_categories.Classify(a_item);
+		view.filters = a_categories.MatchFilters(a_item);
 		for (const auto& layer : _layers) {
 			if (const auto it = std::ranges::find_if(layer.always, [&](const KeepSelector& s) { return SelectorMatches(s, view); }); it != layer.always.end()) {
 				return why(std::format("always {} ({})", SelectorLabel(*it), layer.name));
