@@ -46,6 +46,7 @@
 - The category picker checks like a normal tree: with a group checked, every category in it shows checked, and
   unchecking one keeps the rest (the *Only* rows are gone). Checking the last unchecked category of a group checks
   the group.
+- A button's number key sits small in its top left corner instead of before the verb.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
 - With an interaction-icon mod such as Oblivion Interaction Icons, *Open*, *Retrieve*, *Take down* and *Dress by hand*
