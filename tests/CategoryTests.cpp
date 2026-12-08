@@ -453,8 +453,8 @@ TEST_CASE("Unknown predicates and enum values name the near miss", "[categories]
 		"cats.json", diags);
 	const auto error = [&](std::string_view a_text) { return HasMessage(diags, Diagnostic::Severity::Error, a_text); };
 	CHECK(error("unknown predicate \"keywordAny\" (one of formTypes,"));
-	CHECK(error("ammo); did you mean \"keywordsAny\"?"));
-	CHECK(error("ammo); did you mean \"formTypes\"?"));
+	CHECK(error("not); did you mean \"keywordsAny\"?"));
+	CHECK(error("not); did you mean \"formTypes\"?"));
 	CHECK(error("unknown value \"OneHandedSword\""));
 	CHECK(error("Crossbow); did you mean \"OneHandSword\"?"));
 	CHECK(error("unknown value \"HeavyArmor\" (one of Light, Heavy, Clothing); did you mean \"Heavy\"?"));

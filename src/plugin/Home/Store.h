@@ -7,6 +7,8 @@
 //   Data/SKSE/Plugins/DovaStash/SelfSorting/*.json  homes that sort themselves (DESIGN §9.1), file-name order
 //   Data/SKSE/Plugins/DovaStash/Layouts/<cell>.json player layouts (written by us)
 //   Data/SKSE/Plugins/DovaStash/Settings.json       optional: { "keep": { ...global keep defaults... } }
+//   Data/SKSE/Plugins/DovaStash/Filters.json        the player's filters (DESIGN §7.3; Home/Filters.cpp), loaded
+//                                                   after Categories/, its copy in Backups/Filters.json
 //
 // Home backups (DESIGN §6.6), outside Data, which MO2 does not virtualise (under MO2 everything the game
 // writes below Data lands in the overwrite folder, which a cleanup can empty):
@@ -112,10 +114,36 @@ namespace dova::home
 
 		static void LogDiagnostics(const core::Diagnostics& a_diags, std::string_view a_context);
 
+		// --- the player's filters (DESIGN §7.3; Home/Filters.cpp) ----------------------------------------------
+		enum class FiltersState : std::uint8_t
+		{
+			Ok,
+			Missing,  // no Filters.json, but a copy in Backups: offered
+			Broken    // Filters.json does not parse (or has errors): left untouched, never written; its copy offered
+		};
+		[[nodiscard]] FiltersState FilterFileState() const noexcept { return _filtersState; }
+		// "2026-12-08 14:03" of the copy outside Data, empty when there is none.
+		[[nodiscard]] std::string FiltersBackupDate() const;
+		[[nodiscard]] std::span<const core::CategoryDef> Filters() const noexcept { return _filters; }
+		// Adds the filter, or replaces the one with its id, writes Filters.json and its copy, and recompiles the
+		// categories. The reason when it cannot (a broken file is never overwritten).
+		[[nodiscard]] std::optional<std::string> SaveFilter(core::CategoryDef a_filter);
+		[[nodiscard]] std::optional<std::string> DeleteFilter(std::string_view a_id);
+		// The filters a template carries that the player has none of by that id: added (a filter of the player's own
+		// is never replaced). How many were added.
+		std::size_t ImportFilters(std::span<const core::CategoryDef> a_filters);
+		// The copy outside Data back over Filters.json (a broken file is kept as a timestamped .bak first).
+		bool RestoreFilters();
+		// Bumps whenever the categories are compiled again (a filter saved, deleted, restored or imported).
+		[[nodiscard]] std::uint64_t CategoriesSerial() const noexcept { return _categoriesSerial; }
+
 	private:
 		Store() = default;
 
 		void LoadCategories();
+		void LoadFilters();
+		void CompileCategories();
+		[[nodiscard]] bool WriteFilters(std::vector<core::CategoryDef> a_filters);
 		void LoadTemplates();
 		void LoadGlobalKeep();
 		void LoadSelfSorting();
@@ -131,6 +159,11 @@ namespace dova::home
 
 		mutable std::vector<core::HomeCellsEntry> _homeCells;  // player layouts that list extra cells (main thread)
 		core::CategorySet                    _categories;
+		std::vector<core::CategoryDef>       _shippedCategories;  // Categories/*.json, merged
+		std::vector<core::CategoryDef>       _filters;            // Filters.json
+		FiltersState                         _filtersState{ FiltersState::Ok };
+		bool                                 _filtersBackedUp{ false };  // this session's first write kept the old copy
+		std::uint64_t                        _categoriesSerial{ 0 };
 		std::vector<core::TemplateCandidate> _templates;
 		std::optional<std::vector<std::string>> _testTemplates;  // ScopeTestTemplates (lower case); nullopt = all
 		core::KeepConfig                     _globalKeep;

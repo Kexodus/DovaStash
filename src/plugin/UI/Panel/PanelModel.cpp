@@ -148,9 +148,10 @@ namespace dova::ui::panel
 
 	std::shared_ptr<const CategoryTree> PanelModel::Categories()
 	{
-		if (_categories) {
+		if (_categories && _categoriesSerial == home::Store::Get().CategoriesSerial()) {
 			return _categories;
 		}
+		_categoriesSerial = home::Store::Get().CategoriesSerial();
 		auto tree = std::make_shared<CategoryTree>();
 
 		std::unordered_map<std::string, std::size_t> index;
@@ -172,8 +173,26 @@ namespace dova::ui::panel
 			}
 			return self;
 		};
-		for (const auto& c : home::Store::Get().Categories().Categories()) {
-			ensure(c.id);
+		const auto& set = home::Store::Get().Categories();
+		for (const auto& c : set.Categories()) {
+			if (!c.user) {
+				ensure(c.id);
+			}
+		}
+		// The player's filters (DESIGN §7.3) after the shipped ones: under the group they name ("Books" > "Journals"),
+		// else under one "Filters" group. Their ids stay "user.<slug>".
+		for (const auto& c : set.Categories()) {
+			if (!c.user || index.contains(c.id)) {
+				continue;
+			}
+			const auto parent = !c.parent.empty() && index.contains(c.parent) ? index.at(c.parent) : ensure(std::string(core::kUserCategoryRoot));
+			const auto self = tree->nodes.size();
+			tree->nodes.push_back(CategoryNode{ c.id, c.name.empty() ? c.id : c.name, {} });
+			index.emplace(c.id, self);
+			tree->nodes[parent].children.push_back(self);
+		}
+		if (const auto it = index.find(std::string(core::kUserCategoryRoot)); it != index.end() && !set.Find(core::kUserCategoryRoot)) {
+			tree->nodes[it->second].name = text::kFiltersGroup;
 		}
 		_categories = std::move(tree);
 		return _categories;
@@ -184,6 +203,27 @@ namespace dova::ui::panel
 		auto snap = std::make_shared<HomeSnapshot>();
 		snap->serial = ++_serial;
 		snap->categories = Categories();
+		{
+			auto& store = home::Store::Get();
+			for (const auto& c : store.Categories().Categories()) {
+				if (c.user) {
+					snap->filters.push_back(FilterRow{ c.id, c.name, c.parent, core::FilterFromCategory(c) });
+				}
+			}
+			switch (store.FilterFileState()) {
+			case home::Store::FiltersState::Missing:
+				snap->filtersProblem = "missing";
+				break;
+			case home::Store::FiltersState::Broken:
+				snap->filtersProblem = "broken";
+				break;
+			case home::Store::FiltersState::Ok:
+				break;
+			}
+			if (!snap->filtersProblem.empty()) {
+				snap->filtersBackup = store.FiltersBackupDate();
+			}
+		}
 		snap->focusSerial = _focusSerial;
 		snap->focusTab = _focusTab;
 		snap->globalKeep = home::Store::Get().GlobalKeep();
@@ -552,7 +592,9 @@ namespace dova::ui::panel
 			const auto& tree = *snap->categories;
 			snap->nodeCounts.assign(tree.nodes.size(), 0);
 			for (const auto& [id, n] : counts) {
-				snap->totalCount += n;
+				if (!core::IsUserCategoryId(id)) {
+					snap->totalCount += n;  // a filter's items are counted under their primary category too
+				}
 				if (id.empty()) {
 					continue;
 				}

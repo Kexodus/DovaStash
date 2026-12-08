@@ -245,6 +245,9 @@ namespace dova::core
 		}
 		std::vector<std::string_view> roots;
 		for (const auto& c : a_categories.Categories()) {
+			if (c.user) {
+				continue;  // the player's filters are the containers' (DESIGN §7.3), never a display's choice
+			}
 			if (const auto root = RootOf(c.id); std::ranges::find(roots, root) == roots.end()) {
 				roots.push_back(root);
 			}

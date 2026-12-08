@@ -66,6 +66,13 @@ namespace dova
 		void RestoreBackup(RE::FormID a_cellId, std::filesystem::path a_backup = {});
 		void ToggleCategory(RE::FormID a_cellId, const core::FormRef& a_container, const std::string& a_pattern);
 		void ClearCategories(RE::FormID a_cellId, const core::FormRef& a_container);
+		// The player's filters (DESIGN §7.3; the category picker's Advanced builder). SaveFilter adds a filter (no id)
+		// or changes one, and binds a new one to `a_container`; DeleteFilter takes the filter out of Filters.json and
+		// out of this home's containers (other homes keep the binding, which moves nothing while the filter is gone);
+		// RestoreFilters brings back the copy of Filters.json outside Data. The HUD says what went wrong.
+		void SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec);
+		void DeleteFilter(RE::FormID a_cellId, const std::string& a_id);
+		void RestoreFilters();
 		void SetIgnored(RE::FormID a_cellId, const core::FormRef& a_container, bool a_ignored);
 		// The sell chest (DESIGN §8.8). Marking one only changes the setup: nothing is sold. A container without
 		// categories or learned items gets the junk category (misc.clutter) when the category set has it.

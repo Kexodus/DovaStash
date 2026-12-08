@@ -230,6 +230,18 @@ namespace dova::ui::prisma
 		if (a_home.categories) {
 			h["categories"] = Categories(*a_home.categories, a_home);
 		}
+		// The player's filters (DESIGN §7.3): the builder edits `spec`; one without it is not the builder's to edit.
+		auto& filters = h["filters"] = json::array();
+		for (const auto& row : a_home.filters) {
+			json f{ { "id", row.id }, { "name", row.name } };
+			PutIf(f, "parent", row.parent);
+			if (row.spec) {
+				f["spec"] = core::FilterSpecToJson(*row.spec);
+			}
+			filters.push_back(std::move(f));
+		}
+		PutIf(h, "filtersProblem", a_home.filtersProblem);
+		PutIf(h, "filtersBackup", a_home.filtersBackup);
 		return h;
 	}
 

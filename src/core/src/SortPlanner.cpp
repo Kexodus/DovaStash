@@ -154,6 +154,46 @@ namespace dova::core
 			}
 		}
 
+		// The container a category reaches: the most specific pattern that binds it. A player filter is reached only by a
+		// pattern that names it ("user.x", "user.*"), never by "*" (DESIGN §7.3): a filter made in another home changes
+		// nothing here until a container here takes it.
+		const auto bindingFor = [&](const std::string& a_category) -> const ContainerBinding* {
+			const bool              filter = IsUserCategoryId(a_category);
+			const ContainerBinding* best = nullptr;
+			int                     bestScore = -1;
+			for (const auto& c : _layout.containers) {
+				if (c.ignored) {
+					continue;
+				}
+				for (const auto& pattern : c.categories) {
+					if (!CategoryPatternMatches(pattern, a_category) || (filter && !IsUserCategoryId(pattern))) {
+						continue;
+					}
+					const int score = CategoryPatternSpecificity(pattern);
+					// Equal patterns: list order, except that a sell chest wins over a storage container (the
+					// junk category it binds on creation would otherwise never reach it in a template home, §8.8).
+					const bool wins = score > bestScore ||
+					                  (score == bestScore && best && _layout.IsSellChest(c.ref) && !_layout.IsSellChest(best->ref));
+					if (wins && IsAvailable(c.ref)) {
+						best = &c;
+						bestScore = score;
+					}
+				}
+			}
+			return best;
+		};
+		const auto matched = _categories.MatchAll(a_item);
+
+		// 1b. A player filter with "Beats learned" on (DESIGN §7.3) comes before learned destinations.
+		for (const auto& category : matched) {
+			const auto* def = IsUserCategoryId(category) ? _categories.Find(category) : nullptr;
+			if (def && def->overLearned) {
+				if (const auto* c = bindingFor(category)) {
+					return Destination{ c->ref, Destination::Reason::Category, category };
+				}
+			}
+		}
+
 		// 2. Learned destination: the item itself, then its family root.
 		const auto learnedFor = [&](const FormRef& a_form) -> const ContainerBinding* {
 			const auto it = _layout.learned.find(a_form);
@@ -173,29 +213,8 @@ namespace dova::core
 		}
 
 		// 3. Categories, best first; most specific binding pattern wins.
-		for (const auto& category : _categories.MatchAll(a_item)) {
-			const ContainerBinding* best = nullptr;
-			int                     bestScore = -1;
-			for (const auto& c : _layout.containers) {
-				if (c.ignored) {
-					continue;
-				}
-				for (const auto& pattern : c.categories) {
-					if (!CategoryPatternMatches(pattern, category)) {
-						continue;
-					}
-					const int score = CategoryPatternSpecificity(pattern);
-					// Equal patterns: list order, except that a sell chest wins over a storage container (the
-					// junk category it binds on creation would otherwise never reach it in a template home, §8.8).
-					const bool wins = score > bestScore ||
-					                  (score == bestScore && best && _layout.IsSellChest(c.ref) && !_layout.IsSellChest(best->ref));
-					if (wins && IsAvailable(c.ref)) {
-						best = &c;
-						bestScore = score;
-					}
-				}
-			}
-			if (best) {
+		for (const auto& category : matched) {
+			if (const auto* best = bindingFor(category)) {
 				return Destination{ best->ref, Destination::Reason::Category, category };
 			}
 		}
@@ -330,9 +349,8 @@ namespace dova::core
 				if (!CanMove(item)) {
 					continue;
 				}
-				const auto primary = _categories.Classify(item);
-				const bool match = primary ? CategoryPatternMatches(a_pattern, *primary) : a_pattern == "*";
-				if (match) {
+				// A filter pattern takes what the filter matches (the primary category is always a shipped one).
+				if (_categories.PatternTakes(a_pattern, item, _categories.Classify(item))) {
 					moves.push_back(Move{ item.stackId, item.form, item.count, ContainerRef(contents.ref), ContainerRef::Player() });
 				}
 			}

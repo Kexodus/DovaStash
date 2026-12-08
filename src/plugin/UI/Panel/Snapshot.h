@@ -35,6 +35,15 @@ namespace dova::ui::panel
 		std::string refText;  // "Skyrim.esm|0x0001C4E6": what the keep rule stores
 	};
 
+	// A player filter (DESIGN §7.3) as the category picker's Advanced builder edits it.
+	struct FilterRow
+	{
+		std::string                     id;
+		std::string                     name;
+		std::string                     parent;  // the group it shows under ("books"); empty: the Filters group
+		std::optional<core::FilterSpec> spec;    // nullopt: written by hand with something the builder has no row for
+	};
+
 	struct CategoryTree
 	{
 		std::vector<CategoryNode> nodes;
@@ -214,6 +223,12 @@ namespace dova::ui::panel
 		std::int32_t                        totalCount{ 0 };
 		std::vector<std::int32_t>           nodeCounts;  // parallel to categories->nodes (pattern "<id>.*")
 		std::shared_ptr<const CategoryTree> categories;
+
+		// The player's filters (DESIGN §7.3), and the state of Filters.json: "" fine, "missing" (no file, a copy
+		// outside Data) or "broken" (errors: never written), with the date of the copy that can be restored.
+		std::vector<FilterRow> filters;
+		std::string            filtersProblem;
+		std::string            filtersBackup;
 
 		// Focus request (hotkey on a container / at the master). The render thread selects focusRow and
 		// switches to focusTab when focusSerial changes.

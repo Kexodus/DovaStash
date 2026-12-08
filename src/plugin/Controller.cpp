@@ -1392,6 +1392,68 @@ namespace dova
 		SaveLayout(*home);
 	}
 
+	void Controller::SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec)
+	{
+		auto& store = home::Store::Get();
+		if (const auto problem = core::FilterProblem(a_spec)) {
+			Notify(std::format("Filter not saved: {}", *problem), true);
+			return;
+		}
+		const bool isNew = a_spec.id.empty();
+		if (isNew) {
+			a_spec.id = core::NewFilterId(a_spec.name, [&](std::string_view a_id) { return store.Categories().Find(a_id) != nullptr; });
+		} else if (!core::IsUserCategoryId(a_spec.id)) {
+			Notify(std::format("Filter not saved: {} is not a filter", a_spec.id), true);
+			return;
+		}
+		const auto def = core::FilterToCategory(a_spec, store.Categories());
+		if (const auto error = store.SaveFilter(def)) {
+			Notify(std::format("Filter not saved: {}", *error), true);
+			return;
+		}
+		logger::info("Filter {} ({}) {}: {}", def.name, def.id, isNew ? "made" : "changed", core::CategoryToJson(def).dump());
+		if (isNew && a_container) {
+			auto* home = Registry().CurrentIf(a_cellId);
+			auto* binding = home && UsableContainer(*home, *a_container) ? EnsureBinding(*home, *a_container) : nullptr;
+			if (binding && std::ranges::none_of(binding->categories, [&](const std::string& p) { return core::IEquals(p, def.id); })) {
+				binding->categories.push_back(def.id);
+				logger::info("{}: bound {}", binding->label, def.id);
+				SaveLayout(*home);
+			}
+		}
+	}
+
+	void Controller::DeleteFilter(RE::FormID a_cellId, const std::string& a_id)
+	{
+		if (!core::IsUserCategoryId(a_id)) {
+			return;
+		}
+		if (const auto error = home::Store::Get().DeleteFilter(a_id)) {
+			Notify(std::format("Filter not deleted: {}", *error), true);
+			return;
+		}
+		// This home's containers lose the binding; nothing moves.
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		bool changed = false;
+		for (auto& c : home->layout->containers) {
+			changed = std::erase_if(c.categories, [&](const std::string& p) { return core::IEquals(p, a_id); }) > 0 || changed;
+		}
+		if (changed) {
+			logger::info("{}: unbound the deleted filter {}", home->name, a_id);
+			SaveLayout(*home);
+		}
+	}
+
+	void Controller::RestoreFilters()
+	{
+		if (!home::Store::Get().RestoreFilters()) {
+			Notify("Filters not restored (see DovaStash.log)", true);
+		}
+	}
+
 	void Controller::ClearCategories(RE::FormID a_cellId, const core::FormRef& a_container)
 	{
 		auto* home = Registry().CurrentIf(a_cellId);
@@ -2454,6 +2516,9 @@ namespace dova
 		auto layout = *home->layout;
 		layout.cell = home->cell;  // the cell being edited decides the home, as for saving
 		auto tpl = core::ExportAsTemplate(layout, { .learnedAsForms = a_request.learnedAsForms }, &result.learnedKept);
+		if (const auto carried = core::CarryFilters(tpl, home::Store::Get().Categories()); carried > 0) {
+			logger::debug("Template export: carries {} filter(s)", carried);  // DESIGN §7.3
+		}
 		tpl.name = result.name;
 		tpl.author = author;
 		tpl.version = result.version;

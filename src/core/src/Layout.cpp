@@ -740,6 +740,14 @@ namespace dova::core
 						}
 					}
 				}
+			} else if (key == "categories") {
+				// The player filters a template carries (DESIGN §7.3): category entries, parsed where they are used.
+				if (!value.is_array() || !std::ranges::all_of(value, [](const nlohmann::json& a_entry) { return a_entry.is_object(); })) {
+					a_diags.Error(source, "categories: expected a list of category entries (kept verbatim)");
+					layout.extra[key] = value;
+					continue;
+				}
+				layout.categories = value;
 			} else if (key == "hiddenTemplates") {
 				// Templates the player removed from this home: a list of template sources. Anything else is kept
 				// verbatim, never dropped (and then nothing is hidden, nor can be until it is fixed by hand).
@@ -760,7 +768,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "fillDisplays", "keep", "learned", "declined", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "fillDisplays", "keep", "categories", "learned", "declined", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -884,6 +892,9 @@ namespace dova::core
 		}
 		if (a_layout.keep) {
 			out["keep"] = KeepConfigToJson(*a_layout.keep);
+		}
+		if (a_layout.categories.is_array() && !a_layout.categories.empty()) {
+			out["categories"] = ojson::parse(a_layout.categories.dump());
 		}
 		if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty()) {
 			ojson learned = ojson::object();

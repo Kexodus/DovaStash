@@ -2,6 +2,9 @@
 
 #include "Controller.h"
 #include "Game/FormUtil.h"
+#include "Home/HomeRegistry.h"
+#include "Home/Store.h"
+#include "Sort/SortEngine.h"
 #include "UI/ArmorSetMenu.h"
 #include "UI/Overlay.h"
 #include "UI/Panel/DisplaysModel.h"
@@ -112,6 +115,33 @@ namespace dova::ui::prisma
 				logger::info("Display: taking down what {} shows (activated for the player)", game::Describe(plaque));
 				plaque->ActivateRef(player, 0, nullptr, 0, false);
 			}
+		}
+
+		// The filter the Advanced builder sends ({id?, name, overLearned, groups}), or nullopt (logged).
+		std::optional<core::FilterSpec> FilterFrom(const Act& a)
+		{
+			const auto it = a.msg.find("filter");
+			auto       spec = it != a.msg.end() ? core::FilterSpecFromJson(*it) : std::nullopt;
+			if (!spec) {
+				logger::warn("Prisma UI: a filter that does not parse: {}", it != a.msg.end() ? it->dump() : "(none)"s);
+			}
+			return spec;
+		}
+
+		// What the filter being built takes in this home: {t: "filterPreview", seq, items, names} back to the page.
+		void PreviewFilter(const Act& a)
+		{
+			const auto spec = FilterFrom(a);
+			auto*      home = home::HomeRegistry::Get().CurrentIf(a.cell);
+			json       out{ { "t", "filterPreview" }, { "seq", a.msg.value("seq", 0) }, { "items", 0 }, { "names", json::array() } };
+			if (spec && home) {
+				auto preview = *spec;
+				preview.id = "user.preview";
+				const auto result = sort::PreviewFilter(*home, core::FilterToCategory(preview, home::Store::Get().Categories()));
+				out["items"] = result.items;
+				out["names"] = result.names;
+			}
+			Host::Get().Send(out);
 		}
 
 		void RunExport(RE::FormID a_cell, Controller::ExportRequest a_request)
@@ -236,6 +266,16 @@ namespace dova::ui::prisma
 				{ "remove",          { [](const Act& a) { C().RemoveContainer(a.cell, *a.ref); }, true, After::Counts } },
 				{ "toggleCategory",  { [](const Act& a) { C().ToggleCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Home } },
 				{ "clearCategories", { [](const Act& a) { C().ClearCategories(a.cell, *a.ref); }, true, After::Home } },
+
+				// The player's filters (DESIGN §7.3): the category picker's Advanced builder
+				{ "saveFilter",     { [](const Act& a) {
+					if (auto spec = FilterFrom(a)) {
+						C().SaveFilter(a.cell, a.ref, std::move(*spec));
+					}
+				}, false, After::Counts } },
+				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); }, false, After::Counts } },
+				{ "restoreFilters", { [](const Act&) { C().RestoreFilters(); }, false, After::Counts } },
+				{ "previewFilter",  { &PreviewFilter, false, After::None } },
 				{ "setLabel",        { [](const Act& a) { C().SetLabel(a.cell, *a.ref, a.Str("label")); }, true, After::Home } },
 				{ "browse",          { [](const Act& a) { C().Browse(a.cell, *a.ref); }, true, After::None } },
 				{ "forgetLearned",   { [](const Act& a) { C().ForgetLearned(a.cell, *a.ref); }, true, After::Home } },

@@ -342,6 +342,7 @@ On entering an eligible cell:
   "learned": {"Skyrim.esm|0x0001397E": "Skyrim.esm|0x000BBBBB"},
   "declined": {"Skyrim.esm|0x000BBBBB": ["books.skill"]},   // category suggestions turned down, per container (§8.6); optional
   "hiddenTemplates": ["Templates/User/Old Breezehome.json"],   // templates removed from this home (§6.2 step 5); optional
+  "categories": [{"id": "user.journals", "name": "Journals", "parent": "books", "priority": 150, "match": {"formTypes": ["BOOK"], "nameContains": ["journal"]}}],  // templates only: the player's filters it binds (§7.3)
   "basedOn": "Templates/Vanilla/Breezehome.json@1.0.0"
 }
 ```
@@ -350,6 +351,12 @@ On entering an eligible cell:
 any of them is loaded (§6.2). It is the negative of `requires`; an older DLL keeps it as an unknown key and
 offers the template as before. A player layout carries it from its template like `requires`, and it never
 counts as a change of the player's own (switching templates, §6.2).
+
+`categories` (templates only, optional field of schema 1; an older DLL keeps it as an unknown key) carries the
+player's filters (§7.3) a template binds, in the categories schema (§7.1), ids `user.*` only. *Save as template*
+writes the filters the layout binds; applying the template adds the ones missing from the player's `Filters.json`
+(one with an id already there is left as the player has it), and the home's own layout never keeps the block.
+Category validation counts its ids as known.
 
 `hiddenTemplates` (player layouts only, optional field of schema 1; an older DLL keeps it as an unknown key) is
 written only when it has entries; a value that is not a list of names is an error and is kept verbatim, and
@@ -418,6 +425,8 @@ What is written:
   master, containers (categories, explicit `forms`, label, note, ignored, unknown keys), displays (kind,
   label, note, categories, items, `only`, `set`, ignored), keep rules, the top-level note, unknown keys and
   unparsed entries. Containers that only learned items made known stay listed, without categories.
+- **Filters** (§7.3) the layout binds (containers, displays, keep rules) go into the template's `categories` block
+  (`core::CarryFilters`), so the template works for someone who doesn't have them.
 - **Learned items** (`core::ExportOptions::learnedAsForms`): a template has no `learned`, so each learned
   item becomes an explicit item binding instead, in the `forms` of the container it points at (a plain
   entry is added for a container the layout does not list). The items then go to the same containers for
@@ -791,7 +800,10 @@ change the base form, so they need none of this.
 
 Predicate vocabulary (v1): `formTypes`, `keywordsAny`, `keywordsAll`, `keywordsNone`, `forms` (explicit
 list), `formLists`, `plugins` (source mod), `weaponTypes`, `armorTypes`, `bookTeaches`, `alchemy`, `soulGem`,
-`enchanted` (bool), and `ammo`. Predicates combine with AND, and lists combine with OR. The enum values:
+`enchanted` (bool), `ammo`, `nameContains` and `nameNone` (case-insensitive parts of the item's name), and the
+nested `any`, `all` and `not` (each one match or a list of them: one of them, every one, none of them; §7.3).
+Predicates combine with AND, and lists combine with OR. A category may also carry `parent` (the group a player's
+filter is shown under) and `overLearned` (§7.3). The enum values:
 
 - `formTypes`: record signatures `WEAP`, `ARMO`, `AMMO`, `ALCH`, `INGR`, `BOOK`, `SCRL`, `SLGM`, `MISC`,
   `KEYM`, `LIGH` (scrolls are `SCRL`, soul gems `SLGM`, torches `LIGH`); `enchanted`: true or false
@@ -873,7 +885,7 @@ download that drops into the same `Categories/` folder, not in the main archive.
   that vanilla-keyword items classify identically with and without the file, and that exact parent
   bindings still catch refined items.
 
-### 7.3 Custom categories: advanced filter (designed 2026-12-08; the user settled the open questions)
+### 7.3 Custom categories: advanced filter (implemented 2026-12-08)
 
 The user's ask: "If the item is a book AND its name contains 'Journal' THEN it goes into this container",
 built in the category picker, shown only there behind **Advanced**, "easy to use but very customizable".
@@ -937,6 +949,46 @@ planner checks that filter before learned destinations (`"overLearned": true` in
 
 Settled by the user (2026-12-08): filters are reusable in every home, saved in a sensible place (above); a filter
 beats learned destinations only when its own **Beats learned** switch is on.
+
+**As built (2026-12-08).** Core: `dova/core/Filter.h` (the builder's `FilterSpec`, its category form and back,
+`Filters.json`, templates), the name and nested predicates in `Category.h`, tests in `tests/FilterTests.cpp`.
+Plugin: `Home/Filters.cpp` (load, save, backup, restore), `SortEngine::PreviewFilter`, the Prisma actions
+`saveFilter`, `deleteFilter`, `restoreFilters`, `previewFilter` (PRISMA-UI §3.1, §6). Where it differs from the
+design above:
+- **A filter is never an item's primary category.** `CategorySet::Classify` skips `user.*`, so keep rules,
+  Retrieve and the counts by category still see the shipped one (a journal stays a Book). A filter reaches items
+  through patterns that name it (`CategorySet::PatternTakes`, `MatchFilters`): only `user.<slug>` or `user.*`,
+  never `*` or `books.*`. So a filter made in another home changes nothing in a home that doesn't bind it.
+- **Precedence among filters:** at equal priority the one with more conditions is tried first.
+- **`all` and `not`** joined `any` as nested matches: the builder writes a group of All rows that can't merge into
+  the flat match as `all`, and a negated row of a field with no negative predicate as `not`. The spec (`FilterSpec`)
+  is groups ANDed, each All or Any of its rows.
+- **The builder is one list of rows, All or Any** (after the user found the first one busy, 2026-12-08). No groups
+  to add: a text value takes several, comma-separated ("journal, diary": any of them; with *excludes*, none of
+  them), which the page sends as a group of its own. A filter whose groups don't fold back into one list (written
+  by hand) shows its extra rows under a hairline.
+- **Minimal controls:** **Advanced** is the funnel in the picker's search field, not a row at its foot; the name takes
+  the search field's place (a tag icon) with the live count at its right ("3 items", the first names in its tooltip).
+  Field and operator are quiet words, the value its box, × at the end. One line under the rows: + (add a row),
+  All/Any (from two rows), a pin switch for **Beats learned**, the bin (**Delete**, asks in place) and **Save**.
+  Explanations live in tooltips. The operator for Name reads *contains* / *excludes*.
+- **Values:** Keyword is a text field (an EditorID; *is* writes `keywordsAll`, *is not* `keywordsNone`); Plugin is
+  text too.
+- **The builder reads back** only what it can show: a filter with `forms`, `formLists`, `bookTeaches`, `alchemy`,
+  `soulGem` or `ammo` (written by hand) shows in the tree and binds, but has no builder (no Edit).
+- **The tree:** a filter sits under its `parent` group (set from the first positive Type, Weapon type or Armor type row: Book › Books), else
+  under one **Filters** group (`user`). Choosing Books doesn't choose its filters, and a filter is chosen alone.
+  Each filter row has a pencil (shown on hover or focus) that opens it; display choices never list filters.
+- **Delete** unbinds the filter from the current home only. Other homes keep the binding, which then moves
+  nothing (as any unresolvable category), until the player removes it.
+- **The file:** `Filters.json` accepts only `user.*` ids. Saving writes the file (temp file, then rename), the
+  copy in Backups, and on the first write of a session the previous copy into the backup history (newest 5). A
+  broken file is never overwritten: saving is refused until **Restore** (in the builder) brings the copy back; a
+  missing file with a copy is offered the same way.
+- **Names** are case-folded for ASCII and two-byte UTF-8 (Latin-1, Latin Extended-A, Greek, Cyrillic); the
+  game's names are compared as the bytes it hands over.
+- **Preview** counts the movable stacks the filter takes in the player's inventory and, in the home's cell, its
+  managed containers.
 
 ---
 
