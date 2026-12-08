@@ -215,7 +215,8 @@ page to the player's installed UI reskin and font mod at runtime (no per-mod pat
   cap-height normalization (`--font-scale`, clamped to `0.85..1.18`) keeps 36 px controls balanced across condensed and
   wide typefaces. Every `font-size` in `style.css` is a rem times `--font-scale` (secondary text included, so a
   small-drawing game font never shrinks *Manage home* or a key hint alone), and none is under `0.9375rem` but the
-  number key: a button's key sits in its top left corner at three quarters of that (a hint, the verb leads). A keyed
+  number key: a button's key is a bare muted digit in the very top left corner, at three quarters of that (subtle
+  but readable; the verb leads). A keyed
   button is always framed (a filled one already is), so the key sits in a frame's corner, and pads its left to clear
   it; a big centred verb needs no pad. With a gamepad the keys hide and so does the pad.
 - **Verb icons (`core::ParseFontTagIcon`, `core::GlyphSvgPath`, `BuildVerbIcons` in `PrismaTheme.cpp`):** an

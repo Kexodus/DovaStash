@@ -103,13 +103,13 @@ input::placeholder { color: var(--muted); }
 .btn[disabled] { color: var(--dim); cursor: default; background: transparent; border-color: transparent; }
 .btn.framed[disabled] { background: var(--bg2); border-color: var(--line); color: var(--dim); }
 /* A button's number key sits in its top left corner, a quarter smaller than the smallest text (the one size under
-   0.9375rem, by request): the verb leads, the key is a hint. Keyed buttons are framed (Btn) and pad their left so the
+   0.9375rem, by request), a bare digit in the very corner: the verb leads, the key is a subtle hint. Keyed buttons are framed (Btn) and pad their left so the
    verb clears the key; with a gamepad the keys hide and the pad goes. */
-.btn[data-key], .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { position: relative; padding-left: 1.625rem; }
+.btn[data-key], .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { position: relative; padding-left: 1.25rem; }
 .btn.big:not(.wrap)[data-key] { padding-left: 0.75rem; }  /* the verb is centred, clear of the corner */
-.btn .key { position: absolute; top: 0.1875rem; left: 0.1875rem; font: inherit; font-size: calc(0.9375rem * 0.75 * var(--font-scale));
-	color: var(--muted); border: 1px solid var(--line); border-radius: var(--r); padding: 0 0.1875rem; line-height: 1.2; }
-.btn.primary .key { color: var(--on-accent-muted); border-color: var(--on-accent-line); }
+.btn .key { position: absolute; top: 0.1875rem; left: 0.3125rem; font: inherit; font-size: calc(0.9375rem * 0.75 * var(--font-scale));
+	font-weight: 500; line-height: 1; color: var(--muted); border: 0; padding: 0; }
+.btn.primary .key { color: var(--on-accent-muted); }
 /* The player's interaction icon before a verb the game shares (PRISMA-UI §3.3); its own colour, but the button's text
    colour on a filled button, where a scheme colour may not read. */
 /* .btn sets a 0.5rem gap; the icon sits a little closer to its word than the key does to the icon. */
