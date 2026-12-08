@@ -417,9 +417,11 @@ function actionKey(n) {
 	return Number(n) === 10 ? "0" : String(n);
 }
 
+// A button with a number key is framed (its key sits in the frame's corner); a filled one already is.
 function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first, tip }) {
 	const hotkey = actionKey(n);
-	return html`<button ref=${buttonRef} class=${"btn " + kind} data-key=${hotkey} disabled=${disabled} aria-label=${ariaLabel} data-tip=${tip}
+	const framed = hotkey && !/\b(primary|framed)\b/.test(kind) ? " framed" : "";
+	return html`<button ref=${buttonRef} class=${"btn " + kind + framed} data-key=${hotkey} disabled=${disabled} aria-label=${ariaLabel} data-tip=${tip}
 		data-first=${first ? "" : undefined} aria-expanded=${expanded} onClick=${onClick}>
 		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${children}</button>`;
 }
