@@ -185,6 +185,16 @@ of ours:
   `icons.item.noColor`; I4 rules are not applied), else its category's. The `displays` message carries them as
   `itemIcons` (each SVG once) and a row's `holdsIcons` (indexes beside `holdsNames`, -1 for none): the Holds and
   Wears lists and the rail's pills.
+- **Sell chest, at runtime:** its composed icon is built each session from whatever SWFs the player's SkyUI config and
+  mod order give (the "All" icon and the gold), and again when the icons are re-sent; nothing is baked in, so a
+  changed UI stack needs no patch.
+- **Display kinds (our own icons):** the game has no icon for a weapon rack or a mannequin, so the display kinds use
+  Dova Stash's (`KIND_ICONS` in `app.js`), in the press kit's line style (`presskit/src/icons`: square caps, mitred
+  joins, outlines with solid cut-outs) redrawn on a 32 grid for list size: weapon rack (`displays.svg`), mannequin
+  (`mannequin.svg`), wall mount (item plaque: a plaque on its nail, a dagger across it), display case, uniques (a cut
+  gem), bookshelf. Each sits on a soft tile beside its kind's name, on the Displays rail's headings and in the Kind
+  filter (a choice without one keeps the slot). Inline SVG: lines are `currentColor` (`--muted`, `--text` on hover)
+  and cut-outs the tile's colour (`--bg2`, `--bg3`), so the player's skin colours them like everything else.
 - **Protocol:** the host sends `{t: "icons"}` once per page load (`PrismaJson::IconsJson`), each distinct SVG once.
   The page keeps each as an `<img>` data URI. Ultralight draws SVG images, and an image keeps its gradient and clip
   ids to itself.

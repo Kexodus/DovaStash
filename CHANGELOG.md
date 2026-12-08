@@ -50,6 +50,8 @@
   and every button with a key is framed.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
+- Display kinds have icons of Dova Stash's own (weapon rack, mannequin, wall mount, display case, uniques, bookshelf) on
+  the Displays list's headings and in its *Kind* filter, coloured by your UI skin.
 - The sell chest's icon is the *All* icon with your gold icon in its corner, over the chest and in the manager.
 - The Dova Stash logo sits in each window's top-left corner instead of floating above it, so the windows have more
   room. The manager has no *Back* button (gamepad B still returns to the card; Esc and the X close it).

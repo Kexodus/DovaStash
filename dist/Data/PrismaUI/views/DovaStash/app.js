@@ -457,6 +457,7 @@ function Dropdown({ label, value, options, onChange, tip, shown = true }) {
 		return () => window.removeEventListener("mousedown", away, true);
 	}, [open]);
 	const current = options.find((o) => o.value === value) ?? options[0];
+	const iconed = options.some((o) => o.icon);  // a choice without an icon keeps the slot, so the names line up
 	// Auto says what it comes to ("Auto · Prisma"), as the segmented control did.
 	const resolved = options.find((o) => o.inherited);
 	return html`<div class="dropdown">
@@ -465,7 +466,7 @@ function Dropdown({ label, value, options, onChange, tip, shown = true }) {
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
 			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== value) onChange(o.value); }}>
-			<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
+			${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
 }
 
 // 10005 -> "10,005".
@@ -1287,6 +1288,31 @@ function displayOf(ctx) {
 	};
 }
 
+// The display kinds' icons: Dova Stash's own (the game has no icon for a weapon rack or a mannequin), in the press kit's
+// line style (presskit/src/icons: square caps, mitred joins, outlines with solid cut-outs), drawn small on a 32 grid.
+// Lines are currentColor and cut-outs the tile's colour, so the theme (the player's skin, PRISMA-UI §3.3) colours them.
+const KIND_ICONS = {
+	// A rack's back board, a sword on its pegs and an axe below (displays.svg, redrawn).
+	rack: html`<rect x="9" y="5" width="14" height="22" /><path class="k" d="M3 12 L5 11 H21 V13 H5 Z" /><path class="k" d="M21 9.5 H22.5 V14.5 H21 Z" />
+		<path d="M23 12 H26 M27 11 V13" /><path class="k" d="M5 21 H28 V22.5 H5 Z" /><path class="k" d="M7.5 21 V19.5 L4 17 V26 L7.5 24 V22.5 Z" />`,
+	// A mannequin in a cuirass on its stand (mannequin.svg).
+	mannequin: html`<circle cx="16" cy="6.5" r="2.25" /><path d="M10.5 10.5 H21.5 L24.5 12.5 V16.5 L22.5 17.5 L21.5 15 V22 H10.5 V15 L9.5 17.5 L7.5 16.5 V12.5 Z" />
+		<path d="M13.5 10.5 L16 13 L18.5 10.5 M16 13 V22 M10.5 18 H21.5 M16 22 V26 M12 27 H20" />`,
+	// A wall mount: a chamfered plaque on its nail, a dagger mounted across it.
+	item: html`<path d="M16 3 V6.5 M10 6.5 H22 L25 9.5 V24 L22 27 H10 L7 24 V9.5 Z" /><path d="M11 22 L18.5 14.5 M17 13 L21 17 M19.5 15.5 L22 13" />`,
+	// A display case: a glass lid over a plinth on legs, a glint on the glass.
+	case: html`<path d="M6 9 H26 V19 H6 Z M5 19 H27 V22 H5 Z M8 22 V27 M24 22 V27" /><path d="M10 16 L13 13 M12.5 17 L16 13.5" />`,
+	// Uniques (made for one item each): a cut gem.
+	uniques: html`<path d="M10.5 7 H21.5 L26.5 13 L16 26.5 L5.5 13 Z M5.5 13 H26.5 M13 7 L12 13 L16 26.5 L20 13 L19 7" />`,
+	// A bookshelf: two shelves of books, one leaning.
+	bookshelf: html`<path d="M6 4 H26 V28 H6 Z M6 16 H26" /><path d="M9 16 V8 H11.5 V16 M11.5 9.5 H14 V16 M16 16 L18.5 9 L21 10 L18.5 16 M9 28 V20 H11.5 V28 M13.5 28 V19 H16 V28 M19 28 V21.5 H23 V28" />`,
+};
+
+function KindIcon({ kind }) {
+	const art = KIND_ICONS[kind];
+	return art ? html`<span class="kind-tile" aria-hidden="true"><svg class="kind-icon" viewBox="0 0 32 32">${art}</svg></span>` : null;
+}
+
 // Why Fill now can't run (null when it can): the home's fill mode leaves this kind out, it is in another area, or unbuilt.
 function fillWhy(d) {
 	return fillBlocked(d) ?? dressWhy(d);
@@ -1694,8 +1720,8 @@ function DisplaysTab() {
 	const unique = (row) => row.kind === "item" || (row.kind === "case" && !row.isCase);
 	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
 	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", tip: "Item plaques and scripted display cases: displays made for one item each" }] : []),
-		...kindsHere.map((k) => ({ value: k.kind, label: k.label, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", tip: "Item plaques and scripted display cases: displays made for one item each" }] : []),
+		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
 	const kindNow = kindOptions.some((o) => o.value === kindFilter) ? kindFilter : "all";
 	const kindHit = (row) => kindNow === "all" || (kindNow === "uniques" ? unique(row) : row.kind === kindNow);
 	const matched = entries.filter((row) => textHit(row) && kindHit(row));
@@ -1760,7 +1786,7 @@ function DisplaysTab() {
 				${showOptions.length > 1 ? html`<${Dropdown} label="Show" value=${showNow} options=${showOptions.map((o) => ({ ...o, count: counts[o.value] }))} onChange=${setShow} />` : null}</div>` : null}</div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
 				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
-					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
+					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
 				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.pills ? " has-pills" : "")} aria-current=${sel === it.ref}
 					aria-label=${it.pills ? `${it.name}: ${it.pills.map((x) => x.name).join(", ")}` : undefined}
 					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name stack"><span class="row-name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
