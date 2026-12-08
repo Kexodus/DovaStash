@@ -137,8 +137,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `t` | Payload | When |
 |---|---|---|
 | `init` | `hotkey {code, name}`, `gamepad`, `version`, `scale`, `layout` (where the windows were left), `prefs` (what they showed, §2) | DOM ready |
-| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}`, `verbs {icons}?` (§3.3) | DOM ready and when `bMatchGameUI` changes |
-| `glyphs` | `{"<face>\|<code point>": {d, w, h}}`, the prompt-icon paths not yet sent (§3.3); rows and contexts name them in `act {key, color}` | Before the message that first names a glyph; all again after DOM ready |
+| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}` | DOM ready and when `bMatchGameUI` changes |
 | `home` | HomeSnapshot (§4) | serial changed |
 | `displays` | DisplaysSnapshot | serial changed |
 | `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
@@ -220,25 +219,8 @@ page to the player's installed UI reskin and font mod at runtime (no per-mod pat
   but readable; the verb leads). A keyed
   button is always framed (a filled one already is), so the key sits in a frame's corner, and pads its left to clear
   it; a big centred verb needs no pad. With a gamepad the keys hide and so does the pad.
-- **Verb icons (`core::ParsePromptIcon`, `core::GlyphSvgPath`, `PromptIconOf` and `BuildVerbIcons` in
-  `PrismaTheme.cpp`):** an interaction-icon mod (Oblivion Interaction Icons) puts a font tag around one glyph into the
-  game's prompts (`<font face='$Iconographia' color='#E5C7AA'>V</font>`), a different glyph per action: a chest's
-  Search, a door's Open, a mannequin's Talk. A verb that activates a thing carries **that thing's own prompt icon**:
-  the plugin asks the game for the reference's activate text (`game::ActivateText`, `TESBoundObject::GetActivateText`,
-  what the crosshair shows) and takes the icon from its first line, so *Open* on a chest shows the chest's icon, never
-  a door's. Rows and the context carry it as `act {key, color}`: container rows and the master (*Open*, *Open master*),
-  the unmanaged container, display rows (*Take down*, *Dress by hand*, *Place*). *Retrieve* has no reference and takes
-  `sTakeAll`'s icon (`verbs {icons {takeAll: {key, color}}}`). Each distinct prompt is logged once at debug. The tag's
-  face resolves through the same fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), and each
-  glyph ships once, in a `glyphs` message keyed `"<face>|<code point>"`, as an SVG path cropped to its outline, its
-  silhouette only (the holes cut into a detailed prompt icon, a door's planks, turn to noise at button size):
-  `{d, w, h}`. Not as a font: a glyph drawn as text brings a full-em advance and sits on the baseline, so it can be
-  neither sized nor centred. The page draws it 1.5em tall, centred, before the verb, in the tag's colour (the button's
-  text colour on a filled button). Verbs the game has no prompt for (*Deposit*, *Sort all*, *Rename*) stay words, as
-  does every verb when its prompt has no tag, the font is missing, or the glyph is not in it. The source mod is never
-  named: any font tag around a single glyph counts.
 
-Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling, plain verbs included.
+Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling.
 
 ## 4. Screens
 

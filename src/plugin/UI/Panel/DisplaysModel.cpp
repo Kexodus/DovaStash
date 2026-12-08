@@ -269,7 +269,6 @@ namespace dova::ui::panel
 			row.ignored = a_binding && a_binding->ignored;
 			row.used = row.listed && !row.ignored;
 			row.mannequin = row.kind == core::DisplayKind::Mannequin;
-			row.activateText = a_object ? game::ActivateText(a_object) : std::string{};
 
 			// What it is made for (plaques, cases) or prefers (racks, mannequins): the entry's items win, as
 			// when it is filled.

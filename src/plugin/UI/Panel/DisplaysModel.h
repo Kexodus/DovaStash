@@ -73,7 +73,6 @@ namespace dova::ui::panel
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
 		std::vector<std::string>         holdsCategories;  // each held item's category id ("" when none), beside holdsNames: the rail's pills
 		std::string                      haystack;   // lowercase text the search box looks in
-		std::string                      activateText;  // the game's crosshair prompt for it: the icon of the verbs that activate it
 	};
 
 	struct DisplaysSnapshot

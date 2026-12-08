@@ -213,20 +213,6 @@ namespace dova::game
 			ref ? ref->ToString() : std::format("dynamic {:08X}", a_form->GetFormID()));
 	}
 
-	std::string ActivateText(RE::TESObjectREFR* a_ref)
-	{
-		auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
-		if (!base) {
-			return {};
-		}
-		RE::BSString text;
-		if (!base->GetActivateText(a_ref, text)) {
-			return {};
-		}
-		const char* chars = text.c_str();
-		return chars ? std::string(chars) : std::string{};
-	}
-
 	std::string RefName(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {

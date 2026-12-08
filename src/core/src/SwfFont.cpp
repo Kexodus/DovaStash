@@ -5,11 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <map>
-#include <optional>
-#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -1086,10 +1083,9 @@ namespace dova::core
 		return nullptr;
 	}
 
-	std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName, std::uint16_t a_weightClass,
-		bool a_requireLatin)
+	std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName, std::uint16_t a_weightClass)
 	{
-		if (a_requireLatin && !a_font.CoversBasicLatin()) {
+		if (!a_font.CoversBasicLatin()) {
 			return std::nullopt;
 		}
 
@@ -1424,129 +1420,6 @@ namespace dova::core
 		result.recommendedScale = recScale;
 		result.glyphCount = byCode.size();
 		return result;
-	}
-
-	std::optional<GlyphPath> GlyphSvgPath(const SwfGlyph& a_glyph, bool a_solid)
-	{
-		constexpr int kScale = 4;  // 2048 UPM -> 512 units: finer than any pixel at icon size, a quarter of the text
-
-		// Signed area over the contour's points (control points included: close enough to tell the winding).
-		const auto signedArea = [](const SwfGlyphContour& a_contour) {
-			double     area = 0;
-			const auto n = a_contour.points.size();
-			for (std::size_t i = 0; i < n; ++i) {
-				const auto& p = a_contour.points[i];
-				const auto& q = a_contour.points[(i + 1) % n];
-				area += static_cast<double>(p.x) * q.y - static_cast<double>(q.x) * p.y;
-			}
-			return area / 2.0;
-		};
-		std::vector<const SwfGlyphContour*> contours;
-		for (const auto& contour : a_glyph.contours) {
-			contours.push_back(&contour);
-		}
-		if (a_solid && !contours.empty()) {
-			const auto* largest = *std::ranges::max_element(contours, {}, [&](const SwfGlyphContour* a_c) { return std::abs(signedArea(*a_c)); });
-			const bool  positive = signedArea(*largest) > 0;
-			std::erase_if(contours, [&](const SwfGlyphContour* a_c) { return (signedArea(*a_c) > 0) != positive; });
-		}
-
-		int minX = std::numeric_limits<int>::max();
-		int minY = std::numeric_limits<int>::max();
-		int maxX = std::numeric_limits<int>::min();
-		int maxY = std::numeric_limits<int>::min();
-		for (const auto* contour : contours) {
-			for (const auto& p : contour->points) {
-				minX = std::min<int>(minX, p.x);
-				maxX = std::max<int>(maxX, p.x);
-				minY = std::min<int>(minY, p.y);
-				maxY = std::max<int>(maxY, p.y);
-			}
-		}
-		if (minX > maxX || maxX == minX || maxY == minY) {
-			return std::nullopt;
-		}
-
-		// Font space is y-up; the path is y-down from the outline's top-left corner.
-		const auto fx = [&](double a_x) { return (a_x - minX) / kScale; };
-		const auto fy = [&](double a_y) { return (maxY - a_y) / kScale; };
-		std::string d;
-		const auto  num = [&](double a_v) {
-            const double r = std::round(a_v * 10.0) / 10.0;
-            d += (r == std::floor(r)) ? std::format("{}", static_cast<long long>(r)) : std::format("{:.1f}", r);
-		};
-		const auto point = [&](char a_cmd, double a_x, double a_y) {
-			d += a_cmd;
-			num(fx(a_x));
-			d += ' ';
-			num(fy(a_y));
-		};
-		const auto quad = [&](double a_cx, double a_cy, double a_x, double a_y) {
-			d += 'Q';
-			num(fx(a_cx));
-			d += ' ';
-			num(fy(a_cy));
-			d += ' ';
-			num(fx(a_x));
-			d += ' ';
-			num(fy(a_y));
-		};
-
-		for (const auto* contour : contours) {
-			const auto& pts = contour->points;
-			if (pts.size() < 2) {
-				continue;
-			}
-			// Start on an on-curve point; a contour of only off-curve points starts between its first two.
-			const auto  n = pts.size();
-			std::size_t start = n;
-			for (std::size_t i = 0; i < n; ++i) {
-				if (pts[i].onCurve) {
-					start = i;
-					break;
-				}
-			}
-			double sx = 0;
-			double sy = 0;
-			if (start == n) {
-				sx = (pts[0].x + pts[1].x) / 2.0;
-				sy = (pts[0].y + pts[1].y) / 2.0;
-				start = 1;  // from the midpoint, p1 is the first control point and p0 the last
-			} else {
-				sx = pts[start].x;
-				sy = pts[start].y;
-			}
-			point('M', sx, sy);
-			std::optional<std::pair<double, double>> off;
-			const bool                                startOn = pts[start].onCurve;
-			for (std::size_t k = startOn ? 1 : 0; k <= n; ++k) {
-				const bool closing = k == n;
-				const auto& p = pts[(start + k) % n];
-				const double px = closing && !startOn ? sx : p.x;
-				const double py = closing && !startOn ? sy : p.y;
-				const bool   on = closing || p.onCurve;
-				if (on) {
-					if (off) {
-						quad(off->first, off->second, px, py);
-						off.reset();
-					} else if (!closing) {
-						point('L', px, py);
-					}
-				} else {
-					if (off) {
-						const double mx = (off->first + px) / 2.0;
-						const double my = (off->second + py) / 2.0;
-						quad(off->first, off->second, mx, my);
-					}
-					off = { px, py };
-				}
-			}
-			d += 'Z';
-		}
-		if (d.empty()) {
-			return std::nullopt;
-		}
-		return GlyphPath{ std::move(d), (maxX - minX + kScale - 1) / kScale, (maxY - minY + kScale - 1) / kScale };
 	}
 
 	std::string Base64Encode(std::span<const std::uint8_t> a_bytes)

@@ -12,7 +12,6 @@
 #include "UI/Panel/PanelModel.h"
 #include "UI/Prisma/PrismaHost.h"
 #include "UI/Prisma/PrismaJson.h"
-#include "UI/Prisma/PrismaTheme.h"
 
 namespace dova::ui
 {
@@ -33,9 +32,6 @@ namespace dova::ui
 			if (a_ref) {
 				ctx["ref"] = RefText(a_ref);
 				ctx["name"] = game::RefName(a_ref);
-				if (const auto icon = prisma::PromptIconOf(game::ActivateText(a_ref))) {
-					ctx["act"] = { { "key", icon->key }, { "color", icon->color } };
-				}
 			}
 			return ctx;
 		}

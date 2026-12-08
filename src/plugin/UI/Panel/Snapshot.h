@@ -48,7 +48,6 @@ namespace dova::ui::panel
 		std::string              label;     // binding label, else the game name
 		std::string              gameName;  // reference display name ("" if not loaded)
 		std::string              originalName;  // the name without our rename (the base object's), "" if not loaded
-		std::string              activateText;  // the game's crosshair prompt for it (game::ActivateText): Open's icon
 		std::string              note;      // the binding's note (why a template ignores it...)
 		std::vector<std::string> patterns;  // bound category patterns
 		std::string              patternsText;  // display names, comma separated

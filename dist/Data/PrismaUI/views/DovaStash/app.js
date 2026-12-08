@@ -16,7 +16,6 @@ const store = {
 	displays: null,
 	sets: null,
 	global: null,
-	glyphs: {},     // interaction-icon glyphs by key -> {d, w, h} (VerbIcon)
 	icons: null,    // the category icons: Map of category id ("*" for All) -> {url, key} (PRISMA-UI §3.2)
 	ctx: null,      // what the hotkey found: {kind, cell, ref?, name?, ...}
 	open: false,
@@ -161,19 +160,6 @@ function applyTheme(data) {
 	}
 }
 
-// Verb icons: an interaction-icon mod (Oblivion Interaction Icons) puts a glyph from its icon font in the game's prompts.
-// A verb that does what activating a thing does shows that thing's own prompt icon (`icon`: a row's `act`, {key, color}:
-// Open on a chest is the chest's icon, Dress by hand the mannequin's); Retrieve shows Take All's (`verb`: "takeAll").
-// The plugin sends each glyph once as a path cropped to its outline (`glyphs`). Nothing when the player has no icon.
-function VerbIcon({ verb, icon: own }) {
-	const icon = !store.theme?.enabled ? null : own ?? store.theme.verbs?.icons?.[verb];
-	const path = icon?.key ? store.glyphs[icon.key] : null;
-	if (!path?.d || !(path.w > 0) || !(path.h > 0)) return null;
-	return html`<svg class="verb-icon" viewBox=${`0 0 ${path.w} ${path.h}`} aria-hidden="true"
-		style=${`width: ${(VERB_ICON_EM * path.w / path.h).toFixed(3)}em;${icon.color ? ` color: ${icon.color};` : ""}`}><path d=${path.d} /></svg>`;
-}
-const VERB_ICON_EM = 1.5;  // style.css .verb-icon height
-
 window.dovaReceive = (json) => {
 	let m;
 	try {
@@ -191,7 +177,6 @@ window.dovaReceive = (json) => {
 	case "sets": set({ sets: m.data }); break;
 	case "global": set({ global: m.data }); applyScale(m.data?.settings?.ui?.scale); break;
 	case "icons": set({ icons: iconMap(m.data) }); break;
-	case "glyphs": set({ glyphs: { ...store.glyphs, ...m.data } }); break;
 	case "escape": escapeKey(); break;
 	case "open":
 		layers.length = 0;
@@ -884,7 +869,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		<${Btn} kind="primary" disabled=${!canSave} onClick=${rename}>Save name<//>
 		${renamed ? html`<${Btn} onClick=${() => { closeRename(); act("setLabel", { ref, label: "" }); }}>Restore name<//>` : null}
 		<${Btn} onClick=${closeRename}>Cancel<//>` : unavailable && !inManager ? null : html`
-		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} onClick=${() => act("browse", { ref }, true)}><${VerbIcon} icon=${row?.act} />Open<//>` : null}
+		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} onClick=${() => act("browse", { ref }, true)}>Open<//>` : null}
 		${inManager || (role !== null && role !== "off") ? html`<${Btn} buttonRef=${renameButton} hotkey=${key()} onClick=${() => { setLabel(row.label); setRenaming(true); }}>Rename<//>` : null}
 		${role === "sell" && row.available && home?.sell?.items && (home.sell.byChest ? home.sell.byChest[ref] > 0 : true) ? html`<${Btn} hotkey=${key()} onClick=${() => act("sellNow", { ref })}>${home.sell.byChest?.[ref] > 0 ? (home.sell.byChest[ref] === 1 ? "Sell 1 item" : `Sell ${home.sell.byChest[ref]} items`) : "Sell now"}<//>` : null}
 		${inManager && row.patterns.length > 2 && (role === "sorted" || role === "sell") ? html`<${Btn} tip=${TIPS.clearCategories} onClick=${clearCategories}>Clear categories<//>` : null}
@@ -1030,7 +1015,7 @@ function RetrieveRow({ hotkey }) {
 	}
 	return html`<div class="retrieve">
 		${html`<button ref=${trigger} class="btn disclosure" data-key=${open ? undefined : actionKey(hotkey)} aria-expanded=${open} onClick=${toggle}>
-			${hotkey && !open ? html`<kbd class="key" aria-hidden="true">${actionKey(hotkey)}</kbd>` : null}<${VerbIcon} verb="takeAll" /><span class="grow">Retrieve</span>${open ? null : html`<span class="muted num">${grouped(home.total)} ${home.total === 1 ? "item" : "items"}</span>`}<span class="chevron" aria-hidden="true"></span></button>`}
+			${hotkey && !open ? html`<kbd class="key" aria-hidden="true">${actionKey(hotkey)}</kbd>` : null}<span class="grow">Retrieve</span>${open ? null : html`<span class="muted num">${grouped(home.total)} ${home.total === 1 ? "item" : "items"}</span>`}<span class="chevron" aria-hidden="true"></span></button>`}
 		${open ? html`<div class="picker">${searchable ? html`<${Search} value=${query} onInput=${setQuery} placeholder="Category" />` : null}
 			<div class="options" ref=${options}>${rows.map((row) => {
 			const { pattern, name, count } = row;
@@ -1118,7 +1103,7 @@ function HomeCard() {
 	const master = aimed?.master ? aimed : home.containers[home.masterRow];
 	const meta = home.hereArea ?? "";
 	const keys = homeKeys(home, master);
-	const open = master?.available ? html`<${Btn} kind="framed" hotkey=${keys.open} onClick=${() => act("browse", { ref: master.ref }, true)}><${VerbIcon} icon=${master.act} />Open ${master.label}<//>` : null;
+	const open = master?.available ? html`<${Btn} kind="framed" hotkey=${keys.open} onClick=${() => act("browse", { ref: master.ref }, true)}>Open ${master.label}<//>` : null;
 	const nav = html`<${ManageHome} tab="containers" sel=${master?.ref ?? null} />`;
 	const changeBack = master && store.promoted === master.ref && masterCandidates(home, master).length
 		? html`<${Btn} kind="head-action"
@@ -1280,7 +1265,7 @@ function displayOf(ctx) {
 		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
-		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing, act: row?.act ?? ctx.act,
+		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
 	};
 }
 
@@ -1360,9 +1345,9 @@ function DisplayCard({ ctx, inManager }) {
 	useEffect(() => { if (holdsOpen && !holdsShown) setHoldsOpen(false); });
 	const placeName = !inManager && canFill && d.kind === "item" && d.madeFor.length === 1 ? d.madeFor[0] : "";
 	const foot = html`
-		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} onClick=${() => act("fillDisplay", { ref })}>${placeName ? html`<${VerbIcon} icon=${d.act} />Place ${placeName}` : "Fill now"}<//>` : null}
+		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} onClick=${() => act("fillDisplay", { ref })}>${placeName ? html`Place ${placeName}` : "Fill now"}<//>` : null}
 		${canTake ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"}
-			onClick=${() => act("takeDown", { ref }, !inManager)}><${VerbIcon} icon=${d.act} />${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
+			onClick=${() => act("takeDown", { ref }, !inManager)}>${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	// "Weapon Rack" says Rack already: the kind shows only when the name doesn't.
 	const kind = d.kindName && !d.name.toLowerCase().includes(d.kindName.toLowerCase()) ? d.kindName : "";
@@ -1478,7 +1463,7 @@ function MannequinCard({ ctx, inManager }) {
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
 	const foot = html`
 		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} onClick=${() => act("redress", { ref })}>Redress<//>` : null}
-		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} onClick=${() => act("dressByHand", { ref }, true)}><${VerbIcon} icon=${d.act} />Dress by hand<//>` : null}
+		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
 		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} onClick=${() => act("stashArmor", { ref })}>Return to stash<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
@@ -2303,7 +2288,7 @@ const TIPS = {
 	quickModifier: "Hold this key and press a quick key to run its verb without a menu. Shift, Ctrl and Alt count on either side.",
 	// Settings › Menus
 	menuScale: "Makes these menus bigger or smaller. 100 % follows your screen height.",
-	matchGameUI: "Adapts Dova Stash's colours and font to match your installed Skyrim UI reskin and font mod, and shows your interaction icons on verbs the game shares. Off: uses Dova Stash's default monochrome Jost look.",
+	matchGameUI: "Adapts Dova Stash's colours and font to match your installed Skyrim UI reskin and font mod. Off: uses Dova Stash's default monochrome Jost look.",
 	windows: "Moves every window you dragged or resized back to where it started.",
 	// Settings › QuickLoot
 	quickLoot: "Shows what a container holds and where the selected item goes in QuickLoot's info bar, with a Stash button. Off: QuickLoot looks as it does without Dova Stash.",
@@ -2641,7 +2626,7 @@ function CardFor() {
 	case "container": {
 		const row = store.home?.containers.find((r) => r.ref === ctx.ref);
 		return row?.master ? html`<${HomeCard} />` : row ? html`<${ContainerCard} key=${row.ref} row=${row} />`
-			: html`<${Card} title=${ctx.name ?? "Container"} foot=${html`<${Btn} kind="primary" hotkey="1" onClick=${() => act("browse", { ref: ctx.ref }, true)}><${VerbIcon} icon=${ctx.act} />Open<//>`} />`;
+			: html`<${Card} title=${ctx.name ?? "Container"} foot=${html`<${Btn} kind="primary" hotkey="1" onClick=${() => act("browse", { ref: ctx.ref }, true)}>Open<//>`} />`;
 	}
 	case "setup": return html`<${SetupCard} />`;
 	case "partOf": return html`<${PartOfCard} />`;
