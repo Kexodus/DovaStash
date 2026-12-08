@@ -180,6 +180,11 @@ of ours:
   the first frame shows, and an animation over the 1 MB cap is drawn as that still frame. The Flash surfaces (overlay,
   QuickLoot, lists) animate such sprites by themselves: `gotoAndStop` stops only the icon SWF's root.
   The page re-sends the icons when the player picks other SkyUI icons in game (`Host::IconsChanged`).
+- **Held items:** what a display holds shows the icon the player's inventory shows for it (`icons::ForItem`:
+  `core::SkyUIDefaultIcon`, a cuirass, boots, a sword, in the configured item SWF, uncoloured under SkyUI's
+  `icons.item.noColor`; I4 rules are not applied), else its category's. The `displays` message carries them as
+  `itemIcons` (each SVG once) and a row's `holdsIcons` (indexes beside `holdsNames`, -1 for none): the Holds and
+  Wears lists and the rail's pills.
 - **Protocol:** the host sends `{t: "icons"}` once per page load (`PrismaJson::IconsJson`), each distinct SVG once.
   The page keeps each as an `<img>` data URI. Ultralight draws SVG images, and an image keeps its gradient and clip
   ids to itself.
@@ -386,22 +391,26 @@ Takes), and an empty slot has no Holds line.
 ```
 Mannequin                                     Hall
 Auto-fill                                     [on]
-[ By category | Ebony › | Outfit ]
-Wears   Ebony Cuirass, Ebony Boots          (3 or more: one "Wears · 4 pieces ›" row, folding back on Esc)
+[ By category |  Set  | Outfit ]
+Armor set                              Ebony ›   (Set mode only)
+Wears
+  [cuirass icon]  Ebony Cuirass
+  [boots icon]    Ebony Boots
 Outfit mode, worn pieces not the saved ones:
 Saved outfit   Daedric Armor, Daedric Boots   (3 or more: "Saved outfit · 4 pieces ›", folding back on Esc)
-Wears   Ebony Cuirass   [Remember outfit]   (3 or more: Remember outfit under the Wears row)
+[Remember outfit]                              (under the Wears list)
 Redress   Dress by hand   Return to stash   Manage home
 ```
 
-The chosen set names its segment, and that segment opens the set picker again. While it is open nothing else on the
+The segments always name the mode. In Set mode an **Armor set** row under them names the chosen set, and it (or the
+**Set** segment again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
+player's inventory shows for it (`holdsIcons`, §3.2: a cuirass, boots, gauntlets), unfolded. While it is open nothing else on the
 card shows; **Back** or Esc returns to the segment, and picking the set already chosen changes nothing. A set
 clears the mannequin's categories and saved outfit (`ArmorSetMenu`), so picking one with either asks first, the
 picker kept behind it: "Clears routing: Heavy armor · Use Elven · Cancel" (or "Clears saved outfit"); Cancel returns to
 that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
 outfit"), and the first category picked after Outfit or Set asks when it would clear a saved outfit or the set
-("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. The
-set's segment has the most room, so its name breaks between words at the 22rem minimum. During a manager search the folded Wears names the piece found ("Ebony Boots"). On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
+("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
 category** opens the category picker (its exit reads **Back** until a category is picked) and applies with the
 first category picked; Esc keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
@@ -412,7 +421,7 @@ The chosen set is underlined (not filled like a hovered row). Sets no piece of w
 pieces read the plugin's list, which names four and counts the rest ("A, B, C, D +3" is 7). A bookshelf holding three
 or more titles folds them as "Holds · 7 titles ›"; open, the titles have the card to themselves (Back in the title
 row, Esc the same, focus returning to the row), reading "4 of 7 titles" over the titles named, and the view closes
-whenever the row goes (Auto-fill off), so Esc never stops at a hidden list. **Wears** opens the same way. A card
+whenever the row goes (Auto-fill off), so Esc never stops at a hidden list. A card
 keeps its top while its content changes (turning Auto-fill off doesn't move the switch under the pointer); it moves up
 only for room, and a search picker that lifted it lets it back down to where it rests (where it was dropped) on close.
 
@@ -424,8 +433,8 @@ field pre-filled; "Use Lakeview Manor").
 The manager opens from the home, container, and display cards. It uses a centred panel with a list and a detail
 pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 - **Left rail:** containers grouped by area, or displays grouped by kind. A weapon rack, glass display case or
-  mannequin row that holds something lists it as pills, each with its category's icon (`holdsCategories`, the player's
-  icons, §3.2), up to two lines, in place of its numbered name (the name is the row's tip); a bookshelf row counts its
+  mannequin row that holds something lists it as pills, each with its inventory icon (`holdsIcons`, else its category's,
+  `holdsCategories`; the player's icons, §3.2), up to two lines, in place of its numbered name (the name is the row's tip); a bookshelf row counts its
   books. A glass display case (a lid over rack slots, DESIGN §8.4: rows with `caseRef`, `caseName`) is one row under
   *Display cases*, named after the case ("Display Case", numbered like other duplicates; `displayEntries`), its pills
   every slot's; selecting it shows one display card per slot in the detail (titled with the case's name, "· slot n"
@@ -488,7 +497,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   a display's detail, in the manager; not on VR) floats the display's icon over it (`markDisplay`, `overlay::SetMarked`:
   its first category's icon, else its kind's) at full size, through walls, with no range or icon limit and whether or
   not container icons are on, until it is turned off or the game quits; its rail row says "Marked". A search that finds a held item names it on the rail ("Ebony Boots"), or counts
-  several ("4 matches"); the selected mannequin's folded Wears says the same. Using more displays applies at once, whatever their number (ignored ones stay off; nothing is lost). *Can't fill* lists displays in use
+  several ("4 matches"). Using more displays applies at once, whatever their number (ignored ones stay off; nothing is lost). *Can't fill* lists displays in use
   that can't be dressed where they are (not built, another area: `dressWhy`); the home's own fill choice is the bar's,
   so a display it leaves out shows no reason in the detail and its switch reads **Include when enabled**. The detail's title is
   the rail's name for the display, and an area that name carries is not repeated beside it.

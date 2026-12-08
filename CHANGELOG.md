@@ -50,6 +50,9 @@
   and every button with a key is framed.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
+- The mannequin card lists every worn piece with the icon your inventory shows for it (cuirass, boots, gauntlets,
+  helmet), and in Set mode names the chosen set on its own *Armor set* row; the mode buttons always read *By category*,
+  *Set*, *Outfit*. Display rows in the manager show the same icons on what racks, cases and mannequins hold.
 - The home card's quick keys now run in reading order: 1 Deposit, 2 Sort all, 3 Restock, 4 Open master, 5 Sell, and
   the card lays its verbs out in that order. Keys you rebound keep their binding.
 - Hover any setting, role or mode for a short explanation of what it does. Settings › About lists the author and

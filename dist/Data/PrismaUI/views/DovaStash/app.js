@@ -248,6 +248,22 @@ function Mark({ p, quiet }) {
 		: p && !quiet ? html`<span class="dot" style=${{ background: colourOf(p) }}></span>` : null}</span>`;
 }
 
+// The displays' item icons (`itemIcons`: the player's inventory icon of what a display holds, PRISMA-UI §3.2) as data
+// URLs, made once per displays message; a row's `holdsIcons` indexes them beside `holdsNames` (-1: none).
+const itemIconCache = { of: null, urls: [] };
+function itemIconUrl(i) {
+	const list = store.displays?.itemIcons;
+	if (!(i >= 0) || !list?.[i]) return null;
+	if (itemIconCache.of !== list) itemIconCache.urls = (itemIconCache.of = list).map((svg) => "data:image/svg+xml," + encodeURIComponent(svg));
+	return itemIconCache.urls[i];
+}
+
+// What a held item shows before its name: its inventory icon (a cuirass, boots), else its category's mark.
+function HeldMark({ icon, p }) {
+	const url = itemIconUrl(icon);
+	return url ? html`<span class="icon-slot" aria-hidden="true"><img src=${url} alt="" /></span>` : html`<${Mark} p=${p} />`;
+}
+
 const treeCache = { serial: -1, tree: null };
 function categoryTree() {
 	const home = store.home;
@@ -365,11 +381,12 @@ function heldCount(d) {
 	return heldNames(d).length + (d?.holdsNames ? 0 : Number(/\s\+(\d+)$/.exec(d?.holds ?? "")?.[1] ?? 0));
 }
 
-// The Holds / Wears view: one name per row, as every other list.
+// The Holds / Wears view: one name per row, as every other list, after its inventory icon (HeldMark).
 function HeldList({ d }) {
 	const names = heldNames(d);
 	const more = heldCount(d) - names.length;
-	return html`<div class="held-list">${names.map((n, i) => html`<div key=${i} class="held">${n}</div>`)}${more > 0 ? html`<div class="held muted">and ${more} more</div>` : null}</div>`;
+	const cat = (i) => (d.holdsNames && d.holdsCategories?.[i] ? d.holdsCategories[i] + ".*" : null);
+	return html`<div class="held-list">${names.map((n, i) => html`<div key=${i} class="held"><${HeldMark} icon=${d.holdsNames ? d.holdsIcons?.[i] : undefined} p=${cat(i)} /><span class="grow">${n}</span></div>`)}${more > 0 ? html`<div class="held muted">and ${more} more</div>` : null}</div>`;
 }
 
 // "on" (chosen), "part" (a wider choice covers it), "" (not).
@@ -1248,6 +1265,7 @@ function displayEntries(rows) {
 			area: s[0].area, here: all("here"), loaded: all("loaded"), available: all("available"),
 			listed: any("listed"), used: any("used"), ignored: all("ignored"), full: all("full"), empty: all("empty"), marked: any("marked"),
 			holdsNames: names, holdsCategories: s.flatMap((r) => (r.holdsNames ?? []).map((_, i) => r.holdsCategories?.[i] ?? "")),
+			holdsIcons: s.flatMap((r) => (r.holdsNames ?? []).map((_, i) => r.holdsIcons?.[i] ?? -1)),
 			holds: names.join(", ") || (all("full") ? "full" : ""), categoriesText: s.map((r) => r.categoriesText).filter(Boolean).join(", "),
 		});
 	}
@@ -1260,7 +1278,7 @@ function displayOf(ctx) {
 	const choices = (row?.fit && store.displays?.choices?.[row.fit]) ?? ctx.choices ?? [];
 	return {
 		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
-		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames,
+		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames, holdsCategories: row?.holdsCategories, holdsIcons: row?.holdsIcons,
 		available: row?.available ?? true, madeFor: row?.madeFor ?? [], here: row?.here ?? true, loaded: row?.loaded ?? true,
 		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
@@ -1437,7 +1455,6 @@ function MannequinCard({ ctx, inManager }) {
 	const setLoses = routingLoss || outfitLoss;
 	// Outfit clears the categories (RememberMannequinOutfit); the first category clears a saved outfit (ToggleDisplayCategory).
 	const [outfitAsk, setOutfitAsk] = useState(false);
-	const [wearsOpen, setWearsOpen] = useState(false);
 	useSolo(inManager && outfitAsk);  // the question has the card to itself; pickers and lists open in place
 	const outfitSeg = useRef(null);
 	const [catAsk, setCatAsk] = useState(null);
@@ -1447,11 +1464,8 @@ function MannequinCard({ ctx, inManager }) {
 	const why = dressWhy(d);
 	const key = keyCounter(inManager);
 	const worn = heldNames(d);
-	const wearsButton = useRef(null);
 	const wearsAt = d.used || inManager;
-	const wearsShown = wearsAt && !!d.holds && d.wearing && worn.length >= 3;
-	useLayer(wearsOpen && wearsShown, () => { setWearsOpen(false); focusAfterRender(wearsButton); });
-	useEffect(() => { if (wearsOpen && !wearsShown) setWearsOpen(false); });
+	const wearsShown = wearsAt && !!d.holds && d.wearing && worn.length > 0;
 	const sameOutfit = d.only && !d.hasSet && d.madeFor.length === worn.length && d.madeFor.every((p) => worn.includes(p));
 	const [savedOpen, setSavedOpen] = usePref(`card.saved.${d.ref}`, false);
 	const savedButton = useRef(null);
@@ -1492,9 +1506,11 @@ function MannequinCard({ ctx, inManager }) {
 			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used ? html`
 			<${Seg} label="Dressing mode" value=${mode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
-				{ value: "set", label: mode === "set" && d.setName ? html`${d.setName}<span class="chevron" aria-hidden="true"></span>` : "Set", buttonRef: setSeg, tip: TIPS.dressSet,
+				{ value: "set", label: "Set", buttonRef: setSeg, tip: TIPS.dressSet,
 					onReselect: () => { opener.current = setSeg; setPicker(true); } },
 				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", buttonRef: outfitSeg, tip: TIPS.dressOutfit }] : []]} />
+			${mode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = setSeg; setPicker(true); }}>
+				<span class="grow">Armor set</span><span class="num">${d.setName || "Chosen set"}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 			${setBlock}${pendingCats}
 			${mode === "outfit" && !sameOutfit ? (saved.length >= 3 ? html`<button ref=${savedButton} class="btn disclosure" aria-expanded=${savedOpen} onClick=${() => setSavedOpen(!savedOpen)}>
 				<span class="grow">Saved outfit</span>${savedOpen ? null : html`<span class="muted num">${saved.length} pieces</span>`}<span class="chevron" aria-hidden="true"></span></button>
@@ -1502,12 +1518,9 @@ function MannequinCard({ ctx, inManager }) {
 				: html`<div class="line"><span class="grow">Saved outfit</span><span class=${"value wrap" + (saved.length ? "" : " muted")}>${saved.length ? saved.join(", ") : "None"}</span></div>`) : null}
 			${mode === "auto" && !picker && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} />` : null}` : null}
-		${wearsShown ? html`<button ref=${wearsButton} class="btn disclosure setting" aria-expanded=${wearsOpen} onClick=${() => setWearsOpen(!wearsOpen)}>
-			<span class="grow">Wears</span><span class="muted num">${ctx.match || `${heldCount(d)} pieces`}</span><span class="chevron" aria-hidden="true"></span></button>
-			${wearsOpen ? html`<${HeldList} d=${d} />` : null}
-			${canRemember ? html`<div class="save-row">${remember}</div>` : null}` : null}
-		${wearsAt && d.holds && d.wearing && worn.length < 3 ? html`<div class="line"><span class="label">Wears</span><span class="grow value wrap">${d.holds}</span>
-			${canRemember ? remember : null}</div>` : null}
+		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span></div>
+			<${HeldList} d=${d} />
+			${canRemember ? html`<div class="save-row">${remember}</div>` : null}</div>` : null}
 		<${MarkToggle} d=${d} inManager=${inManager} />
 	<//>`;
 }
@@ -1689,7 +1702,7 @@ function DisplaysTab() {
 			// What is on it (the user's ask): a rack's weapons, a glass case's and a mannequin's armor as pills with their
 			// category icon, in place of "Mannequin 3" (the name stays as the row's tip); a bookshelf counts its books.
 			const pills = (row.kind === "rack" || row.kind === "mannequin" || row.isCase) && row.holdsNames?.length
-				? row.holdsNames.map((n, i) => ({ name: n, p: row.holdsCategories?.[i] ? row.holdsCategories[i] + ".*" : null })) : null;
+				? row.holdsNames.map((n, i) => ({ name: n, p: row.holdsCategories?.[i] ? row.holdsCategories[i] + ".*" : null, icon: row.holdsIcons?.[i] ?? -1 })) : null;
 			const books = row.kind === "bookshelf" && !row.empty ? heldCount(row) : 0;
 			const aimed = displays.rows[displays.aimedRow]?.ref;
 			groups.get(kind).push({ ref: row.ref, name: nameOf(row), warn: row.used && !row.available, aimed: (caseOf.get(aimed) ?? aimed) === row.ref, sub: displayStatus(row, q), pills, books });
@@ -1738,7 +1751,7 @@ function DisplaysTab() {
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
 				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.pills ? " has-pills" : "")} aria-current=${sel === it.ref}
 					data-tip=${it.pills ? it.name : undefined} aria-label=${it.pills ? `${it.name}: ${it.pills.map((x) => x.name).join(", ")}` : undefined}
-					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name pills">${it.pills.map((x, i) => html`<span key=${i} class="pill">${x.p ? html`<${Mark} p=${x.p} />` : null}${x.name}</span>`)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`
+					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name pills">${it.pills.map((x, i) => html`<span key=${i} class="pill">${x.p || itemIconUrl(x.icon) ? html`<${HeldMark} icon=${x.icon} p=${x.p} />` : null}${x.name}</span>`)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`
 					: html`<span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`}
 					${it.books ? html`<span class="num muted">${it.books}</span>` : null}
 					${it.sub && !(showNow === "unused" && it.sub === "Unused") ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}</button>`)}</div>`)}

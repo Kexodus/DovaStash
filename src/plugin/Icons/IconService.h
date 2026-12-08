@@ -32,6 +32,11 @@ namespace dova::icons
 	// bound to.
 	[[nodiscard]] core::IconRef ForPattern(std::string_view a_pattern);
 
+	// The icon the player's inventory shows for an item (SkyUI's own pick, core::SkyUIDefaultIcon: a cuirass, boots, a
+	// sword), from the item SWF their SkyUI is configured with, uncoloured when they turned item colours off. I4 rules
+	// are not applied.
+	[[nodiscard]] core::IconRef ForItem(const core::ItemInfo& a_item);
+
 	// Icon for a container, stable for as long as its layout entry does not change (DESIGN §10.3):
 	// master -> the Dova Stash logo (MasterIcon); sell chest -> SkyUI's "All" category icon; bound -> the first bound pattern's category icon ("*" ->
 	// "All"); learned-only -> the icon of the category most of its learned items belong to; ignored or

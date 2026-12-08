@@ -248,6 +248,26 @@ namespace dova::ui::prisma
 		}
 		PutIf(d, "aimedRow", a_displays.aimedRow);
 
+		// What the displays hold, as the player's inventory icons: each SVG once in `itemIcons`, a row's `holdsIcons` its
+		// indexes beside `holdsNames` (-1: none).
+		auto&                                      itemIcons = d["itemIcons"] = json::array();
+		std::map<std::string, std::optional<int>> itemIconIndex;
+		const auto                                 itemIconOf = [&](const core::IconRef& a_icon) -> int {
+			if (a_icon.Empty()) {
+				return -1;
+			}
+			const auto id = std::format("{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u);
+			auto       it = itemIconIndex.find(id);
+			if (it == itemIconIndex.end()) {
+				std::optional<int> index;
+				if (auto svg = icons::Svg(a_icon)) {
+					index = static_cast<int>(itemIcons.size());
+					itemIcons.push_back(std::move(*svg));
+				}
+				it = itemIconIndex.emplace(id, index).first;
+			}
+			return it->second.value_or(-1);
+		};
 		auto& rows = d["rows"] = json::array();
 		for (const auto& row : a_displays.rows) {
 			json r{
@@ -274,6 +294,13 @@ namespace dova::ui::prisma
 				r["holdsNames"] = row.holdsNames;
 				if (std::ranges::any_of(row.holdsCategories, [](const std::string& c) { return !c.empty(); })) {
 					r["holdsCategories"] = row.holdsCategories;
+				}
+				auto held = json::array();
+				for (const auto& icon : row.holdsIcons) {
+					held.push_back(itemIconOf(icon));
+				}
+				if (std::ranges::any_of(held, [](const json& a_index) { return a_index.get<int>() >= 0; })) {
+					r["holdsIcons"] = std::move(held);
 				}
 			}
 			PutIf(r, "categoriesText", row.categoriesText);

@@ -7,6 +7,7 @@
 #include "Game/FormUtil.h"
 #include "Game/ItemAdapter.h"
 #include "Home/Store.h"
+#include "Icons/IconService.h"
 #include "Settings.h"
 #include "UI/DisplayMenu.h"
 #include "UI/Labels.h"
@@ -340,6 +341,7 @@ namespace dova::ui::panel
 				row.full = game::DisplayFullFor(*state, a_binding);
 				std::vector<std::string> holds;
 				std::vector<std::string> categories;
+				std::vector<core::IconRef> itemIcons;
 				const auto&              engine = home::Store::Get().Categories();
 				auto held = game::DisplayHolds(*state);
 				if (state->kind == core::DisplayKind::Rack && row.full) {
@@ -351,14 +353,17 @@ namespace dova::ui::panel
 					if (auto name = ObjectName(item); !name.empty()) {
 						holds.push_back(std::move(name));
 						core::ItemInfo info;
-						auto           category = item && game::FillBaseInfo(info, item) ? engine.Classify(info) : std::nullopt;
+						const bool     known = item && game::FillBaseInfo(info, item);
+						auto           category = known ? engine.Classify(info) : std::nullopt;
 						categories.push_back(category.value_or(""));
+						itemIcons.push_back(known ? icons::ForItem(info) : core::IconRef{});
 					}
 				}
 				if (!holds.empty()) {
 					row.holdsText = Names(holds);
 					row.holdsNames = holds;
 					row.holdsCategories = std::move(categories);
+					row.holdsIcons = std::move(itemIcons);
 				} else if (row.full) {
 					// A placed plaque shows its one item; a full rack whose weapon is not found says full.
 					row.holdsText = row.kind == core::DisplayKind::Item && row.madeFor.size() == 1 ? row.madeFor.front() : std::string(text::kDispFull);

@@ -52,7 +52,7 @@
 	};
 
 	const displays = {
-		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31,
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31, itemIcons: window.PREVIEW_ITEM_ICONS ?? [],
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
 				full: false, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
@@ -60,7 +60,7 @@
 				full: false, empty: true, categories: [], holds: "", fit: "rack:1:1" },
 			{ ref: "Skyrim.esm|0x000B0003", name: "Mannequin", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
 				used: true, full: true, empty: false, categories: [], holds: "Ebony Cuirass, Ebony Boots, Ebony Gauntlets, Ebony Helmet", fit: "mannequin:0:1",
-				holdsNames: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"],
+				holdsNames: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"], holdsIcons: [0, 3, 2, 1],
 				mannequin: true, set: "Skyrim.esm|0x00013961", setName: "Ebony" },
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"] },

@@ -391,6 +391,15 @@ namespace dova::icons
 		return ForCategory(a_pattern);
 	}
 
+	core::IconRef ForItem(const core::ItemInfo& a_item)
+	{
+		auto icon = core::SkyUIDefaultIcon(a_item);
+		if (Get()->noColor) {
+			icon.color.reset();
+		}
+		return WithPlayerSources(std::move(icon));
+	}
+
 	std::optional<std::string> Svg(const core::IconRef& a_icon)
 	{
 		if (a_icon.Empty() || a_icon.source.empty()) {
