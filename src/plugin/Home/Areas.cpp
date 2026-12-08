@@ -176,7 +176,9 @@ namespace dova::home
 		if (a_reach) {
 			*a_reach = core::Reach::Here;
 		}
-		if (!a_home.MultiCell() || !a_ref || a_ref->GetParentCell() == playerCell) {
+		// The player has left the home (Restock on leaving, HomeRegistry::Departed): every cell of it is another cell.
+		const bool away = playerCell && !a_home.AreaById(playerCell->GetFormID());
+		if ((!a_home.MultiCell() && !away) || !a_ref || a_ref->GetParentCell() == playerCell) {
 			return game::CheckContainer(a_ref, playerCell);  // a single-cell home: exactly as before
 		}
 		auto* cell = a_ref->GetParentCell();

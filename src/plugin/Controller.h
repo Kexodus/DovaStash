@@ -7,6 +7,7 @@
 // the same queue. Actions take the cell id captured when the menu was opened and do nothing if the
 // player has since left that cell.
 
+#include "Game/Displays.h"
 #include "Settings.h"
 #include "Sort/SortEngine.h"
 #include "UI/Prisma/PrismaStashUI.h"
@@ -33,6 +34,10 @@ namespace dova
 		void OpenManager(std::string_view a_tab, RE::RefHandle a_crosshairTarget = 0);
 		// `a_source`: what queued it ("actor cell", "cell loaded", "load game"); one change sends up to three.
 		void OnCellMaybeChanged(std::string_view a_source);
+		// The player activated a load door (`a_door`, leading to `a_linked`; TESActivateEvent, before the move): Restock
+		// on leaving (DESIGN §8.7) runs right then, with every container of the home in reach, when the door leads out
+		// of the set-up home the player is in.
+		void OnLoadDoorActivated(RE::FormID a_door, RE::FormID a_linked);
 		void OnContainerMenuOpened(RE::FormID a_target);
 		void OnContainerMenuClosed();
 		// Player -> container transfer (TESContainerChangedEvent) — candidate for learning.
@@ -214,6 +219,9 @@ namespace dova
 		void LookInsideSellChest(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo, std::size_t a_next, const core::FormRef& a_open);
 		// The hotkey aimed at a display (game::DisplayAt): opens its menu and returns true.
 		bool OpenDisplayMenu(home::Home& a_home, RE::TESObjectREFR* a_target);
+		// SetDisplayUsed on a shield plaque (game::PlaqueSlots): every slot on or off together, with the plaque's
+		// categories; one save, one notice.
+		void SetPlaqueUsed(home::Home& a_home, std::span<const game::FoundDisplay> a_slots, bool a_used);
 		// The hotkey in a cell that is no home but can join the home the player came from: the area card.
 		void OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer);
 		// Binding for `a_container`, created (as a plain managed container) if needed.
@@ -251,6 +259,10 @@ namespace dova
 		// triggers of the same change skip it (an unattached interior is handled again when it has loaded).
 		RE::FormID                            _cellHandled{ 0 };
 		std::chrono::steady_clock::time_point _cellHandledAt{};
+		// Restock on leaving (DESIGN §8.7): the home the player is in, and when they have left one (CheckDeparture,
+		// from OnCellMaybeChanged; reset by OnPreLoadGame).
+		core::DepartureWatch _departures;
+		void                 CheckDeparture(RE::TESObjectCELL* a_cell, bool a_loaded);
 		std::atomic<std::uint64_t> _containerOpens{ 0 };  // ContainerMenus opened so far (Browse: did its activation open one?)
 		// When the last ContainerMenu closed (steady clock ticks): Browse waits for that close to settle.
 		std::atomic<std::int64_t> _containerClosedAt{ 0 };

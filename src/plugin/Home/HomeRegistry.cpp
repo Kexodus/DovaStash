@@ -170,6 +170,7 @@ namespace dova::home
 
 		if (_forgetVisits.exchange(false)) {
 			_cameFrom.reset();
+			_departed.reset();
 		}
 		const bool moved = !_home || _home->cellId != cell->GetFormID();
 		if (moved || _stale) {
@@ -179,6 +180,14 @@ namespace dova::home
 			}
 			_stale = false;
 			Flush();
+			if (moved) {
+				// Kept for Restock on leaving (Departed): the cells it was loaded with stay valid until the next move.
+				if (_home && _home->layout && !_home->layoutBroken) {
+					_departed = std::move(_home);
+				} else {
+					_departed.reset();
+				}
+			}
 			_home.reset();
 			Publish();
 			auto cellRef = game::ToFormRef(cell);
@@ -214,6 +223,14 @@ namespace dova::home
 			return nullptr;
 		}
 		return &*_home;
+	}
+
+	Home* HomeRegistry::Departed(const core::FormRef& a_home)
+	{
+		if (_forgetVisits.load() || !_departed || _departed->cell != a_home) {
+			return nullptr;
+		}
+		return &*_departed;
 	}
 
 	Home* HomeRegistry::CurrentIf(RE::FormID a_cellId)

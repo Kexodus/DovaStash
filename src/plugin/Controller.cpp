@@ -35,6 +35,30 @@ namespace dova
 			return game::DisplayName(a_ref, a_kind);
 		}
 
+		// A shield plaque's category set (DESIGN §8.4): every pattern of its slots' entries in use (an unlisted slot: the
+		// entry it follows, game::PlaqueBinding), in order, once.
+		std::vector<std::string> PlaqueCategories(std::span<const game::FoundDisplay> a_slots, const core::Layout& a_layout)
+		{
+			std::vector<std::string> out;
+			const auto*              follow = game::PlaqueBinding(a_slots, a_layout);
+			for (const auto& d : a_slots) {
+				const auto  ref = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+				const auto* binding = ref ? a_layout.FindDisplay(*ref) : nullptr;
+				if (!binding) {
+					binding = follow;
+				}
+				if (!binding || binding->ignored) {
+					continue;
+				}
+				for (const auto& p : binding->categories) {
+					if (std::ranges::none_of(out, [&](const std::string& o) { return core::IEquals(o, p); })) {
+						out.push_back(p);
+					}
+				}
+			}
+			return out;
+		}
+
 		home::HomeRegistry& Registry()
 		{
 			return home::HomeRegistry::Get();
@@ -595,6 +619,39 @@ namespace dova
 			Notify(std::format("Dova Stash: set up {} first (press {} at a container)", a_home.name, HotkeyName()), true);
 			return true;
 		}
+		// A shield plaque's slot: the card is the plaque's, one display (its key slot's ref stands for it).
+		if (found->plaqueRef) {
+			const auto slots = game::PlaqueSlots(*found);
+			const auto key = game::ToFormRef(RE::TESForm::LookupByID(found->plaqueRef));
+			if (slots.size() >= 2 && key) {
+				ui::DisplayMenu menu;
+				menu.cellId = a_home.cellId;
+				menu.ref = *key;
+				menu.name = game::PlaqueName(slots, &*a_home.layout);
+				menu.kind = core::DisplayKind::Rack;
+				menu.plaque = true;
+				for (const auto& d : slots) {
+					menu.fits.push_back(game::FitOf(d));
+				}
+				menu.fit = menu.fits.front();
+				menu.used = game::PlaqueBinding(slots, *a_home.layout) != nullptr;
+				// Full when every built slot holds something (Fill now then has nothing to do).
+				bool built = false;
+				menu.full = true;
+				for (const auto& d : slots) {
+					if (game::DisplayAvailable(d)) {
+						built = true;
+						menu.full = menu.full && game::DisplayFull(d);
+					}
+				}
+				menu.full = built && menu.full;
+				menu.categories = PlaqueCategories(slots, *a_home.layout);
+				logger::debug("Hotkey -> display menu: shield plaque {} ({} slots, {}, {})", game::Describe(ref), slots.size(), menu.used ? "used" : "not used",
+					menu.full ? "full" : "not full");
+				UI().OpenDisplayMenu(menu);
+				return true;
+			}
+		}
 		const auto*     binding = a_home.layout->FindDisplay(*display);
 		ui::DisplayMenu menu;
 		menu.cellId = a_home.cellId;
@@ -648,6 +705,7 @@ namespace dova
 		} done{ started, a_source, where };
 		UI().OnHomeChanged();
 		auto* home = Registry().Current();
+		CheckDeparture(startCell, attached);
 		if (home && home->layout && !home->layoutBroken && RecordDisplayItems(*home->layout)) {
 			SaveLayout(*home);
 		}
@@ -702,6 +760,79 @@ namespace dova
 			return;
 		}
 		Notify(std::format("Dova Stash: {} setup available (press {})", name, HotkeyName()));
+	}
+
+	void Controller::CheckDeparture(RE::TESObjectCELL* a_cell, bool a_loaded)
+	{
+		// Every cell is a home to the watch: its own, or the one whose setup lists it (moving between the cells of a
+		// multi-cell home is not leaving it). Only a home with a setup and a restocking quota does anything.
+		core::CellVisit now;
+		if (const auto ref = a_cell ? game::ToFormRef(a_cell) : std::nullopt) {
+			now.home = home::Store::Get().MembershipOf(*ref).home;
+			now.loaded = a_loaded;
+		}
+		const auto left = _departures.Moved(now);
+		auto*      home = left ? Registry().Departed(*left) : nullptr;
+		if (!home || !home->layout || home->layoutBroken) {
+			return;
+		}
+		if (!Settings::GetSingleton().GetSorting().restockOnLeave) {
+			logger::debug("Left {}: Restock on leaving is off", home->DisplayName());
+			return;
+		}
+		if (!sort::Restocks(*home)) {
+			logger::debug("Left {}: no keep quota restocks there", home->DisplayName());
+			return;
+		}
+		// After the move: a load door out restocked already (OnLoadDoorActivated) with everything in reach, so this
+		// usually finds nothing to do. It covers the other ways out (walking off an exterior area, coc, a script) with
+		// what can still be reached: a loaded cell of the home, persistent references (home::CheckHomeContainer).
+		logger::debug("Left {}: Restock on leaving, from what is still in reach", home->DisplayName());
+		const auto result = sort::RestockLeft(*home);
+		if (result.items > 0) {
+			Notify(result.message);
+		}
+	}
+
+	void Controller::OnLoadDoorActivated(RE::FormID a_door, RE::FormID a_linked)
+	{
+		if (!Settings::GetSingleton().GetSorting().restockOnLeave) {
+			return;
+		}
+		auto* home = Registry().Current();
+		if (!home || !home->layout || home->layoutBroken || !_departures.Visited() || _departures.Home() != home->cell || !sort::Restocks(*home)) {
+			return;  // not in a set-up home with a restocking quota: nothing to do, silently
+		}
+		auto* door = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_door);
+		auto* cell = PlayerCell();
+		if (!door || !cell || door->GetParentCell() != cell) {
+			return;  // not a door of the player's cell, or the player is already through it (the cell change covers that)
+		}
+		auto*            linked = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_linked);
+		auto*            to = linked ? linked->GetParentCell() : nullptr;
+		const core::DoorTarget target{
+			.placed = to != nullptr,
+			.inHome = to != nullptr && home::AreaOf(*home, linked) != nullptr,
+			.interior = to != nullptr && to->IsInteriorCell(),
+			.unplacedExterior = std::ranges::any_of(home->areas, [](const home::Area& a_area) { return a_area.interior != true && !a_area.grid; }),
+		};
+		const auto exit = core::JudgeDoorExit(target);
+		if (exit != core::DoorExit::Leaves) {
+			logger::debug("Load door {} {}: no restock at the door", game::Describe(door), core::DoorExitName(exit));
+			return;
+		}
+		if (door->IsLocked()) {
+			logger::debug("Load door {} is locked: no restock at the door", game::Describe(door));
+			return;
+		}
+		// The door is taken, the cell has not changed yet: every container of the home is in reach, as for the quick key.
+		logger::debug("Leaving {} through {}: Restock on leaving", home->DisplayName(), game::Describe(door));
+		const auto result = sort::Run(*home, sort::Op::Restock);
+		if (result.items > 0) {
+			Notify(result.message);
+		} else if (!result.message.empty()) {
+			logger::debug("Restock on leaving: {}", result.message);
+		}
 	}
 
 	void Controller::OnContainerMenuOpened(RE::FormID a_target)
@@ -1125,6 +1256,7 @@ namespace dova
 		++_learnSerial;
 		++_suggestionSerial;
 		_cellHandled = 0;  // the next save's first cell is handled even when it is the same one
+		_departures.Reset();  // the next save starts where it was saved: nothing was left
 		_arrivalDeferredCell = 0;
 		_learnBatch.clear();
 		_openContainer = 0;
@@ -1633,7 +1765,11 @@ namespace dova
 			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
 			return;
 		}
-		auto*      ref = game::LookupRef(a_display);
+		auto* ref = game::LookupRef(a_display);
+		if (const auto slots = game::PlaqueSlotsAt(ref); !slots.empty()) {
+			SetPlaqueUsed(*home, slots, a_used);
+			return;
+		}
 		const auto found = ref ? game::InspectDisplay(ref) : std::nullopt;
 		const auto name = found ? DisplayName(ref, found->kind) : game::RefName(ref);
 		auto&      displays = home->layout->displays;
@@ -1699,10 +1835,95 @@ namespace dova
 		                   std::format("Dova Stash: {} is used now", name));
 	}
 
+	void Controller::SetPlaqueUsed(home::Home& a_home, std::span<const game::FoundDisplay> a_slots, bool a_used)
+	{
+		auto&      layout = *a_home.layout;
+		const auto name = game::PlaqueName(a_slots, &layout);
+		auto*      key = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_slots.front().plaqueRef);
+		// One Auto-fill for the plaque: every slot gets an entry, with the plaque's categories (from a setup that used only
+		// some of them, or listed only its shield rack).
+		const auto categories = PlaqueCategories(a_slots, layout);
+		const bool wasUsed = game::PlaqueBinding(a_slots, layout) != nullptr;
+		if (!a_used && !wasUsed) {
+			logger::debug("Display {} in {}: shield plaque not in use, nothing to turn off", game::Describe(key), a_home.name);
+			return;
+		}
+		for (const auto& d : a_slots) {
+			auto*      slot = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref);
+			const auto ref = game::ToFormRef(slot);
+			if (!ref) {
+				continue;
+			}
+			auto* binding = layout.FindDisplay(*ref);
+			if (a_used) {
+				if (!binding) {
+					core::DisplayBinding b;
+					b.ref = *ref;
+					b.label = DisplayName(slot, core::DisplayKind::Rack);
+					layout.displays.push_back(std::move(b));
+					binding = &layout.displays.back();
+				}
+				binding->ignored = false;
+				binding->categories = categories;
+			} else if (binding) {
+				binding->ignored = true;  // kept, so re-applying a template that lists it does not turn it back on
+			} else {
+				// An unlisted slot followed the plaque's entry: listed as ignored now, so it stays off with the others.
+				core::DisplayBinding b;
+				b.ref = *ref;
+				b.label = DisplayName(slot, core::DisplayKind::Rack);
+				b.ignored = true;
+				layout.displays.push_back(std::move(b));
+			}
+		}
+		RecordDisplayItems(layout);
+		SaveLayout(a_home);
+		logger::info("Display {} in {}: shield plaque of {} slots {}", game::Describe(key), a_home.name, a_slots.size(), a_used ? "used" : "no longer used");
+		const bool full = a_used && std::ranges::all_of(a_slots, [](const game::FoundDisplay& d) { return !game::DisplayAvailable(d) || game::DisplayFull(d); });
+		Notify(!a_used ? std::format("Dova Stash: {} won't be filled anymore", name) :
+		       full    ? std::format("Dova Stash: {} is used now (full)", name) :
+		                 std::format("Dova Stash: {} is used now", name));
+	}
+
 	void Controller::ToggleDisplayCategory(RE::FormID a_cellId, const core::FormRef& a_display, const std::string& a_pattern)
 	{
 		auto* home = Registry().CurrentIf(a_cellId);
-		auto* binding = home && home->layout ? home->layout->FindDisplay(a_display) : nullptr;
+		if (!home || !home->layout) {
+			return;
+		}
+		// A shield plaque has one category set: toggled for all its slots (each still takes only what it can hold).
+		if (const auto slots = game::PlaqueSlotsAt(game::LookupRef(a_display)); !slots.empty()) {
+			auto&      layout = *home->layout;
+			auto       patterns = PlaqueCategories(slots, layout);
+			const auto it = std::ranges::find_if(patterns, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
+			const bool remove = it != patterns.end();
+			if (remove) {
+				patterns.erase(it);
+			} else {
+				patterns.push_back(a_pattern);
+			}
+			const bool used = game::PlaqueBinding(slots, layout) != nullptr;
+			for (const auto& d : slots) {
+				auto*      slot = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref);
+				const auto ref = game::ToFormRef(slot);
+				auto*      binding = ref ? layout.FindDisplay(*ref) : nullptr;
+				if (!binding && ref && used) {
+					// An unlisted slot that followed the plaque's entry gets its own, with the plaque's set.
+					core::DisplayBinding b;
+					b.ref = *ref;
+					b.label = DisplayName(slot, core::DisplayKind::Rack);
+					layout.displays.push_back(std::move(b));
+					binding = &layout.displays.back();
+				}
+				if (binding && !binding->ignored) {
+					binding->categories = patterns;
+				}
+			}
+			logger::info("Display {}: shield plaque {} {}", game::Describe(RE::TESForm::LookupByID(slots.front().plaqueRef)), remove ? "unbound" : "bound", a_pattern);
+			SaveLayout(*home);
+			return;
+		}
+		auto* binding = home->layout->FindDisplay(a_display);
 		if (!binding) {
 			return;
 		}

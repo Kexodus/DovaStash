@@ -133,6 +133,8 @@ namespace dova
 			// DESIGN §8.7: Deposit then tops you up to every keep quota marked "Restock" from the home's containers
 			// (nothing happens without such a quota).
 			bool restockAfterDeposit{ true };
+			// DESIGN §8.7: leaving a home (its load door, or any move to a cell outside it) tops you up the same way.
+			bool restockOnLeave{ true };
 			// DESIGN §8.5 Materials at the workbench (core::crafting::SupplySetting):
 			// 0 = auto: craft from storage where the hooks are in (SE/AE), else move; off when another
 			//     crafting-from-storage mod is loaded,
@@ -162,7 +164,8 @@ namespace dova
 
 		struct UIOptions
 		{
-			// Prisma UI menus' size in percent of the default (which follows the screen height), 70-150.
+			// Prisma UI menus' size in percent, 85-190 ([UI] iMenuSize): 100 is SkyUI's menu size and follows the screen
+			// height (core/MenuSize.h).
 			std::int32_t scale{ 100 };
 			// Prisma UI: auto-adapt colours and UI font to the player's installed Skyrim UI reskin and font mod.
 			bool matchGameUI{ true };

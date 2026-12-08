@@ -76,7 +76,9 @@ Each container entry:
   bookshelf shows (`capacity`: the book markers linked to it, counted as its script counts them). Only the ones a layout
   lists are filled: copy the refs you want into the template's `displays`. In game an item plaque
   also needs a "placed" flag in its script and a case an `OnItemAdded` event; these are rarely visible
-  in the plugin, so the list can be a little longer than what the game fills. Template `displays` entries
+  in the plugin, so the list can be a little longer than what the game fills. A rack that is a slot of a shield
+  plaque (a shield rack between two weapon racks, placed on one point) carries `plaque`: the ref of the plaque's
+  shield rack. The game shows the plaque as one display; list every slot (each keeps its own entry). Template `displays` entries
   are checked by `check` (ref in the cell, kind, items are items, fields the display's kind doesn't use).
 - `openedBy`: activators in front of this container that open it (a food shelf, a wine rack, a bookshelf
   trigger). Bind the container; Dova Stash shows it on the activator in game.

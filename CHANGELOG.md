@@ -4,14 +4,31 @@
 
 ### Changed
 
+- Menus: every button is the size of a list row, with no frame or fill, so cards and prompts take less room. The home card's verbs are one even list (no more two big tiles), and questions put their answers in one line under the question.
+- Restock on leaving: walking out of a home tops you up to the keep quotas marked Restock, from that home's containers. Settings › Sorting › *Restock on leaving* (on).
+- Sorting and filling displays are silent: no pick-up or put-down sounds, no mannequin equip sounds and no "added/removed" lines for what Dova Stash moves; its one summary line stays.
+- Weapon racks, shield plaques and display cases: a weapon going up no longer drops in front of you first; it appears straight on its rack, and can't be grabbed on the way.
+- Menus: everything fades in and out, in under a third of a second: the card and manager closing, tabs and rows, lists, tips, pickers, folds and questions.
+- Display cards: a display holding one item lists it as a row with its icon, like two or more, instead of a plain name.
+- Manager: reopening it on a tab puts the keyboard highlight on that tab's selected row (or the tab itself), no longer on Containers.
 - Templates: in Severin Manor (1.0.5), Tundra Homestead (1.1.2) and Pinegrove Lodge (1.0.3) the master is now the chest nearest the entrance, where you drop everything on coming home: Severin Manor's guest room chest, Tundra Homestead's small chest by the door, Pinegrove Lodge's chest by the door. In Severin Manor and Tundra Homestead the old master chest takes over what the new one held (keys and clutter; ores, ingots, hides and pelts). A home you already set up keeps its layout until you apply the newer template.
 - The page and the readme say to make the chest nearest the door the master of a home without a template (they said a large chest).
 - Quick keys: in a home you set up, hold the Dova Stash hotkey (K) and press 1 to Deposit, 2 to Sort all, 3 to open the master, 4 to Restock or 5 to Sell, without opening a menu (the home's card shows the same numbers); a tap of K still opens the menu, when you let go. *Modifier same as hotkey* is on by default and follows the hotkey; turn it off under Settings › Hotkey to hold another key (Shift, Ctrl...). Every key can be changed or turned off there; while the modifier is held in your home, those keys do nothing else (K+1 does not also use favorite 1). Outside your homes the keys work as usual.
 - Sell asks with three choices: Sell, Look inside (opens the sell chest; close it and the question comes back with the new total) and Cancel. Settings › Selling › *Ask before selling* turns the question off; the last sale can still be bought back.
 - Displays: choose which kinds of display get filled, one switch each: weapon racks, mannequins, item plaques, display cases and bookshelves (all of them, any mix, or none). Settings › Sorting sets the default; a home can choose its own under Displays › *Displays to fill*. An older *Uniques only* or *Off* carries over.
+- Displays tab: *Displays to fill* is one small dropdown over the list, showing the kinds it fills as icons; its checklist (Use the default, one box per kind, Use n more, Look again) opens over the list instead of pushing it down.
 - Default keep rules are gold, lockpicks and torches. Equipped, favorited and quest items were listed too, but they are always kept anyway, so removing them changed nothing; the *Add rule* picker that only offered those three is gone. A `Settings.json` or setup that lists them still loads.
 - Keep rules say how the two lists work together: a home's own rules come first, then the defaults unless the home unticks *Also apply the default keep rules*. A home without rules of its own says only the defaults apply.
+- Manager: the master and sell chest rows no longer say "Master" and "Sell" beside their icon; hover the icon for its name.
 - Icons follow the icon set picked in SkyUI's own settings in game (MCM, or a mod that sets it, such as MCM Helper's SkyUI settings), not only the one in SkyUI's config file: read when a game loads, when the Journal Menu closes and when the inventory opens, everywhere icons show.
+- The hotkey's home card no longer has Retrieve; it stays on the master's card in Manage home › Containers.
+- Shield plaques (a shield between two weapon racks) are one display, not three: one row in the Displays tab with everything they hold, one card with one Auto-fill and one set of categories, and Fill now fills every slot. Each slot still takes only what it can hold. Layouts and templates that list the slots one by one keep working.
+- Menus can be dragged right up to the top of the screen; there was a small gap above them that they couldn't go past.
+- Menu size: 100 % is now SkyUI's size (what 80 % was). Your size carries over: the setting shows 1.25 times the old number, and the menus look the same.
+- *Add category*, *Add rule* and *Add quota* are a + after the chips (hover it for its name); while the list is open it is a check (Done), or a cross (Back) before anything is picked.
+- Menus: every button that does something has its own icon beside its name (Deposit, Sort all, Restock, Open, Rename, Sell, Retrieve, Fill now, Dress by hand, Cancel and the rest), in your UI skin's colours.
+- Questions (Turn off, Remove from setup, Clear categories, Forget, Reset, Sell...) show inside the card or Manage home pane you are in, no longer as a separate window. A question asked with no menu open, such as a quick-key Sell, still gets its own small window.
+- Manage home: hovering a tab says what it holds instead of its key; the underlined letter still shows the key.
 
 ### Dova Stash Editor (in development, not in a release yet)
 
@@ -54,6 +71,9 @@
 - *Sell chest* is offered only while there is no sell chest: like the master, change it from the sell chest's own card.
 - *Dress by hand* opens the mannequin's inventory: it is opened the way the mannequin's own script does (`Actor.OpenInventory`), since activating it from code opened nothing.
 - Search fields show a magnifying glass instead of words. The Displays tab's filters are icon buttons inside the search field, so the rail's head is one line: *Kind* (shapes, or the chosen kind's icon) and *Status* (before *Show*: a ring, full for Used, empty for Unused). Every choice has its icon and count.
+- Every row of the Displays list ends in its status ring: full for used, empty for unused, struck through for in use but can't fill (hover it for the reason). The word *Unused* is gone from the rows.
+- The Displays *Status* filter is always there, also on *Uniques* or a search, and its choices no longer overlap: *Used* leaves out what *Can't fill*.
+- *Kind* and *Status* take several choices at once (Weapon racks and Mannequins; Unused and Can't fill): each choice has a box, *All* clears them, and the list stays open until Esc or a click away. The button's tooltip names the choices; your choices are kept as before.
 - Display-kind icons no longer sit on a tile.
 - Cards no longer show a sideways scrollbar.
 - Display kinds have icons of Dova Stash's own (weapon rack, mannequin, wall mount, display case, uniques, bookshelf) on
@@ -94,7 +114,7 @@
 - Filters and settings with several choices are dropdowns instead of rows of buttons: the Displays rail's *Kind* and
   *Show*, the template catalogue's *Show* and crafting *Materials*. Retrieve says what its number counts
   ("10,005 items").
-- Settings › Menus › *Size* scales these menus from 70 to 150 % (`[UI] iMenuScale`), live.
+- Settings › Menus › *Size* scales these menus from 85 to 190 % (`[UI] iMenuSize`), live.
 - Menus open the way you left them: the manager's tab, each tab's search, the Displays filters and folded kinds, the
   Settings section, the Home part open and a card's open lists are kept across opens and saves
   (`SKSE/DovaStash/PrismaView.json`). Pickers and questions still start closed.

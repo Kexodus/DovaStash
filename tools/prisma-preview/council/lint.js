@@ -179,7 +179,9 @@ async function focusCheck(page) {
 		}
 		await run("container picker", async () => { await s.open("container"); await p.click(".category-trigger"); });
 		await run("container picker 22rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
-		await run("home retrieve", async () => { await s.open("home"); await p.click(".retrieve .disclosure"); });
+		// Retrieve lives on the master's card in Manage home, not on the home card.
+		await run("master retrieve", async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: "Containers" }).first().click();
+			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
 		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click(".card .seg button.on"); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });

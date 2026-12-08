@@ -48,6 +48,9 @@ namespace dova::game
 		// True while we are moving items and for a short grace period afterwards, so that our own
 		// TESContainerChangedEvents are not learned (events may be dispatched after RemoveItem returns).
 		[[nodiscard]] static bool IsSuppressing() noexcept;
+		// True only while a move of ours is running (an Execute or a SuppressScope; no grace period): the moves
+		// are silent then (hooks::quiet mutes the player's pick-up / put-down sounds and inventory HUD lines).
+		[[nodiscard]] static bool Moving() noexcept;
 
 		// Marks moves made outside Execute (putting items on displays) as Dova Stash's own while it lives.
 		struct SuppressScope

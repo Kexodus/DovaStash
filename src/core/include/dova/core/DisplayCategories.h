@@ -59,9 +59,15 @@ namespace dova::core
 	// A display's category picker, as patterns, in the set's order: per top-level group "<root>.*", then each
 	// category below it ("<id>.*" for a grouping one), only those that fit. Empty for item plaques and cases.
 	[[nodiscard]] std::vector<std::string> DisplayCategoryChoices(const CategorySet& a_categories, const DisplayFit& a_fit);
+	// The picker of a display made of several (a shield plaque's slots, Display.h): what fits one of them, in the set's
+	// order.
+	[[nodiscard]] std::vector<std::string> DisplayCategoryChoices(const CategorySet& a_categories, std::span<const DisplayFit> a_fits);
 	// The patterns of `a_patterns` that can't go on the display (known categories only), in order.
 	[[nodiscard]] std::vector<std::string> UnfitDisplayCategories(const CategorySet& a_categories, std::span<const std::string> a_patterns,
 		const DisplayFit& a_fit);
+	// The same for a display made of several: the patterns none of them can take.
+	[[nodiscard]] std::vector<std::string> UnfitDisplayCategories(const CategorySet& a_categories, std::span<const std::string> a_patterns,
+		std::span<const DisplayFit> a_fits);
 
 	// "weapon rack", "shield rack", "dagger rack", "mannequin", "bookshelf", "item plaque"...
 	[[nodiscard]] std::string DisplayFitNoun(const DisplayFit& a_fit);

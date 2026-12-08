@@ -1233,6 +1233,8 @@ namespace dova::autotest
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(b() ? core::DisplayFill::All : core::DisplayFill::Off);
 			} else if (a_key == "bRestockAfterDeposit") {
 				a_v.sorting.restockAfterDeposit = b();
+			} else if (a_key == "bRestockOnLeave") {
+				a_v.sorting.restockOnLeave = b();
 			} else if (a_key == "iCraftingSupply") {
 				a_v.sorting.craftingSupply = i();
 			} else if (a_key == "bCraftingSupplyGear") {
@@ -2229,7 +2231,8 @@ namespace dova::autotest
 					return std::nullopt;
 				}
 				// Where the door leads: the player is moved to the linked door (player.moveto), which loads that cell as
-				// walking through would.
+				// walking through would. "activate": true takes the door itself instead (the player activates it, as a
+				// key press would: TESActivateEvent first, then the game's own move).
 				const auto* teleport = door->extraList.GetByType<RE::ExtraTeleport>();
 				const auto  linked = teleport && teleport->teleportData ? teleport->teleportData->linkedDoor.get() : RE::NiPointer<RE::TESObjectREFR>{};
 				if (!linked) {
@@ -2237,7 +2240,11 @@ namespace dova::autotest
 					return std::nullopt;
 				}
 				logger::info("AutoTest: through {} to {}", Name(door), Name(linked.get()));
-				Console(std::format("player.moveto {:08X}", linked->GetFormID()));
+				if (s.value("activate", false)) {
+					door->ActivateRef(player, 0, nullptr, 0, false);
+				} else {
+					Console(std::format("player.moveto {:08X}", linked->GetFormID()));
+				}
 				const auto fromId = from->GetFormID();
 				auto       settled = std::make_shared<std::optional<Clock::time_point>>();
 				return WaitFor("through the door", 60.0, [fromId, settled]() {

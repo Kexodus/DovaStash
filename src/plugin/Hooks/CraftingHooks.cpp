@@ -143,8 +143,9 @@ namespace dova::hooks::crafting
 			                     Detour(listCount, &ListCount, g_listCount, "GetInventoryItemCount") &&
 			                     Detour(listAt, &ListAt, g_listAt, "GetInventoryItemAt");
 			if (!created || MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
-				MH_DisableHook(MH_ALL_HOOKS);
-				MH_Uninitialize();  // removes every hook created above
+				for (const auto address : { itemCount, listCount, listAt }) {
+					MH_RemoveHook(reinterpret_cast<void*>(address));  // only these: hooks::quiet keeps its own detour
+				}
 				g_itemCount = nullptr;
 				g_listCount = nullptr;
 				g_listAt = nullptr;

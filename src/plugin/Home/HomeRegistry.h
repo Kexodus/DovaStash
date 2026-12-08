@@ -127,6 +127,10 @@ namespace dova::home
 		[[nodiscard]] Home* Current(std::string* a_reason = nullptr);
 		// Same, but only if it is still the cell `a_cellId` (menu callbacks arrive frames later).
 		[[nodiscard]] Home* CurrentIf(RE::FormID a_cellId);
+		// The home loaded for the player's previous cell, while it is set up and `a_home` is its main cell (kept from
+		// one move to the next; a game load forgets it): Restock on leaving (DESIGN §8.7) runs against it once the
+		// player is outside. nullptr otherwise. Call Current() first, so that the move has been seen.
+		[[nodiscard]] Home* Departed(const core::FormRef& a_home);
 		// Any thread: the published copy of the home loaded for the player's current cell, or nullptr
 		// (another cell, or nothing loaded yet). Never causes a load. For per-frame display code.
 		[[nodiscard]] std::shared_ptr<const DisplayHome> Display() const;
@@ -228,6 +232,7 @@ namespace dova::home
 			std::string   name;
 		};
 		std::optional<Visit> _cameFrom;
+		std::optional<Home>  _departed;  // the set-up home of the cell before the current one (Departed)
 		bool                 _stale{ false };
 		std::atomic<bool>    _forgetVisits{ false };
 	};

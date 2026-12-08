@@ -123,6 +123,11 @@ namespace dova::game
 		--g_suppressDepth;
 	}
 
+	bool ItemMover::Moving() noexcept
+	{
+		return g_suppressDepth.load() > 0;
+	}
+
 	bool ItemMover::IsSuppressing() noexcept
 	{
 		return g_suppressDepth.load() > 0 || Clock::now().time_since_epoch().count() < g_suppressUntil.load();

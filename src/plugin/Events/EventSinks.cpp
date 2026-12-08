@@ -161,6 +161,28 @@ namespace dova::events
 			}
 		};
 
+		class ActivateSink final : public RE::BSTEventSink<RE::TESActivateEvent>
+		{
+		public:
+			Control ProcessEvent(const RE::TESActivateEvent* a_event, RE::BSTEventSource<RE::TESActivateEvent>*) override
+			{
+				// The player taking a load door (Restock on leaving, DESIGN §8.7): sent before the move, so the home's
+				// containers are all still loaded when the task runs. Where it leads is resolved here, while the handle is.
+				if (!a_event || !a_event->objectActivated || !a_event->actionRef || a_event->actionRef->GetFormID() != game::kPlayerRefID) {
+					return Control::kContinue;
+				}
+				const auto* teleport = a_event->objectActivated->extraList.GetByType<RE::ExtraTeleport>();
+				const auto  linked = teleport && teleport->teleportData ? teleport->teleportData->linkedDoor.get() : RE::NiPointer<RE::TESObjectREFR>{};
+				if (!linked) {
+					return Control::kContinue;
+				}
+				const auto door = a_event->objectActivated->GetFormID();
+				const auto to = linked->GetFormID();
+				Enqueue("load door", [door, to]() { Controller::Get().OnLoadDoorActivated(door, to); });
+				return Control::kContinue;
+			}
+		};
+
 		class CrosshairSink final : public RE::BSTEventSink<SKSE::CrosshairRefEvent>
 		{
 		public:
@@ -179,6 +201,7 @@ namespace dova::events
 		MenuSink             g_menuSink;
 		ActorCellSink        g_actorCellSink;
 		CellLoadedSink       g_cellLoadedSink;
+		ActivateSink         g_activateSink;
 		CrosshairSink        g_crosshairSink;
 	}
 
@@ -194,7 +217,9 @@ namespace dova::events
 		if (auto* holder = RE::ScriptEventSourceHolder::GetSingleton()) {
 			holder->AddEventSink<RE::TESContainerChangedEvent>(&g_containerSink);
 			holder->AddEventSink<RE::TESCellFullyLoadedEvent>(&g_cellLoadedSink);
-			logger::info("Events: container-changed and cell-loaded sinks registered");
+			holder->AddEventSink<RE::TESActivateEvent>(&g_activateSink);
+			logger::info("Events: container-changed and cell-loaded sinks registered");  // AutoTest 05_Startup reads this line
+			logger::info("Events: activate sink registered");
 		} else {
 			logger::error("Events: ScriptEventSourceHolder unavailable");
 		}

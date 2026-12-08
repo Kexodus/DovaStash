@@ -52,7 +52,7 @@
 	};
 
 	const displays = {
-		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31, itemIcons: window.PREVIEW_ITEM_ICONS ?? [],
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
 				full: false, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
@@ -64,9 +64,29 @@
 				mannequin: true, set: "Skyrim.esm|0x00013961", setName: "Ebony" },
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"] },
+			// In use but can't be filled: not built yet (a Hearthfire room's plaque).
+			{ ref: "Skyrim.esm|0x000B0009", name: "Auriel's Bow Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: false, listed: true,
+				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Auriel's Bow"] },
 			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
 				holdsNames: ["The Lusty Argonian Maid, v1", "Biography of Barenziah", "A Dance in Fire", "The Book of the Dragonborn", "The Talos Mistake", "Night Falls on Sentinel", "The Black Arrow"], fit: "bookshelf:0:1" },
+			// A bookshelf holding one title: the same Holds row, icon and name, as several.
+			{ ref: "Skyrim.esm|0x000B000A", name: "Book Shelf 2", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
+				used: true, full: false, empty: false, categories: [], holds: "Oghma Infinium", holdsNames: ["Oghma Infinium"], holdsCategories: ["books.skill"], holdsIcons: [4],
+				fit: "bookshelf:0:1" },
+			// A shield plaque: three rack slots on one spot (left weapon, shield, right weapon), one row keyed by its shield rack.
+			{ ref: "Skyrim.esm|0x00102A36", name: "Shield Plaque (by the bedroom end table)", kind: "rack", kindName: "Rack", plaque: true,
+				slots: ["Skyrim.esm|0x00102A3B", "Skyrim.esm|0x00102A36", "Skyrim.esm|0x00102A3A"],
+				here: true, loaded: true, available: true, listed: true, used: true, full: false, empty: false, categories: [], takes: "any weapon or shield",
+				holds: "Iron Greatsword, Iron Shield", holdsNames: ["Iron Greatsword", "Iron Shield"], holdsCategories: ["weapons.greatswords", "armor.shields"], fit: "rack:2:1",
+				choices: [{ pattern: "weapons.*", label: "All Weapons" }, { pattern: "weapons.swords", label: "Swords" }, { pattern: "weapons.greatswords", label: "Greatswords" },
+					{ pattern: "weapons.waraxes", label: "War axes" }, { pattern: "armor.*", label: "All Armor" }, { pattern: "armor.shields", label: "Shields" },
+					{ pattern: "armor.heavy", label: "Heavy armor" }, { pattern: "armor.light", label: "Light armor" }] },
+			{ ref: "Skyrim.esm|0x00102929", name: "Shield Plaque", kind: "rack", kindName: "Rack", plaque: true,
+				slots: ["Skyrim.esm|0x00102924", "Skyrim.esm|0x00102929", "Skyrim.esm|0x00102925"],
+				here: true, loaded: true, available: true, listed: false, used: false, full: true, empty: false, categories: [], takes: "any weapon or shield",
+				holds: "Steel Sword, Steel Shield, Steel War Axe", holdsNames: ["Steel Sword", "Steel Shield", "Steel War Axe"],
+				holdsCategories: ["weapons.swords", "armor.shields", "weapons.waraxes"], fit: "rack:2:1", choices: [] },
 			// Vanilla display cases: a glass lid (caseRef) over rack slots. The first holds two slots, the second one.
 			{ ref: "Skyrim.esm|0x000B0006", name: "Display Case", kind: "rack", kindName: "Display case", caseRef: "Skyrim.esm|0x000C0001", caseName: "Display Case",
 				here: true, loaded: true, available: true, listed: true, used: true, full: true, empty: false, categories: [], holds: "Daedric Sword",
@@ -76,7 +96,8 @@
 			{ ref: "Skyrim.esm|0x000B0008", name: "Display Case", kind: "rack", kindName: "Display case", caseRef: "Skyrim.esm|0x000C0002", caseName: "Display Case",
 				here: true, loaded: true, available: true, listed: false, used: false, full: false, empty: true, categories: [], holds: "empty", fit: "rack:4:0" },
 		],
-		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 2, unlisted: ["Skyrim.esm|0x000B0002"], ignored: 0 },
+		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 4, unlisted: ["Skyrim.esm|0x000B0002", "Skyrim.esm|0x00102924", "Skyrim.esm|0x00102929", "Skyrim.esm|0x00102925"],
+			unlistedCount: 2, ignored: 0 },
 			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 1, unlisted: [], ignored: 0 },
 			{ kind: "case", name: "Display case", plural: "display cases", total: 2, unlisted: ["Skyrim.esm|0x000B0008"], unlistedCount: 1, ignored: 0 }],
 		choices: {
@@ -99,7 +120,7 @@
 		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
 		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 }, templates: { autoEnable: true },
 			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
-				restockAfterDeposit: true, craftingSupply: 0, craftingSupplyGear: false },
+				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
 			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
@@ -150,7 +171,10 @@
 		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
 		case "op": say(m.op === "Deposit" ? "Deposited 34 items" : m.op === "SortAll" ? "Sorted 12 items" : `Retrieved ${m.pattern}`); break;
 		case "setDisplayUsed": d.used = m.on; d.listed = true; break;
-		case "fillDisplay": if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
+		case "fillDisplay":
+			if (d.plaque) { Object.assign(d, { full: true, holds: "Iron Greatsword, Iron Shield, Steel Sword", holdsNames: ["Iron Greatsword", "Iron Shield", "Steel Sword"],
+				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put up Steel Sword"); break; }
+			if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
 		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); delete d.holdsNames; break;
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
@@ -187,7 +211,10 @@
 		display: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", displayKind: "rack", used: true, categories: ["weapons.swords"],
 			choices: displays.choices["rack:1:1"] },
 		plaque: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", displayKind: "item", used: true },
+		shieldPlaque: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x00102A36", name: "Shield Plaque (by the bedroom end table)", displayKind: "rack", plaque: true,
+			used: true, categories: [] },
 		bookshelf: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", displayKind: "bookshelf", used: true },
+		bookshelfOne: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B000A", name: "Book Shelf 2", displayKind: "bookshelf", used: true },
 		mannequin: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0003", name: "Mannequin", displayKind: "mannequin", used: true, hasSet: true, set: "Ebony" },
 		area: { kind: "area", cell: 0x1234, name: "Breezehome Grounds", home: "Breezehome" },
 		partOf: { kind: "partOf", cell: 0x1234, name: "Lakeview Cellar", template: "Lakeview Manor" },

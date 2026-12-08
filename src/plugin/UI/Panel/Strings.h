@@ -44,6 +44,7 @@ namespace dova::ui::panel::text
 	inline constexpr auto             kDispKindCases = "display cases";
 	inline constexpr auto             kDispKindBookshelves = "bookshelves";
 	inline constexpr auto             kDispAnyWeapon = "any weapon";
+	inline constexpr auto             kDispAnyWeaponOrShield = "any weapon or shield";  // a shield plaque's slots
 	inline constexpr auto             kDispAnyArmor = "any armor";
 	inline constexpr std::string_view kDispSet = "set: {}";
 	inline constexpr std::string_view kDispPrefers = "prefers {}";

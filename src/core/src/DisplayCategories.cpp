@@ -239,8 +239,13 @@ namespace dova::core
 
 	std::vector<std::string> DisplayCategoryChoices(const CategorySet& a_categories, const DisplayFit& a_fit)
 	{
+		return DisplayCategoryChoices(a_categories, std::span<const DisplayFit>(&a_fit, 1));
+	}
+
+	std::vector<std::string> DisplayCategoryChoices(const CategorySet& a_categories, std::span<const DisplayFit> a_fits)
+	{
 		std::vector<std::string> out;
-		if (Takes(a_fit) == 0) {
+		if (std::ranges::all_of(a_fits, [](const DisplayFit& a_fit) { return Takes(a_fit) == 0; })) {
 			return out;
 		}
 		std::vector<std::string_view> roots;
@@ -249,7 +254,9 @@ namespace dova::core
 				roots.push_back(root);
 			}
 		}
-		const auto fits = [&](const std::string& a_pattern) { return PatternFitsDisplay(a_categories, a_pattern, a_fit) == true; };
+		const auto fits = [&](const std::string& a_pattern) {
+			return std::ranges::any_of(a_fits, [&](const DisplayFit& a_fit) { return PatternFitsDisplay(a_categories, a_pattern, a_fit) == true; });
+		};
 		for (const auto root : roots) {
 			if (auto all = std::string(root) + ".*"; fits(all)) {
 				out.push_back(std::move(all));
@@ -268,9 +275,14 @@ namespace dova::core
 
 	std::vector<std::string> UnfitDisplayCategories(const CategorySet& a_categories, std::span<const std::string> a_patterns, const DisplayFit& a_fit)
 	{
+		return UnfitDisplayCategories(a_categories, a_patterns, std::span<const DisplayFit>(&a_fit, 1));
+	}
+
+	std::vector<std::string> UnfitDisplayCategories(const CategorySet& a_categories, std::span<const std::string> a_patterns, std::span<const DisplayFit> a_fits)
+	{
 		std::vector<std::string> out;
 		for (const auto& p : a_patterns) {
-			if (PatternFitsDisplay(a_categories, p, a_fit) == false) {
+			if (!a_fits.empty() && std::ranges::all_of(a_fits, [&](const DisplayFit& a_fit) { return PatternFitsDisplay(a_categories, p, a_fit) == false; })) {
 				out.push_back(p);
 			}
 		}

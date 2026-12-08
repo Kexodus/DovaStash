@@ -541,6 +541,138 @@ namespace dova::core
 		return true;
 	}
 
+	std::vector<std::uint32_t> GroupPlaques(std::span<const PlaqueSlot> a_slots)
+	{
+		const auto n = a_slots.size();
+		std::vector<std::uint32_t> out(n, 0);
+		// Clusters: plaque racks within kPlaqueReach of one another, transitively.
+		std::vector<std::size_t> cluster(n, n);
+		const auto within = [&](std::size_t a, std::size_t b) {
+			float d2 = 0.0f;
+			for (int k = 0; k < 3; ++k) {
+				const float d = a_slots[a].pos[k] - a_slots[b].pos[k];
+				d2 += d * d;
+			}
+			return d2 <= kPlaqueReach * kPlaqueReach;
+		};
+		for (std::size_t i = 0; i < n; ++i) {
+			if (cluster[i] != n || !IsPlaqueRack(a_slots[i].rack)) {
+				continue;
+			}
+			cluster[i] = i;
+			std::vector<std::size_t> todo{ i };
+			while (!todo.empty()) {
+				const auto a = todo.back();
+				todo.pop_back();
+				for (std::size_t b = 0; b < n; ++b) {
+					if (cluster[b] == n && IsPlaqueRack(a_slots[b].rack) && within(a, b)) {
+						cluster[b] = i;
+						todo.push_back(b);
+					}
+				}
+			}
+		}
+		for (std::size_t i = 0; i < n; ++i) {
+			if (cluster[i] != i) {
+				continue;
+			}
+			std::vector<std::size_t> members;
+			for (std::size_t j = 0; j < n; ++j) {
+				if (cluster[j] == i) {
+					members.push_back(j);
+				}
+			}
+			if (members.size() < 2) {
+				continue;  // a lone shield or side rack: a rack of its own
+			}
+			std::vector<std::size_t> shields;
+			for (const auto m : members) {
+				if (a_slots[m].rack == RackType::Shield) {
+					shields.push_back(m);
+				}
+			}
+			if (shields.empty()) {
+				const auto lowest = *std::ranges::min_element(members, {}, [&](std::size_t m) { return a_slots[m].id; });
+				for (const auto m : members) {
+					out[m] = a_slots[lowest].id;
+				}
+				continue;
+			}
+			// Each slot to the shield rack nearest by form ID (ties: the lower one).
+			const auto distance = [&](std::size_t a, std::size_t b) {
+				const auto x = a_slots[a].id;
+				const auto y = a_slots[b].id;
+				return x > y ? x - y : y - x;
+			};
+			std::map<std::size_t, std::size_t> owner;
+			for (const auto m : members) {
+				std::size_t best = shields.front();
+				for (const auto s : shields) {
+					if (distance(m, s) < distance(m, best) || (distance(m, s) == distance(m, best) && a_slots[s].id < a_slots[best].id)) {
+						best = s;
+					}
+				}
+				owner[m] = best;
+			}
+			std::map<std::size_t, std::size_t> size;
+			for (const auto& [m, s] : owner) {
+				++size[s];
+			}
+			for (const auto& [m, s] : owner) {
+				// A shield rack left alone on a shared spot is a rack of its own.
+				out[m] = size[s] >= 2 ? a_slots[s].id : 0;
+			}
+		}
+		return out;
+	}
+
+	std::vector<std::size_t> PlaqueOrder(std::span<const PlaqueSlot> a_slots)
+	{
+		std::vector<std::size_t> sides;
+		std::vector<std::size_t> shields;
+		for (std::size_t i = 0; i < a_slots.size(); ++i) {
+			(a_slots[i].rack == RackType::Shield ? shields : sides).push_back(i);
+		}
+		const auto byId = [&](std::size_t a, std::size_t b) { return a_slots[a].id < a_slots[b].id; };
+		std::ranges::sort(sides, byId);
+		std::ranges::sort(shields, byId);
+		std::vector<std::size_t> out;
+		const auto               first = std::min<std::size_t>(1, sides.size());
+		out.insert(out.end(), sides.begin(), sides.begin() + static_cast<std::ptrdiff_t>(first));
+		out.insert(out.end(), shields.begin(), shields.end());
+		out.insert(out.end(), sides.begin() + static_cast<std::ptrdiff_t>(first), sides.end());
+		return out;
+	}
+
+	std::string PlaqueName(std::span<const std::string> a_labels, std::span<const std::string> a_gameNames)
+	{
+		// A label is "<kind> (<place>)" when its kind is a slot's game name or the plaque's ("Left weapon rack (by the
+		// bed)"): it says where, not what. Anything else is the player's own name for it.
+		const auto generic = [&](std::string_view a_kind) {
+			return IEquals(a_kind, kPlaqueName) || std::ranges::any_of(a_gameNames, [&](const std::string& g) { return IEquals(a_kind, g); });
+		};
+		std::vector<std::string_view> own;
+		std::vector<std::string_view> places;
+		for (const std::string_view l : a_labels) {
+			if (l.empty() || generic(l)) {
+				continue;
+			}
+			const auto open = l.rfind(" (");
+			if (open != std::string_view::npos && l.ends_with(')') && generic(l.substr(0, open))) {
+				places.push_back(l.substr(open));
+			} else {
+				own.push_back(l);
+			}
+		}
+		if (!own.empty()) {
+			return std::string(own.front());
+		}
+		if (!places.empty()) {
+			return std::string(kPlaqueName) + std::string(places.front());
+		}
+		return std::string(kPlaqueName);
+	}
+
 	std::vector<DisplayAssignment> PlanDisplays(std::span<const DisplaySpot> a_spots, std::span<const DisplayStock> a_stocks, const std::set<FormRef>& a_shown)
 	{
 		return Planner(a_spots, a_stocks, a_shown).Run();

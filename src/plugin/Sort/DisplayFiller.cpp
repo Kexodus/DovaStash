@@ -5,6 +5,7 @@
 #include "Game/FormUtil.h"
 #include "Game/ItemMover.h"
 #include "Home/Store.h"
+#include "Hooks/QuietHooks.h"
 #include "Log.h"
 #include "Settings.h"
 
@@ -105,19 +106,6 @@ namespace dova::display
 			return out;
 		}
 
-		// Where a weapon from a container is dropped before it goes up: in the open in front of the player,
-		// like the equipped weapon WeaponRackActivateSCRIPT drops (DropObject).
-		RE::NiPoint3 InFrontOfPlayer()
-		{
-			auto*      player = game::Player();
-			auto       spot = player->GetPosition();
-			const auto yaw = player->data.angle.z;
-			spot.x += std::sin(yaw) * 60.0f;
-			spot.y += std::cos(yaw) * 60.0f;
-			spot.z += 80.0f;
-			return spot;
-		}
-
 		class Job : public std::enable_shared_from_this<Job>
 		{
 		public:
@@ -200,6 +188,8 @@ namespace dova::display
 					return;
 				}
 				const auto before = game::LiveCount(target, a_step.stack.object);
+				hooks::quiet::Expect(target, a_step.stack.object);         // the mannequin's script equips it: no equip sound
+				hooks::quiet::Expect(game::Player(), a_step.stack.object);  // a case's script may hand it back
 				source->RemoveItem(a_step.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, a_step.stack.extra, target);
 				if (game::LiveCount(target, a_step.stack.object) != before + 1) {
 					++_errors;
@@ -211,12 +201,14 @@ namespace dova::display
 			}
 
 			// Racks, one at a time, the way WeaponRackActivateSCRIPT places the equipped weapon: drop the very
-			// copy in the open, wait for its 3D, make it keyframed and move it onto the trigger's pivot node.
-			// Then the script's bookkeeping (game::DisableRack, game::RecordRackItem): the activator is
-			// disabled (that is how the game knows the rack holds something, and lets the player take the
-			// weapon down). If the activator stays enabled, the weapon is taken back. From the drop until
-			// then the weapon is hidden (game::HideDropped, its 3D only), so it appears on the rack; every
-			// way out shows it again (game::ShowDropped).
+			// copy, wait for its 3D, make it keyframed and move it onto the trigger's pivot node. Then the
+			// script's bookkeeping (game::DisableRack, game::RecordRackItem): the activator is disabled (that is
+			// how the game knows the rack holds something, and lets the player take the weapon down). If the
+			// activator stays enabled, the weapon is taken back. Unlike the script's drop (in front of the
+			// player), the copy is dropped on the rack's node and put there exactly in the same task, before a
+			// frame is drawn, so it never exists anywhere near the player; from then until the bookkeeping it is
+			// hidden, held (keyframed as soon as it has 3D) and can't be taken (game::HideDropped); every way out
+			// shows it again (game::ShowDropped).
 			void NextRack(std::size_t a_index)
 			{
 				if (!StillHere()) {
@@ -241,22 +233,31 @@ namespace dova::display
 					return NextRack(a_index + 1);
 				}
 				{
+					// Dropped on the rack's node, never in front of the player (from the player or a container alike).
 					game::ItemMover::SuppressScope suppress;
-					if (source == player) {
-						s.dropped = player->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kDropping, s.stack.extra, nullptr);
-					} else {
-						const auto spot = InFrontOfPlayer();
-						s.dropped = source->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kDropping, s.stack.extra, nullptr, &spot);
-					}
+					const auto                     spot = node->world.translate;
+					s.dropped = source->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kDropping, s.stack.extra, nullptr, &spot);
 				}
-				if (!s.dropped.get()) {
+				auto dropped = s.dropped.get();
+				if (!dropped) {
 					s.done = true;
 					++_errors;
 					logger::error("Display: dropping {} from {} for {} gave no reference (see the inventory journal)", s.item, Holder(s.stack.owner),
 						game::Describe(rack));
 					return NextRack(a_index + 1);
 				}
-				game::HideDropped(s.dropped.get().get());  // out of sight until it is up (ConfirmRack shows it)
+				// Exactly on the node (where the move ends) whatever the drop did (an actor may drop at its feet),
+				// still in this task: no frame shows it anywhere else. Then hidden, held and out of reach until it is
+				// up (ConfirmRack shows it).
+				game::MoveToNodeDirect(dropped.get(), trigger, s.pivot);
+				game::HideDropped(dropped.get());
+				const auto at = dropped->GetPosition();
+				if (const auto off = at.GetDistance(node->world.translate); off > 5.0f) {
+					logger::warn("Display: {} for {} lies {:.0f} units off its {} after the drop; it is moved there once its 3D is loaded", s.item,
+						game::Describe(rack), off, s.pivot);
+				}
+				logger::debug("Display: {} for {} dropped on its {} ({:.0f} units from you), hidden and held until it is up", s.item, game::Describe(rack),
+					s.pivot, player ? at.GetDistance(player->GetPosition()) : 0.0f);
 				Later([self = shared_from_this(), a_index]() { self->WaitFor3D(a_index, 1); });
 			}
 
@@ -388,7 +389,15 @@ namespace dova::display
 				if (!ref || !player) {
 					return;
 				}
+				auto*      base = ref->GetBaseObject();
+				const auto before = base ? game::LiveCount(player, base) : 0;
 				player->PickUpObject(ref.get(), 1, false, false);
+				if (base && game::LiveCount(player, base) != before + 1) {
+					const auto at = ref->GetPosition();
+					logger::error("Display: {} could not be put in your inventory; it lies at {:.0f}, {:.0f}, {:.0f} by {}", a_step.item, at.x, at.y, at.z,
+						game::Describe(Ref(a_step.display.ref)));
+					return;
+				}
 				++_takenBack;
 				logger::info("Display: {} is in your inventory now", a_step.item);
 			}
@@ -439,6 +448,7 @@ namespace dova::display
 					s.broughtToPlayer = true;
 				}
 				s.before = game::LiveCount(player, s.stack.object);
+				hooks::quiet::Expect(player, s.stack.object);  // its script takes it from the player: no sound, no "removed" line
 				plaque->ActivateRef(player, 0, nullptr, 0, false);
 				Later([self = shared_from_this(), a_index]() { self->PollPlaque(a_index, 1); });
 			}
@@ -461,6 +471,7 @@ namespace dova::display
 					logger::debug("Display: {} gave back {} (it was full); activating it again", game::Describe(plaque), s.item);
 					++s.reactivations;
 					s.before = now;
+					hooks::quiet::Expect(player, s.stack.object);
 					plaque->ActivateRef(player, 0, nullptr, 0, false);
 					Later([self = shared_from_this(), a_index]() { self->PollPlaque(a_index, 1); });
 					return;
@@ -521,6 +532,7 @@ namespace dova::display
 					}
 					game::ItemMover::SuppressScope suppress;
 					s.before = game::LiveCount(shelf, s.stack.object);
+					hooks::quiet::Expect(player, s.stack.object);  // a book its script hands back
 					source->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, s.stack.extra, shelf);
 					if (game::LiveCount(shelf, s.stack.object) != s.before + 1) {
 						++_errors;
@@ -902,7 +914,7 @@ namespace dova::display
 		game::ShowDropped();  // the hidden-weapon id belongs to the old game; nothing in the new one is culled by it
 	}
 
-	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::optional<RE::FormID> a_only, bool a_force)
+	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::span<const RE::FormID> a_only, bool a_force)
 	{
 		Prepared out;
 		if (!a_home.layout || !a_cell) {
@@ -925,8 +937,32 @@ namespace dova::display
 		}
 		// "Fill now" (a_only) fills that one display, but the others still reserve what they are made for and
 		// their "only" items (DisplaySpot::reserveOnly), so it never takes a plaque's or another rack's item.
-		const auto planned = [&](const game::FoundDisplay& d) { return !a_only || d.ref == *a_only; };
-		auto       found = UsedDisplays(layout, game::FindDisplays(a_cell));
+		const auto planned = [&](const game::FoundDisplay& d) { return a_only.empty() || std::ranges::find(a_only, d.ref) != a_only.end(); };
+		const auto inCell = game::FindDisplays(a_cell);
+		auto       found = UsedDisplays(layout, inCell);
+		// A shield plaque's slots the layout does not list follow its used one (game::PlaqueBinding): a template that
+		// lists only the shield rack, a setup from before plaques were one display.
+		std::map<RE::FormID, const core::DisplayBinding*> follows;
+		for (const auto& d : inCell) {
+			const auto ref = d.plaqueRef ? RefOf(d.ref) : std::nullopt;
+			if (!ref || layout.FindDisplay(*ref) || std::ranges::find(found, d.ref, &game::FoundDisplay::ref) != found.end()) {
+				continue;
+			}
+			std::vector<game::FoundDisplay> slots;
+			std::ranges::copy_if(inCell, std::back_inserter(slots), [&](const game::FoundDisplay& s) { return s.plaqueRef == d.plaqueRef; });
+			if (const auto* binding = game::PlaqueBinding(slots, layout)) {
+				logger::debug("Display: {} follows its shield plaque's entry {}", game::Describe(RE::TESForm::LookupByID(d.ref)), binding->ref.ToString());
+				follows[d.ref] = binding;
+				found.push_back(d);
+			}
+		}
+		const auto bindingOf = [&](const game::FoundDisplay& d, const core::FormRef& a_ref) -> const core::DisplayBinding* {
+			if (const auto* own = layout.FindDisplay(a_ref)) {
+				return own;
+			}
+			const auto it = follows.find(d.ref);
+			return it != follows.end() ? it->second : nullptr;
+		};
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
 			if (!core::DisplayFillTakes(mode, game::FillKindOf(d))) {
 				return true;  // a kind left out (a rack slot inside a display case goes by Display cases)
@@ -974,10 +1010,10 @@ namespace dova::display
 			spot.kind = d.kind;
 			spot.rack = d.rack;
 			spot.items = Refs(d.items);
-			if (const auto* binding = layout.FindDisplay(spot.ref)) {
-				spot.categories = binding->categories;
+			if (const auto* binding = bindingOf(d, spot.ref)) {
+				spot.categories = binding->categories;  // a plaque slot that follows another's entry: its categories only
 				// "only": nothing but its items (which may all be missing: it then waits). A mannequin's chosen set decides instead.
-				spot.only = binding->only && !binding->items.empty() &&
+				spot.only = binding->only && !binding->items.empty() && !follows.contains(d.ref) &&
 				            (d.kind == core::DisplayKind::Rack || d.kind == core::DisplayKind::Bookshelf ||
 								(d.kind == core::DisplayKind::Mannequin && !binding->set));
 			}

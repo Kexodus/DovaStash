@@ -733,7 +733,10 @@ namespace dova::ui::overlay
 		if (mark.icon.Empty()) {
 			switch (found->kind) {
 			case core::DisplayKind::Rack:
-				mark.icon = icons::ForCategory(found->rack == core::RackType::Shield ? "armor.shields" : found->rack == core::RackType::Dagger ? "weapons.daggers" : "weapons");
+				// A shield plaque's key is its shield rack, but the plaque shows weapons too.
+				mark.icon = icons::ForCategory(found->rack == core::RackType::Shield && !game::PlaqueOf(*found) ? "armor.shields" :
+				                               found->rack == core::RackType::Dagger                            ? "weapons.daggers" :
+				                                                                                                  "weapons");
 				break;
 			case core::DisplayKind::Mannequin:
 				mark.icon = icons::ForCategory("armor");

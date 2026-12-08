@@ -6,7 +6,7 @@
 //     const s = await kit.start({ out: "<your folder>", width: 1920, height: 1080 });
 //     await s.open("container");                 // container|unmanaged|unavailable|home|setup|display|plaque|bookshelf|
 //                                                // mannequin|area|partOf|manager|settings|ask
-//     await s.page.click("text=Add category");   // any Playwright call on s.page
+//     await s.page.click('[aria-label="Add category"]');   // any Playwright call on s.page
 //     await s.page.keyboard.press("2");          // number keys run verbs; arrows move focus; Esc backs out a layer
 //     await s.shot("picker-open");               // full-page PNG in `out`; s.shot(name, ".win") crops to the window
 //     await s.narrow();                          // drag the card's corner grip to its smallest size (22rem)

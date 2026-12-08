@@ -83,6 +83,9 @@ iFillDisplayKinds = 31
 ; Restock on its own. Nothing happens without such a quota; it never gives you more than the quota.
 bRestockAfterDeposit = true
 
+; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked "Restock" only).
+bRestockOnLeave = true
+
 ; Materials at the workbench: at a crafting station in a home you set up (forge, smelter, tanning rack,
 ; sharpening wheel, armor table, cooking pot, alchemy lab, enchanter, and modded stations), the materials
 ; stored in your containers count as yours. The recipes are read from your load order, so modded
@@ -128,8 +131,9 @@ iAutoSellHours = 0
 bConfirmSell = true
 
 [UI]
-; Size of the Prisma UI menus in percent (70-150). 100 follows the screen height (16 px text at 900p).
-iMenuScale = 100
+; Size of the Prisma UI menus in percent (85-190). 100 matches SkyUI's menus and follows the screen height.
+; (Older INIs had iMenuScale, where 80 was this size: it is read once as iMenuSize, the same size on screen.)
+iMenuSize = 100
 
 ; true = Prisma UI adapts its colours and font to match your installed Skyrim UI reskin and font mod.
 ; false = use Dova Stash's default monochrome palette and bundled Jost font.

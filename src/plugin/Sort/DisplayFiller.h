@@ -68,11 +68,12 @@ namespace dova::display
 	// anything (its handles, refs and stacks are gone) and the busy flag is cleared. Any thread.
 	void Reset(std::string_view a_why);
 
-	// Finds the displays the layout uses (its `displays` entries that are not ignored) and plans what of
-	// `a_stocks` goes on them; `a_only`: that one display (tried even if it failed earlier this session);
+	// Finds the displays the layout uses (its `displays` entries that are not ignored, and the unlisted slots of a shield
+	// plaque one of whose slots is used: game::PlaqueBinding) and plans what of `a_stocks` goes on them; `a_only`: those
+	// displays alone (one, or a plaque's slots; tried even if they failed earlier this session; empty: all);
 	// `a_force`: ignore the home/global fill mode (used when the player explicitly dresses a mannequin).
 	[[nodiscard]] Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks,
-		std::optional<RE::FormID> a_only = std::nullopt, bool a_force = false);
+		std::span<const RE::FormID> a_only = {}, bool a_force = false);
 
 	// Places the planned items (stack ids resolve through `a_stacks`), then notifies the player.
 	void Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks);

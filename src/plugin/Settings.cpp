@@ -3,6 +3,7 @@
 #include <SimpleIni.h>
 
 #include <dova/core/CraftingStorage.h>
+#include <dova/core/MenuSize.h>
 
 namespace dova
 {
@@ -73,12 +74,13 @@ namespace dova
 				DOVA_INT("Sorting", "iLearnUndoSeconds", sorting.learnUndoSeconds),
 				DOVA_INT("Sorting", "iFillDisplayKinds", sorting.fillDisplays),
 				DOVA_BOOL("Sorting", "bRestockAfterDeposit", sorting.restockAfterDeposit),
+				DOVA_BOOL("Sorting", "bRestockOnLeave", sorting.restockOnLeave),
 				DOVA_INT("Sorting", "iCraftingSupply", sorting.craftingSupply),
 				DOVA_BOOL("Sorting", "bCraftingSupplyGear", sorting.craftingSupplyGear),
 				DOVA_INT("Selling", "iSellPricePercent", selling.pricePercent),
 				DOVA_INT("Selling", "iAutoSellHours", selling.autoSellHours),
 				DOVA_BOOL("Selling", "bConfirmSell", selling.confirm),
-				DOVA_INT("UI", "iMenuScale", ui.scale),
+				DOVA_INT("UI", "iMenuSize", ui.scale),
 				DOVA_BOOL("UI", "bMatchGameUI", ui.matchGameUI),
 				DOVA_BOOL("Integrations", "bQuickLoot", integrations.quickLoot),
 				DOVA_BOOL("Integrations", "bQuickLootItemTags", integrations.quickLootItemTags),
@@ -157,7 +159,7 @@ namespace dova
 			logger::warn("Settings: iCraftingSupply={} is not 0-3, using default {}", v.sorting.craftingSupply, def.sorting.craftingSupply);
 			v.sorting.craftingSupply = def.sorting.craftingSupply;
 		}
-		v.ui.scale = std::clamp(v.ui.scale, 70, 150);  // same range as the settings page
+		v.ui.scale = core::ClampMenuSize(v.ui.scale);  // same range as the settings page
 		v.sorting.suggestCategoryAfter = std::clamp(v.sorting.suggestCategoryAfter, 0, 20);  // same ranges as the settings page
 		v.sorting.learnUndoSeconds = std::clamp(v.sorting.learnUndoSeconds, 0, 30);
 		v.selling.pricePercent = std::clamp(v.selling.pricePercent, 10, 200);
@@ -230,9 +232,22 @@ namespace dova
 				logger::info("Settings: bFillDisplays=false (older INI) -> iFillDisplayKinds=0 (none)");
 			}
 		}
+		// Before iMenuSize there was iMenuScale, whose 80 drew what 100 draws now (SkyUI's size): read once, the same
+		// size on screen, and written back as iMenuSize at once so it never applies twice (core/MenuSize.h).
+		bool resave = false;
+		if (!ini.GetValue("UI", "iMenuSize")) {
+			if (const auto* legacy = ini.GetValue("UI", "iMenuScale")) {
+				values.ui.scale = core::MenuSizeFromLegacyScale(GetInt(ini, "UI", "iMenuScale", 100));
+				logger::info("Settings: iMenuScale={} (older INI) -> iMenuSize={}", legacy, values.ui.scale);
+				resave = true;
+			}
+		}
 		Validate(values);
 		_v.store(std::make_shared<const Values>(values));
 		Log("Settings");
+		if (resave && Save()) {
+			logger::info("Settings: saved to {}", kPath);
+		}
 	}
 
 	Settings::Values Settings::Get() const
@@ -247,11 +262,20 @@ namespace dova
 		CSimpleIniA                 ini;
 		ini.SetUnicode();
 		ini.LoadFile(path.string().c_str());  // keeps the file's comments and any keys we don't know
+		if (!ini.GetValue("UI", "iMenuSize")) {  // replaces iMenuScale in an older INI: its comment goes with it
+			ini.SetValue("UI", "iMenuSize", Str(current.ui.scale).c_str(),
+				"; Size of the Prisma UI menus in percent (85-190). 100 matches SkyUI's menus and follows the screen height.");
+		}
+		if (!ini.GetValue("Sorting", "bRestockOnLeave")) {  // new key in an older INI: with its comment
+			ini.SetValue("Sorting", "bRestockOnLeave", Str(current.sorting.restockOnLeave).c_str(),
+				"; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked \"Restock\" only).");
+		}
 		for (const auto& key : Keys()) {
 			ini.SetValue(key.section, key.name, key.write(current).c_str());
 		}
 		ini.Delete("Sorting", "bCraftingSupply");  // replaced by iCraftingSupply (read once by Load)
 		ini.Delete("Sorting", "bFillDisplays");    // replaced by iFillDisplays (read once by Load)
+		ini.Delete("UI", "iMenuScale");            // replaced by iMenuSize (read once by Load)
 		ini.Delete("UI", "iMode");                 // menu style: Prisma UI is the only one now (ignored by Load)
 		ini.Delete("UI", "bCenterMenus");          // UIExtensions' naming box, retired with the lists
 		const auto rc = ini.SaveFile(path.string().c_str());

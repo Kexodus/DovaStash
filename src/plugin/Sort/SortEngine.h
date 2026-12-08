@@ -37,6 +37,12 @@ namespace dova::sort
 	// A keep quota in force in this home restocks (the hotkey menus then offer Restock).
 	[[nodiscard]] bool Restocks(const home::Home& a_home);
 
+	// Restock on leaving (DESIGN §8.7, [Sorting] bRestockOnLeave) after the player is out of `a_home`
+	// (HomeRegistry::Departed): Run's Restock with only the containers still in reach from outside
+	// (home::CheckHomeContainer: a cell of the home that is still loaded, or a persistent reference). The others are
+	// skipped (debug), never touched. `ran` false when no quota restocks; `items` 0 and no message when nothing moved.
+	[[nodiscard]] Result RestockLeft(home::Home& a_home);
+
 	// Fills one display the layout uses (DisplayFiller; "Fill now" in its menu): from what Deposit would
 	// move off the player and what the managed containers hold. `a_force`: fill even when global/home
 	// display mode is Uniques only or Off (explicit mannequin dressing).

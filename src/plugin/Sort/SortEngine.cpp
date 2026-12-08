@@ -8,6 +8,7 @@
 #include "Game/ItemAdapter.h"
 #include "Game/ItemMover.h"
 #include "Home/Store.h"
+#include "Hooks/QuietHooks.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
 
@@ -514,6 +515,47 @@ namespace dova::sort
 		return a_home.layout && core::RestockApplies(home::Store::Get().GlobalKeep(), a_home.layout->keep ? &*a_home.layout->keep : nullptr);
 	}
 
+	Result RestockLeft(home::Home& a_home)
+	{
+		Result result;
+		auto*  player = game::Player();
+		if (!a_home.layout || !player) {
+			return result;
+		}
+		const auto& layout = *a_home.layout;
+		const auto  keep = CompileKeep(layout);
+		if (!keep.Restocks()) {
+			return result;
+		}
+		// Quiet: a non-persistent container of a cell that is no longer loaded is expected here, not a problem.
+		Availability      available(a_home, true);
+		core::SortPlanner planner(layout, home::Store::Get().Categories(), available);
+		game::StackTable  stacks;
+		const auto        inventory = game::SnapshotInventory(player, stacks);
+		auto              stored = SnapshotManaged(layout, available, stacks);
+		logger::info("Restock on leaving {} ({}): {} still in reach", a_home.name, a_home.cell.ToString(),
+			Plural(static_cast<std::int32_t>(stored.size()), "container"));
+		result.ran = true;
+		const auto moves = stored.empty() ? std::vector<core::Move>{} : PlanRestock(planner, inventory, std::move(stored), keep, display::Prepared{});
+		if (moves.empty()) {
+			logger::info("Restock: no moves");
+			return result;
+		}
+		const game::EndpointResolver resolve = [&](const core::ContainerRef& a_end) -> RE::TESObjectREFR* {
+			if (a_end.IsPlayer()) {
+				return player;
+			}
+			return available(a_end.Ref()) ? game::LookupRef(a_end.Ref()) : nullptr;
+		};
+		const auto report = game::ItemMover::Execute(moves, stacks, resolve);
+		result.items = report.items;
+		result.message = std::format("Dova Stash: restocked {}", Plural(report.items, "item"));
+		if (const auto skipped = report.skipped + report.errors; skipped > 0) {
+			result.message += std::format(" ({} skipped, see DovaStash.log)", skipped);
+		}
+		return result;
+	}
+
 	Result FillDisplay(home::Home& a_home, const core::FormRef& a_display, bool a_force)
 	{
 		Result result;
@@ -524,11 +566,13 @@ namespace dova::sort
 			return result;
 		}
 		const auto  found = game::DisplayAt(ref);
-		const auto* binding = a_home.layout->FindDisplay(a_display);
+		// A shield plaque is one display: its slots fill together (game::PlaqueSlots).
+		const auto  slots = found && found->plaqueRef ? game::PlaqueSlots(*found) : std::vector<game::FoundDisplay>{};
+		const auto* binding = slots.empty() ? a_home.layout->FindDisplay(a_display) : game::PlaqueBinding(slots, *a_home.layout);
 		const auto  kind = found ? std::optional{ found->kind } : binding ? binding->kind : std::nullopt;
 		// A rack slot inside a display case goes by the Display cases switch (DisplayAt knows its case).
 		const auto  fillKind = found ? std::optional{ game::FillKindOf(*found) } : kind;
-		const auto  name = game::DisplayName(ref, kind);
+		const auto  name = slots.empty() ? game::DisplayName(ref, kind) : game::PlaqueName(slots, &*a_home.layout);
 		const auto  mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
 		const auto  where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
 		if (mode == core::DisplayFill::Off) {
@@ -547,7 +591,29 @@ namespace dova::sort
 			result.failed = true;
 			return result;
 		}
-		if (found) {
+		std::vector<RE::FormID> only{ ref->GetFormID() };
+		if (!slots.empty()) {
+			// The plaque's slots that are built and take something; the others stay as they are.
+			only.clear();
+			bool built = false;
+			for (const auto& s : slots) {
+				if (game::DisplayAvailable(s)) {
+					built = true;
+					if (!game::DisplayFull(s)) {
+						only.push_back(s.ref);
+					}
+				}
+			}
+			if (!built) {
+				result.message = std::format("Dova Stash: {} isn't built yet", name);
+				result.failed = true;
+				return result;
+			}
+			if (only.empty()) {
+				result.message = std::format("Dova Stash: {} is full", name);
+				return result;
+			}
+		} else if (found) {
 			if (!game::DisplayAvailable(*found)) {
 				result.message = std::format("Dova Stash: {} isn't built yet", name);
 				result.failed = true;
@@ -583,7 +649,7 @@ namespace dova::sort
 			(void)planner.Deposit(inventory, CompileKeep(layout), &why);
 			stock = DepositStock(inventory, why, stored);
 		}
-		const auto displays = display::Prepare(a_home, cell, std::move(stock), ref->GetFormID(), a_force);
+		const auto displays = display::Prepare(a_home, cell, std::move(stock), only, a_force);
 		if (displays.plan.empty()) {
 			if (kind == core::DisplayKind::Mannequin && binding && binding->set) {
 				const auto index = game::GetArmorIndex();
@@ -647,6 +713,7 @@ namespace dova::sort
 		std::int32_t         moved = 0;
 		{
 			game::ItemMover::SuppressScope suppress;
+			hooks::quiet::Expect(actor, nullptr);  // its script re-equips what is left after OnItemRemoved: silent too
 			for (const auto& item : toStash) {
 				const auto* stack = stacks.Find(item.stackId);
 				if (!stack || !stack->object || stack->count <= 0) {
@@ -663,7 +730,8 @@ namespace dova::sort
 					continue;
 				}
 				if (equipMgr) {
-					equipMgr->UnequipObject(actor, stack->object, stack->extra);
+					// No unequip sound (DESIGN §8.2): the arguments after the extra list are UnequipObject's defaults but a_playSounds.
+					equipMgr->UnequipObject(actor, stack->object, stack->extra, 1, nullptr, true, false, false);
 				}
 				const auto before = game::LiveCount(dest, stack->object);
 				const auto reason = dest == player ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;

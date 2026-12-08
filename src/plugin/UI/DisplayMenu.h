@@ -15,7 +15,9 @@ namespace dova::ui
 		std::string              name;  // "Weapon Rack"
 		core::DisplayKind        kind{ core::DisplayKind::Rack };
 		bool                     inCase{ false };  // a rack slot inside a display case: the Display cases fill switch governs it
+		bool                     plaque{ false };  // a shield plaque: `ref` is its key slot, and the card stands for all its slots
 		core::DisplayFit         fit;  // what it holds (kind, rack type, crossbow node): its category picker
+		std::vector<core::DisplayFit> fits;  // a plaque: each slot's (its picker offers what one of them takes)
 		bool                     used{ false };  // the layout uses it (Deposit and Sort all fill it)
 		bool                     full{ false };  // it holds something now
 		std::vector<std::string> categories;     // racks, mannequins, bookshelves: what they take (empty: anything that fits)
@@ -26,4 +28,6 @@ namespace dova::ui
 	// shields, a dagger rack the daggers; mannequins the armor they wear; bookshelves the books). Empty for plaques
 	// and cases (made for their own items).
 	[[nodiscard]] std::vector<std::string> DisplayCategoryChoices(const core::DisplayFit& a_fit);
+	// A shield plaque's: what one of its slots can take.
+	[[nodiscard]] std::vector<std::string> DisplayCategoryChoices(std::span<const core::DisplayFit> a_fits);
 }

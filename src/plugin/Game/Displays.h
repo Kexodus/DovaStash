@@ -45,6 +45,7 @@ namespace dova::game
 		std::optional<bool>              placed;        // Item: the script's placed flag (nullopt = unknown)
 		std::string                      script;        // the script that makes it a display (logs)
 		RE::FormID                       caseRef{ 0 };  // Rack: the display case lid (a DOOR) it sits inside; 0 on a wall
+		RE::FormID                       plaqueRef{ 0 };  // Rack: the shield plaque it is a slot of (its key slot); 0 alone
 	};
 
 	// Vanilla display cases (DESIGN §8.4, core::IsDisplayCaseName): a glass lid, a DOOR, over rack slots. The lid is
@@ -61,6 +62,25 @@ namespace dova::game
 	{
 		return core::FillKindOf(a_display.kind, a_display.caseRef != 0);
 	}
+
+	// Shield plaques (DESIGN §8.4, core::GroupPlaques): a shield rack between two weapon racks, three activators placed on
+	// one point. Each slot is a rack in every way that fills it (its own layout entry, keyed by its own ref); the plaque
+	// groups them in menus, keyed by `plaqueRef` (its shield rack's ref), and its one Auto-fill and category set apply to
+	// every slot. FindDisplays works it out for the whole cell; DisplayAt and DeclaredDisplay fill it in for one rack
+	// (PlaqueOf); InspectDisplay leaves it 0. A slot inside a display case is never one.
+	[[nodiscard]] RE::FormID PlaqueOf(const FoundDisplay& a_rack);
+	// The slots of the plaque `a_rack` is in, as they hang (weapon, shield, weapon; core::PlaqueOrder), each with its
+	// `plaqueRef`; empty when it is in none. Looks only near it (no scan of the whole cell's scripts).
+	[[nodiscard]] std::vector<FoundDisplay> PlaqueSlots(const FoundDisplay& a_rack);
+	// The same for any reference (a slot's activator, the weapon on one, or a plaque's key): the slots of its plaque,
+	// empty when it is no plaque's.
+	[[nodiscard]] std::vector<FoundDisplay> PlaqueSlotsAt(RE::TESObjectREFR* a_ref);
+	// The plaque's name (core::PlaqueName): from its slots' layout labels (`a_layout` may be null), else "Shield Plaque".
+	[[nodiscard]] std::string PlaqueName(std::span<const FoundDisplay> a_slots, const core::Layout* a_layout);
+	// The layout entry a plaque's unlisted slots follow (DESIGN §8.4): a plaque is used when one of its slots is listed
+	// and not ignored (a template listing only its shield rack, a setup from before plaques); the others it lists not
+	// at all take that entry's categories. The shield rack's entry first. Null when no slot is used.
+	[[nodiscard]] const core::DisplayBinding* PlaqueBinding(std::span<const FoundDisplay> a_slots, const core::Layout& a_layout);
 
 	// Every display in `a_cell` recognised from its scripts.
 	[[nodiscard]] std::vector<FoundDisplay> FindDisplays(RE::TESObjectCELL* a_cell);
@@ -171,12 +191,16 @@ namespace dova::game
 	// the rack again and the script puts it back after a cell reload.
 	void RecordRackItem(const FoundDisplay& a_rack, RE::TESObjectREFR* a_item);
 
-	// Keeps a weapon dropped for a rack out of sight until it is up: its 3D is app-culled now if it has
-	// any, and again whenever it loads (TESObjectLoadedEvent), until ShowDropped. Only the rendering is
-	// hidden: collision, trigger events and the motion type are untouched. One at a time (racks are filled
-	// one by one); hiding another first shows the previous one.
+	// Keeps a weapon dropped for a rack (on the rack's node) out of sight, in place and out of reach until it
+	// is up: its 3D is app-culled and made keyframed now if it has any, and again whenever it loads
+	// (TESObjectLoadedEvent; keyframed in a task right after, so it neither falls nor is pushed off by the
+	// rack's collision), and activating it does nothing (TESBoundObject::Activate of weapons and armor
+	// refuses it, so it can't be picked up; nothing about it is saved), until ShowDropped. Collision and
+	// trigger events are untouched. One at a time (racks are filled one by one); hiding another first shows
+	// the previous one.
 	void HideDropped(RE::TESObjectREFR* a_item);
-	// Shows the weapon HideDropped keeps hidden (if any, and if it still has 3D) and stops hiding it.
+	// Shows the weapon HideDropped keeps hidden (if any, and if it still has 3D), lets it be activated again
+	// and stops hiding it.
 	void ShowDropped();
 
 	// Base forms of the weapons and armor lying loose in the cell (on racks, tables, the floor).

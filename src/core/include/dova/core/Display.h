@@ -115,6 +115,47 @@ namespace dova::core
 		return a_inCase && a_kind == DisplayKind::Rack ? DisplayKind::Case : a_kind;
 	}
 
+	// Shield plaques (DESIGN §8.4): the vanilla coat-of-arms plaque is one display made of up to three rack slots, a
+	// shield rack (RackType 2, WeaponRackCOAMid*) between two weapon racks (RackType 3 or Patch14COARacks,
+	// WeaponRackCOALeft*/Right*). Nothing in the data links them (no linked ref, no enable parent, no shared script
+	// property, form IDs not always in a row, a patch may add the side racks: the Unofficial Creation Club Patch does
+	// for Bloodchill Manor); what they share is their origin: the three models are authored around one point, so the
+	// three activators are placed on it. Across 3,500 placed racks of a 1,800-plugin load order the slots of one plaque
+	// lie 0 to 6 units apart (Hjalmar Manor's hand-placed one), separate plaques at least 48 (stacked) and lone shield
+	// racks 59 (Creation Club homes).
+	// - Slots: racks of the two plaque types (IsPlaqueRack). Plain racks never join one (some dungeons place two
+	//   copies of one rack on the same spot), nor does a slot inside a display case (the plugin leaves those out).
+	// - Two slots within kPlaqueReach of each other are one plaque (and so on, transitively).
+	// - Each slot keeps its own layout entry, keyed by its own ref (saves and templates keep working); the plaque groups
+	//   them in menus, and one Auto-fill and one category set apply to all of them (each still takes only what it can
+	//   hold: the shield rack shields). Its key is its shield rack (the lowest form ID without one); two shield racks on
+	//   one spot (two plaques placed over each other) make two plaques, each side rack going to the shield rack nearest
+	//   by form ID.
+	inline constexpr float            kPlaqueReach = 16.0f;
+	inline constexpr std::string_view kPlaqueName = "Shield Plaque";
+	[[nodiscard]] constexpr bool IsPlaqueRack(RackType a_rack) noexcept
+	{
+		return a_rack == RackType::Shield || a_rack == RackType::NoDaggerOrBow;
+	}
+	struct PlaqueSlot
+	{
+		std::uint32_t id{ 0 };   // the rack's form ID (only compared)
+		float         pos[3]{};  // its position
+		RackType      rack{ RackType::Any };
+	};
+	// Per slot of `a_slots`, the key of the plaque it belongs to (0: it stands alone). A slot that is no plaque rack
+	// gets 0; a plaque has at least two slots.
+	[[nodiscard]] std::vector<std::uint32_t> GroupPlaques(std::span<const PlaqueSlot> a_slots);
+	// The order a plaque's slots are shown in: by form ID, the shield rack between the first two others (weapon,
+	// shield, weapon), as they hang.
+	[[nodiscard]] std::vector<std::size_t> PlaqueOrder(std::span<const PlaqueSlot> a_slots);
+	// The name a plaque goes by, from its slots' layout labels (shield rack first; "" when unlabelled) and the names
+	// the game gives its slots ("Shield Rack", "Left Weapon Rack"): the first label of the player's own; else, from
+	// labels that name a slot's kind and a place ("Left weapon rack (by the bed)", as the shipped templates label each
+	// slot), "Shield Plaque (by the bed)"; else kPlaqueName. Labels that are just a slot's game name (written when a
+	// slot was turned on) or kPlaqueName say nothing.
+	[[nodiscard]] std::string PlaqueName(std::span<const std::string> a_labels, std::span<const std::string> a_gameNames);
+
 	struct DisplaySpot
 	{
 		FormRef                  ref;

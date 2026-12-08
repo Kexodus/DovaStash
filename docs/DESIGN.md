@@ -111,8 +111,9 @@ the whole home (§4.2 there).
    **Make &lt;container&gt; the master** and **Add to &lt;home&gt;** next to a home (§6.7).
 2. The home card (the hotkey at nothing or at the master): **Deposit** (keep rules, then restock, §8.7), **Sort all**
    (redistribute everything in the master), **Restock** (only when a quota restocks), **Sell** / **Buy back** (with a
-   sell chest, §8.8), **Retrieve** (by category, or everything), **Open &lt;master&gt;** and **Manage home**. Templates,
+   sell chest, §8.8), **Open &lt;master&gt;** and **Manage home**. Templates,
    save as template (§6.5), areas, backups and reset are the manager's Home tab; *Change master* moves the master.
+   **Retrieve** (by category, or everything) is on the master's card in the manager's Containers tab.
 3. Look at any other container and press the hotkey: its role (Sorted · Master · Sell · Off), its categories as
    chips, **Open**, **Rename** and **Manage home**. *Master* is offered only while the home, or that container's
    area, has no master; after that only *Change master* moves it. The ones that lose something ask first.
@@ -123,7 +124,7 @@ the whole home (§4.2 there).
 
 - Come home and press the hotkey (from anywhere in the cell, or at the master) → **Deposit**.
 - Dump things into the master and close it → items with a known destination move automatically.
-- Need arrows? Press the hotkey → **Retrieve → Ammo**. Or give the arrows a keep quota marked *Restock*
+- Need arrows? Press the hotkey → **Manage home** → the master → **Retrieve → Ammo**. Or give the arrows a keep quota marked *Restock*
   ("50 steel arrows"): every Deposit then tops you back up to 50 from storage (§8.7).
 
 ---
@@ -191,7 +192,9 @@ live `Home`/`Layout` or settings:
 
 ## 6. Data model & files
 
-Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, menu size).
+Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, menu size). The menu size is
+`[UI] iMenuSize`, 85–190 %, where 100 is SkyUI's menu size; an older INI's `iMenuScale` (whose 80 drew that size) is
+read once as `iMenuSize` × 1.25, to the step of 5, and written back at once (`core/MenuSize.h`).
 All data paths are under `Data/SKSE/Plugins/DovaStash/`.
 
 ```
@@ -950,7 +953,7 @@ beats learned destinations only when its own **Beats learned** switch is on.
 | **Distribute** | Master (or an area master, §6.7) → destinations | The master's menu closes (`bDistributeOnMasterClose`), or about 0.4 s after an item is put into it (`bSortOnArrival`) |
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
-| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`) |
+| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`) |
 | **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplays`, or the home's `fillDisplays`: all, uniques only, off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
@@ -988,6 +991,19 @@ beats learned destinations only when its own **Beats learned** switch is on.
   player within 5 seconds (a script hands it back, for example a token that opens a prompt when stored), it
   is marked for the session and never moved again (`ItemInfo::returns`; logged once at info). Taking it out
   by hand while that container's menu is open does not count.
+- **Silent moves** (`hooks::quiet`, always on): Dova Stash's moves make no sound and no "Iron Sword added/removed"
+  HUD line; its own one-line summary is the only feedback. `RemoveItem` / `AddObjectToContainer` called natively
+  show no line; what speaks is what reacts. The item's pick-up / put-down sound and an actor's equip / unequip
+  sound go through `Actor::PlayPickUpSound`, hooked on the `PlayerCharacter` and `Character` vtables (slot 0xA3,
+  VR 0xA4): muted for the player while a move of ours runs (`ItemMover::Moving`: a batch, a display transfer, the
+  sell chest, a mannequin stash), and for an actor and object a display fill expects a script to answer within
+  10 seconds (a mannequin equipping the armor put in it, a plaque's script taking the item from the player, a
+  case or bookshelf handing an item back). A script's non-silent `RemoveItem` / `AddItem` on the player also
+  shows "<item> removed": `SendHUDMessage::ShowHUDMessage` (SE 52050 / AE 52933, MinHook; not on VR) drops
+  that line for those items only, every other line passes. Unequipping a mannequin's armor for a stash passes
+  `a_playSounds = false`. Nothing changes what moves where, and moves the player makes in a menu keep their
+  sounds. Still audible: a weapon dropped for a rack landing (its collision, §8.4) and sounds a display's
+  script plays itself.
 - Every operation logs a summary (`moved 143 items in 9 stacks to 6 containers`). Deposit and Distribute
   also log a plan summary at info (`Deposit plan: 412 stacks (377 move, 20 kept, 3 quest item, ...)`), and at
   debug one line per stack: where it goes and why (category, learned, explicit, homeless), or why it stays
@@ -1052,7 +1068,7 @@ racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill
 display case, so that switch governs it. A home can choose its own: the setup's optional
 `"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`, or one kind, case-insensitive) or an array of kind
 names (`["rack", "bookshelf"]`; written as a name when the set has one). The manager's Displays tab → *Displays to fill*
-shows one switch per kind the home has, under **Use the default** (on: no key; a kind switched while it is on makes
+is a checklist with one box per kind the home has, under **Use the default** (on: no key; a kind ticked while it is on makes
 the home's own set, starting from Settings'), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
 player's own choice, like keep rules, and it never counts as a change of the player's that a template switch
 replaces. A value that is neither a name nor a list of kinds is an error, kept verbatim, and the global setting
@@ -1093,7 +1109,7 @@ only a rack's own bookkeeping is written, see the table), in any home, with or w
 
 | Kind | Recognised by | Filled by |
 |---|---|---|
-| `rack` | An activator running `WeaponRackActivateSCRIPT`: weapon racks, wall plaques, dagger displays, coat-of-arms racks (the middle one takes a shield), and home mods' copies of them. `RackType` (1 any weapon, 2 shield, 3 or `Patch14COARacks` no dagger or bow, 4 daggers only, 5 the Unofficial Patch's large display case: any weapon) says what it takes. Crossbows carry `WeapTypeBow`; they only go on racks whose trigger has the Unofficial Patch's `CrossbowPivot01` node, and never on coat-of-arms racks. What the Unofficial Patch's script turns away is never put up: the Forsworn staves (its `USKPForswornStavesList`) on a rack whose trigger has `BogusPivot` (known before the drop, `game::RackFitOf`), and a long staff (one with the node `Staff3rdPerson:0` or `3rdPersonStaff04:1`) in a display case (trigger node `WRDisplayCase01`): that shows only once the dropped staff has its 3D, so it goes into the player's inventory, as the script hands it back, and that rack is not offered it again this session | Exactly what the script does with the equipped weapon: dropping the very copy in the open in front of the player, making it keyframed once its 3D is loaded and moving it onto the node of the trigger the script picks with Papyrus' own `MoveToNode`, the call the script makes. The node goes by the weapon's first `WeapType*` keyword in the script's order (`SwordPivot01`, `WarAxePivot01`, `MacePivot01`, `GreatSwordPivot01`, `BattleAxePivot01`, `WarhammerPivot01`, `BowPivot01`, `StaffPivot01`, `DaggerPivot01`; `ShieldPivot01` for `ArmorShield`; `core::RackPivot`), and with the Unofficial Patch's script also by the item itself once its 3D is loaded (`game::RackNode`): crossbows on `CrossbowPivot01` (the Dwarven crossbow on `CrossbowPivot02`); staves on `StaffPivotCorruption`, `StaffPivotSanguine`, `StaffPivotFalmer`, `StaffPivotForsworn`, `StaffPivot01`/`02`/`03` by form and mesh node (on coat-of-arms racks `StaffPivotFalmer` or `StaffPivot01`); Ysgramor's, dwarven, daedric and dragonbone shields on their own `ShieldPivot*` nodes. A node the trigger lacks falls back to the plain one. If the VM has not run the move within 2 s, it is done directly (`game::MoveToNodeDirect`): CommonLib's `TESObjectREFR::MoveToNode` is not used, as its `NiMatrix3::ToEulerAnglesXYZ` goes through a `NiFastATan2` whose sign is wrong whenever |y| <= |x| (and its gimbal-lock branches are wrong too), which hung a mace sideways on a wall rack. Then, a tick later (the script's own short wait, so the trigger events of the move are past), the script's bookkeeping (`game::DisableRack`, `game::RecordRackItem`): the activator is disabled, the weapon is recorded in the script (`PlayersDroppedWeapon`; the Unofficial Patch's `PlacedItemInit`), and the trigger is put in its `WaitingForReference` state. A disabled activator is how the game knows the rack holds something; the player picks the weapon up by activating it, and the trigger then re-enables the activator. In the vanilla game the trigger disables the activator itself when the weapon enters it; the Unofficial Patch's trigger never does (its activator script disables itself, and it leaves an empty rack's trigger in a state that ignores items leaving), which is why waiting for the trigger is not enough. A weapon dropped inside the rack is pushed out by its collision and never counted, which is why it is dropped in the open. Unlike with the script, it is never seen on the way (falling in front of the player, hanging in the air until the move): its 3D is hidden from the drop (and whenever it loads, `TESObjectLoadedEvent`) until the bookkeeping is done, then shown, so it appears on the rack (`game::HideDropped`/`ShowDropped`; only the rendering is culled, collision, trigger events and the keyframed motion are untouched). Every way out shows it again: placed, taken back, the player leaving |
+| `rack` | An activator running `WeaponRackActivateSCRIPT`: weapon racks, wall plaques, dagger displays, coat-of-arms racks (the middle one takes a shield; the three are one display, *Shield plaques* below), and home mods' copies of them. `RackType` (1 any weapon, 2 shield, 3 or `Patch14COARacks` no dagger or bow, 4 daggers only, 5 the Unofficial Patch's large display case: any weapon) says what it takes. Crossbows carry `WeapTypeBow`; they only go on racks whose trigger has the Unofficial Patch's `CrossbowPivot01` node, and never on coat-of-arms racks. What the Unofficial Patch's script turns away is never put up: the Forsworn staves (its `USKPForswornStavesList`) on a rack whose trigger has `BogusPivot` (known before the drop, `game::RackFitOf`), and a long staff (one with the node `Staff3rdPerson:0` or `3rdPersonStaff04:1`) in a display case (trigger node `WRDisplayCase01`): that shows only once the dropped staff has its 3D, so it goes into the player's inventory, as the script hands it back, and that rack is not offered it again this session | What the script does with the equipped weapon, except where the copy is dropped: the script drops it in the open in front of the player; Dova Stash drops the very copy on the rack's pivot node (the drop's location, from the player or a container alike) and puts it exactly there in the same task (`game::MoveToNodeDirect`, whatever the drop did), before a frame is drawn, so it never exists anywhere near the player. Then, as the script does, it is made keyframed once its 3D is loaded and moved onto the node of the trigger the script picks with Papyrus' own `MoveToNode`, the call the script makes. The node goes by the weapon's first `WeapType*` keyword in the script's order (`SwordPivot01`, `WarAxePivot01`, `MacePivot01`, `GreatSwordPivot01`, `BattleAxePivot01`, `WarhammerPivot01`, `BowPivot01`, `StaffPivot01`, `DaggerPivot01`; `ShieldPivot01` for `ArmorShield`; `core::RackPivot`), and with the Unofficial Patch's script also by the item itself once its 3D is loaded (`game::RackNode`): crossbows on `CrossbowPivot01` (the Dwarven crossbow on `CrossbowPivot02`); staves on `StaffPivotCorruption`, `StaffPivotSanguine`, `StaffPivotFalmer`, `StaffPivotForsworn`, `StaffPivot01`/`02`/`03` by form and mesh node (on coat-of-arms racks `StaffPivotFalmer` or `StaffPivot01`); Ysgramor's, dwarven, daedric and dragonbone shields on their own `ShieldPivot*` nodes. A node the trigger lacks falls back to the plain one. If the VM has not run the move within 2 s, it is done directly (`game::MoveToNodeDirect`): CommonLib's `TESObjectREFR::MoveToNode` is not used, as its `NiMatrix3::ToEulerAnglesXYZ` goes through a `NiFastATan2` whose sign is wrong whenever |y| <= |x| (and its gimbal-lock branches are wrong too), which hung a mace sideways on a wall rack. Then, a tick later (the script's own short wait, so the trigger events of the move are past), the script's bookkeeping (`game::DisableRack`, `game::RecordRackItem`): the activator is disabled, the weapon is recorded in the script (`PlayersDroppedWeapon`; the Unofficial Patch's `PlacedItemInit`), and the trigger is put in its `WaitingForReference` state. A disabled activator is how the game knows the rack holds something; the player picks the weapon up by activating it, and the trigger then re-enables the activator. In the vanilla game the trigger disables the activator itself when the weapon enters it; the Unofficial Patch's trigger never does (its activator script disables itself, and it leaves an empty rack's trigger in a state that ignores items leaving), which is why waiting for the trigger is not enough. A dynamic weapon in the rack is pushed out by its collision, so it is held from the start: keyframed the moment it has 3D (right after the drop if it already has it, else in a task right after its `TESObjectLoadedEvent`), before the physics can move it. Unlike with the script, it is never seen on the way and can't be taken on the way: from the drop until the bookkeeping is done its 3D is hidden (culled, also whenever it loads) and activating it does nothing (a hook on `TESBoundObject::Activate` of weapons and armor refuses that one reference; nothing about it is saved, so a game saved meanwhile has a plain item on the rack), then it is shown and can be taken, so it appears on the rack (`game::HideDropped`/`ShowDropped`; collision and trigger events are untouched). The log has `Display: <item> for <rack> dropped on its <node> (<n> units from you)`, and a warning if it lies more than 5 units off the node after the drop. Every way out shows it again: placed, taken back (its count in the player's inventory is checked; an error names where it lies if the pick-up failed), the player leaving |
 | `mannequin` | An actor running `MannequinActivatorSCRIPT`, or a `ManakinRace` actor whose own script defines `OnItemAdded` (a home mod's copy under another name; inherited empty events do not count). Many have no name (Whitepeak Tower's, home mods' copies of the vanilla one), so the game shows no prompt and SKSE's crosshair event names nothing: with nothing in the crosshair the hotkey takes the display the camera's line of sight passes through, within about 3.5 m of the player (`game::DisplayInView`), before falling back to the master menu; menus call an unnamed one "Mannequin" | Moving armor into its inventory; its script equips it |
 | `item` | A reference whose script holds playable items in its properties (or a form list of them) and a "placed" flag: the `ClawToPlace` display script that home mods copy for masks, claws, Elder Scrolls, books, artifacts. Or, without a flag, the Creation Club's display plaques (`defaultDisplayUniqueItemScript`, `defaultDisplayItemInListScript`, and copies): a `DisplayItem` function and a `LinkedMarkerKeyword` whose linked marker the item is shown on; one counts as filled while a copy of one of its items lies within 32 units of that marker (the script's own check), and a plaque made for a list is skipped while the player carries another item of the list (it would show that one). The fish plaques (a gift menu) are not displays | Bringing the item to the player and activating the plaque for the player, so the home's own script takes it and shows the model |
 | `case` | A container whose script holds playable items in its properties and handles `OnItemAdded` | Moving the items in; its script shows them |
@@ -1114,6 +1130,33 @@ cell's doors in the same pass); `game::DisplayAt` and `DeclaredDisplay` look it 
 hotkey at a lid opens its slot's display card (the first that is not full), named after the case; the manager lists
 the case once under *Display cases* with its slots' cards inside it (`docs/PRISMA-UI.md` §4.2); *Mark in the world*
 on a slot floats its icon over the lid. A slot follows the **Display cases** fill switch (above).
+
+**Shield plaques** (`game::FoundDisplay::plaqueRef`, `core::GroupPlaques`, `core::PlaqueName`). The coat-of-arms
+plaque is three `WeaponRackActivateSCRIPT` activators ("Left Weapon Rack", "Shield Rack", "Right Weapon Rack":
+`RackType` 3 or `Patch14COARacks` on the sides, 2 in the middle; models `WRPlaque{Left,Shield,Right}Trigger01`) and
+one display. Nothing in the data ties them together: no linked ref, no enable parent, form IDs not always
+consecutive (Become King of Skyrim's 0x6F608, 0x6F613, 0x6F8B1), and a patch can add the side racks (the Unofficial
+CC Patch does in Bloodchill Manor). They share their origin: across a 1,800-plugin load order (3,524 rack refs, 245
+left/shield/right groups) one plaque's slots lie 0 to 5.7 units apart (Hjalmar Manor's hand-placed one, turned up to
+6° apart), separate plaques at least 48 (Relics of Hyrule's stacked ones), lone Creation Club shield racks 59 to 67.
+So plaque slots (`RackType` 2, 3 or `Patch14COARacks`, not in a case) within 16 units of one another, transitively
+(`core::kPlaqueReach`), are one plaque, keyed by its shield rack's form ID (else the lowest); when several shield
+racks share the spot (vanilla cell 0x15277 places two plaques on one origin), each side rack goes with the shield rack
+nearest by form ID. Plain racks (`RackType` 1, 4, 5) never join; a lone shield rack stays a rack. `game::FindDisplays`
+groups them once per scan; `game::PlaqueSlots` finds a slot's siblings around it in the cell.
+
+The layout is unchanged: every slot keeps its own entry, keyed by its own ref, so saves and templates keep working. A
+plaque is used when any slot is listed and not ignored; an unlisted slot then follows it, taking the categories of
+the listed slots' entry (the shield rack's first; `game::PlaqueBinding`), never its items or `only`. That is how
+Bloodchill Manor's template, which lists only the shield rack, fills the patch's side racks. Acting on the plaque
+writes every slot: Auto-fill on or off and the category set (the union of the slots') go to all three entries, a
+missing one added with its game name. Each slot still takes only what it can hold (the sides any weapon but daggers
+and bows, the middle a shield), so the picker offers what any slot takes and the template check warns only of a
+category no slot can hold. Its name is the player's own label on a slot, else "Shield Plaque (&lt;place&gt;)" from a slot
+label "&lt;slot name&gt; (&lt;place&gt;)", else "Shield Plaque". The hotkey at any slot, or a weapon on one, opens the plaque's card;
+*Fill now* fills every slot not yet full; the plaque is full when every built slot is; the manager lists it once
+under *Weapon racks* with pills for everything it holds (left, shield, right), and counts it once for *Use n more*;
+*Mark in the world* marks the shield rack with the weapons icon. `esm_dump.py cell` gives each slot a `plaque` key.
 
 Furniture and harvestables (chopping blocks list firewood and axes) are never displays. A container the
 layout uses for storage is not a case or a bookshelf (templates keep bookshelves in `containers` as `ignored`, so
@@ -1619,6 +1662,31 @@ Sorting has it): it only acts on quotas the player marked, so it moves nothing f
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
 option could come later).
 
+**On leaving** (`[Sorting] bRestockOnLeave`, on by default, Settings › Sorting *Restock on leaving*; the user's ask,
+2026-12-08). Leaving is when the quotas are wanted, and like Restock after Deposit it only acts on quotas the player
+marked, so it is on by default. Leaving is the player's cell changing from a cell of the home (any of its cells, §6.7)
+to one that is not: walking between the hall, the cellar and the grounds of one home is not leaving. Only after a real
+visit (a loaded cell of the home; a coc or fast travel that passes through a cell before it loads is none, and a game
+load forgets the visit): `core::DepartureWatch` (pure, `tests/DepartureTests.cpp`). Two moments, the first one doing
+the work:
+- **The load door, before the move.** `TESActivateEvent` with the player taking a door that has a teleport: the task
+  queued from it runs while the player is still in the home's cell, so it is the quick key's Restock (`sort::Run`)
+  with every container in reach. Only when the linked door stands outside the home (`core::JudgeDoorExit`: an
+  interior the home does not list, or an exterior while every exterior cell of the home is placed; an exterior cell
+  not yet seen this session leaves it undecided and the door does nothing), the door is not locked, and the player is
+  still in that cell when the task runs.
+- **The cell change, after the move** (`Controller::CheckDeparture` from the actor-cell, cell-loaded and load-game
+  triggers): everything else, such as walking off a home's grounds, coc or a script. The registry keeps the home just
+  left (`HomeRegistry::Departed`), and `sort::RestockLeft` restocks from what can still be reached from outside, by
+  the multi-cell rules (`home::CheckHomeContainer`, §6.7): containers in a cell of the home that is still loaded (the
+  grounds the player walked off) and persistent references. A non-persistent container of an interior just left is
+  never touched: its cell is detached and is dropped from memory with whatever changed in it (skipped, debug). After a
+  door this usually finds the quotas full and does nothing.
+Silent unless something moves: no quota in force restocks, nothing to take, or the setting off. Then one HUD line,
+*Dova Stash: restocked 3 items*. Log: debug lines for the decision (`Leaving Breezehome through ...: Restock on
+leaving`, `Left Breezehome: ...`, `Load door ... may stay in the home: no restock at the door`), the info lines of
+the Restock itself (`Restock on leaving Breezehome (...): 2 containers still in reach`).
+
 **How many.** Per restocking rule: N minus what the player carries of it, counted exactly as Deposit counts
 against the quota (stacks kept whole by `always` or the hard rules that match the rule's selectors, plus the
 stacks the rule claims). Never more than N. So a Deposit right after a Restock moves nothing back, and Restock
@@ -1904,7 +1972,7 @@ Principle 6 in practice. The menus are our Prisma UI page, which takes the skin'
 | Learning next to QuickLoot IE | Nothing to learn from a loot menu (it only takes). What it takes is a hand retrieval, not a script handing an item back: the container-changed sink checks `LootMenu` (§8.6) | — | Vanilla sink only |
 | Retrieving items | **The real `ContainerMenu`** of the bound container, opened by us. We never draw our own item lists | SkyUI 6 lists, I4/I5 item icons, sorting and search | Same (vanilla menu) |
 | Menus: cards, the manager, questions, toasts | **Prisma UI**, our page (`docs/PRISMA-UI.md`) | The skin's colours and font (PRISMA-UI §3.3); the player's SkyUI icon SWFs, converted to SVG | None: without Prisma UI, *Dova Stash needs Prisma UI* (§10.1) |
-| Feedback | Toasts on the Prisma page; `RE::DebugNotification` without Prisma UI. Vanilla UI sound descriptors (`UIMenuOK`, `ITMGenericUp`...) | HUD skin, sound replacers | — |
+| Feedback | Toasts on the Prisma page; `RE::DebugNotification` without Prisma UI. No sounds: moves are silent (§8.2) | HUD skin | — |
 | Floating container icons (off by default) | Empty clips on the vanilla HUD movie: `loadMovie` the player's icon SWF, `gotoAndStop` the label. No art of ours | The player's SkyUI category/item icon SWFs (and packs replacing them) | Off on VR (activate prompt covers it) |
 | Text | `Interface/Translations/DovaStash_<LANG>.txt` (`$DOVA_*` keys) | Game language, translations | English |
 
@@ -2002,7 +2070,7 @@ Verbs without a menu: hold the modifier (`[Input] iQuickModifier`; for Shift, Ct
 and press a verb's key: `iQuickDeposit` 1, `iQuickSortAll` 2, `iQuickRestock` 3, `iQuickOpenMaster` 4,
 `iQuickSell` 5 (scan codes; -1 unbinds one, a modifier of -1 turns them all off). The home card numbers its verbs
 with these keys and lays them out in that order, so a chord does what the card's same number does (a verb bound off the number row shows no number;
-Buy back and Retrieve have none). Keyboard keys and mouse
+Buy back has none). Keyboard keys and mouse
 buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modifier itself, is unbound on load
 (the first verb keeps a shared key; the Settings tab moves a key to the verb it was just pressed for).
 
@@ -2098,7 +2166,7 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 |----|-------------------------------------------------------------------------------------|-------------------|
 | 1  | Default hotkey choice (avoid vanilla and common-mod conflicts)                      | Pick during M1; always rebindable |
 | 2  | VR input gesture (sneak+activate hook) is untested by us                            | Ship as experimental; recruit a VR tester |
-| 3  | `RemoveItem` HUD spam / sounds during large deposits                                | Test in M1; suppress or batch notifications if needed |
+| 3  | `RemoveItem` HUD spam / sounds during large deposits                                | Closed: moves are silent (§8.2, Silent moves). To verify in game: a large Deposit and a mannequin fill make no item sounds |
 | 4  | Interaction with QuickLoot IE / other container-UI mods                             | Our hotkey is independent of activation. Reviewed (§8.6): a loot menu only takes, so there is nothing to learn from it; what it takes is not mistaken for a script handing an item back. To verify in game: take a just-deposited item through QuickLoot, then Deposit again |
 | 5  | Multi-cell homes (Hearthfire homes + cellar, a forge outside)                       | §6.7: optional `cells` list; a cell with its own setup stays its own home and belongs to one home only; other cells reached only when loaded or through persistent references; players add and name areas with the hotkey; each multi-cell home ships as one template (closed). To verify in game: remote `RemoveItem`/activation, exterior persistent refs while their cell is unloaded |
 | 6  | Template trust: templates are data only (no code), but bad IDs could bind wrong refs | Validate that the ref's base form is a `CONT` and lives in the declared cell; reject otherwise |

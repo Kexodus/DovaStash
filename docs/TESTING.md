@@ -485,7 +485,10 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
      `Display: <item> from <player> on <rack> (rack) in <cell>`;
    - watch the racks while it fills (third person helps): no weapon is ever seen falling in front of you,
      lying on the floor or hanging in the air near a rack; each one just appears on its rack, one after the
-     other (plaques: the model appears, nothing moves);
+     other (plaques: the model appears, nothing moves). Nothing ever lands near you, even on a big first
+     Deposit from far away; the log has `Display: <item> for <rack> dropped on its <node>` for each, never
+     `units off its ... after the drop`. Spam the activate key at a rack while it fills: nothing is taken
+     before it is up;
    - the rack's activate prompt is gone: activating the weapon picks it up (no "you need a weapon equipped");
      the weapon stays up (it does not drop into your inventory 2 s later), and the log has
      `<rack>: holds <weapon> (activator disabled, trigger state ...)`.
@@ -535,10 +538,10 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
 9. Settings → Sorting → *Default display fill*: every kind switched off, Deposit: no `Displays in` line, everything
    is stored. The INI has `iFillDisplayKinds = 0`. An INI with only `iFillDisplays = 1` loads as plaques and cases
    (log *iFillDisplays=1 (older INI) -> iFillDisplayKinds=12*); one with only `bFillDisplays = false` loads as none.
-   9c. **A set of kinds.** Displays tab → *Displays to fill*: **Use the default** on, every kind the home has switched on.
-   Switch **Mannequins** off: Use the default turns off, the setup has `"fillDisplays"` without `"mannequin"` (an
+   9c. **A set of kinds.** Displays tab → *Displays to fill* (its checklist): **Use the default** ticked, every kind the home has ticked.
+   Untick **Mannequins**: Use the default unticks, the setup has `"fillDisplays"` without `"mannequin"` (an
    array, or `"UniquesOnly"`/`"All"` when the set has that name), Deposit leaves the mannequins as they are and
-   their card reads *Home auto-fill off for mannequins*. **Use the default** on again removes the key.
+   their card reads *Home auto-fill off for mannequins*. Ticking **Use the default** again removes the key.
 9a. **Uniques only.** Settings → **Uniques only**. In a home with a used empty rack, a used empty mannequin and an
    empty item plaque in use (Whitepeak Tower; or Breezehome with a plaque turned on), carry a sword, an armor set
    and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home> (uniques only): ...`);
@@ -695,7 +698,12 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
 11. Ignored containers and displays: put potions in an ignored barrel and on nothing else; Restock takes none
    (*nothing to restock* if storage has no other potions). Quest items in storage never come.
 12. Multi-cell home (§3.9): from the grounds, Restock takes only from containers reachable there, as Retrieve does.
-13. **Fail if** you ever end up with more than a quota's number because of Restock, an item disappears (check
+13. Restock on leaving (`[Sorting] bRestockOnLeave`, on by default): drop to 5 potions, walk out of the front door.
+    **Expected:** *Dova Stash: restocked 5 items* as the door is taken; outside you carry 10 (log: `Leaving <home>
+    through <door>: Restock on leaving`). Going down to a cellar of a multi-cell home restocks nothing; walking off a
+    home's grounds takes only from its persistent containers and those still loaded. Settings → *Restock on
+    leaving* off: leaving brings nothing. Without a restocking quota nothing happens and nothing is said.
+14. **Fail if** you ever end up with more than a quota's number because of Restock, an item disappears (check
    the `Inventory:` journal), something comes from an ignored container, a display or outside the home, or a
    Deposit right after a Restock moves restocked items back.
 
@@ -1359,7 +1367,7 @@ plan:
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
 | `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, or null = as in Settings; the Displays page's *Fill here*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
-| `exitDoor`, `addArea`, `renameArea`, `removeArea` | homes over several cells |
+| `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
 | `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `choose` (`entry`: its text or start, or `index`; -1 = Esc), `acceptSuggestion`, `declineSuggestion` | by hand |
 | `learnMany` (`to`, `count`: 130 by default) | learned items in bulk (paging tests) |
 | `bindHotkey` (`target`: `keyboard` / `gamepad`; `code`, `cancel` or `clear`), `panelVisible` (`page`), `setCategories` (`ref`, `categories`) | the panel (`bindHotkey` logs `Hotkey capture (test): ...`) |
@@ -1395,7 +1403,7 @@ template, same name, round trip), 3.6a (backup copy, restore, broken copy); 3.6b
 shelf and a weapon on a rack where empty racks exist; 3.7-armorset and 6.2-mb-armorset (the message-box *Armor set...* picker: *[x] Auto*, Iron, *wears*, *picks its
 own set*) in `14_VlindrelHall`; 3.7-hendraheim-soulgems); 3.8b (hooks installed, a storage session at the cooking pot counts the
 stored materials on the menu's thread, a consumption and a craft through the menu's own callback take the
-shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.9 (add,
+shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8c (Restock on leaving through the front door, and off); 3.9 (add,
 rename, Deposit from, remove an area; 3.9.6 takes in an untouched cellar; 3.9.7 in the Lakeview and Heljarchen plans
 enables the second grounds chest first; 3.9-myrwatch-whole in plan 31: the home's template from the tower, the
 gallery joins, Deposit conserved; 3.9-tundra-f in plan 38 and 1.1-gallery in plan 31: a merged template is offered

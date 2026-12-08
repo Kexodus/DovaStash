@@ -432,10 +432,11 @@
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
         {"check": "log", "regex": "Display: Daedric Sword .* on .*\\(rack\\)", "within": 10},
+        {"check": "log", "regex": "Display: Daedric Sword for .* dropped on its \\w*Pivot\\w*", "within": 10},
         {"check": "count", "item": "Skyrim.esm|0x000139B9", "eq": 0},
         {"check": "count", "in": "master", "item": "Skyrim.esm|0x000139B9", "eq": 0},
         {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x000139B9", "eq": 0},
-        {"check": "log", "absent": true, "regex": "did not take|had no 3D"},
+        {"check": "log", "absent": true, "regex": "did not take|had no 3D|units off its .* after the drop"},
         {"check": "noErrors"}
       ]
     },
@@ -492,6 +493,32 @@
         {"do": "keep", "keep": null},
         {"do": "op", "op": "Deposit"},
         {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0}
+      ]
+    },
+    {
+      "id": "3.8c", "title": "Restock on leaving: the front door tops you up to the quota; off, nothing comes",
+      "steps": [
+        {"do": "settings", "set": {"bRestockOnLeave": true}},
+        {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 3},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"do": "keep", "keep": {"quotas": [{"category": "alchemy.potions", "quota": 3, "restock": true}]}},
+        {"do": "exitDoor", "activate": true},
+        {"check": "home", "is": false},
+        {"check": "log", "contains": "Leaving Breezehome through"},
+        {"check": "notify", "contains": "Dova Stash: restocked 3 items"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 3},
+        {"do": "enter"},
+        {"do": "removeitem", "item": "Skyrim.esm|0x0003EADD", "count": 1},
+        {"do": "settings", "set": {"bRestockOnLeave": false}},
+        {"do": "exitDoor", "activate": true},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 2},
+        {"do": "settings", "set": {"bRestockOnLeave": true}},
+        {"do": "enter"},
+        {"do": "keep", "keep": null},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"check": "noErrors"}
       ]
     },
     {

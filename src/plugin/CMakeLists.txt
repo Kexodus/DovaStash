@@ -123,6 +123,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Hooks/ActivatePrompt.cpp
 	Hooks/CraftingHooks.h
 	Hooks/CraftingHooks.cpp
+	Hooks/QuietHooks.h
+	Hooks/QuietHooks.cpp
 	Integrations/QuickLoot.h
 	Integrations/QuickLoot.cpp
 	Diagnostics/Environment.h

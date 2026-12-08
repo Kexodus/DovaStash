@@ -160,8 +160,11 @@ namespace dova::ui
 		if (a_menu.inCase) {
 			ctx["inCase"] = true;
 		}
+		if (a_menu.plaque) {
+			ctx["plaque"] = true;
+		}
 		auto& choices = ctx["choices"] = Json::array();
-		for (const auto& pattern : DisplayCategoryChoices(a_menu.fit)) {
+		for (const auto& pattern : a_menu.fits.empty() ? DisplayCategoryChoices(a_menu.fit) : DisplayCategoryChoices(a_menu.fits)) {
 			choices.push_back({ { "pattern", pattern }, { "label", PatternLabel(pattern) } });
 		}
 		if (mannequin) {

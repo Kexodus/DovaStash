@@ -242,6 +242,9 @@ namespace dova::ui::panel
 				row.caseName = game::DisplayName(lid, core::DisplayKind::Case);
 				row.kindName = KindName(core::DisplayKind::Case);
 			}
+			if (a_found && a_found->plaqueRef) {
+				row.plaqueRef = game::ToFormRef(RE::TESForm::LookupByID(a_found->plaqueRef));
+			}
 			if (a_found) {
 				auto it = _fits.find(a_found->ref);
 				if (it == _fits.end()) {
@@ -426,6 +429,108 @@ namespace dova::ui::panel
 			}
 		}
 
+		// A shield plaque is one display: its slots' rows become one, where its first slot's row was. The slots as they
+		// hang (weapon, shield, weapon); used when one slot is (the others follow it, game::PlaqueBinding); full when every
+		// built slot is; what each holds, in that order.
+		const auto mergePlaque = [&](std::vector<DisplayRow> a_slots) {
+			const auto& keyRef = *a_slots.front().plaqueRef;
+			auto*       keyObject = game::LookupRef(keyRef);
+			const auto  keyId = keyObject ? keyObject->GetFormID() : 0;
+			std::vector<game::FoundDisplay> found;
+			for (const auto& d : _found) {
+				if (keyId && d.plaqueRef == keyId) {
+					found.push_back(d);
+				}
+			}
+			std::vector<core::PlaqueSlot> order;
+			for (const auto& r : a_slots) {
+				auto* object = game::LookupRef(r.ref);
+				order.push_back(core::PlaqueSlot{ object ? object->GetFormID() : 0, {}, r.fit && r.fit->rack ? *r.fit->rack : core::RackType::Any });
+			}
+			DisplayRow out;
+			out.plaque = true;
+			out.ref = keyRef;
+			out.refText = keyRef.ToString();
+			out.kind = core::DisplayKind::Rack;
+			out.kindName = KindName(core::DisplayKind::Rack);
+			out.name = game::PlaqueName(found, layout);
+			const auto keyRow = std::ranges::find(a_slots, keyRef, &DisplayRow::ref);
+			out.fit = keyRow != a_slots.end() ? keyRow->fit : a_slots.front().fit;
+			out.area = a_slots.front().area;
+			out.here = std::ranges::all_of(a_slots, &DisplayRow::here);
+			out.loaded = std::ranges::all_of(a_slots, &DisplayRow::loaded);
+			out.available = std::ranges::any_of(a_slots, &DisplayRow::available);
+			out.listed = std::ranges::any_of(a_slots, &DisplayRow::listed);
+			out.used = std::ranges::any_of(a_slots, &DisplayRow::used);
+			out.ignored = out.listed && !out.used;
+			out.full = out.available && std::ranges::all_of(a_slots, [](const DisplayRow& r) { return !r.available || r.full; });
+			out.empty = std::ranges::all_of(a_slots, &DisplayRow::empty);
+			bool shield = false;
+			std::vector<core::DisplayFit> fits;
+			std::vector<std::string>      holds;
+			for (const auto i : core::PlaqueOrder(order)) {
+				auto& r = a_slots[i];
+				out.slots.push_back(r.ref);
+				shield = shield || order[i].rack == core::RackType::Shield;
+				if (r.fit) {
+					fits.push_back(*r.fit);
+				}
+				// Its category set: every slot's, an unlisted slot taking the plaque's (it follows it).
+				if (r.used) {
+					for (const auto& p : r.categories) {
+						if (std::ranges::none_of(out.categories, [&](const std::string& o) { return core::IEquals(o, p); })) {
+							out.categories.push_back(p);
+						}
+					}
+				}
+				for (auto& m : r.madeFor) {
+					out.madeFor.push_back(std::move(m));
+				}
+				out.only = out.only || r.only;
+				holds.insert(holds.end(), r.holdsNames.begin(), r.holdsNames.end());
+				out.holdsCategories.insert(out.holdsCategories.end(), r.holdsCategories.begin(), r.holdsCategories.end());
+				out.holdsIcons.insert(out.holdsIcons.end(), r.holdsIcons.begin(), r.holdsIcons.end());
+			}
+			for (const auto& p : out.categories) {
+				out.categoriesText += (out.categoriesText.empty() ? "" : ", ") + PatternShortLabel(p);
+			}
+			Append(out.takesText, out.categoriesText.empty() ? std::string(shield ? text::kDispAnyWeaponOrShield : text::kDispAnyWeapon) : out.categoriesText);
+			if (!out.madeFor.empty()) {
+				const auto madeFor = Names(out.madeFor);
+				Append(out.takesText, std::vformat(out.only ? text::kDispOnly : text::kDispPrefers, std::make_format_args(madeFor)));
+			}
+			out.holdsText = !holds.empty() ? Names(holds) : out.full ? std::string(text::kDispFull) : std::string(text::kDispEmpty);
+			out.holdsNames = std::move(holds);
+			for (const auto& p : DisplayCategoryChoices(fits)) {
+				out.choices.push_back(DisplayChoice{ p, PatternLabel(p) });
+			}
+			out.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}", out.name, out.kindName, out.area, out.takesText, out.holdsText, out.refText));
+			for (const auto& r : a_slots) {
+				out.haystack += "\n" + core::ToLower(r.name) + "\n" + r.refText;
+			}
+			logger::trace("Displays page: shield plaque {} of {} slots ({})", out.refText, a_slots.size(), out.used ? "used" : "not used");
+			return out;
+		};
+
+		{
+			std::vector<DisplayRow> rows;
+			std::set<core::FormRef> merged;
+			for (auto& row : snap->rows) {
+				if (!row.plaqueRef) {
+					rows.push_back(std::move(row));
+				} else if (merged.insert(*row.plaqueRef).second) {
+					std::vector<DisplayRow> slotRows;
+					for (auto& other : snap->rows) {
+						if (other.plaqueRef == row.plaqueRef) {
+							slotRows.push_back(other);
+						}
+					}
+					rows.push_back(mergePlaque(std::move(slotRows)));
+				}
+			}
+			snap->rows = std::move(rows);
+		}
+
 		// The display the player looks at: resolved like the hotkey's target (DisplayAt reads scripts, so only when the
 		// crosshair target changes); with nothing in the crosshair, an unnamed mannequin in view.
 		const auto handle = events::CrosshairTarget();
@@ -439,7 +544,8 @@ namespace dova::ui::panel
 			}
 			if (target && target->GetParentCell() == here) {
 				if (const auto found = game::DisplayAt(target)) {
-					_aimed = game::ToFormRef(RE::TESForm::LookupByID<RE::TESObjectREFR>(found->ref));
+					// A shield plaque's slot: the plaque's row (its key).
+					_aimed = game::ToFormRef(RE::TESForm::LookupByID<RE::TESObjectREFR>(found->plaqueRef ? found->plaqueRef : found->ref));
 				}
 			}
 		}
@@ -467,7 +573,11 @@ namespace dova::ui::panel
 				if (!row.caseRef || unlistedCases.insert(*row.caseRef).second) {
 					++info.unlisted;
 				}
-				info.unlistedRefs.push_back(row.ref);
+				if (row.slots.empty()) {
+					info.unlistedRefs.push_back(row.ref);
+				} else {
+					info.unlistedRefs.insert(info.unlistedRefs.end(), row.slots.begin(), row.slots.end());  // a plaque: every slot
+				}
 			}
 			if (row.ignored) {
 				++info.ignored;

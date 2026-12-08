@@ -1324,7 +1324,9 @@ def find_displays(lo: LoadOrder, cell_key, include_deleted=False) -> list[dict]:
         if rack is not None:
             props = rack["props"]
             rtype = 3 if props.get("Patch14COARacks") else props.get("RackType", 1)
-            out.append({**d, "kind": "rack", "rackType": RACK_TYPES.get(rtype, f"unknown ({rtype})"), "script": rack["name"]})
+            pos = rec.get("DATA")
+            out.append({**d, "kind": "rack", "rackType": RACK_TYPES.get(rtype, f"unknown ({rtype})"), "script": rack["name"],
+                        "_slot": (rtype, struct.unpack_from("<3f", pos) if pos and len(pos) >= 12 else None, rec.key[1])})
             continue
         shelf = next((e for e in scripts.values() if base.type == "CONT" and _is_bookshelf_script(e["name"], e["props"])), None)
         if shelf is not None:
@@ -1335,8 +1337,47 @@ def find_displays(lo: LoadOrder, cell_key, include_deleted=False) -> list[dict]:
             if items:
                 out.append({**d, "kind": "case" if base.type == "CONT" else "item", "script": entry["name"], "items": items})
                 break
+    group_plaques(out)
     out.sort(key=lambda r: (r["kind"], r.get("baseEditorId") or "", r["ref"]))
     return out
+
+
+PLAQUE_REACH = 16.0  # core::kPlaqueReach
+
+
+def group_plaques(displays: list[dict]) -> None:
+    """Shield plaques (DESIGN 8.4, the same rule as core::GroupPlaques, keep the two in step): racks of type Shield or
+    NoDaggerOrBow within PLAQUE_REACH of one another are one plaque, keyed by its shield rack (the lowest form id without
+    one; two shield racks on one spot: each side rack goes to the one nearest by form id). Sets "plaque" (the key's ref)
+    on each slot; drops the helper "_slot". A slot inside a display case is not judged here."""
+    slots = [d for d in displays if d.get("_slot") and d["_slot"][0] in (2, 3) and d["_slot"][1] is not None]
+    seen = set()
+    for i, a in enumerate(slots):
+        if i in seen:
+            continue
+        cluster, todo = [i], [i]
+        seen.add(i)
+        while todo:
+            x = slots[todo.pop()]["_slot"][1]
+            for j, b in enumerate(slots):
+                if j not in seen and math.dist(x, b["_slot"][1]) <= PLAQUE_REACH:
+                    seen.add(j)
+                    cluster.append(j)
+                    todo.append(j)
+        if len(cluster) < 2:
+            continue
+        shields = [j for j in cluster if slots[j]["_slot"][0] == 2]
+        if not shields:
+            key = min(cluster, key=lambda j: slots[j]["_slot"][2])
+            for j in cluster:
+                slots[j]["plaque"] = slots[key]["ref"]
+            continue
+        owner = {j: min(shields, key=lambda s: (abs(slots[j]["_slot"][2] - slots[s]["_slot"][2]), slots[s]["_slot"][2])) for j in cluster}
+        for j, s in owner.items():
+            if sum(1 for o in owner.values() if o == s) >= 2:
+                slots[j]["plaque"] = slots[s]["ref"]
+    for d in displays:
+        d.pop("_slot", None)
 
 
 def cmd_ref(lo: LoadOrder, args):

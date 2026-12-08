@@ -46,7 +46,8 @@ namespace dova::home
 
 	// game::CheckContainer for a container of `a_home`, wherever it is: in the player's cell exactly as
 	// before; elsewhere in the home only when it can be reached from here (see the header comment), then
-	// checked against its own cell. `a_reach` (optional) receives where it is.
+	// checked against its own cell. With the player outside the home (a home just left, HomeRegistry::Departed),
+	// every cell of it is such another cell, a single-cell home's too. `a_reach` (optional) receives where it is.
 	[[nodiscard]] game::Verdict CheckHomeContainer(RE::TESObjectREFR* a_ref, const Home& a_home, core::Reach* a_reach = nullptr);
 
 	// The chest that takes what no container takes when an operation runs here (core::SortPlanner::CatchAll with

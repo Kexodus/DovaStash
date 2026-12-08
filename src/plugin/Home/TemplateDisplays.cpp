@@ -50,7 +50,16 @@ namespace dova::home
 				// Whether a rack has a crossbow node needs its trigger's 3D, which may not be loaded yet: not judged here.
 				auto fit = game::FitOf(*found);
 				fit.crossbows = true;
-				const auto unfit = core::UnfitDisplayCategories(categories, b.categories, fit);
+				// A shield plaque's slot: its category set is the plaque's, so only what none of its slots takes is unfit.
+				std::vector<core::DisplayFit> fits{ fit };
+				if (found->kind == core::DisplayKind::Rack) {
+					for (const auto& slot : game::PlaqueSlots(*found)) {
+						auto f = game::FitOf(slot);
+						f.crossbows = true;
+						fits.push_back(f);
+					}
+				}
+				const auto unfit = core::UnfitDisplayCategories(categories, b.categories, fits);
 				for (const auto& p : unfit) {
 					if (log::FirstTime("display-category:" + b.ref.ToString() + ":" + p)) {
 						logger::warn("Displays: {}: {}; ignored{}", game::Describe(ref), core::UnfitCategoryMessage(categories, p, fit),

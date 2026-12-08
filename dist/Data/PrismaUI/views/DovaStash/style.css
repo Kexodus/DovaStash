@@ -1,6 +1,6 @@
 /* Dova Stash on Prisma UI (docs/PRISMA-UI.md §2). Flat: Prisma renders on the CPU, so no blur, shadow, gradient
    or filter. Black, white and grays; colour only for state and category marks (the player's own icons, else dots).
-   Sizes in rem, and the root size follows the screen height (16 px at 900p). The editor's neutral palette and 4 px grid are tuned for in-game
+   Sizes in rem, and the root size follows the screen height (12.8 px at 900p at Size 100 %, SkyUI's own size). The editor's neutral palette and 4 px grid are tuned for in-game
    reading distance: 36 px controls and rows, 24 px card insets, and Jost throughout. */
 
 /* Fixed weights, cut from Jost's variable font (OFL): Ultralight lays a variable font out with wrong advances, so
@@ -30,13 +30,17 @@
 	--font-scale: 1;
 	--r: 0.1875rem;
 	--inset: 1.5rem;
-	--control: 2.25rem;
+	--control: 2.25rem;  /* a list row's height, and every button's (the button set, Controls below) */
+	--pad: 0.75rem;      /* a row's and a button's inline padding */
+	--gap: 0.5rem;       /* between buttons side by side, and between a button's icon and word */
+	--key-pad: 1rem;     /* a keyed button's left padding: its number key's corner */
 	--ease: cubic-bezier(0.22, 1, 0.36, 1);
-	--scale: 1;  /* Settings › Menus › Size ([UI] iMenuScale / 100), set by the page */
+	--scale: 1;  /* Settings › Menus › Size ([UI] iMenuSize / 100), set by the page */
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-html { font-size: calc(max(14px, calc(100vh / 56.25)) * var(--scale)); }
+/* 0.8: Size 100 % is SkyUI's menu size (the old iMenuScale's 80; core/MenuSize.h). */
+html { font-size: calc(max(14px, calc(100vh / 56.25)) * 0.8 * var(--scale)); }
 html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: var(--font-ui); font-size: calc(1.125rem * var(--font-scale)); color: var(--text); line-height: 1.35; font-variant-numeric: tabular-nums; }
 button, input { font: inherit; color: inherit; }
@@ -83,40 +87,55 @@ input::placeholder { color: var(--muted); }
 
 /* ---- Controls --------------------------------------------------------------------------------------------- */
 
+/* The button set (docs/PRISMA-UI.md §2, "Buttons"): a button is a list row. It has a row's height (--control), type
+   and inset (--pad), no frame and no fill; it hovers (--bg2) and takes the focus ring (--accent) exactly as a rail row
+   does, so verbs read as part of the list, never as blocks. Three kinds:
+   - verb (.btn, icon then word): a number key, when it has one, hangs in its top left corner ([data-key]);
+   - verb row (.verb-list > .btn): a card's verbs one under another, full width, the key hanging left of the keyline;
+   - icon (.close-x, .stepper .btn, .category-trigger): the icon alone, square.
+   The primary verb (.primary: the card's first focus) is the same size; only its word is paper-white and medium. One
+   size, no big verbs, no fills, no frames: frames belong to fields (.field, .search, .dropdown-trigger, .keybind
+   .btn), which share the row height. .framed is only Btn's mark for a keyed verb. */
 .btn {
-	display: inline-flex; align-items: center; gap: 0.5rem; height: var(--control); padding: 0 0.75rem;
+	display: inline-flex; align-items: center; gap: var(--gap); height: var(--control); padding: 0 var(--pad);
 	background: transparent; border: 1px solid transparent; border-radius: var(--r); cursor: pointer; white-space: nowrap;
 }
-.btn:hover, .btn:focus { background: var(--bg3); outline: none; }
+.btn:hover, .btn:focus { background: var(--bg2); outline: none; }
 .btn:focus { border-color: var(--accent); }
-.btn.framed { background: var(--bg2); border-color: var(--line); }
-.btn.framed:hover { background: var(--bg3); }
-.btn.framed:focus { background: var(--bg3); border-color: var(--accent); }
-.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.btn.primary:hover { opacity: 0.88; }
-.btn.primary:focus { outline: 1px solid var(--on-accent); outline-offset: -3px; }
-.btn.big { height: 3rem; padding: 0 0.75rem; font-size: calc(1.25rem * var(--font-scale)); }
-.btn.wrap { white-space: normal; height: auto; min-height: var(--control); padding-block: 0.5rem; text-align: left; overflow-wrap: anywhere; }
-.btn.big.wrap { min-height: 3rem; }
+.btn.primary { color: var(--accent); font-weight: 500; }
+.btn.wrap { white-space: normal; height: auto; min-height: var(--control); padding-block: 0.375rem; text-align: left; overflow-wrap: anywhere; }
 .btn.danger { color: var(--err); }
 .btn.nav { margin-left: auto; color: var(--muted); }
 .btn[disabled] { color: var(--dim); cursor: default; background: transparent; border-color: transparent; }
-.btn.framed[disabled] { background: var(--bg2); border-color: var(--line); color: var(--dim); }
 /* A button's number key sits in its top left corner, a quarter smaller than the smallest text (the one size under
-   0.9375rem, by request), a bare digit in the very corner: the verb leads, the key is a subtle hint. Keyed buttons are framed (Btn) and pad their left so the
-   verb clears the key; with a gamepad the keys hide and the pad goes. */
-.btn[data-key], .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { position: relative; padding-left: 1.25rem; }
-.btn.big:not(.wrap)[data-key] { padding-left: 0.75rem; }  /* the verb is centred, clear of the corner */
-.btn .key { position: absolute; top: 0.1875rem; left: 0.3125rem; font: inherit; font-size: calc(0.9375rem * 0.75 * var(--font-scale));
+   0.9375rem, by request), a bare digit in the very corner: the verb leads, the key is a subtle hint. Keyed buttons pad
+   their left (--key-pad) so the verb clears the key; with a gamepad the keys hide and the pad goes. */
+.btn[data-key], .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { position: relative; padding-left: var(--key-pad); }
+.btn .key { position: absolute; top: 0.1875rem; left: 0.25rem; font: inherit; font-size: calc(0.9375rem * 0.75 * var(--font-scale));
 	font-weight: 500; line-height: 1; color: var(--muted); border: 0; padding: 0; }
-.btn.primary .key { color: var(--on-accent-muted); }
-.verbs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.verbs .btn.big { flex: 1; justify-content: center; }
+.verbs { display: flex; flex-wrap: wrap; gap: var(--gap); }
+/* A card's verbs, one under another (the home card): a row each, in key order, the icons on the card's keyline and the
+   keys hanging left of it, as a numbered list's; a count or a price sits at the row's right end, as a list's counts do. */
+.verb-list { display: flex; flex-direction: column; margin-inline: calc(-1 * var(--pad)); }
+.verb-list > .btn[data-key] { margin-left: calc(var(--pad) - var(--key-pad)); }
+.verb-list > .btn > .num:last-child { margin-left: auto; }
+/* Every keyed verb stacked in a card's body lines up so (Setup, Part of, Area), and the hotkey card's foot line hangs
+   its keys the same way. */
+.card-body > .btn[data-key], .setup-template > .btn[data-key], .setup-ways > .btn[data-key] {
+	align-self: stretch; width: auto; margin-left: calc(-1 * var(--key-pad)); margin-right: calc(-1 * var(--pad)); }
+.card-win .card-foot.has-nav > .foot-verbs, .ask > .verbs { margin-left: calc(-1 * var(--key-pad)); }
+.card-body > .setup-template + .btn[data-key] { margin-top: -1rem; }  /* Other ways is the next row of the same list */
+/* A question's answers start on the text's keyline, under the question. */
+.ask-row > .confirm-row > .btn:first-child { margin-left: calc(-1 * var(--pad)); }
+body.pad .ask > .verbs { margin-left: calc(-1 * var(--pad)); }
+body.pad .verb-list > .btn[data-key] { margin-left: 0; }
+body.pad .card-body > .btn[data-key], body.pad .setup-template > .btn[data-key], body.pad .setup-ways > .btn[data-key] { margin-left: calc(-1 * var(--pad)); }
+body.pad .card-win .card-foot.has-nav > .foot-verbs { margin-left: calc(-1 * var(--pad)); }
 
 .seg { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 .seg button { flex: 1; height: var(--control); background: var(--bg2); border: 0; border-right: 1px solid var(--line); cursor: pointer; color: var(--muted); }
 .seg button:last-child { border-right: 0; }
-/* The chosen state: paper text on the hover gray with a 2 px underline, so the one white fill stays the primary verb's. */
+/* The chosen state: paper text on the hover gray with a 2 px underline (never a fill). */
 .seg button.on { background: var(--bg3); color: var(--accent); border-bottom: 2px solid var(--accent); padding-top: 2px; }
 .seg button:hover:not(.on) { background: var(--bg3); color: var(--text); }
 .seg button:focus:not(.on) { color: var(--muted); }
@@ -132,16 +151,18 @@ input::placeholder { color: var(--muted); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .chip {
-	display: inline-flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; padding: 0 0.75rem; font-size: calc(1rem * var(--font-scale));
-	background: var(--bg2); border: 1px solid var(--line); border-radius: 0.875rem; cursor: pointer; overflow-wrap: anywhere;
+	display: inline-flex; align-items: center; gap: 0.375rem; min-height: calc(2rem + 2px); padding: 0 0.75rem; font-size: calc(1rem * var(--font-scale));
+	background: var(--bg2); border: 1px solid var(--line); border-radius: 1rem; cursor: pointer; overflow-wrap: anywhere;
 }
 .chip.static, .chip.removable { cursor: default; }
 .chip.removable { padding-right: 0; }
-.chip > button.x { display: inline-flex; align-items: center; align-self: stretch; padding: 0 0.625rem 0 0.25rem; background: none; border: 0;
-	border-radius: 0 0.875rem 0.875rem 0; color: var(--muted); font: inherit; cursor: pointer; }
+.chip > button.x { display: inline-flex; align-items: center; align-self: stretch; min-width: calc(2rem + 2px); justify-content: center; padding: 0 0.5rem 0 0.25rem; background: none; border: 0;
+	border-radius: 0 1rem 1rem 0; color: var(--muted); font: inherit; cursor: pointer; }
 .chip > button.x:hover, .chip > button.x:focus { color: var(--err); background: var(--bg3); outline: none; }
 body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outline-offset: -3px; }
-.btn.category-trigger { color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
+/* A chip row's add trigger: an icon as tall as a chip and as round as its ends. */
+.btn.category-trigger { width: calc(2rem + 2px); height: calc(2rem + 2px); padding: 0; justify-content: center; border-radius: 1rem; color: var(--muted); }
+.btn.category-trigger:hover, body:not(.mouse) .btn.category-trigger:focus { color: var(--text); }
 .category-control, .retrieve, .setup-template { display: flex; flex-direction: column; gap: 0.5rem; }
 .setup-template > .muted { font-size: calc(1rem * var(--font-scale)); }
 .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; flex: none; }
@@ -154,9 +175,10 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .icon-slot > img { width: 100%; height: 100%; display: block; }
 .chip .icon-slot, .item .mark .icon-slot { width: 1.25rem; height: 1.25rem; }
 .chip .icon-slot { margin-left: -0.25rem; }  /* the art's own margin stands in for the chip's inset */
-.btn.disclosure { justify-content: space-between; width: 100%; text-align: left; background: var(--bg1); border-color: var(--line); }
-.btn.disclosure:hover { background: var(--bg3); }
-.btn.disclosure:focus { background: var(--bg3); border-color: var(--accent); }
+/* A verb that opens below it: a row like the rest, its word on the keyline, a chevron (and any count) at the far end. */
+.btn.disclosure { justify-content: space-between; text-align: left; margin-inline: calc(-1 * var(--pad)); width: calc(100% + 2 * var(--pad)); }
+.verb-list > .retrieve > .btn.disclosure { margin-inline: 0; width: 100%; }
+.verb-list > .retrieve > :not(.btn) { margin-inline: var(--pad); }  /* its list and question keep the keyline */
 .chevron { flex: none; width: 0.375rem; height: 0.375rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(-45deg); }
 [aria-expanded="true"] .chevron { transform: rotate(45deg); }
 .retrieve-option .confirm-row { padding: 0 0.5rem; }
@@ -173,26 +195,35 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .line > .search-box { flex: 1 1 auto; min-width: 0; }
 .search-box > label > .ui-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .search-box input { width: 100%; padding-left: 2.5rem; }
-.search-box input { padding-right: calc(var(--filters, 0) * 2.75rem + 0.5rem); }
+.search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem); }
 .search-box > label:focus-within > .ui-icon { color: var(--text); }
-.search-filters { position: absolute; right: 1px; top: 1px; bottom: 1px; display: flex; }
-.search-filter { width: 2.75rem; display: flex; align-items: center; justify-content: center;
+.search-filters { position: absolute; right: 1px; top: 0; bottom: 0; display: flex; }
+.search-filter { width: var(--control); display: flex; align-items: center; justify-content: center;
 	background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--muted); cursor: pointer; }
 .search-filter:hover, .search-filter[aria-expanded="true"] { background: var(--bg3); color: var(--text); }
 .search-filter:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 .search-filter.on { color: var(--accent); }
 .dropdown-list.filter-list { left: auto; right: 0; min-width: 16rem; }
 .dropdown-list button .num { margin-left: 0.75rem; }
+/* A display row's status ring at its right end (full used, empty unused, struck can't fill); its tooltip names it. */
+.item .row-status { flex: none; display: inline-flex; color: var(--muted); }
+.item .row-status.warn { color: var(--warn); }
 .ui-icon .fill { fill: currentColor; stroke: none; }
 .ui-icon { width: 1.25rem; height: 1.25rem; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 10; }
+/* A verb's icon before its word (Btn `icon`, PRISMA-UI §2 verb icons), in the button's own colour: the stroke matches
+   Jost's stem beside it (about 1.2 px at 900p), so it is a little heavier than a list's icons. */
+.btn.iconed > .ui-icon, .retrieve > .btn.disclosure > .ui-icon, .fill-list > button > .ui-icon { stroke-width: 2; margin-left: -0.125rem; }
+.btn.iconed.wrap > .ui-icon { align-self: flex-start; margin-top: calc(0.7em - 0.625rem); }  /* centred on the first line */
+.btn.iconed.disclosure { justify-content: flex-start; }  /* the word stays by its icon; the chevron keeps the far end */
+.btn.iconed.disclosure > .chevron { margin-left: auto; }
 .dropdown-trigger > .trigger-icon { display: inline-flex; color: var(--muted); }
 .options { max-height: 23rem; overflow-y: auto; overflow-x: hidden; padding: 0.25rem 0; }
 .opt { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: var(--control); padding: 0 0.75rem; background: transparent; border: 0; cursor: pointer; text-align: left; }
 .opt:hover, .opt:focus { background: var(--bg2); outline: none; }
 .opt:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 .opt.child { padding-left: 2.25rem; }  /* the child's box under its parent's name */
-.opt .box { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 2px; flex: none; position: relative; }
-.opt .box.on { background: var(--accent); border-color: var(--accent); }
+.opt .box, .filter-list .box { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 2px; flex: none; position: relative; }
+.opt .box.on, .filter-list .box.on { background: var(--accent); border-color: var(--accent); }
 .opt .box.part::after, .opt .box.some::after { content: ""; position: absolute; left: 3px; right: 3px; top: calc(50% - 1px); height: 2px; background: var(--muted); }
 .opt .name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .opt .count { color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
@@ -204,7 +235,7 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .picker-empty { padding: 0.5rem; }
 .tree-row { display: flex; align-items: stretch; }
 .tree-row > .opt { flex: 1; min-width: 0; padding-left: 0.25rem; }
-.twist { flex: none; width: 2rem; display: flex; align-items: center; justify-content: center; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
+.twist { flex: none; width: var(--control); min-height: var(--control); display: flex; align-items: center; justify-content: center; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
 .twist:hover, .twist:focus { background: var(--bg2); color: var(--text); outline: none; }
 .twist:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; color: var(--muted); }
@@ -339,6 +370,47 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 @keyframes reveal { from { opacity: 0; transform: translateY(-0.25rem); } to { opacity: 1; transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(-0.75rem); } to { opacity: 1; transform: none; } }
 
+/* Every appearance fades in, every disappearance fades out, never over 300 ms (the user's rule, 2026-12-08: "smooth
+   fade in out transitions, around half a second at most"): 150 ms for lists and tips, 180 ms for content in place,
+   280 ms for a window's rise. A list, a tip or a chip fades in; a fold, a picker or a detail pane reveals. */
+.dropdown-list { animation: drop 150ms var(--ease); }
+.hover-tip { animation: fade-in 150ms var(--ease); }
+.hover-tip.leaving { opacity: 0; transition: opacity 120ms ease-in; animation: none; }
+.chips > .chip { animation: fade-in 150ms var(--ease); }
+.set-picker-body, .retrieve, .detail.settings { animation: reveal 180ms var(--ease); }
+.btn.disclosure[aria-expanded="true"] + .line, .btn.disclosure[aria-expanded="true"] + .line + .line { animation: reveal 180ms var(--ease); }
+@keyframes drop { from { opacity: 0; transform: translateY(-0.25rem); } to { opacity: 1; transform: none; } }
+
+/* Exits (app.js "Exit fades"): what closes leaves at once, and a still copy of it fades out where it stood, in a layer
+   of its own over the windows. Its ancestors are copied as display: contents, so every selector still styles it; it
+   takes no clicks or focus, and nothing in it animates but the fade. */
+.ghosts { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.ghost-box { position: fixed; overflow: hidden; pointer-events: none; }
+.ghosts * { animation: none !important; transition: none !important; pointer-events: none !important; }
+.ghosts .ghost-chain { display: contents !important; position: static !important; margin: 0 !important; padding: 0 !important;
+	border: 0 !important; background: none !important; transform: none !important; opacity: 1 !important; overflow: visible !important;
+	width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; }
+.ghosts .ghost { animation: ghost-out 180ms ease-in forwards !important; }
+.ghosts .ghost.manager-main, .ghosts .ghost.card, .ghosts .ghost.detail { animation-duration: 200ms !important; }
+.ghosts .ghost.confirm-row, .ghosts .ghost.ask-row { animation-duration: 150ms !important; }
+.ghosts .ghost.dropdown-list { animation: ghost-lift 120ms ease-in forwards !important; }
+@keyframes ghost-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ghost-lift { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-0.25rem); } }
+
+/* Reduced motion: fades only, shorter. */
+@media (prefers-reduced-motion: reduce) {
+	* { animation-duration: 120ms !important; transition-duration: 100ms !important; }
+	.ghosts .ghost.ghost.ghost { animation-duration: 100ms !important; }
+	@keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes rise-small { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes sink { from { opacity: 1; } to { opacity: 0; } }
+	@keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes toast-in { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes drop { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes ghost-lift { from { opacity: 1; } to { opacity: 0; } }
+	.toast.leaving { transform: none; }
+}
+
 /* ---- Settings, keep rules, steppers ------------------------------------------------------------------------- */
 
 .settings { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -359,7 +431,9 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .stepper .btn { width: var(--control); justify-content: center; padding: 0; font-size: calc(1.25rem * var(--font-scale)); }
 .step-value { min-width: 6rem; text-align: center; }
 .keybind { display: inline-flex; gap: 0.25rem; flex: none; }
-.keybind .btn.framed { min-width: 9rem; justify-content: center; }
+.keybind .btn.framed { min-width: 9rem; justify-content: center; background: var(--bg2); border-color: var(--line); }  /* a key is a value: a field */
+.keybind .btn.framed:hover, .keybind .btn.framed:focus { background: var(--bg3); }
+.keybind .btn.framed:focus { border-color: var(--accent); }
 .keybind .btn.waiting { border-color: var(--warn); color: var(--warn); }
 .keep { display: flex; flex-direction: column; gap: 0.5rem; }
 .keep-list { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -390,27 +464,27 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .diag > .dot { transform: translateY(-0.125rem); }
 .head-note { display: block; font-size: calc(1rem * var(--font-scale)); font-weight: 400; color: var(--muted); }
 .count.plugin { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.opt-foot { width: 100%; justify-content: flex-start; padding: 0 0.75rem; border-top: 1px solid var(--line); border-radius: 0; color: var(--muted); }
+.opt-foot { width: 100%; justify-content: flex-start; padding: 0 var(--pad); border-top: 1px solid var(--line); border-radius: 0; color: var(--muted); }
 
 
 /* ---- Edges: unframed verbs line up with the text around them ------------------------------------------------- */
 
-/* A ghost button keeps its padding for the hover surface, and its label sits on the content edge. */
-.foot-verbs > .btn:first-child:not(.primary):not(.framed),
-.card-body > .btn:not(.primary):not(.framed):not(.disclosure),
-.save-row > .btn:not(.primary):not(.framed),
+/* A button keeps its padding for the hover surface, and its label sits on the content edge; a keyed one hangs its key
+   left of the edge instead (Controls). */
+.foot-verbs > .btn:first-child:not([data-key]),
+.card-body > .btn:not([data-key]):not(.disclosure),
+.save-row > .btn:not([data-key]),
 .save-row > .confirm-row:first-child > .btn:first-child,
-.detail > .btn:not(.primary):not(.framed):not(.disclosure),
-.keep > .btn:not(.primary):not(.framed):not(.disclosure),
-.settings > .btn:not(.primary):not(.framed):not(.disclosure),
-.chips > .btn.category-trigger:first-child,
+.detail > .btn:not([data-key]):not(.disclosure),
+.keep > .btn:not([data-key]):not(.disclosure),
+.settings > .btn:not([data-key]):not(.disclosure),
 .rail-empty > .btn { margin-left: -0.75rem; }
 .btn.nav,
-.line > .btn:last-child:not(.primary):not(.framed),
+.line > .btn:last-child:not([data-key]),
 .line > .confirm-row:last-child > .btn:last-child,
-.list-row > .btn:last-child:not(.primary):not(.framed):not(.sale),
+.list-row > .btn:last-child:not([data-key]):not(.sale),
 .manager-head > .btn:last-child { margin-right: -0.75rem; }
-.card-body > .btn:not(.primary):not(.framed):not(.disclosure),
+.card-body > .btn:not([data-key]):not(.disclosure),
 .detail > .btn:not(.disclosure), .keep > .btn:not(.disclosure), .settings > .btn:not(.disclosure) { align-self: flex-start; }
 
 /* No rule right under another. */
@@ -420,7 +494,7 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .btn.disclosure.setting .chevron, .btn.sale .chevron { margin-left: 0.5rem; }
 
 .quota > .btn:last-child { margin-right: -0.75rem; }
-.card-body > .setup-template ~ .btn:not(.primary):not(.framed) { margin-left: 0; }
+.card-body > .setup-template ~ .btn:not([data-key]) { margin-left: 0; }
 .learned-search { margin-bottom: 0.75rem; max-width: 40rem; }
 /* Learned: the destination and its warning share one column, so a warning never moves a destination. */
 .learned-list > .list-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) max-content; }
@@ -428,9 +502,9 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .held-list { display: flex; flex-direction: column; }
 .held-list > .held { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; border-bottom: 1px solid var(--bg3); overflow-wrap: break-word; }
 .held-list > .held > .grow { min-width: 0; }
-/* A mannequin's worn pieces: the heading line, then one piece per row with its category icon. */
-.wears { display: flex; flex-direction: column; }
-.wears > .line .label { width: auto; }
+/* A mannequin's worn pieces and a display's held items (one or more): the heading line, then one per row with its icon. */
+.wears, .holds { display: flex; flex-direction: column; }
+.wears > .line .label, .holds > .line .label { width: auto; }
 .held-list > .held:last-child { border-bottom: 0; }
 .item .mark { width: 1.875rem; flex: none; display: inline-flex; justify-content: flex-end; gap: 0.1875rem; margin-left: -0.25rem; }
 .item .mark.icons { width: 4.25rem; gap: 0.25rem; align-items: center; }
@@ -479,13 +553,23 @@ body.pad .hover-tip { display: none; }
 .tab .mnemonic { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
 body.pad .btn .key { display: none; }
 body.pad .btn[data-key] { padding-left: 0.75rem; }
-body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-left: 0.375rem; }
+body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-left: var(--pad); }
 
 /* Displays: what applies to the whole home sits in a bar over the rail and the detail. */
 .displays-tab { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.display-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.75rem var(--inset); border-bottom: 1px solid var(--line); flex: none; }
-.display-bar .seg button { flex: none; white-space: nowrap; padding: 0 1rem; }
-.display-bar > .btn:last-child { margin-left: auto; margin-right: -0.75rem; }
+.display-bar { display: flex; align-items: center; padding: 0.5rem var(--inset); border-bottom: 1px solid var(--line); flex: none; }
+/* Displays to fill: one dropdown-like control, the kinds it fills as their icons; its checklist opens under it, over the
+   rail, in the Kind filter's look (a box, the kind's icon, its name), with Use n more and Look again at its foot. */
+.fill-menu { position: relative; flex: none; max-width: 100%; }
+.dropdown-trigger.fill-trigger { width: auto; max-width: 100%; gap: 0.75rem; }
+.fill-trigger > .fill-now { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
+.fill-trigger > .fill-now > .muted + .kind-tile { margin-left: 0.25rem; }
+.fill-trigger > .fill-now > .kind-tile { width: 1.5rem; color: var(--text); }
+.dropdown-list.fill-list { min-width: max(100%, 18rem); }
+.fill-list > .fill-options { display: flex; flex-direction: column; }
+.fill-list .box { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 2px; flex: none; position: relative; }
+.fill-list .box.on { background: var(--accent); border-color: var(--accent); }
+.fill-list .list-rule { height: 1px; margin: 0.25rem -0.25rem; background: var(--line); flex: none; }
 
 /* Settings: a rail of sections beside the one scroll. */
 .rail.sections { width: 13rem; }
@@ -494,7 +578,7 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 
 /* The best template's button carries its credit. */
 .btn.credited { align-items: flex-start; }
-.btn.primary .sub-line { color: var(--on-accent-muted); font-size: calc(1rem * var(--font-scale)); }
+.btn.primary .sub-line { color: var(--muted); font-weight: 400; font-size: calc(1rem * var(--font-scale)); }
 .rail-empty { padding: 0 var(--inset); }
 .rail-empty .empty { padding: 1rem 0 0.5rem; }
 
@@ -502,18 +586,16 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 
 .detail .title { font-size: calc(1.75rem * var(--font-scale)); }
 .list-row > .status { padding-inline: 0.75rem; }
-.sell-block > .btn.framed { align-self: flex-start; }
-.card-body > .sell-block > .btn.framed { align-self: stretch; }  /* on a card, Sell shares Retrieve's keyline */
+.sell-block > .btn { align-self: flex-start; margin-left: calc(-1 * var(--pad)); }
 .btn.disclosure .chevron { margin-left: 0.5rem; }
-.sell-block > .btn.framed + .note { margin-top: 0.25rem; }
+.sell-block > .btn + .note { margin-top: 0.25rem; }
 /* A mouse click leaves no ring: the white border is the keyboard's and the gamepad's. */
 body.mouse .btn:focus, body.mouse .chip:focus, body.mouse .item:focus, body.mouse .opt:focus { outline: none; border-color: transparent; }
 body.mouse .tab:focus { outline: none; }
-body.mouse .btn:focus:not(:hover):not(.framed):not(.primary):not(.disclosure), body.mouse .item:focus:not(:hover):not(.on), body.mouse .opt:focus:not(:hover),
+body.mouse .btn:focus:not(:hover):not(.disclosure), body.mouse .item:focus:not(:hover):not(.on), body.mouse .opt:focus:not(:hover),
 	body.mouse .tab:focus:not(:hover) { background: transparent; }
-body.mouse .btn.framed:focus, body.mouse button.chip:focus, body.mouse .btn.disclosure:not(.setting):focus { border-color: var(--line); }
+body.mouse button.chip:focus, body.mouse .keybind .btn.framed:focus { border-color: var(--line); }
 body.mouse .btn.disclosure.setting:focus:not(:hover) { background: transparent; }
-body.mouse .btn.primary:focus { border-color: var(--accent); outline: none; }
 body.mouse .seg button:focus { outline: none; }
 body.mouse .list-row.btn:focus { border-bottom-color: var(--bg3); }  /* a list row keeps its divider under a mouse focus */
 .upkeep { display: flex; flex-direction: column; gap: 0.25rem; animation: reveal 180ms var(--ease); }
@@ -540,10 +622,6 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .title-row > .btn.head-action + .btn.close-x { margin-left: 0.25rem; }
 .manager .card .close-x { display: none; }
 .change-list > .list-row { justify-content: flex-start; text-align: left; padding-left: 0; padding-right: 0; }
-.display-options { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; width: 100%; }
-.display-bar > .btn.disclosure.setting { flex: 1 1 100%; margin-left: 0; margin-right: 0; }
-.display-options .seg button { flex: none; white-space: nowrap; padding: 0 1rem; }
-.display-options > .btn:not(.framed) { margin-left: -0.75rem; }
 .ask-row > .confirm-row { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .ask-row > .grow + .confirm-row { flex-basis: 100%; }
 .confirm-row .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
@@ -554,7 +632,7 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .category-control .options { max-height: 23rem; }
 .settings > .line.setting, .settings > .btn.disclosure.setting, .settings > .filters, .settings > .list, .save-template { max-width: 40rem; }
 .keep .quota-list { max-width: 32rem; }
-.quota-list > .btn.category-trigger, .keep .chips > .btn.category-trigger:first-child { margin-left: -0.75rem; align-self: flex-start; }  /* a trigger that starts its line sits on the chips' edge */
+.quota-list > .btn.category-trigger { align-self: flex-start; }
 .fold-title { display: flex; align-items: center; min-height: var(--control); color: var(--text); }
 .btn.inline-more + .sub-line { display: block; margin-top: 0.25rem; }
 .line.setting > .seg { flex: 0 1 26rem; min-width: 0; }
@@ -587,19 +665,15 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .detail.solo .keep-list > .line, .detail.solo .quota, .detail.solo .retrieve > .btn, .detail.solo .keep > .line > .grow > .btn { flex: none; }
 .retrieve-ask { min-height: var(--control); }
 .line.setting > .grow { flex: 1 0 8rem; min-width: min-content; }
-.home-verbs > .btn.big { flex: 1 1 7rem; }
-.keep-list > .btn:not(.primary):not(.framed) { margin-left: -0.75rem; align-self: flex-start; }
-.btn.danger.framed:hover, .btn.danger.framed:focus { background: var(--bg2); }
-.btn.danger.framed:hover { border-color: var(--muted); }
+.keep-list > .btn:not([data-key]) { margin-left: -0.75rem; align-self: flex-start; }
 .card-foot > .btn.nav { margin-right: 0.25rem; }
-.display-bar > .btn.disclosure.setting { margin-inline: -0.75rem; flex: 0 0 calc(100% + 1.5rem); }
 .fold-title > .scope { margin-left: 0.3em; }
 .tree-row > .opt.fold-opt { padding-left: 0; }
 .opt.fold-opt > .twist { margin-right: -0.25rem; background: transparent; outline: none; }
 .chip.split { padding: 0; gap: 0; cursor: default; overflow: hidden; }
-.chip.split > button { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 1.75rem; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.chip.split > button { display: inline-flex; align-items: center; gap: 0.375rem; min-height: calc(2rem + 2px); align-self: stretch; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .chip.split > .chip-open { padding: 0 0.5rem 0 0.75rem; }
-.chip.split > .chip-open { border-radius: 0.875rem 0 0 0.875rem; }
+.chip.split > .chip-open { border-radius: 1rem 0 0 1rem; }
 .chip.split > .chip-open:hover, .chip.split > .chip-open:focus { background: var(--bg3); }
 body.mouse .chip.split > .chip-open:focus { outline: none; }
 .quota-fold + .quota-fold { margin-top: 0.25rem; }
@@ -610,7 +684,7 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .seg[aria-label="Dressing mode"] button:nth-child(2) { flex-grow: 1.5; }
 .seg[aria-label="Dressing mode"] button.on { padding-top: calc(0.25rem + 2px); }
 .rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
-.rail .search-box input { padding-right: calc(var(--filters, 0) * 2.75rem + 0.5rem - 1px); }
+.rail .search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem - 1px); }
 .change-list > .list-row { flex-wrap: wrap; }
 .name-why { margin: -0.25rem 0 0 6rem; }
 .line > .seg[aria-label="fillDisplays"] > button:nth-child(2) { flex-grow: 1.5; }
@@ -630,14 +704,14 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 body.mouse .twist:focus { outline: none; }
 .ask-row > .confirm-row, .picker .confirm-row { animation: none; }
 .choice-row > .twist { order: 2; }
-.display-bar > .line.fill-head { flex: 1 1 100%; }
-.card-foot.has-nav { flex-wrap: nowrap; }
-.card-foot.has-nav > .foot-verbs { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* The hotkey card's verbs keep one line; Manage home drops under them when they need the room. */
+.card-foot.has-nav { flex-wrap: wrap; }
+.card-foot.has-nav > .foot-verbs { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .card-foot.has-nav > .btn.nav { flex: none; }
 .choice-row > .opt { padding-left: 0.75rem; }
 .tree-row > .opt.only { padding-left: 1.5rem; }
 .item.match { height: auto; min-height: var(--control); padding-block: 0.375rem; flex-wrap: wrap; row-gap: 0.125rem; }
-.item.match .name { flex: 1 1 calc(100% - 2.25rem); }
+.item.match .name { flex: 1 1 0; }
 .item.match .sub { order: 3; flex: 1 0 100%; max-width: none; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .picker + .btn.disclosure.setting { margin-top: 0.5rem; }
 .card-foot.nav-only { border-top: 0; padding-top: 0; }
@@ -658,21 +732,27 @@ body.mouse .twist:focus { outline: none; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist .chevron { display: none; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist::after { content: "\2192"; font-size: calc(0.9375rem * var(--font-scale)); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r); padding: 0 0.25rem; line-height: 1.25; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="true"]::after { content: "\2190"; }
-.card-win .card-foot.has-nav > .foot-verbs > .btn { padding-inline: 0.375rem; }
 .card-win .card-foot.has-nav > .btn.nav { font-size: inherit; }
 .setup-ways { display: flex; flex-direction: column; gap: 0.25rem; }
 .setup-ways > .btn { width: 100%; justify-content: flex-start; text-align: left; min-height: var(--control); }
-.chip > button.x { min-inline-size: 1.75rem; min-block-size: 1.75rem; justify-content: center; padding-inline: 0 0.125rem; }
+.chip > button.x { min-inline-size: calc(2rem + 2px); min-block-size: calc(2rem + 2px); justify-content: center; padding-inline: 0 0.125rem; }
 .chips-none { color: var(--text); }
 .home-detail > .fold, .home-detail > .home-head, .home-detail > .reason { max-width: 40rem; }
 .detail > .list { max-width: 40rem; }  /* the Learned list ends on the detail's keyline, Forget beside its name */
 .tree-row > .opt.only.in-tree { padding-left: 0.25rem; }
 .tree-row.bare > .opt { padding-left: 0.75rem; }
-body.mouse .btn.framed:focus:not(:hover) { background: var(--bg2); }
-.display-bar > .line.fill-head, .display-bar > .display-options { max-width: 40rem; }
 .seg[aria-label="Container role"] button:nth-child(3) { flex-grow: 1.35; }
 .opt.via .chevron { flex: none; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover):not(:focus) { background: transparent; border-color: transparent; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:hover:not(:focus) { border-color: transparent; }
 body.mouse .retrieve > .btn.disclosure[aria-expanded="true"] { border-color: transparent; }
 body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { background: transparent; }
+
+/* ---- A question inside the menu that asked (Question, docs/PRISMA-UI.md §4.4) -------------------------------- */
+/* The card keeps its head and the manager its head; what asked is hidden, not closed, until the answer. */
+.card.asking > .card-body:not(.ask-body), .card.asking > .card-foot { display: none; }
+.manager.asking > .manager-main:not(.ask-main) { display: none; }
+.question > .grow { display: flex; flex-direction: column; gap: 0.25rem; }
+.question .question-line { color: var(--text); font-size: calc(1.125rem * var(--font-scale)); overflow-wrap: break-word; }
+.question .sub-line { white-space: pre-line; }
+.question > .grow + .confirm-row { margin-top: 0.25rem; }

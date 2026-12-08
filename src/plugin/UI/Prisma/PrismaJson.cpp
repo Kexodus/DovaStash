@@ -313,6 +313,18 @@ namespace dova::ui::prisma
 				r["caseRef"] = row.caseRef->ToString();
 				r["caseName"] = row.caseName;
 			}
+			if (row.plaque) {
+				// A shield plaque: one display (its key slot's ref), its slots as they hang, its own picker.
+				r["plaque"] = true;
+				auto& slots = r["slots"] = json::array();
+				for (const auto& slot : row.slots) {
+					slots.push_back(slot.ToString());
+				}
+				auto& choices = r["choices"] = json::array();
+				for (const auto& choice : row.choices) {
+					choices.push_back({ { "pattern", choice.pattern }, { "label", choice.label } });
+				}
+			}
 			if (row.mannequin) {
 				r["mannequin"] = true;
 				if (row.set) {
@@ -496,6 +508,7 @@ namespace dova::ui::prisma
 			f("sorting", "learnUndoSeconds", v.sorting.learnUndoSeconds);
 			f("sorting", "fillDisplays", v.sorting.fillDisplays);
 			f("sorting", "restockAfterDeposit", v.sorting.restockAfterDeposit);
+			f("sorting", "restockOnLeave", v.sorting.restockOnLeave);
 			f("sorting", "craftingSupply", v.sorting.craftingSupply);
 			f("sorting", "craftingSupplyGear", v.sorting.craftingSupplyGear);
 			f("selling", "pricePercent", v.selling.pricePercent);

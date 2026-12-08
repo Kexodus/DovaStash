@@ -10,6 +10,7 @@
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
 #include "Hooks/ActivatePrompt.h"
+#include "Hooks/QuietHooks.h"
 #include "Icons/IconService.h"
 #include "Input/InputHandler.h"
 #include "Integrations/QuickLoot.h"
@@ -66,6 +67,7 @@ namespace
 			dova::sort::crafting::ResolveMode("game data loaded");  // after InitFormUtil: reads the loaded plugins
 			dova::input::RegisterInputSink();
 			dova::hooks::InstallActivatePrompt();
+			dova::hooks::quiet::Install();  // Dova Stash's moves make no sound (DESIGN §8.2)
 			dova::ui::overlay::Install();
 			dova::diagnostics::LogEnvironment();
 			dova::autotest::OnDataLoaded();  // a test run only (AutoTest/AutoTest.h); else nothing

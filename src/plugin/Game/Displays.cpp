@@ -469,6 +469,7 @@ namespace dova::game
 		if (auto d = InspectDisplay(a_ref)) {
 			if (d->kind == core::DisplayKind::Rack) {
 				d->caseRef = CaseOf(*d);
+				d->plaqueRef = PlaqueOf(*d);
 			}
 			return d;
 		}
@@ -616,6 +617,7 @@ namespace dova::game
 				}
 				d.trigger = trigger->GetFormID();
 				d.caseRef = CaseOf(d);
+				d.plaqueRef = PlaqueOf(d);
 				return d;
 			}
 		case core::DisplayKind::Mannequin:
@@ -769,6 +771,35 @@ namespace dova::game
 		}
 	}
 
+	namespace
+	{
+		// Sets `plaqueRef` on the racks of `a_found` that are a shield plaque's slots (core::GroupPlaques); slots inside a
+		// display case are left out.
+		void GroupPlaquesIn(std::vector<FoundDisplay>& a_found)
+		{
+			std::vector<core::PlaqueSlot> slots;
+			std::vector<std::size_t>      index;
+			for (std::size_t i = 0; i < a_found.size(); ++i) {
+				auto& d = a_found[i];
+				d.plaqueRef = 0;
+				auto* ref = d.kind == core::DisplayKind::Rack && d.caseRef == 0 && core::IsPlaqueRack(d.rack) ? RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref) : nullptr;
+				if (!ref) {
+					continue;
+				}
+				const auto at = ref->GetPosition();
+				slots.push_back(core::PlaqueSlot{ d.ref, { at.x, at.y, at.z }, d.rack });
+				index.push_back(i);
+			}
+			const auto keys = core::GroupPlaques(slots);
+			for (std::size_t k = 0; k < keys.size(); ++k) {
+				a_found[index[k]].plaqueRef = keys[k];
+				if (keys[k] != 0 && keys[k] != slots[k].id) {
+					logger::trace("Display: {} is a slot of the shield plaque {}", Describe(RE::TESForm::LookupByID(slots[k].id)), Describe(RE::TESForm::LookupByID(keys[k])));
+				}
+			}
+		}
+	}
+
 	bool IsDisplayCaseLid(RE::TESObjectREFR* a_ref)
 	{
 		return IsDoorRef(a_ref) && NamedLikeCase(a_ref->GetBaseObject());
@@ -803,7 +834,97 @@ namespace dova::game
 		for (auto& d : out) {
 			d.caseRef = LidOf(d, doors);
 		}
+		GroupPlaquesIn(out);
 		std::ranges::sort(out, {}, &FoundDisplay::ref);
+		return out;
+	}
+
+	RE::FormID PlaqueOf(const FoundDisplay& a_rack)
+	{
+		const auto slots = PlaqueSlots(a_rack);
+		return slots.empty() ? 0 : slots.front().plaqueRef;
+	}
+
+	std::vector<FoundDisplay> PlaqueSlots(const FoundDisplay& a_rack)
+	{
+		std::vector<FoundDisplay> out;
+		auto*                     slot = a_rack.kind == core::DisplayKind::Rack && a_rack.caseRef == 0 && core::IsPlaqueRack(a_rack.rack) ?
+		                                     RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.ref) :
+		                                     nullptr;
+		auto*                     cell = slot ? slot->GetParentCell() : nullptr;
+		if (!cell) {
+			return out;
+		}
+		// Only the racks nearby it are inspected (their scripts): a plaque's slots chain within kPlaqueReach of each other.
+		const auto at = slot->GetPosition();
+		std::vector<FoundDisplay> nearby{ a_rack };
+		cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+			if (a_ref && a_ref != slot && !a_ref->IsDeleted() && a_ref->GetPosition().GetDistance(at) <= 3.0f * core::kPlaqueReach) {
+				const auto* base = a_ref->GetBaseObject();
+				if (base && base->Is(RE::FormType::Activator)) {
+					if (auto d = InspectDisplay(a_ref); d && d->kind == core::DisplayKind::Rack && core::IsPlaqueRack(d->rack)) {
+						nearby.push_back(std::move(*d));
+					}
+				}
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		if (nearby.size() < 2) {
+			return out;
+		}
+		GroupPlaquesIn(nearby);
+		const auto key = nearby.front().plaqueRef;
+		if (key == 0) {
+			return out;
+		}
+		std::erase_if(nearby, [&](const FoundDisplay& d) { return d.plaqueRef != key; });
+		std::vector<core::PlaqueSlot> slots;
+		for (const auto& d : nearby) {
+			slots.push_back(core::PlaqueSlot{ d.ref, {}, d.rack });
+		}
+		for (const auto i : core::PlaqueOrder(slots)) {
+			out.push_back(nearby[i]);
+		}
+		return out;
+	}
+
+	std::vector<FoundDisplay> PlaqueSlotsAt(RE::TESObjectREFR* a_ref)
+	{
+		const auto found = a_ref ? DisplayAt(a_ref) : std::nullopt;
+		return found && found->plaqueRef ? PlaqueSlots(*found) : std::vector<FoundDisplay>{};
+	}
+
+	std::string PlaqueName(std::span<const FoundDisplay> a_slots, const core::Layout* a_layout)
+	{
+		std::vector<std::string> labels;
+		std::vector<std::string> names;
+		// The shield rack's label first: it names the plaque when the labels differ.
+		std::vector<const FoundDisplay*> order;
+		for (const auto& d : a_slots) {
+			order.insert(d.rack == core::RackType::Shield ? order.begin() : order.end(), &d);
+		}
+		for (const auto* d : order) {
+			auto*      ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(d->ref);
+			const auto formRef = ToFormRef(ref);
+			const auto* binding = a_layout && formRef ? a_layout->FindDisplay(*formRef) : nullptr;
+			labels.push_back(binding ? binding->label : std::string{});
+			if (const char* name = ref ? ref->GetDisplayFullName() : nullptr; name && *name) {
+				names.emplace_back(name);
+			}
+		}
+		return core::PlaqueName(labels, names);
+	}
+
+	const core::DisplayBinding* PlaqueBinding(std::span<const FoundDisplay> a_slots, const core::Layout& a_layout)
+	{
+		const core::DisplayBinding* out = nullptr;
+		for (const auto& d : a_slots) {
+			const auto  ref = ToFormRef(RE::TESForm::LookupByID(d.ref));
+			const auto* binding = ref ? a_layout.FindDisplay(*ref) : nullptr;
+			if (binding && !binding->ignored && (!out || d.rack == core::RackType::Shield)) {
+				out = binding;
+			}
+		}
 		return out;
 	}
 
@@ -1459,21 +1580,56 @@ namespace dova::game
 			}
 		}
 
-		// Hides the weapon the moment its 3D loads (also when it loads again before it is up), so it is
-		// never seen falling in front of the player or hanging in the air before it is moved onto the rack.
+		// Keyframed, as the rack's script makes the weapon before it moves it: dropped on the rack's node, it must
+		// neither fall nor be pushed off by the rack's collision. Nothing without 3D (it is keyframed once it loads).
+		void Hold(RE::FormID a_id)
+		{
+			auto* ref = a_id != 0 ? RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id) : nullptr;
+			if (ref && ref->Is3DLoaded()) {
+				ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+			}
+		}
+
+		// Hides the weapon the moment its 3D loads (also when it loads again before it is up), so it is never
+		// seen before it is up, and keyframes it right after (in a task: the event may come mid-load).
 		class LoadedSink final : public RE::BSTEventSink<RE::TESObjectLoadedEvent>
 		{
 		public:
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESObjectLoadedEvent* a_event, RE::BSTEventSource<RE::TESObjectLoadedEvent>*) override
 			{
 				if (a_event && a_event->loaded && a_event->formID != 0 && a_event->formID == g_hidden.load()) {
-					Cull(a_event->formID, true);
+					const auto id = a_event->formID;
+					Cull(id, true);
+					SKSE::GetTaskInterface()->AddTask([id]() {
+						if (g_hidden.load() == id) {
+							Hold(id);
+						}
+					});
 				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
 		};
 
 		LoadedSink g_loadedSink;
+
+		// The weapon on its way can't be taken: activating the reference HideDropped holds does nothing
+		// (TESBoundObject::Activate, vfunc 0x37, is what picks a weapon or a shield up). Only while it is held, so
+		// nothing about it is saved (a game saved meanwhile has a plain item there).
+		template <class T>
+		struct GuardActivate
+		{
+			static bool Thunk(T* a_this, RE::TESObjectREFR* a_target, RE::TESObjectREFR* a_activator, std::uint8_t a_arg3, RE::TESBoundObject* a_object,
+				std::int32_t a_count)
+			{
+				const auto held = g_hidden.load();
+				if (held != 0 && a_target && a_target->GetFormID() == held) {
+					return false;
+				}
+				return _original(a_this, a_target, a_activator, a_arg3, a_object, a_count);
+			}
+
+			static inline REL::Relocation<decltype(Thunk)> _original;
+		};
 	}
 
 	void HideDropped(RE::TESObjectREFR* a_item)
@@ -1489,6 +1645,15 @@ namespace dova::game
 			return true;
 		}();
 		(void)registered;
+		static const bool guarded = [] {
+			REL::Relocation<std::uintptr_t> weap{ RE::VTABLE_TESObjectWEAP[0] };
+			GuardActivate<RE::TESObjectWEAP>::_original = weap.write_vfunc(0x37, GuardActivate<RE::TESObjectWEAP>::Thunk);
+			REL::Relocation<std::uintptr_t> armo{ RE::VTABLE_TESObjectARMO[0] };
+			GuardActivate<RE::TESObjectARMO>::_original = armo.write_vfunc(0x37, GuardActivate<RE::TESObjectARMO>::Thunk);
+			logger::debug("Displays: TESObjectWEAP and TESObjectARMO Activate hooked (a weapon going up a rack can't be taken on the way)");
+			return true;
+		}();
+		(void)guarded;
 		if (!a_item) {
 			return;
 		}
@@ -1498,6 +1663,7 @@ namespace dova::game
 			Cull(previous, false);
 		}
 		Cull(id, true);
+		Hold(id);
 	}
 
 	void ShowDropped()

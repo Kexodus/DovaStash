@@ -53,6 +53,13 @@ namespace dova::ui::panel
 		// fills as a rack, under the Display cases switch. `name` is the case's (unless labelled) and `kindName` "Display case".
 		std::optional<core::FormRef>     caseRef;
 		std::string                      caseName;
+		// A shield plaque (game::FoundDisplay::plaqueRef): its slots' rows are merged into one, keyed by its key slot
+		// (`ref`), listing every slot (`slots`, as they hang) and what each holds; its picker (`choices`) offers what one
+		// of them takes. Actions on `ref` apply to every slot (Controller).
+		bool                             plaque{ false };
+		std::optional<core::FormRef>     plaqueRef;  // a slot's row before the merge
+		std::vector<core::FormRef>       slots;
+		std::vector<DisplayChoice>       choices;
 		std::string                      area;  // multi-cell homes: its area ("" otherwise, or unknown)
 		bool                             here{ false };    // in the player's cell: Fill now works
 		bool                             loaded{ false };  // found in a loaded cell of the home

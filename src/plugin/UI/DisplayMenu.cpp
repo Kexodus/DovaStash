@@ -8,4 +8,9 @@ namespace dova::ui
 	{
 		return core::DisplayCategoryChoices(home::Store::Get().Categories(), a_fit);
 	}
+
+	std::vector<std::string> DisplayCategoryChoices(std::span<const core::DisplayFit> a_fits)
+	{
+		return core::DisplayCategoryChoices(home::Store::Get().Categories(), a_fits);
+	}
 }
