@@ -129,6 +129,7 @@ namespace dova::integrations::quickloot
 			std::vector<core::IconRef> icons;     // what the row should show
 			std::size_t                extra{ 0 };  // categories beyond kMaxIcons ("+N")
 			std::vector<std::string>   loaded;    // SWF loaded into each slot
+			std::vector<std::string>   badgeLoaded;  // SWF loaded into each slot's badge clip ("b<i>", IconRef::HasBadge)
 			std::uint64_t              serial{ 0 };
 		};
 		RowState g_row;
@@ -162,6 +163,34 @@ namespace dova::integrations::quickloot
 			return loaded.IsNumber() && total.IsNumber() && total.GetNumber() > 0.0 && loaded.GetNumber() >= total.GetNumber();
 		}
 
+		// UI thread: a badge (the sell chest's gold, DESIGN §10.3) at `a_size`, its bottom-right corner on (`a_right`,
+		// `a_bottom`): the icon cell's corner, as the overlay draws it.
+		void PlaceBadge(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const core::IconRef& a_badge, double a_right, double a_bottom, double a_size)
+		{
+			a_clip.GotoAndStop(a_badge.label.c_str());
+			if (a_badge.color) {
+				RE::GFxValue color;
+				a_movie->CreateObject(&color, "Color", &a_clip, 1);
+				const RE::GFxValue rgb(static_cast<double>(*a_badge.color));
+				color.Invoke("setRGB", nullptr, &rgb, 1);
+			}
+			RE::GFxValue::DisplayInfo reset;
+			reset.SetScale(100.0, 100.0);
+			a_clip.SetDisplayInfo(reset);
+			const double w = NumberMember(a_clip, "_width"), h = NumberMember(a_clip, "_height");
+			if (w <= 0.0 || h <= 0.0) {
+				logger::warn("QuickLoot icons: badge label '{}' in {} has no size", a_badge.label, a_badge.source);
+				SetVisible(a_clip, false);
+				return;
+			}
+			const double scale = 100.0 * a_size / std::max(w, h);
+			RE::GFxValue::DisplayInfo info;
+			info.SetScale(scale, scale);
+			info.SetPosition(a_right - w * scale / 100.0, a_bottom - h * scale / 100.0);
+			info.SetVisible(true);
+			a_clip.SetDisplayInfo(info);
+		}
+
 		// UI thread: lays the row out once every icon SWF has loaded (retries while loading).
 		void LayoutRow(std::uint64_t a_serial, int a_tries)
 		{
@@ -185,6 +214,8 @@ namespace dova::integrations::quickloot
 			const double gap = size * 0.3;
 
 			std::vector<RE::GFxValue> slots(g_row.icons.size());
+			std::vector<RE::GFxValue> badges(g_row.icons.size());
+			std::vector<bool>         badged(g_row.icons.size(), false);
 			for (std::size_t i = 0; i < g_row.icons.size(); ++i) {
 				RE::GFxValue slot;
 				if (!holder.GetMember(std::format("i{}", i).c_str(), &slot) || !slot.IsDisplayObject()) {
@@ -199,6 +230,19 @@ namespace dova::integrations::quickloot
 					return;
 				}
 				slots[i] = slot;
+				if (g_row.icons[i].HasBadge() && holder.GetMember(std::format("b{}", i).c_str(), &badges[i]) && badges[i].IsDisplayObject()) {
+					if (!Loaded(badges[i])) {
+						if (a_tries > 0) {
+							LaterUI(std::chrono::milliseconds(30), [a_serial, a_tries]() { LayoutRow(a_serial, a_tries - 1); });
+							return;
+						}
+						// A badge that never loads is left off; the icon shows without it.
+						logger::warn("QuickLoot icons: badge {} did not load", g_row.icons[i].badgeSource);
+						SetVisible(badges[i], false);
+					} else {
+						badged[i] = true;
+					}
+				}
 			}
 
 			// Right edge of the info bar (its renderers are right-aligned to its width), then right to left.
@@ -240,6 +284,9 @@ namespace dova::integrations::quickloot
 				if (w <= 0.0 || h <= 0.0) {
 					logger::warn("QuickLoot icons: label '{}' in {} has no size", ref.label, ref.source);
 					SetVisible(slot, false);
+					if (badged[n]) {
+						SetVisible(badges[n], false);
+					}
 					continue;
 				}
 				const double scale = 100.0 * size / std::max(w, h);
@@ -248,6 +295,9 @@ namespace dova::integrations::quickloot
 				info.SetPosition(right - size, midY - size / 2.0);
 				info.SetVisible(true);
 				slot.SetDisplayInfo(info);
+				if (badged[n]) {
+					PlaceBadge(movie.get(), badges[n], ref.Badge(), right, midY + size / 2.0, size / 2.0);
+				}
 				right -= size + gap;
 			}
 			SetVisible(holder, true);
@@ -275,6 +325,7 @@ namespace dova::integrations::quickloot
 					return;
 				}
 				g_row.loaded.clear();
+				g_row.badgeLoaded.clear();
 				// "+N" label, styled like QuickLoot's own weight readout (whatever the skin made it).
 				RE::GFxValue args[6]{ RE::GFxValue("more"), RE::GFxValue(100.0), RE::GFxValue(0.0), RE::GFxValue(0.0), RE::GFxValue(60.0), RE::GFxValue(30.0) };
 				holder.Invoke("createTextField", nullptr, args, 6);
@@ -314,6 +365,26 @@ namespace dova::integrations::quickloot
 					const RE::GFxValue path(g_row.icons[i].source.c_str());
 					slot.Invoke("loadMovie", nullptr, &path, 1);
 					g_row.loaded[i] = g_row.icons[i].source;
+				}
+			}
+			// Badges: one clip per badged icon, above every icon (depth 100 + i), loaded with the badge's SWF; LayoutRow
+			// places and shows it.
+			g_row.badgeLoaded.resize(std::max(g_row.badgeLoaded.size(), g_row.icons.size()));
+			for (std::size_t i = 0; i < g_row.badgeLoaded.size(); ++i) {
+				const auto   name = std::format("b{}", i);
+				const bool   badge = i < g_row.icons.size() && g_row.icons[i].HasBadge() && !g_row.icons[i].badgeSource.empty();
+				RE::GFxValue clip;
+				if (!holder.GetMember(name.c_str(), &clip) || !clip.IsDisplayObject()) {
+					if (!badge || !holder.CreateEmptyMovieClip(&clip, name.c_str(), static_cast<std::int32_t>(100 + i))) {
+						continue;
+					}
+					g_row.badgeLoaded[i].clear();
+				}
+				SetVisible(clip, false);
+				if (badge && g_row.badgeLoaded[i] != g_row.icons[i].badgeSource) {
+					const RE::GFxValue path(g_row.icons[i].badgeSource.c_str());
+					clip.Invoke("loadMovie", nullptr, &path, 1);
+					g_row.badgeLoaded[i] = g_row.icons[i].badgeSource;
 				}
 			}
 			const auto serial = ++g_row.serial;

@@ -1940,8 +1940,8 @@ feedback).
   chest: the "All" icon with the gold icon as its badge. The gold icon is the item icon SWF's `misc_gold` frame in SkyUI's gold colour
   (`icons::SellIcon`; the plugin loads no I4 rules, so an I4 rule for `Gold001` does not change it).
   - `core::IconRef` gains `badgeSource` / `badgeLabel` / `badgeColor`; empty means no badge.
-  - The overlay places a sibling clip (`b0`..`b4`) at 50 % scale on the icon's bottom-right. QuickLoot shows no icon
-    row for a sell chest (its info bar says *Sell*), so it has no badge to draw.
+  - The overlay and QuickLoot's icon row place a sibling clip (`b0`..`b4`, above the icons) at 50 % scale on the
+    icon's bottom-right, loaded from the badge's SWF; a badge that does not load is left off (logged).
   - The Prisma page gets one SVG with the badge nested at (50 %, 50 %, 50 %) (`core::ComposeBadgeSvg`).
   - Either half missing: the icon shows without it.
 - Bound: the first bound pattern's category icon ("*" gives "All").
