@@ -532,6 +532,10 @@ const UI_ICONS = {
 	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
 	// A funnel narrowing to its spout.
 	filter: html`<path d="M5 6 H27 L18.5 16.5 V24.5 L13.5 27 V16.5 Z" />`,
+	// Kind: four different shapes in a grid, one per kind.
+	kind: html`<path d="M6 6 H14 V14 H6 Z" /><circle cx="22" cy="10" r="4" /><path d="M10 18 L14.5 26 H5.5 Z" /><path d="M22 18 L26 22 L22 26 L18 22 Z" />`,
+	// Status: a ring half filled, as far along as a display is.
+	status: html`<circle cx="16" cy="16" r="10" /><path class="fill" d="M16 6 A10 10 0 0 1 16 26 Z" />`,
 };
 
 function UiIcon({ name }) {
@@ -566,7 +570,7 @@ function FilterMenu({ sections }) {
 			onClick=${() => setOpen(!open)}><${UiIcon} name="filter" /></button>
 		${open ? html`<div class="dropdown-list filter-list" ref=${list}>${sections.map((x) => {
 			const iconed = x.options.some((o) => o.icon);
-			return html`<div key=${x.label} class="filter-head">${x.label}</div><div role="listbox" aria-label=${x.label}>${x.options.map((o) => html`<button key=${String(o.value)} role="option"
+			return html`<div key=${x.label} class="filter-head">${x.icon ? html`<${UiIcon} name=${x.icon} />` : null}${x.label}</div><div role="listbox" aria-label=${x.label}>${x.options.map((o) => html`<button key=${String(o.value)} role="option"
 				aria-selected=${o.value === x.value} class=${o.value === x.value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== x.value) x.onChange(o.value); }}>
 				${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>`;
 		})}</div>` : null}`;
@@ -1832,8 +1836,8 @@ function DisplaysTab() {
 		${html`<div class="manager-main">
 		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
 			filters=${kindOptions.length || showOptions.length > 1 ? [
-				...(kindOptions.length ? [{ label: "Kind", value: kindNow, options: kindOptions, onChange: setKindFilter }] : []),
-				...(showOptions.length > 1 ? [{ label: "Status", value: showNow, options: showOptions.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }] : [])] : null} /></div>
+				...(kindOptions.length ? [{ label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter }] : []),
+				...(showOptions.length > 1 ? [{ label: "Status", icon: "status", value: showNow, options: showOptions.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }] : [])] : null} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
 				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}

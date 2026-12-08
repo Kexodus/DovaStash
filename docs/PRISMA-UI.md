@@ -489,7 +489,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   **Status** filter (All, Used, Unused, Can't fill, each with its count) appears only when it narrows what the search found; the
   chosen one stays applied to the search's matches, with All as the way out. Search fields carry a magnifying glass
   instead of placeholder words (what they search is their tooltip and name); a list's filters sit in the same field
-  behind a funnel at its right end, one list with a heading per filter (Kind, Status), the funnel in the accent while
+  behind a funnel at its right end, one list with a heading per filter (Kind, Status), each heading with its own icon (a grid of shapes, a half-filled ring), the funnel in the accent while
   any is not All. The whole rail head is one line.
   **Clear categories** (two or more) and **Forget** ask with the card to themselves ("Potions, Poisons", "Alchemy · 2
   covered routes", "12 learned items"; the button carries the verb). Right on a rail row selects it and goes into its detail. **Change master** is the
