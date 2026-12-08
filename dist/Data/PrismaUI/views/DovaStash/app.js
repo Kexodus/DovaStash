@@ -118,10 +118,8 @@ function applyTheme(data) {
 		root.style.removeProperty("--font-scale");
 		root.classList.remove("light-theme");
 		if (fontStyle) fontStyle.textContent = "";
-		applyVerbFont(null);
 		return;
 	}
-	applyVerbFont(data.verbs);
 
 	const colors = data.colors;
 	if (colors && typeof colors === "object") {
@@ -163,27 +161,15 @@ function applyTheme(data) {
 }
 
 // Verb icons: an interaction-icon mod (Oblivion Interaction Icons) turns the game's own verb strings into a glyph from
-// its icon font; the plugin sends that font and each verb's glyph, and verbs the game shares show it before the word.
-function applyVerbFont(verbs) {
-	let style = document.getElementById("dova-verb-font");
-	if (!verbs?.font) {
-		if (style) style.textContent = "";
-		return;
-	}
-	if (!style) {
-		style = document.createElement("style");
-		style.id = "dova-verb-font";
-		document.head.appendChild(style);
-	}
-	style.textContent = `@font-face { font-family: "DovaVerbs"; src: url("data:font/ttf;base64,${verbs.font}") format("truetype"); }`;
-}
-
+// its icon font; the plugin sends each verb's glyph as a path cropped to its outline, drawn before the verb's word.
 // `verb`: the game's verb (open, takeAll, take, activate). Nothing when the player has no icon for it.
 function VerbIcon({ verb }) {
 	const icon = store.theme?.enabled ? store.theme.verbs?.icons?.[verb] : null;
-	if (!icon?.glyph) return null;
-	return html`<span class="verb-icon" aria-hidden="true" style=${icon.color ? `color: ${icon.color}` : undefined}>${icon.glyph}</span>`;
+	if (!icon?.d || !(icon.w > 0) || !(icon.h > 0)) return null;
+	return html`<svg class="verb-icon" viewBox=${`0 0 ${icon.w} ${icon.h}`} aria-hidden="true"
+		style=${`width: ${(VERB_ICON_EM * icon.w / icon.h).toFixed(3)}em;${icon.color ? ` color: ${icon.color};` : ""}`}><path d=${icon.d} /></svg>`;
 }
+const VERB_ICON_EM = 1.5;  // style.css .verb-icon height
 
 window.dovaReceive = (json) => {
 	let m;

@@ -139,6 +139,19 @@ namespace dova::core
 	[[nodiscard]] std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName,
 		std::uint16_t a_weightClass = 400, bool a_requireLatin = true);
 
+	// One glyph as an SVG path, cropped to its outline: `d` in a y-down space of `width` x `height` units (1/4 of the
+	// font's 2048 UPM), for an icon glyph drawn on its own (verb icons) where a font's advance and baseline get in the way.
+	// `a_solid`: only the contours wound like the largest one (its shapes, not the holes cut in them), so a detailed
+	// illustration reads as its silhouette at text size.
+	struct GlyphPath
+	{
+		std::string d;
+		int         width{ 0 };
+		int         height{ 0 };
+	};
+
+	[[nodiscard]] std::optional<GlyphPath> GlyphSvgPath(const SwfGlyph& a_glyph, bool a_solid = false);
+
 	// Standard RFC 4648 base64 encoder (used to ship compiled TTF binaries in JSON/data URIs).
 	[[nodiscard]] std::string Base64Encode(std::span<const std::uint8_t> a_bytes);
 }

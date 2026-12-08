@@ -106,7 +106,8 @@ input::placeholder { color: var(--muted); }
 .btn.primary .key { color: var(--on-accent-muted); border-color: var(--on-accent-line); }
 /* The player's interaction icon before a verb the game shares (PRISMA-UI §3.3); its own colour, but the button's text
    colour on a filled button, where a scheme colour may not read. */
-.verb-icon { font-family: "DovaVerbs"; font-weight: 400; font-size: 1.15em; line-height: 1; margin-right: 0.4em; }
+/* .btn sets a 0.5rem gap; the icon sits a little closer to its word than the key does to the icon. */
+.verb-icon { height: 1.5em; flex: none; fill: currentColor; margin-right: -0.125rem; }
 .btn.primary .verb-icon { color: inherit !important; }
 .verbs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .verbs .btn.big { flex: 1; justify-content: center; }

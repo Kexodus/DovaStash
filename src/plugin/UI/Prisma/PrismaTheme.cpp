@@ -253,8 +253,8 @@ namespace dova::ui::prisma
 			{ "activate", "sActivate" },
 		} };
 
-		// `{ "font": <base64 TTF>, "icons": { verb: { "glyph", "color" } } }`, or empty when no verb string is an icon
-		// or the icon font cannot be found in the fontlibs.
+		// `{ "icons": { verb: { "d", "w", "h", "color" } } }` (an SVG path in a w x h box), or empty when no verb string
+		// is an icon or the icon font cannot be found in the fontlibs.
 		nlohmann::json BuildVerbIcons(const core::FontConfig& a_cfg, const std::vector<core::SwfFontData>& a_fonts)
 		{
 			auto* settings = RE::GameSettingCollection::GetSingleton();
@@ -289,27 +289,28 @@ namespace dova::ui::prisma
 				logger::info("Prisma UI theme: verb icons use font '{}', not found in the fontlibs; verbs stay words", face);
 				return {};
 			}
-			auto compiled = core::BuildTrueTypeFont(*source, "DovaVerbs", 400, false);
-			if (!compiled) {
-				logger::info("Prisma UI theme: verb icon font '{}' has no usable glyphs; verbs stay words", source->name);
-				return {};
-			}
 
+			// Each glyph ships as an SVG path cropped to its outline: the page sizes and centres it exactly, which a
+			// glyph drawn as text (a full-em advance, sat on the baseline) does not allow. Its silhouette only: the
+			// detail cut into an icon made for a large prompt turns to noise at button size.
 			nlohmann::json icons = nlohmann::json::object();
 			for (const auto& [verb, icon] : found) {
-				const bool sameFace = core::IEquals(icon.face, face);
-				const bool hasGlyph = std::ranges::any_of(source->glyphs,
-					[&](const core::SwfGlyph& a_glyph) { return a_glyph.codepoint == icon.codepoint && !a_glyph.contours.empty(); });
-				if (!sameFace || !hasGlyph) {
+				if (!core::IEquals(icon.face, face)) {
 					continue;
 				}
-				icons[verb] = { { "glyph", icon.glyph }, { "color", icon.color } };
+				const auto glyph = std::ranges::find_if(source->glyphs, [&](const core::SwfGlyph& a_glyph) { return a_glyph.codepoint == icon.codepoint; });
+				if (glyph == source->glyphs.end()) {
+					continue;
+				}
+				if (auto path = core::GlyphSvgPath(*glyph, true)) {
+					icons[verb] = { { "d", std::move(path->d) }, { "w", path->width }, { "h", path->height }, { "color", icon.color } };
+				}
 			}
 			if (icons.empty()) {
 				return {};
 			}
 			logger::info("Prisma UI theme: {} verb icon(s) from font '{}'", icons.size(), source->name);
-			return { { "font", core::Base64Encode(compiled->ttf) }, { "icons", std::move(icons) } };
+			return { { "icons", std::move(icons) } };
 		}
 
 		struct CachedTheme

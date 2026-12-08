@@ -137,7 +137,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `t` | Payload | When |
 |---|---|---|
 | `init` | `hotkey {code, name}`, `gamepad`, `version`, `scale`, `layout` (where the windows were left), `prefs` (what they showed, §2) | DOM ready |
-| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}`, `verbs {font, icons}?` (§3.3) | DOM ready and when `bMatchGameUI` changes |
+| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}`, `verbs {icons}?` (§3.3) | DOM ready and when `bMatchGameUI` changes |
 | `home` | HomeSnapshot (§4) | serial changed |
 | `displays` | DisplaysSnapshot | serial changed |
 | `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
@@ -215,17 +215,19 @@ page to the player's installed UI reskin and font mod at runtime (no per-mod pat
   cap-height normalization (`--font-scale`, clamped to `0.85..1.18`) keeps 36 px controls balanced across condensed and
   wide typefaces. Every `font-size` in `style.css` is a rem times `--font-scale` (secondary text included, so a
   small-drawing game font never shrinks *Manage home* or a key hint alone), and none is under `0.9375rem`.
-- **Verb icons (`core::ParseFontTagIcon`, `BuildVerbIcons` in `PrismaTheme.cpp`):** an interaction-icon mod
-  (Oblivion Interaction Icons) rewrites the game's verb Game Settings into a font tag around one glyph
-  (`sOpen` = `<font face='$Iconographia' color='#E5C7AA'>X</font>`). The plugin reads `sOpen`, `sTakeAll`, `sTake`
-  and `sActivate`; each that holds such a tag gives its verb an icon. The tag's face resolves through the same
-  fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), compiles as `DovaVerbs` (no Latin
-  coverage needed) and ships as `verbs {font, icons {open, takeAll, take, activate: {glyph, color}}}`. The page puts
-  the glyph before the verb it matches: *Open* (container, master, *Open master*) → `open`, *Retrieve* → `takeAll`,
-  *Take down* → `take`, *Dress by hand* → `activate`, in the tag's colour (the button's text colour on a filled
-  button). Verbs the game has no word for (*Deposit*, *Sort all*, *Rename*) stay words, as does every verb when no
-  string is a tag, the font is missing, or the glyph is not in it. The source mod is never named: any font tag around
-  a single glyph counts.
+- **Verb icons (`core::ParseFontTagIcon`, `core::GlyphSvgPath`, `BuildVerbIcons` in `PrismaTheme.cpp`):** an
+  interaction-icon mod (Oblivion Interaction Icons) rewrites the game's verb Game Settings into a font tag around one
+  glyph (`sOpen` = `<font face='$Iconographia' color='#E5C7AA'>X</font>`). The plugin reads `sOpen`, `sTakeAll`,
+  `sTake` and `sActivate`; each that holds such a tag gives its verb an icon. The tag's face resolves through the same
+  fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), and each glyph ships as an SVG path
+  cropped to its outline, its silhouette only (the holes cut into a detailed prompt icon, a door's planks, turn to noise
+  at button size): `verbs {icons {open, takeAll, take, activate: {d, w, h, color}}}`. Not as a font: a glyph drawn
+  as text brings a full-em advance and sits on the baseline, so it can be neither sized nor centred. The page draws it
+  1.5em tall, centred, before the verb it matches: *Open* (container, master, *Open master*) → `open`, *Retrieve* →
+  `takeAll`, *Take down* → `take`, *Dress by hand* → `activate`, in the tag's colour (the button's text colour on a
+  filled button). Verbs the game has no word for (*Deposit*, *Sort all*, *Rename*) stay words, as does every verb
+  when no string is a tag, the font is missing, or the glyph is not in it. The source mod is never named: any font tag
+  around a single glyph counts.
 
 Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling, plain verbs included.
 

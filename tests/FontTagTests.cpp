@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <dova/core/FontTag.h>
+#include <dova/core/SwfFont.h>
 
 using namespace dova::core;
 
@@ -57,4 +58,38 @@ TEST_CASE("Anything else is not an icon", "[fonttag]")
 	CHECK_FALSE(ParseFontTagIcon("<font face='$Iconographia'><b>X</b></font>"));
 	CHECK_FALSE(ParseFontTagIcon("<fontx face='a'>X</fontx>"));
 	CHECK_FALSE(ParseFontTagIcon("<font face='a'>X"));
+}
+
+TEST_CASE("An icon glyph becomes an SVG path cropped to its outline", "[fonttag]")
+{
+	SwfGlyph square;
+	square.contours.push_back({ { { 100, -40, true }, { 500, -40, true }, { 500, 760, true }, { 100, 760, true } } });
+	const auto path = GlyphSvgPath(square);
+	REQUIRE(path);
+	CHECK(path->width == 100);
+	CHECK(path->height == 200);
+	CHECK(path->d == "M0 200L100 200L100 0L0 0Z");
+
+	SwfGlyph arch;
+	arch.contours.push_back({ { { 0, 0, true }, { 200, 400, false }, { 400, 0, true } } });
+	CHECK(GlyphSvgPath(arch)->d == "M0 100Q50 0 100 100Z");
+
+	SwfGlyph round;  // only control points: starts between the first two
+	round.contours.push_back({ { { 0, 0, false }, { 400, 0, false }, { 400, 400, false }, { 0, 400, false } } });
+	CHECK(GlyphSvgPath(round)->d == "M50 100Q100 100 100 50Q100 0 50 0Q0 0 0 50Q0 100 50 100Z");
+
+	CHECK_FALSE(GlyphSvgPath(SwfGlyph{}));
+}
+
+TEST_CASE("A solid icon path keeps the shapes and drops the holes cut in them", "[fonttag]")
+{
+	SwfGlyph framed;  // a square with a square hole (wound the other way)
+	framed.contours.push_back({ { { 0, 0, true }, { 800, 0, true }, { 800, 800, true }, { 0, 800, true } } });
+	framed.contours.push_back({ { { 200, 200, true }, { 200, 600, true }, { 600, 600, true }, { 600, 200, true } } });
+	CHECK(GlyphSvgPath(framed)->d == "M0 200L200 200L200 0L0 0ZM50 150L50 50L150 50L150 150Z");
+	const auto solid = GlyphSvgPath(framed, true);
+	REQUIRE(solid);
+	CHECK(solid->d == "M0 200L200 200L200 0L0 0Z");
+	CHECK(solid->width == 200);
+	CHECK(solid->height == 200);
 }
