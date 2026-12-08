@@ -530,28 +530,31 @@ function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
 const UI_ICONS = {
 	// A magnifying glass: the lens and its handle.
 	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
-	// A funnel narrowing to its spout.
-	filter: html`<path d="M5 6 H27 L18.5 16.5 V24.5 L13.5 27 V16.5 Z" />`,
 	// Kind: four different shapes in a grid, one per kind.
 	kind: html`<path d="M6 6 H14 V14 H6 Z" /><circle cx="22" cy="10" r="4" /><path d="M10 18 L14.5 26 H5.5 Z" /><path d="M22 18 L26 22 L22 26 L18 22 Z" />`,
-	// Status: a ring half filled, as far along as a display is.
+	// Status, a ring as full as the displays it shows: half for all of them, full for used, empty for unused, struck
+	// through for the ones that can't be filled from here.
 	status: html`<circle cx="16" cy="16" r="10" /><path class="fill" d="M16 6 A10 10 0 0 1 16 26 Z" />`,
+	used: html`<circle class="fill" cx="16" cy="16" r="10.75" />`,
+	unused: html`<circle cx="16" cy="16" r="10" />`,
+	blocked: html`<circle cx="16" cy="16" r="10" /><path d="M9 23 L23 9" />`,
 };
 
 function UiIcon({ name }) {
 	return html`<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true">${UI_ICONS[name]}</svg>`;
 }
 
-// A search field reads as its magnifying glass, not as words; what it searches is its name and its tooltip. Filters, when
-// a list has any, sit in the same field behind its funnel (one line for the whole head).
+// A search field reads as its magnifying glass, not as words; what it searches is its name and its tooltip. A list's
+// filters sit in the same field as icon buttons at its right end (one line for the whole head).
 function SearchBox({ value, onInput, label, inputRef, cls = "search", filters }) {
-	return html`<div class=${"search-box" + (filters ? " filtered" : "")}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
-		onInput=${(e) => onInput(e.target.value)} /></label>${filters ? html`<${FilterMenu} sections=${filters} />` : null}</div>`;
+	const shown = filters?.filter(Boolean) ?? [];
+	return html`<div class="search-box" style=${shown.length ? `--filters: ${shown.length}` : ""}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
+		onInput=${(e) => onInput(e.target.value)} /></label>${shown.length ? html`<div class="search-filters">${shown.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}</div>` : null}</div>`;
 }
 
-// The funnel in a search field: one list of every filter, a heading per filter ("Kind", "Status"), each choice with its
-// count. The funnel takes the accent while any filter is not All; the empty list's Clear resets them.
-function FilterMenu({ sections }) {
+// One filter in a search field: its icon (the chosen choice's own icon when it has one, in the accent while not All)
+// opens its choices, each with its count; the empty list's Clear resets them.
+function FilterMenu({ section: x }) {
 	const [open, setOpen] = useState(false);
 	const trigger = useRef(null);
 	const list = useRef(null);
@@ -564,16 +567,17 @@ function FilterMenu({ sections }) {
 		window.addEventListener("mousedown", away, true);
 		return () => window.removeEventListener("mousedown", away, true);
 	}, [open]);
-	const on = sections.filter((x) => x.value !== "all");
-	const tip = on.length ? on.map((x) => `${x.label}: ${x.options.find((o) => o.value === x.value)?.label ?? ""}`).join(" · ") : "Filter";
-	return html`<button ref=${trigger} class=${"search-filter" + (on.length ? " on" : "")} aria-haspopup="listbox" aria-expanded=${open} aria-label=${tip} data-tip=${tip}
-			onClick=${() => setOpen(!open)}><${UiIcon} name="filter" /></button>
-		${open ? html`<div class="dropdown-list filter-list" ref=${list}>${sections.map((x) => {
-			const iconed = x.options.some((o) => o.icon);
-			return html`<div key=${x.label} class="filter-head">${x.icon ? html`<${UiIcon} name=${x.icon} />` : null}${x.label}</div><div role="listbox" aria-label=${x.label}>${x.options.map((o) => html`<button key=${String(o.value)} role="option"
+	const chosen = x.options.find((o) => o.value === x.value);
+	const on = x.value !== "all";
+	const tip = on ? `${x.label}: ${chosen?.label ?? ""}` : x.label;
+	const iconed = x.options.some((o) => o.icon || o.uiIcon);
+	const art = on && chosen?.uiIcon ? html`<${UiIcon} name=${chosen.uiIcon} />`
+		: on && chosen?.icon && KIND_ICONS[chosen.icon] ? html`<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true">${KIND_ICONS[chosen.icon]}</svg>` : html`<${UiIcon} name=${x.icon} />`;
+	return html`<button ref=${trigger} class=${"search-filter" + (on ? " on" : "")} aria-haspopup="listbox" aria-expanded=${open} aria-label=${tip} data-tip=${tip}
+			onClick=${() => setOpen(!open)}>${art}</button>
+		${open ? html`<div class="dropdown-list filter-list" role="listbox" aria-label=${x.label} ref=${list}>${x.options.map((o) => html`<button key=${String(o.value)} role="option"
 				aria-selected=${o.value === x.value} class=${o.value === x.value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== x.value) x.onChange(o.value); }}>
-				${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>`;
-		})}</div>` : null}`;
+				${o.icon ? html`<${KindIcon} kind=${o.icon} />` : o.uiIcon ? html`<span class="kind-tile" aria-hidden="true"><${UiIcon} name=${o.uiIcon} /></span>` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}`;
 }
 
 function Search({ value, onInput, placeholder }) {
@@ -1346,7 +1350,7 @@ function displayOf(ctx) {
 
 // The display kinds' icons: Dova Stash's own (the game has no icon for a weapon rack or a mannequin), in the press kit's
 // line style (presskit/src/icons: square caps, mitred joins, outlines with solid cut-outs), drawn small on a 32 grid.
-// Lines are currentColor and cut-outs the tile's colour, so the theme (the player's skin, PRISMA-UI §3.3) colours them.
+// Lines and solid parts are currentColor, so the theme (the player's skin, PRISMA-UI §3.3) colours them; no tile behind.
 const KIND_ICONS = {
 	// A rack's back board, a sword on its pegs and an axe below (displays.svg, redrawn).
 	rack: html`<rect x="9" y="5" width="14" height="22" /><path class="k" d="M3 12 L5 11 H21 V13 H5 Z" /><path class="k" d="M21 9.5 H22.5 V14.5 H21 Z" />
@@ -1715,8 +1719,8 @@ function ContainersTab() {
 			: q ? null : html`<div class="empty">No containers</div>`}</div></div>`;
 }
 
-const SHOW = [{ value: "all", label: "All" }, { value: "used", label: "Used" }, { value: "unused", label: "Unused" },
-	{ value: "problem", label: "Can't fill", tip: "Displays in use that can't be filled from here: not built yet, or in another area." }];
+const SHOW = [{ value: "all", label: "All", uiIcon: "status" }, { value: "used", label: "Used", uiIcon: "used" }, { value: "unused", label: "Unused", uiIcon: "unused" },
+	{ value: "problem", label: "Can't fill", uiIcon: "blocked", tip: "Displays in use that can't be filled from here: not built yet, or in another area." }];
 
 function displayStatus(row, q) {
 	if (row.ignored) return "Ignored";
@@ -1774,8 +1778,8 @@ function DisplaysTab() {
 	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
 	const unique = (row) => row.kind === "item" || (row.kind === "case" && !row.isCase);
 	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
-	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", tip: "Item plaques and scripted display cases: displays made for one item each" }] : []),
+	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Item plaques and scripted display cases: displays made for one item each" }] : []),
 		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
 	const kindNow = kindOptions.some((o) => o.value === kindFilter) ? kindFilter : "all";
 	const kindHit = (row) => kindNow === "all" || (kindNow === "uniques" ? unique(row) : row.kind === kindNow);
@@ -1835,9 +1839,8 @@ function DisplaysTab() {
 			${rescan}</div>` : null}</div>` : null}
 		${html`<div class="manager-main">
 		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
-			filters=${kindOptions.length || showOptions.length > 1 ? [
-				...(kindOptions.length ? [{ label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter }] : []),
-				...(showOptions.length > 1 ? [{ label: "Status", icon: "status", value: showNow, options: showOptions.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }] : [])] : null} /></div>
+			filters=${[kindOptions.length ? { label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter } : null,
+				showOptions.length > 1 ? { label: "Status", icon: "status", value: showNow, options: showOptions.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow } : null]} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
 				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}

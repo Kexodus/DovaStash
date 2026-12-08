@@ -488,9 +488,11 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   player looks at ("· looking at"), and the Unused filter doesn't repeat "Unused", and the detail's meta leaves out an area the rail heads it with. A
   **Status** filter (All, Used, Unused, Can't fill, each with its count) appears only when it narrows what the search found; the
   chosen one stays applied to the search's matches, with All as the way out. Search fields carry a magnifying glass
-  instead of placeholder words (what they search is their tooltip and name); a list's filters sit in the same field
-  behind a funnel at its right end, one list with a heading per filter (Kind, Status), each heading with its own icon (a grid of shapes, a half-filled ring), the funnel in the accent while
-  any is not All. The whole rail head is one line.
+  instead of placeholder words (what they search is their tooltip and name). A list's filters are icon buttons inside
+  the same field, at its right end, so the whole rail head is one line: **Kind** (a grid of four shapes; while filtered,
+  the chosen kind's own icon) and **Status** (a half-filled ring; while filtered, the chosen status's ring: full for Used,
+  empty for Unused, struck through for Can't fill). A filtered button takes the accent; its tooltip names the choice.
+  Each opens its own list, every choice with its icon and count. Display-kind icons stand alone, no tile behind them.
   **Clear categories** (two or more) and **Forget** ask with the card to themselves ("Potions, Poisons", "Alchemy · 2
   covered routes", "12 learned items"; the button carries the verb). Right on a rail row selects it and goes into its detail. **Change master** is the
   only way to move the master once there is one (the role control offers **Master** only while the home, or that
@@ -513,7 +515,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Switching a kind while the default is on starts the home's own set from Settings' set. Use n more covers only the
   kinds the home fills. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
-  or more a **Kind** filter (in the search field's funnel, over Status) filters it: All, **Uniques** (item plaques and scripted display
+  or more a **Kind** filter (an icon button in the search field, beside Status) filters it: All, **Uniques** (item plaques and scripted display
   cases, made for one item each; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
   the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of

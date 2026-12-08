@@ -173,17 +173,17 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .line > .search-box { flex: 1 1 auto; min-width: 0; }
 .search-box > label > .ui-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .search-box input { width: 100%; padding-left: 2.5rem; }
-.search-box.filtered input { padding-right: 3rem; }
+.search-box input { padding-right: calc(var(--filters, 0) * 2.75rem + 0.5rem); }
 .search-box > label:focus-within > .ui-icon { color: var(--text); }
-.search-filter { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 2.75rem; display: flex; align-items: center; justify-content: center;
+.search-filters { position: absolute; right: 1px; top: 1px; bottom: 1px; display: flex; }
+.search-filter { width: 2.75rem; display: flex; align-items: center; justify-content: center;
 	background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--muted); cursor: pointer; }
 .search-filter:hover, .search-filter[aria-expanded="true"] { background: var(--bg3); color: var(--text); }
 .search-filter:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 .search-filter.on { color: var(--accent); }
-.filter-list { left: auto; right: 0; min-width: 16rem; }
-.filter-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem 0.25rem; color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
+.dropdown-list.filter-list { left: auto; right: 0; min-width: 16rem; }
+.dropdown-list button .num { margin-left: 0.75rem; }
 .ui-icon .fill { fill: currentColor; stroke: none; }
-.filter-head:not(:first-child) { border-top: 1px solid var(--bg3); margin-top: 0.25rem; }
 .ui-icon { width: 1.25rem; height: 1.25rem; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 10; }
 .dropdown-trigger > .trigger-icon { display: inline-flex; color: var(--muted); }
 .options { max-height: 23rem; overflow-y: auto; overflow-x: hidden; padding: 0.25rem 0; }
@@ -464,14 +464,12 @@ body.pad .hover-tip { display: none; }
 .group.fold-group:hover:not(:disabled), .group.fold-group:focus { color: var(--text); background: var(--bg2); outline: none; }
 .group.fold-group:disabled { cursor: default; }
 .group.fold-group .grow { flex: 1; }
-/* A display kind's own icon (KIND_ICONS) on a soft tile beside its name: lines in the text colour, cut-outs in the
-   tile's, so the player's skin colours both. */
-.kind-tile { --tile: var(--bg2); width: 1.75rem; height: 1.75rem; flex: none; display: inline-flex; align-items: center; justify-content: center;
-	background: var(--tile); border-radius: var(--r); color: var(--muted); }
+/* A display kind's own icon (KIND_ICONS) beside its name, no tile behind it (the user's ask): lines and solid parts in the
+   text colour, so the player's skin colours it. */
+.kind-tile { width: 1.75rem; height: 1.75rem; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .kind-icon { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 10; }
-.kind-icon .k { fill: var(--tile); }
-.kind-tile.blank { background: transparent; }
-.group.fold-group:hover:not(:disabled) .kind-tile, .group.fold-group:focus .kind-tile { --tile: var(--bg3); color: var(--text); }
+.kind-icon .k, .ui-icon .k { fill: currentColor; }
+.group.fold-group:hover:not(:disabled) .kind-tile, .group.fold-group:focus .kind-tile { color: var(--text); }
 
 /* Change master: what each column is. */
 .change-list .list-head { display: flex; padding: 0.5rem 0.75rem 0.25rem; color: var(--dim); font-size: calc(1rem * var(--font-scale)); }
@@ -612,7 +610,7 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .seg[aria-label="Dressing mode"] button:nth-child(2) { flex-grow: 1.5; }
 .seg[aria-label="Dressing mode"] button.on { padding-top: calc(0.25rem + 2px); }
 .rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
-.rail .search { padding-right: calc(0.5rem - 1px); }
+.rail .search-box input { padding-right: calc(var(--filters, 0) * 2.75rem + 0.5rem - 1px); }
 .change-list > .list-row { flex-wrap: wrap; }
 .name-why { margin: -0.25rem 0 0 6rem; }
 .line > .seg[aria-label="fillDisplays"] > button:nth-child(2) { flex-grow: 1.5; }
