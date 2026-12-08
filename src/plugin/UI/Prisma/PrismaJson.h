@@ -18,6 +18,9 @@ namespace dova::ui::prisma
 	// (the picker's "every set" search asks for them once).
 	[[nodiscard]] nlohmann::json SetsJson(const panel::ArmorSetsSnapshot& a_sets, bool a_all);
 	[[nodiscard]] nlohmann::json GlobalJson(const panel::GlobalSnapshot& a_global);
+	// The category icons as SVG (docs/PRISMA-UI.md §3.2): { svgs: [svg], of: { "<category id>" | "*": index } }. Each
+	// distinct icon once; a category whose icon has no SVG is left out (the page draws its dot).
+	[[nodiscard]] nlohmann::json IconsJson();
 	// Every setting as the page edits it: { section: { key: value } }, the INI's sections and the Settings structs' names.
 	[[nodiscard]] nlohmann::json SettingsJson(const Settings::Values& a_values);
 	// Applies the keys of `a_patch` (same shape, any subset) that name a setting and have its type; returns how many.

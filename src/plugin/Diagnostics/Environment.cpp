@@ -1,8 +1,6 @@
 #include "Diagnostics/Environment.h"
 
-#include "Settings.h"
-#include "UI/MenuFramework.h"
-#include "UI/UIExtensions.h"
+#include "UI/Prisma/PrismaStashUI.h"
 
 #include <Windows.h>
 
@@ -57,43 +55,21 @@ namespace dova::diagnostics
 			const auto slot = file->IsLight() ? std::format("FE:{:03X}", file->smallFileCompileIndex) : std::format("{:02X}", file->compileIndex);
 			logger::info("  {:<32} {:<12} ({})", a_file, slot, a_role);
 		}
-
-		// What the hotkey opens in the world, as ui::CreateStashUIs picks it from [UI] iMode.
-		std::string InWorldMenus()
-		{
-			const auto mode = Settings::GetSingleton().GetUI().mode;
-			switch (mode) {
-			case 1:
-				return "native message boxes (iMode = 1)";
-			case 2:
-				return ui::menu_framework::IsInstalled() && ui::menu_framework::IsLoaded() ?
-				           "SKSE Menu Framework panel (iMode = 2)" :
-				           "native message boxes (iMode = 2, but SKSE Menu Framework is not loaded)";
-			default:
-				if (ui::uiext::IsInstalled()) {
-					return std::format("UIExtensions lists (iMode = {})", mode);
-				}
-				return mode == 3 ? "native message boxes (iMode = 3, but UIExtensions is not installed)" :
-				                   "native message boxes (iMode = 0, UIExtensions not installed)";
-			}
-		}
 	}
 
 	void LogEnvironment()
 	{
 		logger::info("Environment:");
 		LogDll("QuickLootIE.dll", "info bar + button bar");
-		LogDll("SKSEMenuFramework.dll", "editor panel");
-		LogDll("PrismaUI.dll", "in-game UI (cards, manager)");
+		LogDll("PrismaUI.dll", "in-game UI: every Dova Stash menu");
 		LogDll("InventoryInjector.dll", "I4: item icons in menus; not read by Dova Stash");
 		LogDll("InventoryInjectorImproved.dll", "I5: I4 cache layer; not read by Dova Stash");
 		LogDll("DynamicInventoryIconInjector.dll", "DIII: not read by Dova Stash");
 		LogDll("po3_KeywordItemDistributor.dll", "KID: keywords used by categories");
 		LogDll("po3_Tweaks.dll", "editor IDs in logs");
 		LogPlugin("SkyUI_SE.esp", "item/category icon SWFs");
-		LogPlugin("UIExtensions.esp", "in-world list menus");
 		LogPlugin("QuickLootIE.esp", "QuickLoot IE MCM");
-		logger::info("  In-world menus: {}", InWorldMenus());
-		logger::info("  Runtime: {}", REL::Module::IsVR() ? "VR (overlay and UIExtensions lists off)" : REL::Module::IsAE() ? "AE" : "SE");
+		logger::info("  In-world menus: {}", ui::PrismaStashUI::Get().Available() ? "Prisma UI" : "none (Prisma UI not installed)");
+		logger::info("  Runtime: {}", REL::Module::IsVR() ? "VR (overlay off)" : REL::Module::IsAE() ? "AE" : "SE");
 	}
 }

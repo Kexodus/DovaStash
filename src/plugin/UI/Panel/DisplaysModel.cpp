@@ -335,6 +335,7 @@ namespace dova::ui::panel
 				}
 				if (!holds.empty()) {
 					row.holdsText = Names(holds);
+					row.holdsNames = holds;
 				} else if (row.full) {
 					// A placed plaque shows its one item; a rack's weapon is not looked up.
 					row.holdsText = row.kind == core::DisplayKind::Item && row.madeFor.size() == 1 ? row.madeFor.front() : std::string(text::kDispFull);

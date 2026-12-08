@@ -6,10 +6,12 @@
 
 - Templates: in Severin Manor (1.0.5), Tundra Homestead (1.1.2) and Pinegrove Lodge (1.0.3) the master is now the chest nearest the entrance, where you drop everything on coming home: Severin Manor's guest room chest, Tundra Homestead's small chest by the door, Pinegrove Lodge's chest by the door. In Severin Manor and Tundra Homestead the old master chest takes over what the new one held (keys and clutter; ores, ingots, hides and pelts). A home you already set up keeps its layout until you apply the newer template.
 - The page and the readme say to make the chest nearest the door the master of a home without a template (they said a large chest).
-- Displays: *Put gear on displays* is now *All displays*, *Uniques only* or *Off*. *Uniques only* fills just the plaques and cases made for one item (dragon priest masks, claws, Elder Scrolls...) and leaves racks, mannequins and bookshelves for you to dress. A home can choose its own on the Displays page (*Fill here*), and a template can too; applying a template keeps your choice. The INI key is `iFillDisplays` (2 all, 1 uniques only, 0 off); an older `bFillDisplays = false` still means off.
+- Quick keys: in a home you set up, hold the Dova Stash hotkey (K) and press 1 to Deposit, 2 to Sort all, 3 to open the master, 4 to Restock or 5 to Sell, without opening a menu (the home's card shows the same numbers); a tap of K still opens the menu, when you let go. *Modifier same as hotkey* is on by default and follows the hotkey; turn it off under Settings › Hotkey to hold another key (Shift, Ctrl...). Every key can be changed or turned off there; while the modifier is held in your home, those keys do nothing else (K+1 does not also use favorite 1). Outside your homes the keys work as usual.
+- Sell asks with three choices: Sell, Look inside (opens the sell chest; close it and the question comes back with the new total) and Cancel. Settings › Selling › *Ask before selling* turns the question off; the last sale can still be bought back.
+- Displays: choose which kinds of display get filled, one switch each: weapon racks, mannequins, item plaques, display cases and bookshelves (all of them, any mix, or none). Settings › Sorting sets the default; a home can choose its own under Displays › *Displays to fill*. An older *Uniques only* or *Off* carries over.
 - Default keep rules are gold, lockpicks and torches. Equipped, favorited and quest items were listed too, but they are always kept anyway, so removing them changed nothing; the *Add rule* picker that only offered those three is gone. A `Settings.json` or setup that lists them still loads.
 - Keep rules say how the two lists work together: a home's own rules come first, then the defaults unless the home unticks *Also apply the default keep rules*. A home without rules of its own says only the defaults apply.
-- In a home, the hotkey window and the Menu Framework's *This home* page no longer end with *All templates* (every template for every home): its Template tab and setup page list only this home's templates. Outside a home, *This home* still lists them all.
+- Icons follow the icon set picked in SkyUI's own settings in game (MCM, or a mod that sets it, such as MCM Helper's SkyUI settings), not only the one in SkyUI's config file: read when a game loads, when the Journal Menu closes and when the inventory opens, everywhere icons show.
 
 ### Dova Stash Editor (in development, not in a release yet)
 
@@ -36,6 +38,43 @@
 - The Template panel has *Displays* › *Fill*: whether the template fills all displays, uniques only (plaques and cases) or none, or leaves it to the player's setting.
 
 ### Prisma UI (in development, not in a release yet)
+
+- Prisma UI is now required and the only menu interface, VR included. The UIExtensions lists, the SKSE Menu Framework
+  panel, the message-box menus and the *Style* setting (`[UI] iMode`, with `bCenterMenus`) are gone. Without Prisma
+  UI, Dova Stash logs an error and says "Dova Stash needs Prisma UI" when a game loads and on a hotkey tap; quick
+  keys, sorting, QuickLoot IE and the icons over containers still work.
+- Hover any setting, role or mode for a short explanation of what it does. Settings › About lists the author and
+  credits.
+- Displays: the rail groups displays by kind (weapon racks, mannequins, item plaques, display cases, bookshelves) under
+  headings that fold, and a *Kind* dropdown filters it to one kind or to *Uniques* (plaques and cases). *Mark in the
+  world* floats a display's icon over it, through walls, so you can find it; it stays until you turn it off or quit.
+  *Fill here* is now *Displays to fill*, and its *As in Settings* switch reads *Use the default · Settings › Sorting*.
+- The master can only be moved with *Change master* once there is one; the role buttons no longer offer Master. The
+  list says what each container takes now under its own heading, and every choice asks first.
+- The master's icon is the Dova Stash logo everywhere (over it in the world, on the manager's rail); a
+  sell chest's is SkyUI's "All" icon (the logo icon is a sharp 64 px copy, smoothed). The logo above the windows and
+  on the rail's master row is a vector (`img/logo.svg`, `img/logo-small.svg`), sharp at every menu size (the
+  1024 px PNG looked blurry scaled down). Keep rules naming an item show its category's icon. A sorted container with no
+  categories says *No categories* on the rail.
+- Hold the hotkey to open the manager. With the hotkey held, C, D, L, H and S open its Containers, Displays, Learned,
+  Home and Settings tabs (each tab underlines its letter; in the manager the letter alone switches). The home card's
+  numbers are the quick keys, so K+3 does what the card's 3 does.
+- Esc closes the manager again (it reached the game's menu instead of the page). Esc is now the one key that closes
+  these menus: the Dova Stash hotkey starts quick keys and long presses, so it no longer closes a card.
+- Animated SkyUI icons (a sprite that keeps playing in the icon's SWF) animate in these menus too, as they do in SkyUI
+  and over containers; none of the stock SkyUI icon sets animates.
+- Filters and settings with several choices are dropdowns instead of rows of buttons: the Displays rail's *Kind* and
+  *Show*, the template catalogue's *Show* and crafting *Materials*. Retrieve says what its number counts
+  ("10,005 items").
+- Settings › Menus › *Size* scales these menus from 70 to 150 % (`[UI] iMenuScale`), live.
+- Menus open the way you left them: the manager's tab, each tab's search, the Displays filters and folded kinds, the
+  Settings section, the Home part open and a card's open lists are kept across opens and saves
+  (`SKSE/DovaStash/PrismaView.json`). Pickers and questions still start closed.
+- QuickLoot shows the master's Dova Stash logo in its corner instead of the word "Master".
+- Clear categories, Remove from setup, turning a container Off, Forget, an area's Remove, Reset setup and Reset settings
+  ask in a confirmation window first, saying what goes and what stays.
+- Icons over containers with *Only in line of sight* on show for containers opened through an activator (a potion
+  shelf in front of a hidden chest): the sight test now looks at the icon's own spot.
 
 - Design pass, graded by three reviewers on the project's design skills until each scored it 9 or more: text and
   verbs line up on one edge, one switch and one disclosure look everywhere, hover no longer draws the focus
@@ -78,7 +117,7 @@
     bottom of the screen rises to fit it.
   - Restore name shows again after a rename (the snapshot now sends the base object's name); a sell chest set Off and
     then Sorted no longer comes back as a sell chest; a mannequin's first category is one action; the d-pad folds
-    and unfolds category groups; the Displays tab folds its home-wide options under *Fill here*.
+    and unfolds category groups; the Displays tab folds its home-wide options under *Displays to fill*.
   - One task at a time in the manager too: a picker, Rename, a role question, Remove, Clear categories and Forget
     hide the rail, the display bar and the tabs until they close, and Esc or Done returns focus to the control that
     opened them (a Home tab row, *By category*, *Add category*). Learned is a folded row with its count. Remove on the
@@ -153,8 +192,8 @@
     Retrieve's group rows are one fold button. Quotas fold to one row each (*Arrows 50 · Restock*). Sell now shows
     only for a chest with something to sell, and Forget unused only on the unfiltered Learned list. Restoring into a
     home with no setup doesn't ask; declined suggestions count as a loss. Set pickers open on owned sets. A home's
-    fill choice stays on the Displays bar (*Include when enabled*); "Uniques" is now *Plaques & cases*. Menus says
-    *· Prisma* only beside Auto, and centring shows for message boxes. Replacing a template asks *Yes / No*.
+    fill choice stays on the Displays bar (*Include when enabled*); "Uniques" is now *Plaques & cases*. Replacing a
+    template asks *Yes / No*.
   - A chip removes only from its ×. Questions start on *No*. An open quota is the only rule shown, its Restock only
     with a target above 0 (Restock itself needs one). Equipped, Favorited and Quest items aren't offered as keep rules
     (always kept anyway). The Displays filter stays on while you search. Change master names what it clears beside
@@ -251,12 +290,12 @@
   with crafting off; the learn undo window is gone from the page. The Home tab folds Save as template, the backups
   and Reset into one *Save, restore, reset* row, open on its own when the setup file is broken.
 
-- In-game menus on Prisma UI (`docs/PRISMA-UI.md`): the hotkey opens one card for what you look at (a container, the master, a display, a mannequin, a new area), with its state as controls and no explanatory text, and *Home ▸* opens a manager of the whole home. `iMode = 4` picks it; *Auto* (0) prefers it when Prisma UI is installed (not in VR). Needs Prisma UI 1.5.1; without it the UIExtensions lists and message boxes stay.
+- In-game menus on Prisma UI (`docs/PRISMA-UI.md`): the hotkey opens one card for what you look at (a container, the master, a display, a mannequin, a new area), with its state as controls and no explanatory text, and *Home ▸* opens a manager of the whole home. Needs Prisma UI 1.5.1.
 - The Prisma manager has every setting: a Settings tab (hotkeys bound by pressing a key or button, sorting, learning, crafting, selling, QuickLoot, world icons, keep rules for every home, log level, reset) and a Home tab (templates, save as template, areas, this home's keep rules, sales, backups, reset). Outside a home the hotkey opens Settings. Windows fade in and out under the Dova Stash logo.
 - Prisma windows move and resize: drag a card, the manager or a question by its head, size it by the corner grip; each keeps its place across saves (`SKSE/DovaStash/PrismaLayout.json`), a double click on the head or Settings › Menus › Windows puts them back. Windows rise in, fade out, and switch with a short fade; toasts, questions and pickers ease in and out.
 - Prisma reaches the old panel's last features: categories at every depth (OCF's third level), Retrieve by subcategory, a broken setup's restore and reset, the "may not fit" question before a template, sell readouts and a sell chest's own Sell now, the setup's master and area name, save as template with author, version and learned items as bindings, keep quotas by category with typed entries and every home's rules shown, display filters, rescan, fill "as in Settings", the reasons Fill now or Redress can't run, owned or every armor set searched by plugin and piece, key clashes, numpad, arrow, modifier and mouse hotkeys, the crafting hints, diagnostics and the template catalogue.
 - `tools/prisma-preview/index.html` runs the page in a browser on mock data, every card state in its fixture bar.
-- Test harness: checks `prismaCard` (the card the hotkey opened: kind, ref, fields) and `prismaQuestion`, steps `prismaSend`, `prismaAnswer` and `prismaClose`; a plan's `requires` takes an SKSE DLL (`PrismaUI.dll`); plan 26 (Prisma cards) runs in the profile `Dova Stash AutoTest - prisma` (`tests/ingame/profile/extra-mods-prisma.txt`). Fixed: after switching from Prisma UI to another `iMode`, questions (sell, suggestions) still went to the closed page instead of a message box.
+- Test harness: checks `prismaCard` (the card the hotkey opened: kind, ref, fields) and `prismaQuestion`, steps `prismaSend`, `prismaAnswer` and `prismaClose`; a plan's `requires` takes an SKSE DLL (`PrismaUI.dll`); plan 26 (Prisma cards) runs in the profile `Dova Stash AutoTest - prisma` (`tests/ingame/profile/extra-mods-prisma.txt`).
 
 ### Development
 

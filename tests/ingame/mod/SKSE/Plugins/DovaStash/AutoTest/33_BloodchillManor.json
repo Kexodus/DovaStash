@@ -263,13 +263,13 @@
           "within": 15
         },
         {
-          "check": "menu",
-          "name": "MessageBoxMenu",
-          "open": true,
+          "check": "prismaQuestion",
+          "contains": "Send all ",
+          "buttons": ["Yes", "No"],
           "within": 3
         },
         {
-          "do": "answerMessageBox",
+          "do": "prismaAnswer",
           "button": 0
         },
         {

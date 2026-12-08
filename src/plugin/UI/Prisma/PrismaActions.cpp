@@ -3,6 +3,7 @@
 #include "Controller.h"
 #include "Game/FormUtil.h"
 #include "UI/ArmorSetMenu.h"
+#include "UI/Overlay.h"
 #include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Prisma/PrismaHost.h"
@@ -246,6 +247,7 @@ namespace dova::ui::prisma
 				{ "setDisplayUsed",        { [](const Act& a) { C().SetDisplayUsed(a.cell, *a.ref, a.Bool("on")); }, true, After::Displays } },
 				{ "toggleDisplayCategory", { [](const Act& a) { C().ToggleDisplayCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Displays } },
 				{ "fillDisplay",           { [](const Act& a) { C().FillDisplay(a.cell, *a.ref); }, true, After::Displays } },
+				{ "markDisplay",           { [](const Act& a) { overlay::SetMarked(*a.ref, a.Bool("on")); }, true, After::Displays } },
 				{ "takeDown",              { &TakeDown, true, After::Displays } },
 				{ "useDisplays",           { [](const Act& a) {
 					std::vector<core::FormRef> refs;
@@ -262,7 +264,7 @@ namespace dova::ui::prisma
 					const auto it = a.msg.find("fill");
 					std::optional<core::DisplayFill> fill;
 					if (it != a.msg.end() && it->is_number_integer()) {
-						fill = static_cast<core::DisplayFill>(std::clamp(it->get<int>(), 0, 2));
+						fill = core::DisplayFillBits(it->get<int>());  // one bit per kind (core::DisplayFillOf)
 					}
 					C().SetFillDisplays(a.cell, fill);
 				}, false, After::Displays } },

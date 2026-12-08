@@ -5,7 +5,6 @@
 #include "Home/HomeRegistry.h"
 #include "Sort/SortEngine.h"
 #include "UI/ArmorSetMenu.h"
-#include "UI/DisplayMenu.h"
 #include "UI/Labels.h"
 #include "UI/MessageBox.h"
 #include "UI/Panel/ArmorSetsModel.h"
@@ -44,13 +43,21 @@ namespace dova::ui
 		}
 	}
 
-	std::shared_ptr<PrismaStashUI> PrismaStashUI::Create()
+	PrismaStashUI& PrismaStashUI::Get()
+	{
+		static PrismaStashUI ui;
+		return ui;
+	}
+
+	bool PrismaStashUI::Init()
 	{
 		if (!Host::Get().Init()) {
-			return nullptr;
+			logger::error("Prisma UI is not installed (or its view could not be made): Dova Stash's menus need it. Sorting, quick keys, "
+						  "QuickLoot and the icons still work; the hotkey says \"{}\"", kNeedsPrismaUI);
+			SetQuestionHandler({});
+			return false;
 		}
-		auto ui = std::shared_ptr<PrismaStashUI>(new PrismaStashUI());
-		// Questions the Controller asks with message boxes (sell, buy back, suggestions) go to the page too.
+		// Questions the Controller asks (sell, buy back, suggestions) go to the page too.
 		SetQuestionHandler([](std::string_view a_body, const std::vector<std::string>& a_buttons, MessageBoxCallback a_callback) {
 			const auto last = a_buttons.size() - 1;
 			return Host::Get().Ask(std::string(a_body), a_buttons, [a_callback = std::move(a_callback), last](std::optional<std::size_t> a_button) {
@@ -59,12 +66,13 @@ namespace dova::ui
 				}
 			});
 		});
-		return ui;
+		logger::info("UI: in-world menus are Prisma UI");
+		return true;
 	}
 
-	PrismaStashUI::~PrismaStashUI()
+	bool PrismaStashUI::Available() const
 	{
-		SetQuestionHandler({});
+		return Host::Get().Ready();
 	}
 
 	void PrismaStashUI::OpenMasterMenu(home::Home& a_home, RE::TESObjectREFR* a_master)
@@ -86,7 +94,7 @@ namespace dova::ui
 		FocusHome(a_home.cellId, a_container, panel::Tab::None);
 		auto ctx = Context("setup", a_home.cellId, a_container);
 		// The best template's walls may not match this home (another mod changed the cell): Use asks first, as the
-		// hotkey lists do (UI/WorldMenus.cpp).
+		// old hotkey lists did.
 		const auto* fit = home::HomeRegistry::Get().BestTemplateFit(a_home);
 		ctx["mayNotFit"] = fit && !fit->fits;
 		Host::Get().Open(std::move(ctx));
@@ -100,37 +108,38 @@ namespace dova::ui
 		Host::Get().Open(std::move(ctx));
 	}
 
-	bool PrismaStashUI::OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer)
+	void PrismaStashUI::OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer)
 	{
-		if (!Host::Get().Ready()) {
-			return false;
-		}
 		auto ctx = Context("area", a_offer.cellId);
 		ctx["home"] = a_offer.homeName;
 		ctx["name"] = home::AreaName(RE::TESForm::LookupByID<RE::TESObjectCELL>(a_offer.cellId), a_offer.cell);
 		Host::Get().Open(std::move(ctx));
-		return true;
 	}
 
-	bool PrismaStashUI::OpenSettings()
+	void PrismaStashUI::OpenSettings()
 	{
-		if (!Host::Get().Ready()) {
-			return false;
-		}
 		panel::PanelModel::Get().BuildGlobal();
 		Host::Get().Open(Context("settings", 0));
-		return true;
 	}
 
-	bool PrismaStashUI::OpenSetupRecovery(home::Home& a_home)
+	void PrismaStashUI::OpenManager(home::Home& a_home, std::string_view a_tab)
 	{
-		if (!Host::Get().Ready()) {
-			return false;
+		FocusHome(a_home.cellId, nullptr, panel::Tab::Containers);
+		if (a_tab == "settings") {
+			panel::PanelModel::Get().BuildGlobal();
 		}
+		auto ctx = Context("manager", a_home.cellId);
+		if (!a_tab.empty()) {
+			ctx["tab"] = a_tab;  // empty: the tab the player left it on (the page's saved view)
+		}
+		Host::Get().Open(std::move(ctx));
+	}
+
+	void PrismaStashUI::OpenSetupRecovery(home::Home& a_home)
+	{
 		// The setup card reads the broken flag and the backups from the home's snapshot.
 		FocusHome(a_home.cellId, nullptr, panel::Tab::None);
 		Host::Get().Open(Context("setup", a_home.cellId));
-		return true;
 	}
 
 	void PrismaStashUI::OpenDisplayMenu(const DisplayMenu& a_menu)
@@ -164,21 +173,13 @@ namespace dova::ui
 		Host::Get().Open(std::move(ctx));
 	}
 
-	void PrismaStashUI::OpenArmorSetMenu(const ArmorSetMenu& a_menu)
-	{
-		// The mannequin card with its set picker open: the page has the sets (ArmorSetsModel) and every choice.
-		Json ctx{ { "kind", "mannequin" }, { "cell", a_menu.cellId }, { "ref", a_menu.ref.ToString() }, { "name", a_menu.name }, { "picker", true },
-			{ "displayKind", "mannequin" } };
-		ctx["set"] = ArmorSetSummary(a_menu.cellId, a_menu.ref);
-		ctx["hasSet"] = HasChosenArmorSet(a_menu.cellId, a_menu.ref);
-		panel::ArmorSetsModel::Get().RequestRefresh(true);
-		panel::DisplaysModel::Get().RequestRefresh(true);
-		Host::Get().Open(std::move(ctx));
-	}
-
 	void PrismaStashUI::Notify(std::string_view a_message, bool a_failed)
 	{
-		Host::Get().Toast(a_message, a_failed);
+		if (Available()) {
+			Host::Get().Toast(a_message, a_failed);
+		} else {
+			ShowNotification(a_message);  // the HUD shows a failure like any other line
+		}
 	}
 
 	void PrismaStashUI::OnHomeChanged()
@@ -198,5 +199,10 @@ namespace dova::ui
 	bool PrismaStashUI::IsActive() const
 	{
 		return Host::Get().IsOpen();
+	}
+
+	void PrismaStashUI::Close()
+	{
+		Host::Get().Close();
 	}
 }

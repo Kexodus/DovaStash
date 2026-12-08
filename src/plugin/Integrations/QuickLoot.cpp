@@ -222,7 +222,11 @@ namespace dova::integrations::quickloot
 			for (std::size_t n = slots.size(); n-- > 0;) {
 				auto&       slot = slots[n];
 				const auto& ref = g_row.icons[n];
-				slot.GotoAndStop(ref.label.c_str());
+				if (!icons::IsImage(ref)) {
+					slot.GotoAndStop(ref.label.c_str());  // an image (the master's logo) has no frames
+				} else {
+					slot.SetMember("forceSmoothing", RE::GFxValue(true));  // a scaled bitmap is drawn unfiltered otherwise
+				}
 				if (ref.color) {
 					RE::GFxValue color;
 					movie->CreateObject(&color, "Color", &slot, 1);
@@ -317,15 +321,21 @@ namespace dova::integrations::quickloot
 			LaterUI(std::chrono::milliseconds(20), [serial]() { LayoutRow(serial, 50); });
 		}
 
+		bool ShowsRow(const ui::ContainerRole& a_role) noexcept
+		{
+			return a_role.kind == ui::ContainerRole::Kind::Bound || a_role.kind == ui::ContainerRole::Kind::Master;
+		}
+
 		// Main thread (QuickLoot handlers): the icons for this container, handed to the UI thread.
 		void RequestRow(RE::TESObjectREFR* a_container, const ui::ContainerRole& a_role)
 		{
 			std::vector<core::IconRef> icons;
 			std::size_t                extra = 0;
 			const auto                 home = home::HomeRegistry::Get().Display();
-			// The master keeps the word "Master" in the info bar; only bound containers show the row.
+			// Bound containers show their categories' icons, the master the Dova Stash logo (the user's ask: the icon,
+			// not the word "Master").
 			if (Settings::GetSingleton().GetIntegrations().quickLootIcons && a_container && home && home->layout &&
-				a_role.kind == ui::ContainerRole::Kind::Bound) {
+				ShowsRow(a_role)) {
 				auto row = icons::RowForContainer(*home->layout, a_container, kMaxIcons);
 				icons = std::move(row.icons);
 				extra = row.extra;
@@ -342,7 +352,7 @@ namespace dova::integrations::quickloot
 		// True when the row will show icons for this container (then the info bar shows no category text).
 		bool RowShowsIcons(const home::DisplayHome& a_home, RE::TESObjectREFR* a_container, const ui::ContainerRole& a_role)
 		{
-			return Settings::GetSingleton().GetIntegrations().quickLootIcons && a_role.kind == ui::ContainerRole::Kind::Bound && a_home.layout &&
+			return Settings::GetSingleton().GetIntegrations().quickLootIcons && ShowsRow(a_role) && a_home.layout &&
 			       !icons::RowForContainer(*a_home.layout, a_container, kMaxIcons).Empty();
 		}
 
@@ -350,7 +360,7 @@ namespace dova::integrations::quickloot
 		// learned"), or, when the item-list tags are off, where the selected item goes ("> Weapon Rack").
 		// Nothing for ignored or unmanaged containers, no prefix. Short on purpose: the info bar is right-aligned and long text
 		// runs into the weight readout. Bound containers show the category icon row instead of their
-		// names (RowShowsIcons); the master keeps the word "Master".
+		// names, the master the Dova Stash logo (RowShowsIcons); with the icons off, the words.
 		void OnPopulateInfoBar(QL::PopulateInfoBarEvent* a_event)
 		{
 			if (!a_event || !Enabled()) {

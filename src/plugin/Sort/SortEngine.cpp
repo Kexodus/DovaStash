@@ -540,7 +540,8 @@ namespace dova::sort
 			return result;
 		}
 		if (kind && !core::DisplayFillTakes(mode, *kind)) {
-			result.message = std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where);
+			result.message = mode == core::DisplayFill::UniquesOnly ? std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where) :
+			                                                         std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
 			result.failed = true;
 			return result;
 		}

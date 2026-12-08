@@ -4,6 +4,8 @@
 #include "Game/FormUtil.h"
 #include "Game/ItemMover.h"
 #include "Home/Areas.h"
+#include "Icons/IconService.h"
+#include "UI/Prisma/PrismaHost.h"
 
 namespace dova::events
 {
@@ -101,7 +103,19 @@ namespace dova::events
 		public:
 			Control ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 			{
-				if (!a_event || a_event->menuName != RE::ContainerMenu::MENU_NAME) {
+				if (!a_event) {
+					return Control::kContinue;
+				}
+				if (a_event->menuName == RE::JournalMenu::MENU_NAME && !a_event->opening) {
+					Enqueue("journal closed", []() { RefreshIcons("journal closed"); });
+					return Control::kContinue;
+				}
+				if (a_event->menuName == RE::InventoryMenu::MENU_NAME && a_event->opening) {
+					// MCM Helper's SkyUI patch re-applies its icon theme a moment after a load: caught on the next inventory.
+					Enqueue("inventory opened", []() { RefreshIcons("inventory opened"); });
+					return Control::kContinue;
+				}
+				if (a_event->menuName != RE::ContainerMenu::MENU_NAME) {
 					return Control::kContinue;
 				}
 				if (a_event->opening) {
@@ -166,6 +180,13 @@ namespace dova::events
 		ActorCellSink        g_actorCellSink;
 		CellLoadedSink       g_cellLoadedSink;
 		CrosshairSink        g_crosshairSink;
+	}
+
+	void RefreshIcons(std::string_view a_why)
+	{
+		if (icons::Refresh(a_why)) {
+			ui::prisma::Host::Get().IconsChanged();
+		}
 	}
 
 	void RegisterSinks()

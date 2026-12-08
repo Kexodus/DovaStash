@@ -8,13 +8,13 @@ There are two ways to make one: set the home up in game and save it as a templat
 
 [list=1]
 [*]Walk into the home, look at the chest you want as the inbox, press [b]K[/b] and make it the [b]master[/b].
-[*]Look at each other container, press [b]K[/b], open [b]Categories...[/b] and pick what goes there. Mark anything you never want used for storage as [b]Ignore[/b].
-[*]Look at each weapon rack, mannequin, bookshelf and plaque you want filled, press [b]K[/b] and choose [b]Use this rack[/b] (or mannequin, bookshelf, display), then [b]Categories...[/b] in the same menu to pick what a rack, mannequin or bookshelf takes.
+[*]Look at each other container, press [b]K[/b], choose [b]Sorted[/b] and pick what goes there. Set anything you never want used for storage to [b]Off[/b].
+[*]Look at each weapon rack, mannequin, bookshelf and plaque you want filled, press [b]K[/b] and turn on [b]Auto-fill[/b], then [b]Add category[/b] on the same card to pick what a rack, mannequin or bookshelf takes.
 [*]Deposit a full pack and check that everything lands where you expect.
-[*]Press [b]K[/b] at nothing (or at the master) and choose [b]Advanced...[/b] > [b]Save as template...[/b]. Type a name (it starts as the home's name) and confirm. Your character is the author. In the SKSE Menu Framework, the [b]Template[/b] tab of [b]Dova Stash > This home[/b] does the same, with fields for the author and version.
+[*]Press [b]K[/b] at nothing (or at the master), choose [b]Manage home[/b], then [b]Home > Templates > Save as template[/b]. Type a name (it starts as the home's name) and save. Your character is the author; [b]Details[/b] has fields for the author and version.
 [/list]
 
-The file is written to [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/User/<name>.json[/font] and the home offers it at once, no restart. It holds your master, categories, ignored containers, displays, mannequin armor sets and this home's keep rules, and [b]requires[/b] lists every plugin it points into. Your learned items come along as fixed item bindings ([b]forms[/b] on their container), so they go to the same containers for anyone who uses the template; untick [b]Include where you put things by hand[/b] in the panel's Template tab to leave them out of a template you share. Saving again under the same name asks first, keeps a backup of the old file and raises the version. With MO2 the file lands in [b]overwrite[/b]. Move it into a mod of its own before you share it.
+The file is written to [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/User/<name>.json[/font] and the home offers it at once, no restart. It holds your master, categories, ignored containers, displays, mannequin armor sets and this home's keep rules, and [b]requires[/b] lists every plugin it points into. Your learned items come along as fixed item bindings ([b]forms[/b] on their container), so they go to the same containers for anyone who uses the template; turn off [b]Include learned items[/b] in the save form to leave them out of a template you share. Saving again under the same name asks first, keeps a backup of the old file and raises the version. With MO2 the file lands in [b]overwrite[/b]. Move it into a mod of its own before you share it.
 
 [size=4][b]The file[/b][/size]
 
@@ -48,7 +48,7 @@ A cut-down version of the Breezehome template that ships with the mod. One line 
 [*][b]note[/b]: free text for people reading the file, at the top or on any entry. Dova Stash never acts on it; the panel shows a container's note under its name. Use it to say why a container is ignored.
 [*][b]requires[/b]: every plugin the file points into, including the one that owns the cell (display items and armor sets are the exception, see Displays). A template is only offered when all of them are loaded.
 [*][b]conflicts[/b] (optional): mods that rebuild the home, so your containers are no longer where the template says. The template is not offered while one of them is loaded. Even without it, a template whose containers are mostly gone (under 60% there) is only offered, never enabled on its own.
-[*][b]priority[/b] and [b]version[/b]: when several templates exist for one home, the highest priority wins, then the player's own saved templates, then the newest version. Players can switch to any of a home's templates in the SKSE Menu Framework. Write versions as numbers like [font=Courier New]1.2.0[/font]. Leave priority at 0 unless you are deliberately replacing another template.
+[*][b]priority[/b] and [b]version[/b]: when several templates exist for one home, the highest priority wins, then the player's own saved templates, then the newest version. Players can switch to any of a home's templates in [b]Manage home > Home > Templates[/b]. Write versions as numbers like [font=Courier New]1.2.0[/font]. Leave priority at 0 unless you are deliberately replacing another template.
 [/list]
 
 Form references are written as [font=Courier New]"Plugin.esp|0x00ABCDEF"[/font]: the file name of the plugin that created the record (not a mod that only edits it) and the [b]local[/b] form ID, with the load-order byte removed. For an ESL-flagged plugin, keep only the last three digits, for example [font=Courier New]"MyHome.esl|0x00000801"[/font]. In xEdit, a form ID such as [font=Courier New]1A0165A8[/font] becomes [font=Courier New]0x000165A8[/font].
@@ -146,8 +146,8 @@ For a home from a mod, add its plugin before the command: [font=Courier New]pyth
 [*]Put the file in [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/<YourName>/[/font].
 [*]Start the game. Templates are read at startup.
 [*]Load a save where you haven't set this home up yet. Your own setup (the home's layout file in [font=Courier New]Layouts/[/font], or its backup copy in Documents) always comes first, so no template is offered over it.
-[*]Enter the home. You should see "is set up (press K)", or "setup available (press K)" with [b]Set up homes from a template on first visit[/b] unticked: then press [b]K[/b] at any container to enable it.
-[*]If nothing shows up, open [b]Dova Stash > About > Diagnostics[/b] in the Menu Framework (outside a home, [b]Dova Stash > This home[/b] lists every template and why one isn't offered), or check [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font]. Every problem with a template is listed there, with the file and the entry it is in.
+[*]Enter the home. You should see "is set up (press K)", or "setup available (press K)" with [b]Set up homes from templates[/b] (Settings > Templates) off: then press [b]K[/b] at any container to enable it.
+[*]If nothing shows up, open [b]Settings > Troubleshooting > Problems[/b] (press [b]K[/b] outside a home; [b]Settings > Templates > Catalogue[/b] lists every template and why one isn't offered), or check [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font]. Every problem with a template is listed there, with the file and the entry it is in.
 [/list]
 
 [size=4][b]Sharing[/b][/size]

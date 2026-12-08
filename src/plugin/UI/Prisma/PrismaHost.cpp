@@ -10,6 +10,7 @@
 #include "UI/Prisma/PrismaActions.h"
 #include "UI/Prisma/PrismaApi.h"
 #include "UI/Prisma/PrismaJson.h"
+#include "UI/Prisma/PrismaTheme.h"
 
 #include <DovaStash/Version.h>
 
@@ -49,37 +50,43 @@ namespace dova::ui::prisma
 			}
 		}
 
-		// Where the player moved and sized the page's windows: Documents/My Games/<edition>/SKSE/DovaStash, next to the
-		// home backups, so it survives a mod reinstall. The page owns the shape; this only stores it.
-		std::optional<std::filesystem::path> LayoutPath()
+		// The page's own files: Documents/My Games/<edition>/SKSE/DovaStash, next to the home backups, so they survive a mod
+		// reinstall.
+		std::optional<std::filesystem::path> PageFilePath(std::string_view a_file)
 		{
 			auto path = SKSE::log::log_directory();
 			if (!path) {
 				return std::nullopt;
 			}
-			return *path / "DovaStash" / "PrismaLayout.json";
+			return *path / "DovaStash" / a_file;
 		}
 
-		Json LoadLayout()
+		// PrismaLayout.json: where the player moved and sized each window kind. PrismaView.json: what the player left the
+		// menus showing (tab, filters, folds; docs/PRISMA-UI.md §2), so a menu opens the way it was closed, also after a
+		// restart. The page owns both shapes; these only store them.
+		constexpr std::string_view kLayoutFile = "PrismaLayout.json";
+		constexpr std::string_view kViewFile = "PrismaView.json";
+
+		Json LoadPageFile(std::string_view a_file)
 		{
-			const auto path = LayoutPath();
+			const auto path = PageFilePath(a_file);
 			std::error_code ec;
 			if (!path || !std::filesystem::exists(*path, ec)) {
 				return Json::object();
 			}
 			std::ifstream in(*path, std::ios::binary);
-			auto layout = Json::parse(in, nullptr, false);
-			if (layout.is_discarded() || !layout.is_object()) {
-				logger::warn("Prisma UI: {} is not a JSON object; windows open where they start", path->string());
+			auto data = Json::parse(in, nullptr, false);
+			if (data.is_discarded() || !data.is_object()) {
+				logger::warn("Prisma UI: {} is not a JSON object; the menus start as shipped", path->string());
 				return Json::object();
 			}
-			return layout;
+			return data;
 		}
 
-		void SaveLayout(const Json& a_layout)
+		void SavePageFile(std::string_view a_file, const Json& a_data)
 		{
-			const auto path = LayoutPath();
-			if (!path || !a_layout.is_object()) {
+			const auto path = PageFilePath(a_file);
+			if (!path || !a_data.is_object()) {
 				return;
 			}
 			std::error_code ec;
@@ -89,9 +96,12 @@ namespace dova::ui::prisma
 				logger::warn("Prisma UI: could not write {}", path->string());
 				return;
 			}
-			out << a_layout.dump(1, '	');
-			logger::debug("Prisma UI: window layout saved");
+			out << a_data.dump(1, '	');
+			logger::debug("Prisma UI: {} saved", a_file);
 		}
+
+		Json LoadLayout() { return LoadPageFile(kLayoutFile); }
+		void SaveLayout(const Json& a_layout) { SavePageFile(kLayoutFile, a_layout); }
 
 		Json InitMessage()
 		{
@@ -101,8 +111,12 @@ namespace dova::ui::prisma
 				{ "version", version::kString },
 				{ "hotkey", { { "code", input.hotkey }, { "name", input::KeyName(input.hotkey) } } },
 				{ "gamepadHotkey", input.gamepadHotkey },
+				{ "quick", { { "modifier", Settings::QuickModifierKey(input) }, { "quickDeposit", input.quickDeposit }, { "quickSortAll", input.quickSortAll },
+					{ "quickOpenMaster", input.quickOpenMaster }, { "quickRestock", input.quickRestock }, { "quickSell", input.quickSell } } },
 				{ "vr", REL::Module::IsVR() },
+				{ "scale", Settings::GetSingleton().GetUI().scale },
 				{ "layout", LoadLayout() },
+				{ "prefs", LoadPageFile(kViewFile) },
 			};
 		}
 	}
@@ -141,7 +155,10 @@ namespace dova::ui::prisma
 		}
 		logger::debug("Prisma UI: page ready");
 		host._domReady = true;
+		host._iconsSent = false;
+		host._themeSentEnabled.reset();
 		host.Send(InitMessage());
+		host.PushTheme(true);
 		host.Flush();
 	}
 
@@ -213,10 +230,15 @@ namespace dova::ui::prisma
 			}
 		} else if (type == "layout") {
 			SaveLayout(a_message.value("layout", Json::object()));
+		} else if (type == "prefs") {
+			SavePageFile(kViewFile, a_message.value("prefs", Json::object()));
 		} else if (type == "ready") {
 			// The DOM-ready callback already sent init; a reloaded page (the inspector's reload) asks again.
 			_domReady = true;
+			_iconsSent = false;
+			_themeSentEnabled.reset();
 			Send(InitMessage());
+			PushTheme(true);
 			PushAll();
 		} else {
 			logger::debug("Prisma UI: unknown message {}", type);
@@ -263,6 +285,13 @@ namespace dova::ui::prisma
 	Host::Question Host::LastQuestion() const
 	{
 		return { _askSerial, _lastAskText, _lastAskButtons, _lastAskAlone, _asks.contains(_askSerial) };
+	}
+
+	void Host::Escape()
+	{
+		if (_open.load()) {
+			Send({ { "t", "escape" } });
+		}
 	}
 
 	void Host::Dismiss()
@@ -352,13 +381,46 @@ namespace dova::ui::prisma
 		if (!_view || (!_open && !a_force)) {
 			return;
 		}
+		PushTheme();
 		if (const auto global = panel::PanelModel::Get().Global()) {
 			Send({ { "t", "global" }, { "data", GlobalJson(*global) } });
 		}
 	}
 
+	void Host::PushTheme(bool a_force)
+	{
+		if (!_view) {
+			return;
+		}
+		const bool enabled = Settings::GetSingleton().GetUI().matchGameUI;
+		if (!a_force && _themeSentEnabled && *_themeSentEnabled == enabled) {
+			return;
+		}
+		_themeSentEnabled = enabled;
+		Send({ { "t", "theme" }, { "data", ThemePayload(enabled) } });
+	}
+
+	void Host::PushIcons()
+	{
+		if (!_view || _iconsSent) {
+			return;
+		}
+		_iconsSent = true;
+		Send({ { "t", "icons" }, { "data", IconsJson() } });
+	}
+
+	void Host::IconsChanged()
+	{
+		_iconsSent = false;
+		if (_open) {
+			PushIcons();
+		}
+	}
+
 	void Host::PushAll()
 	{
+		PushTheme();
+		PushIcons();
 		PushHome(true);
 		PushDisplays(true);
 		PushSets(true);

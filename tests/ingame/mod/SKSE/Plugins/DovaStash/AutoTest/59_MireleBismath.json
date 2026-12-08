@@ -9,7 +9,9 @@
       "steps": [
         {"do": "enter"},
         {"do": "hotkey"},
-        {"check": "notify", "regex": "Dova Stash: not a player home \\(Mirele Bismath Reborn\\.esp sorts items itself\\)"},
+        {"check": "log", "regex": "Hotkey outside a home \\(Mirele Bismath Reborn\\.esp sorts items itself\\)"},
+        {"check": "prismaCard", "kind": "settings", "within": 5},
+        {"do": "prismaClose"},
         {"check": "notify", "absent": true, "contains": "setup available"},
         {"check": "log", "absent": true, "contains": "template available"},
         {"check": "layoutFile", "exists": false},

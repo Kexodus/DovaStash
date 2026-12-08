@@ -393,7 +393,7 @@ namespace dova::core
 		case DisplayFill::All:
 			return "All";
 		default:
-			return "?";
+			return {};
 		}
 	}
 
@@ -404,20 +404,15 @@ namespace dova::core
 				return fill;
 			}
 		}
+		if (const auto kind = ParseDisplayKind(a_text)) {
+			return DisplayFillOf(*kind);
+		}
 		return std::nullopt;
 	}
 
 	bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_kind) noexcept
 	{
-		switch (a_fill) {
-		case DisplayFill::All:
-			return true;
-		case DisplayFill::UniquesOnly:
-			return a_kind == DisplayKind::Item || a_kind == DisplayKind::Case;
-		case DisplayFill::Off:
-		default:
-			return false;
-		}
+		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(DisplayFillOf(a_kind))) != 0;
 	}
 
 	std::string_view RackPivot(const ItemInfo& a_item)

@@ -254,6 +254,10 @@ namespace dova::home
 			if (!anchor || front < anchor) {
 				anchor = front;  // several fronts for one container: any stable one
 			}
+			display->frontsOf[container].push_back(front);
+		}
+		for (auto& [container, list] : display->frontsOf) {
+			std::ranges::sort(list);
 		}
 		if (display->layout) {
 			std::map<core::FormRef, std::map<std::string, std::int32_t>> counts;

@@ -19,10 +19,11 @@
 #include "Sort/CraftingSupply.h"
 #include "Sort/DisplayFiller.h"
 #include "Sort/SellChest.h"
-#include "UI/MenuFramework.h"
+#include "UI/Labels.h"
+#include "UI/MessageBox.h"
 #include "UI/Overlay.h"
 #include "UI/Prisma/PrismaHost.h"
-#include "UI/UIExtensions.h"
+#include "UI/Prisma/PrismaStashUI.h"
 
 #include <DovaStash/Version.h>
 
@@ -50,16 +51,7 @@ namespace
 
 		switch (a_msg->type) {
 		case SKSE::MessagingInterface::kPostLoad:
-			{
-				// All SKSE plugins are loaded now, so the Menu Framework DLL (if any) is resolvable.
-				const bool installed = dova::ui::menu_framework::IsInstalled();
-				if (installed) {
-					logger::info("SKSE Menu Framework: installed (v{:.2f})", dova::ui::menu_framework::GetVersion());
-				} else {
-					logger::info("SKSE Menu Framework: not installed, native MessageBox UI will be used");
-				}
-				dova::integrations::quickloot::Init();
-			}
+			dova::integrations::quickloot::Init();  // all SKSE plugins are loaded now: QuickLoot IE's API is resolvable
 			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			logger::info("kDataLoaded: forms are available");
@@ -72,7 +64,6 @@ namespace
 			dova::sort::crafting::RegisterSinks();
 			dova::sort::selling::RegisterSinks();
 			dova::sort::crafting::ResolveMode("game data loaded");  // after InitFormUtil: reads the loaded plugins
-			dova::ui::uiext::RegisterSinks();
 			dova::input::RegisterInputSink();
 			dova::hooks::InstallActivatePrompt();
 			dova::ui::overlay::Install();
@@ -96,13 +87,20 @@ namespace
 			dova::home::HomeRegistry::Get().ForgetVisits();
 			dova::Controller::Get().OnPreLoadGame();
 			dova::events::RegisterPlayerSinks();
+			dova::events::RefreshIcons("new game");  // a fresh game has no MCM overrides: back to config.txt
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 			logger::info("kPostLoadGame (success: {})", a_msg->data != nullptr);
 			dova::events::RegisterPlayerSinks();
 			// The player may load straight into a home: refresh now (messaging runs on the main thread,
 			// but go through the task queue like every other trigger).
-			SKSE::GetTaskInterface()->AddTask([]() { dova::Controller::Get().OnCellMaybeChanged("load game"); });
+			SKSE::GetTaskInterface()->AddTask([]() {
+				dova::events::RefreshIcons("game loaded");  // SkyUI's MCM icon choices live in the save
+				dova::Controller::Get().OnCellMaybeChanged("load game");
+				if (!dova::ui::PrismaStashUI::Get().Available()) {
+					dova::ui::ShowNotification(dova::ui::kNeedsPrismaUI);  // the menus are on Prisma UI's page
+				}
+			});
 			break;
 		case SKSE::MessagingInterface::kSaveGame:
 			dova::Controller::Get().OnSaveGame();

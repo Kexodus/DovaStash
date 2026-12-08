@@ -2,7 +2,7 @@
 
 // Thin wrapper around the vendored Prisma UI API (extern/PrismaUI/PrismaUI_API.h, docs/PRISMA-UI.md).
 // That header pulls in <Windows.h>, so it is only ever included from PrismaApi.cpp, keeping Win32 macros away
-// from CommonLib headers everywhere else (the same rule as UI/MenuFramework.h).
+// from CommonLib headers everywhere else.
 //
 // Prisma UI runs every API callback (DOM ready, JS listeners, console) on the game's main thread (Prisma UI
 // 1.1.0 and later).

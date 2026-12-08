@@ -588,11 +588,25 @@ namespace dova::core
 					layout.basedOn = std::move(s);
 				}
 			} else if (key == "fillDisplays") {
-				const auto fill = value.is_string() ? ParseDisplayFill(value.get<std::string>()) : std::nullopt;
+				// A name ("All", "UniquesOnly", "Off") or an array of display kinds (["rack", "bookshelf"]).
+				std::optional<DisplayFill> fill;
+				if (value.is_string()) {
+					fill = ParseDisplayFill(value.get<std::string>());
+				} else if (value.is_array()) {
+					fill = DisplayFill::Off;
+					for (const auto& k : value) {
+						const auto kind = k.is_string() ? ParseDisplayKind(k.get<std::string>()) : std::nullopt;
+						if (!kind) {
+							fill.reset();
+							break;
+						}
+						fill = *fill | DisplayFillOf(*kind);
+					}
+				}
 				if (fill) {
 					layout.fillDisplays = fill;
 				} else {
-					a_diags.Error(source, "fillDisplays: expected \"All\", \"UniquesOnly\" or \"Off\" (kept verbatim)");
+					a_diags.Error(source, "fillDisplays: expected \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds (kept verbatim)");
 					layout.extra[key] = value;
 				}
 			} else if (key == "autoDraft") {
@@ -856,7 +870,17 @@ namespace dova::core
 			out["displays"] = std::move(displays);
 		}
 		if (a_layout.fillDisplays) {
-			out["fillDisplays"] = DisplayFillName(*a_layout.fillDisplays);
+			if (const auto name = DisplayFillName(*a_layout.fillDisplays); !name.empty()) {
+				out["fillDisplays"] = name;
+			} else {
+				ojson kinds = ojson::array();
+				for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
+					if (DisplayFillTakes(*a_layout.fillDisplays, kind)) {
+						kinds.push_back(DisplayKindName(kind));
+					}
+				}
+				out["fillDisplays"] = std::move(kinds);
+			}
 		}
 		if (a_layout.keep) {
 			out["keep"] = KeepConfigToJson(*a_layout.keep);

@@ -60,19 +60,26 @@ namespace dova
 				DOVA_BOOL("General", "bAutoEnableTemplates", templates.autoEnable),
 				DOVA_INT("Input", "iHotkey", input.hotkey),
 				DOVA_INT("Input", "iGamepadHotkey", input.gamepadHotkey),
+				DOVA_INT("Input", "iQuickModifier", input.quickModifier),
+				DOVA_INT("Input", "iQuickDeposit", input.quickDeposit),
+				DOVA_INT("Input", "iQuickSortAll", input.quickSortAll),
+				DOVA_INT("Input", "iQuickOpenMaster", input.quickOpenMaster),
+				DOVA_INT("Input", "iQuickRestock", input.quickRestock),
+				DOVA_INT("Input", "iQuickSell", input.quickSell),
 				DOVA_BOOL("Sorting", "bDistributeOnMasterClose", sorting.distributeOnMasterClose),
 				DOVA_BOOL("Sorting", "bSortOnArrival", sorting.sortOnArrival),
 				DOVA_BOOL("Sorting", "bLearn", sorting.learn),
 				DOVA_INT("Sorting", "iSuggestCategoryAfter", sorting.suggestCategoryAfter),
 				DOVA_INT("Sorting", "iLearnUndoSeconds", sorting.learnUndoSeconds),
-				DOVA_INT("Sorting", "iFillDisplays", sorting.fillDisplays),
+				DOVA_INT("Sorting", "iFillDisplayKinds", sorting.fillDisplays),
 				DOVA_BOOL("Sorting", "bRestockAfterDeposit", sorting.restockAfterDeposit),
 				DOVA_INT("Sorting", "iCraftingSupply", sorting.craftingSupply),
 				DOVA_BOOL("Sorting", "bCraftingSupplyGear", sorting.craftingSupplyGear),
 				DOVA_INT("Selling", "iSellPricePercent", selling.pricePercent),
 				DOVA_INT("Selling", "iAutoSellHours", selling.autoSellHours),
-				DOVA_INT("UI", "iMode", ui.mode),
-				DOVA_BOOL("UI", "bCenterMenus", ui.centerMenus),
+				DOVA_BOOL("Selling", "bConfirmSell", selling.confirm),
+				DOVA_INT("UI", "iMenuScale", ui.scale),
+				DOVA_BOOL("UI", "bMatchGameUI", ui.matchGameUI),
 				DOVA_BOOL("Integrations", "bQuickLoot", integrations.quickLoot),
 				DOVA_BOOL("Integrations", "bQuickLootItemTags", integrations.quickLootItemTags),
 				DOVA_BOOL("Integrations", "bQuickLootIcons", integrations.quickLootIcons),
@@ -89,6 +96,13 @@ namespace dova
 #undef DOVA_INT
 #undef DOVA_BOOL
 #undef DOVA_FLOAT
+
+		// The quick keys by INI name, in the order a shared key is kept (the first verb keeps it).
+		std::array<std::pair<const char*, std::int32_t*>, 5> QuickKeys(Settings::Input& a_input)
+		{
+			return { { { "iQuickDeposit", &a_input.quickDeposit }, { "iQuickSortAll", &a_input.quickSortAll },
+				{ "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickRestock", &a_input.quickRestock }, { "iQuickSell", &a_input.quickSell } } };
+		}
 	}
 
 	Settings& Settings::GetSingleton() noexcept
@@ -109,22 +123,41 @@ namespace dova
 			logger::warn("Settings: iGamepadHotkey={} is not a gamepad key code (266-281), disabling", v.input.gamepadHotkey);
 			v.input.gamepadHotkey = kNoKey;
 		}
+		// Quick keys: the modifier a keyboard key, each verb's key a keyboard key or mouse button that is not the
+		// modifier and not another verb's (the first verb keeps a shared key).
+		if (v.input.quickModifier != kNoKey && v.input.quickModifier != kHotkeyModifier && (v.input.quickModifier <= 0 || v.input.quickModifier > 255)) {
+			logger::warn("Settings: iQuickModifier={} is not a keyboard key (1-255) or -2 (the hotkey), quick keys off", v.input.quickModifier);
+			v.input.quickModifier = kNoKey;
+		}
+		const auto                modifier = QuickModifierKey(v.input);
+		std::vector<std::int32_t> taken;
+		for (auto [name, key] : QuickKeys(v.input)) {
+			if (*key == kNoKey) {
+				continue;
+			}
+			if (*key <= 0 || *key > 265) {
+				logger::warn("Settings: {}={} is not a keyboard key or mouse button (1-265), unbound", name, *key);
+				*key = kNoKey;
+			} else if (*key == modifier || std::ranges::contains(taken, *key)) {
+				logger::warn("Settings: {}={} is already the quick-key modifier or another quick key, unbound", name, *key);
+				*key = kNoKey;
+			} else {
+				taken.push_back(*key);
+			}
+		}
 		if (v.general.logLevel < 0 || v.general.logLevel > 6) {
 			logger::warn("Settings: iLogLevel={} is not 0-6, using default {}", v.general.logLevel, def.general.logLevel);
 			v.general.logLevel = def.general.logLevel;
 		}
-		if (v.ui.mode < 0 || v.ui.mode > 4) {
-			logger::warn("Settings: iMode={} is not 0-4, using default {}", v.ui.mode, def.ui.mode);
-			v.ui.mode = def.ui.mode;
-		}
-		if (v.sorting.fillDisplays < 0 || v.sorting.fillDisplays > 2) {
-			logger::warn("Settings: iFillDisplays={} is not 0-2, using default {}", v.sorting.fillDisplays, def.sorting.fillDisplays);
+		if (v.sorting.fillDisplays < 0 || v.sorting.fillDisplays > core::kDisplayFillMask) {
+			logger::warn("Settings: iFillDisplayKinds={} is not 0-{}, using default {}", v.sorting.fillDisplays, core::kDisplayFillMask, def.sorting.fillDisplays);
 			v.sorting.fillDisplays = def.sorting.fillDisplays;
 		}
 		if (v.sorting.craftingSupply < 0 || v.sorting.craftingSupply > 3) {
 			logger::warn("Settings: iCraftingSupply={} is not 0-3, using default {}", v.sorting.craftingSupply, def.sorting.craftingSupply);
 			v.sorting.craftingSupply = def.sorting.craftingSupply;
 		}
+		v.ui.scale = std::clamp(v.ui.scale, 70, 150);  // same range as the settings page
 		v.sorting.suggestCategoryAfter = std::clamp(v.sorting.suggestCategoryAfter, 0, 20);  // same ranges as the settings page
 		v.sorting.learnUndoSeconds = std::clamp(v.sorting.learnUndoSeconds, 0, 30);
 		v.selling.pricePercent = std::clamp(v.selling.pricePercent, 10, 200);
@@ -186,10 +219,16 @@ namespace dova
 			values.sorting.craftingSupply = static_cast<std::int32_t>(core::crafting::SupplySetting::Off);
 			logger::info("Settings: bCraftingSupply=false (older INI) -> iCraftingSupply=1 (off)");
 		}
-		// Before iFillDisplays there was bFillDisplays (on by default): its "false" still means off.
-		if (!ini.GetValue("Sorting", "iFillDisplays") && !ini.GetBoolValue("Sorting", "bFillDisplays", true)) {
-			values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFill::Off);
-			logger::info("Settings: bFillDisplays=false (older INI) -> iFillDisplays=0 (off)");
+		// Before iFillDisplayKinds (one bit per kind) there was iFillDisplays (0 off, 1 plaques and cases, 2 all),
+		// and before that bFillDisplays (on by default): their choices still hold.
+		if (!ini.GetValue("Sorting", "iFillDisplayKinds")) {
+			if (const auto* legacy = ini.GetValue("Sorting", "iFillDisplays")) {
+				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(static_cast<int>(ini.GetLongValue("Sorting", "iFillDisplays", 2))));
+				logger::info("Settings: iFillDisplays={} (older INI) -> iFillDisplayKinds={}", legacy, values.sorting.fillDisplays);
+			} else if (!ini.GetBoolValue("Sorting", "bFillDisplays", true)) {
+				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFill::Off);
+				logger::info("Settings: bFillDisplays=false (older INI) -> iFillDisplayKinds=0 (none)");
+			}
 		}
 		Validate(values);
 		_v.store(std::make_shared<const Values>(values));
@@ -213,6 +252,8 @@ namespace dova
 		}
 		ini.Delete("Sorting", "bCraftingSupply");  // replaced by iCraftingSupply (read once by Load)
 		ini.Delete("Sorting", "bFillDisplays");    // replaced by iFillDisplays (read once by Load)
+		ini.Delete("UI", "iMode");                 // menu style: Prisma UI is the only one now (ignored by Load)
+		ini.Delete("UI", "bCenterMenus");          // UIExtensions' naming box, retired with the lists
 		const auto rc = ini.SaveFile(path.string().c_str());
 		if (rc < 0) {
 			logger::error("Settings: could not write {} (code {})", kPath, static_cast<int>(rc));

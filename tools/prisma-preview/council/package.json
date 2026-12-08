@@ -1,0 +1,8 @@
+{
+  "name": "dovastash-council",
+  "private": true,
+  "description": "Drives the Prisma preview for the UI council (docs/UI-COUNCIL.md)",
+  "type": "commonjs",
+  "scripts": { "lint": "node lint.js" },
+  "dependencies": { "playwright-core": "^1.49.1" }
+}

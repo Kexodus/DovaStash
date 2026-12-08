@@ -1,10 +1,11 @@
 #include "UI/Overlay.h"
 
+#include "Events/EventSinks.h"
+#include "Game/Displays.h"
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
 #include "Icons/IconService.h"
 #include "Settings.h"
-#include "UI/MenuFramework.h"
 
 namespace dova::ui::overlay
 {
@@ -14,6 +15,7 @@ namespace dova::ui::overlay
 		constexpr float       kRescanSeconds = 0.25f;  // which containers are shown
 		constexpr float       kIconTTLSeconds = 3.0f;  // how long a container's icon row is cached
 		constexpr std::size_t kMaxIcons = 5;           // per container, like QuickLoot's row; then "+N"
+		constexpr float       kSightSlack = 48.0f;     // a sight ray stopped this close to the icon reached it (its own shelf)
 
 		struct CachedRow
 		{
@@ -27,7 +29,23 @@ namespace dova::ui::overlay
 			RE::FormID     anchor{ 0 };  // where the icons go: the container, or the activator that opens it
 			icons::IconRow row;
 			float          distance{ 0.0f };
+			bool           marked{ false };  // a marked display: full size, no range, sight or icon limit
 		};
+
+		// A display the player marked (SetMarked): its icon and where it goes, fixed when it was marked.
+		struct Mark
+		{
+			core::IconRef icon;
+			core::FormRef anchor;  // the display, or a rack's trigger (a full rack's activator is disabled)
+		};
+		std::mutex                       g_marksLock;
+		std::map<core::FormRef, Mark>    g_marks;
+
+		std::vector<std::pair<core::FormRef, Mark>> Marks()
+		{
+			std::scoped_lock lock(g_marksLock);
+			return { g_marks.begin(), g_marks.end() };
+		}
 
 		// One loaded icon inside a container's row.
 		struct IconState
@@ -75,9 +93,6 @@ namespace dova::ui::overlay
 					return false;
 				}
 			}
-			if (menu_framework::IsAnyBlockingWindowOpen()) {
-				return false;  // an SKSE Menu Framework window (our editor, or another mod's) has the screen
-			}
 			return !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) && !ui->IsMenuOpen(RE::Console::MENU_NAME);
 		}
 
@@ -91,6 +106,43 @@ namespace dova::ui::overlay
 				out += std::format(",+{}", a_row.extra);
 			}
 			return out;
+		}
+
+		std::optional<RE::NiPoint3> IconPoint(RE::TESObjectREFR* a_ref);
+
+		// Whether the camera sees the point the icon floats at. The engine's HasLineOfSight failed on the
+		// activators in front of hidden chests (a potion shelf's: trigger or no collision), so the icon of a
+		// container opened through one never showed. One line-of-sight ray to the icon instead: it counts as
+		// seen when nothing stops it, or what stops it is the anchor, the container, the player, or within
+		// kSightSlack of the icon (the shelf the anchor stands on).
+		bool InSight(RE::TESObjectREFR* a_anchor, RE::TESObjectREFR* a_container)
+		{
+			auto*      camera = RE::Main::WorldRootCamera();
+			auto*      cell = a_anchor->GetParentCell();
+			auto*      world = cell ? cell->GetbhkWorld() : nullptr;
+			const auto to = IconPoint(a_anchor);
+			if (!camera || !world || !to) {
+				return true;  // nothing to test against: don't hide it
+			}
+			const auto  from = camera->world.translate;
+			const float length = from.GetDistance(*to);
+			if (length <= kSightSlack) {
+				return true;
+			}
+			const float     scale = RE::bhkWorld::GetWorldScale();
+			RE::bhkPickData pick;
+			pick.rayInput.from = RE::hkVector4(from * scale);
+			pick.rayInput.to = RE::hkVector4(*to * scale);
+			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+			{
+				RE::BSReadLockGuard lock(world->worldLock);
+				world->PickObject(pick);
+			}
+			if (!pick.rayOutput.HasHit() || length * (1.0f - pick.rayOutput.hitFraction) <= kSightSlack) {
+				return true;
+			}
+			auto* hit = RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable);
+			return hit && (hit == a_anchor || hit == a_container || hit == game::Player());
 		}
 
 		icons::IconRow RowFor(const core::Layout& a_layout, RE::TESObjectREFR* a_ref)
@@ -107,29 +159,81 @@ namespace dova::ui::overlay
 			return cached.row;
 		}
 
-		void Rescan()
+		void PlaceAndLog();
+
+		// The marked displays loaded around the player, whatever the home, range or sight.
+		void AddMarks(std::vector<Target>& a_out)
+		{
+			auto* player = game::Player();
+			if (!player) {
+				return;
+			}
+			const auto origin = player->GetPosition();
+			for (const auto& [display, mark] : Marks()) {
+				auto* ref = game::LookupRef(display);
+				auto* anchor = game::LookupRef(mark.anchor);
+				if (!ref || !anchor || anchor->IsDisabled() || !anchor->Get3D() || !anchor->GetParentCell() || !anchor->GetParentCell()->IsAttached()) {
+					continue;
+				}
+				if (std::ranges::any_of(a_out, [&](const Target& a_t) { return a_t.formID == ref->GetFormID(); })) {
+					continue;
+				}
+				a_out.push_back({ ref->GetFormID(), anchor->GetFormID(), icons::IconRow{ { mark.icon }, 0 }, origin.GetDistance(anchor->GetPosition()), true });
+			}
+		}
+
+		void Rescan(bool a_containers)
 		{
 			g_state.targets.clear();
 			const auto current = home::HomeRegistry::Get().Display();
 			auto*      player = game::Player();
-			if (!current || !current->layout || !player) {
+			if (!a_containers || !current || !current->layout || !player) {
+				AddMarks(g_state.targets);
+				PlaceAndLog();
 				return;
 			}
 			const auto  settings = Settings::GetSingleton().GetOverlay();
 			const auto& layout = *current->layout;
 			const auto  origin = player->GetPosition();
+			RE::FormID  crosshairId = 0;
+			if (const auto target = game::RefFromHandle(events::CrosshairTarget())) {
+				crosshairId = target->GetFormID();
+			}
+
+			auto pickAnchor = [&](RE::TESObjectREFR* a_container) -> RE::TESObjectREFR* {
+				const auto id = a_container->GetFormID();
+				const auto it = current->frontsOf.find(id);
+				if (it == current->frontsOf.end() || it->second.empty()) {
+					return a_container;
+				}
+				// Prefer the interactive activator the player is aiming at, else the closest enabled front in the cell.
+				RE::TESObjectREFR* best = nullptr;
+				float              bestDist = std::numeric_limits<float>::max();
+				for (const auto frontId : it->second) {
+					auto* form = RE::TESForm::LookupByID(frontId);
+					auto* front = form ? form->AsReference() : nullptr;
+					if (!front || front->IsDisabled() || !front->Get3D() || !front->GetParentCell() || front->GetParentCell()->GetFormID() != current->cellId) {
+						continue;
+					}
+					if (frontId == crosshairId) {
+						return front;
+					}
+					const float dist = origin.GetDistance(front->GetPosition());
+					if (dist < bestDist) {
+						bestDist = dist;
+						best = front;
+					}
+				}
+				return best ? best : a_container;
+			};
 
 			auto consider = [&](const core::FormRef& a_ref) {
 				auto* container = game::LookupRef(a_ref);
 				if (!container || container->IsDisabled()) {
 					return;
 				}
-				// A hidden chest behind a shelf: the icons go on the shelf that opens it.
-				auto* ref = container;
-				if (const auto anchor = current->Anchor(container->GetFormID()); anchor != container->GetFormID()) {
-					auto* form = RE::TESForm::LookupByID(anchor);
-					ref = form ? form->AsReference() : nullptr;
-				}
+				// A hidden chest behind a shelf/activator: put the icon on the interactive prompt that opens it.
+				auto* ref = pickAnchor(container);
 				if (!ref || ref->IsDisabled() || !ref->Get3D() || !ref->GetParentCell() || ref->GetParentCell()->GetFormID() != current->cellId) {
 					return;
 				}
@@ -138,11 +242,10 @@ namespace dova::ui::overlay
 					return;
 				}
 				if (settings.requireLineOfSight) {
-					// The engine's line-of-sight test flickers for containers (bounds partly behind trim or
-					// furniture), which made icons blink. Keep an icon for a second after the last "seen".
-					bool       unused = false;
+					// A ray grazing trim or furniture flickers, which made icons blink. Keep an icon for a
+					// second after the last "seen".
 					const auto now = std::chrono::steady_clock::now();
-					if (player->HasLineOfSight(ref, unused)) {
+					if (InSight(ref, container)) {
 						g_state.lastSeen[ref->GetFormID()] = now;
 					} else if (const auto it = g_state.lastSeen.find(ref->GetFormID());
 							   it == g_state.lastSeen.end() || now - it->second > std::chrono::milliseconds(1000)) {
@@ -167,7 +270,12 @@ namespace dova::ui::overlay
 			if (g_state.targets.size() > static_cast<std::size_t>(settings.maxIcons)) {
 				g_state.targets.resize(static_cast<std::size_t>(settings.maxIcons));
 			}
+			AddMarks(g_state.targets);  // never counted in the limit
+			PlaceAndLog();
+		}
 
+		void PlaceAndLog()
+		{
 			// Keep every container in the slot it already has: the order by distance changes constantly as
 			// the player moves, and a slot that changes container must reload its icon SWFs.
 			{
@@ -204,7 +312,7 @@ namespace dova::ui::overlay
 				set += e + " ";
 			}
 			if (set != lastSet) {
-				logger::debug("Overlay: {} container(s): {}", g_state.targets.size(), set.empty() ? "none"s : set);
+				logger::debug("Overlay: {} icon row(s): {}", g_state.targets.size(), set.empty() ? "none"s : set);
 				lastSet = std::move(set);
 			}
 		}
@@ -285,7 +393,11 @@ namespace dova::ui::overlay
 			}
 			if (!a_state.labelSet || a_state.applied.label != a_icon.label || a_state.applied.color != a_icon.color) {
 				const auto appliedSource = a_state.applied.source;
-				a_iconClip.GotoAndStop(a_icon.label.c_str());
+				if (!icons::IsImage(a_icon)) {
+					a_iconClip.GotoAndStop(a_icon.label.c_str());  // an image (the master's logo) has no frames
+				} else {
+					a_iconClip.SetMember("forceSmoothing", RE::GFxValue(true));  // a scaled bitmap is drawn unfiltered otherwise
+				}
 				if (a_icon.color) {
 					// new Color(clip).setRGB(0xRRGGBB): how SkyUI tints icons.
 					RE::GFxValue color;
@@ -327,15 +439,38 @@ namespace dova::ui::overlay
 		}
 
 		// Screen anchor: just above the top of the reference's bounds, in HUD movie coordinates.
-		bool Project(RE::TESObjectREFR* a_ref, const RE::GRectF& a_rect, float& a_x, float& a_y)
+		// Primitive collision-box activators (e.g. XPRM triggers with no NIF mesh) have worldBound.radius == 0
+		// and worldBound.center == (0,0,0), so fall back to the reference's real world position + bound height.
+		std::optional<RE::NiPoint3> IconPoint(RE::TESObjectREFR* a_ref)
 		{
 			auto* node = a_ref->Get3D();
-			auto* camera = RE::Main::WorldRootCamera();
-			if (!node || !camera) {
+			if (!node) {
+				return std::nullopt;
+			}
+			const auto refPos = a_ref->GetPosition();
+			RE::NiPoint3 point;
+			const float  radius = node->worldBound.radius;
+			const bool   usableBound = radius > 1e-3f && node->worldBound.center.GetDistance(refPos) <= radius + 120.0f;
+			if (usableBound) {
+				point = node->worldBound.center;
+				point.z += radius * 0.8f;
+			} else {
+				point = refPos;
+				const float scale = std::max(0.1f, a_ref->GetScale());
+				const float topZ = a_ref->GetBoundMax().z * scale;
+				point.z += topZ > 1.0f ? std::clamp(topZ * 0.65f, 10.0f, 70.0f) : 20.0f;
+			}
+			return point;
+		}
+
+		bool Project(RE::TESObjectREFR* a_ref, const RE::GRectF& a_rect, float& a_x, float& a_y)
+		{
+			auto*      camera = RE::Main::WorldRootCamera();
+			const auto anchor = IconPoint(a_ref);
+			if (!anchor || !camera) {
 				return false;
 			}
-			auto point = node->worldBound.center;
-			point.z += node->worldBound.radius * 0.8f;
+			const auto point = *anchor;
 			float x = 0.0f, y = 0.0f, z = 0.0f;
 			const auto& port = camera->GetRuntimeData2().port;
 			if (!RE::NiCamera::WorldPtToScreenPt3(camera->GetRuntimeData().worldToCam, port, point, x, y, z, 1e-5f) || z < 0.0f) {
@@ -460,7 +595,12 @@ namespace dova::ui::overlay
 				}
 			} frameDone{ firstFrame };
 			const auto settings = Settings::GetSingleton().GetOverlay();
-			if (!settings.enabled || !OverlayAllowed()) {
+			bool       anyMark = false;
+			{
+				std::scoped_lock lock(g_marksLock);
+				anyMark = !g_marks.empty();
+			}
+			if ((!settings.enabled && !anyMark) || !OverlayAllowed()) {
 				Hide(root);
 				return;
 			}
@@ -473,7 +613,7 @@ namespace dova::ui::overlay
 			g_state.sinceRescan += a_interval;
 			if (g_state.sinceRescan >= kRescanSeconds) {
 				g_state.sinceRescan = 0.0f;
-				Rescan();
+				Rescan(settings.enabled);
 			}
 			if (g_state.targets.empty()) {
 				Hide(root);
@@ -507,7 +647,7 @@ namespace dova::ui::overlay
 				auto* ref = form ? form->AsReference() : nullptr;
 				float x = 0.0f, y = 0.0f;
 				// Shrinks to half size and fades to 40% at the edge of the radius.
-				const float  t = std::clamp(target.distance / settings.radius, 0.0f, 1.0f);
+				const float  t = target.marked ? 0.0f : std::clamp(target.distance / settings.radius, 0.0f, 1.0f);
 				const double size = settings.iconSize * (1.0 - 0.5 * t);
 				if (!ref || !Project(ref, rect, x, y) || !DrawRow(movie, slotClip, slot, target, x, y, size)) {
 					SetVisible(slotClip, false);
@@ -529,6 +669,64 @@ namespace dova::ui::overlay
 			}
 			static inline REL::Relocation<decltype(Thunk)> _original;
 		};
+	}
+
+	void SetMarked(const core::FormRef& a_display, bool a_on)
+	{
+		if (!a_on) {
+			std::scoped_lock lock(g_marksLock);
+			if (g_marks.erase(a_display)) {
+				logger::debug("Overlay: unmarked {}", a_display.ToString());
+			}
+			return;
+		}
+		auto*      ref = game::LookupRef(a_display);
+		const auto found = ref ? game::InspectDisplay(ref) : std::nullopt;
+		if (!found) {
+			logger::debug("Overlay: {} is no display here; not marked", a_display.ToString());
+			return;
+		}
+		// The player's own icon for what it holds: its first category, else its kind's.
+		Mark mark{ .anchor = a_display };
+		const auto& layout = home::HomeRegistry::Get().Display();
+		if (layout && layout->layout) {
+			for (const auto& d : layout->layout->displays) {
+				if (d.ref == a_display && !d.categories.empty()) {
+					mark.icon = icons::ForPattern(d.categories.front());
+					break;
+				}
+			}
+		}
+		if (mark.icon.Empty()) {
+			switch (found->kind) {
+			case core::DisplayKind::Rack:
+				mark.icon = icons::ForCategory(found->rack == core::RackType::Shield ? "armor.shields" : found->rack == core::RackType::Dagger ? "weapons.daggers" : "weapons");
+				break;
+			case core::DisplayKind::Mannequin:
+				mark.icon = icons::ForCategory("armor");
+				break;
+			case core::DisplayKind::Bookshelf:
+				mark.icon = icons::ForCategory("books");
+				break;
+			default:
+				mark.icon = icons::ForPattern("*");
+				break;
+			}
+		}
+		if (found->kind == core::DisplayKind::Rack && found->trigger) {
+			if (auto* trigger = RE::TESForm::LookupByID<RE::TESObjectREFR>(found->trigger)) {
+				mark.anchor = game::ToFormRef(trigger).value_or(a_display);
+			}
+		}
+		logger::debug("Overlay: marked {} ({})", a_display.ToString(), mark.icon.label);
+		std::scoped_lock lock(g_marksLock);
+		g_marks[a_display] = std::move(mark);
+	}
+
+	bool IsMarked(const core::FormRef& a_display)
+	{
+		std::scoped_lock lock(g_marksLock);
+		return g_marks.contains(a_display);
 	}
 
 	void Install()

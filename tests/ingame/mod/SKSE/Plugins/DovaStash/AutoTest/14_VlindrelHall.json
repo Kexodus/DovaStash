@@ -779,163 +779,24 @@
       ]
     },
     {
-      "id": "6.2-mb-armorset",
-      "title": "Hotkey at the mannequin (message boxes): Armor set... (Auto) opens the set box with [x] Auto; choosing Iron says it wears it and stores the set, the display menu then shows it; [ ] Auto says it picks its own set",
-      "steps": [
-        {
-          "do": "require",
-          "enabled": "Skyrim.esm|0x00102D4C",
-          "why": "the Vlindrel mannequin starts disabled (3.7-mannequin enables it)"
-        },
-        {
-          "do": "settings",
-          "set": {
-            "iMode": 1
-          }
-        },
-        {
-          "do": "displayUse",
-          "ref": "Skyrim.esm|0x00102D4C",
-          "on": true
-        },
-        {
-          "do": "chooseArmorSet",
-          "ref": "Skyrim.esm|0x00102D4C",
-          "set": null
-        },
-        {
-          "do": "additem",
-          "item": "Skyrim.esm|0x00012E49",
-          "count": 1
-        },
-        {
-          "do": "hotkey",
-          "target": "Skyrim.esm|0x00102D4C"
-        },
-        {
-          "check": "menuEntries",
-          "contains": [
-            "Armor set... (Auto)"
-          ],
-          "within": 5
-        },
-        {
-          "do": "choose",
-          "entry": "Armor set... ("
-        },
-        {
-          "check": "menuEntries",
-          "contains": [
-            "[x] Auto",
-            "[ ] Iron"
-          ],
-          "body": ": Armor set",
-          "within": 5
-        },
-        {
-          "do": "choose",
-          "entry": "[ ] Iron"
-        },
-        {
-          "check": "notify",
-          "contains": " wears ",
-          "within": 5
-        },
-        {
-          "check": "layout",
-          "pointer": "/displays",
-          "contains": {
-            "ref": "Skyrim.esm|0x00102D4C",
-            "set": "Skyrim.esm|0x00012E49"
-          },
-          "within": 5
-        },
-        {
-          "check": "menuEntries",
-          "contains": [
-            "Armor set... (Iron"
-          ],
-          "within": 5
-        },
-        {
-          "do": "choose",
-          "entry": "Armor set... ("
-        },
-        {
-          "check": "menuEntries",
-          "contains": [
-            "[ ] Auto",
-            "[x] Iron"
-          ],
-          "body": ": Armor set",
-          "within": 5
-        },
-        {
-          "do": "choose",
-          "entry": "[ ] Auto"
-        },
-        {
-          "check": "notify",
-          "contains": "picks its own set",
-          "within": 5
-        },
-        {
-          "check": "layout",
-          "pointer": "/displays",
-          "lacks": {
-            "ref": "Skyrim.esm|0x00102D4C",
-            "set": "Skyrim.esm|0x00012E49"
-          },
-          "within": 5
-        },
-        {
-          "check": "menuEntries",
-          "contains": [
-            "Armor set... (Auto)"
-          ],
-          "within": 5
-        },
-        {
-          "do": "choose",
-          "index": -1
-        },
-        {
-          "do": "removeitem",
-          "item": "Skyrim.esm|0x00012E49",
-          "count": 1
-        },
-        {
-          "check": "noErrors"
-        }
-      ]
-    },
-    {
-      "id": "6.2-lists-armorset", "title": "Hotkey at the mannequin (UIExtensions lists): Armor set... (Auto) opens the set list with [x] Auto; choosing Iron says it wears it and the display list comes back; < Back returns to it; [ ] Auto says it picks its own set",
+      "id": "6.2-prisma-armorset", "title": "Hotkey at the mannequin: its card (Auto, no set); the page's set picker chooses Iron (it says it wears it, the set is stored, the card then has a set); Auto again says it picks its own set",
       "steps": [
         {"do": "require", "enabled": "Skyrim.esm|0x00102D4C", "why": "the Vlindrel mannequin starts disabled (3.7-mannequin enables it)"},
-        {"do": "require", "plugin": "UIExtensions.esp", "why": "list mode"},
-        {"do": "settings", "set": {"iMode": 3}},
         {"do": "displayUse", "ref": "Skyrim.esm|0x00102D4C", "on": true},
         {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": null},
         {"do": "additem", "item": "Skyrim.esm|0x00012E49", "count": 1},
         {"do": "hotkey", "target": "Skyrim.esm|0x00102D4C"},
-        {"check": "menuEntries", "contains": ["Categories... (", "Mode: Choose armor set..."], "within": 5},
-        {"do": "choose", "entry": "Mode: Choose armor set..."},
-        {"check": "menuEntries", "contains": ["< Back", "[ ] Iron"], "includes": [": Armor set"], "within": 5},
-        {"do": "choose", "entry": "[ ] Iron"},
+        {"check": "prismaCard", "kind": "mannequin", "ref": "Skyrim.esm|0x00102D4C", "fields": {"used": true, "hasSet": false, "set": "Auto"}, "within": 5},
+        {"do": "prismaSend", "message": {"t": "act", "a": "chooseSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}},
         {"check": "notify", "contains": " wears ", "within": 5},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}, "within": 5},
-        {"check": "menuEntries", "contains": ["Armor set... (Iron", "Mode: Auto by category"], "lacks": ["Categories... ("], "within": 5},
-        {"do": "choose", "entry": "Armor set... ("},
-        {"check": "menuEntries", "contains": ["< Back", "[x] Iron"], "within": 5},
-        {"do": "choose", "entry": "< Back"},
-        {"check": "menuEntries", "contains": ["Armor set... (Iron", "Mode: Auto by category"], "within": 5},
-        {"do": "choose", "entry": "Mode: Auto by category"},
+        {"do": "prismaClose"},
+        {"do": "hotkey", "target": "Skyrim.esm|0x00102D4C"},
+        {"check": "prismaCard", "kind": "mannequin", "ref": "Skyrim.esm|0x00102D4C", "fields": {"hasSet": true}, "within": 5},
+        {"do": "prismaSend", "message": {"t": "act", "a": "chooseSet", "ref": "Skyrim.esm|0x00102D4C", "set": null}},
         {"check": "notify", "contains": "picks its own set", "within": 5},
         {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}, "within": 5},
-        {"check": "menuEntries", "contains": ["Categories... (", "Mode: Choose armor set..."], "lacks": ["Armor set... ("], "within": 5},
-        {"do": "choose", "index": -1},
-        {"do": "settings", "set": {"iMode": 1}},
+        {"do": "prismaClose"},
         {"do": "removeitem", "item": "Skyrim.esm|0x00012E49", "count": 1},
         {"check": "noErrors"}
       ]

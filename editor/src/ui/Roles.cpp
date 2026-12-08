@@ -1641,7 +1641,8 @@ namespace dova::editor::ui
 			} };
 			const auto current = std::ranges::find(kFill, t.fillDisplays, &std::pair<std::optional<core::DisplayFill>, const char*>::first);
 			w::FieldLabel("Fill");
-			if (w::BeginCombo("##fill", current != kFill.end() ? current->second : kFill[0].second)) {
+			// A set of kinds chosen in game (["rack", "bookshelf"]) has no entry here: picking one replaces it.
+			if (w::BeginCombo("##fill", current != kFill.end() ? current->second : t.fillDisplays ? "Some kinds" : kFill[0].second)) {
 				for (const auto& [fill, label] : kFill) {
 					if (ImGui::Selectable(label, fill == t.fillDisplays) && fill != t.fillDisplays) {
 						t.fillDisplays = fill;

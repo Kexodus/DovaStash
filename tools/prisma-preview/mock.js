@@ -32,7 +32,7 @@
 		learned: [
 			{ item: "Skyrim.esm|0x0003AD5B", name: "Deathbell", container: "Skyrim.esm|0x000A0002", containerLabel: "End Table" },
 			{ item: "Skyrim.esm|0x0001A332", name: "The Lusty Argonian Maid", container: "Skyrim.esm|0x000A0002", containerLabel: "End Table" },
-			{ item: "Skyrim.esm|0x0001A333", name: "Iron Ingot", container: "Skyrim.esm|0x000A0009", containerLabel: "Old Crate", stale: "Not in the setup", unused: true },
+			{ item: "Skyrim.esm|0x0001A333", name: "Iron Ingot", container: "Skyrim.esm|0x000A0009", containerLabel: "Old Crate", stale: "Not set up", unused: true },
 		],
 		templates: [
 			{ source: "Templates/Vanilla/Breezehome.json", name: "Breezehome", author: "Dova Stash", version: "1.0.2", best: true, applied: true },
@@ -44,6 +44,7 @@
 		categories: cats,
 		inventory: [{ name: "Iron Dagger", ref: "Skyrim.esm|0x0001397E" }, { name: "Torch", ref: "Skyrim.esm|0x0001D4EC" }],
 		keepNames: { "Skyrim.esm|0x0000000F": "Gold", "Skyrim.esm|0x0000000A": "Lockpick" },
+		keepCategories: { "Skyrim.esm|0x0000000A": "misc.tools" },
 		keep: { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: true }] },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },  // the plugin sends every home's rules with the home
 		sales: [{ time: "Day 12, 14:02", chests: "Satchel", items: 14, gold: 862, timed: false, boughtBack: false,
@@ -51,7 +52,7 @@
 	};
 
 	const displays = {
-		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 2,
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31,
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
 				full: false, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", fit: "rack:1:1" },
@@ -63,7 +64,8 @@
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"] },
 			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
-				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3", fit: "bookshelf:0:1" },
+				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
+				holdsNames: ["The Lusty Argonian Maid, v1", "Biography of Barenziah", "A Dance in Fire", "The Book of the Dragonborn", "The Talos Mistake", "Night Falls on Sentinel", "The Black Arrow"], fit: "bookshelf:0:1" },
 		],
 		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 2, unlisted: ["Skyrim.esm|0x000B0002"], ignored: 0 },
 			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 1, unlisted: [], ignored: 0 }],
@@ -82,15 +84,15 @@
 	const unowned = [{ id: "Skyrim.esm|0x00013960", name: "Steel", have: 0, total: 4, pieces: ["Steel Armor", "Steel Boots", "Steel Gauntlets", "Steel Helmet"] }];
 
 	const global = {
-		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, uiExtensions: true, craftingMode: "storage", craftingWhy: "",
-		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1 }, templates: { autoEnable: true },
-			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 2,
+		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
+		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 }, templates: { autoEnable: true },
+			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
 				restockAfterDeposit: true, craftingSupply: 0, craftingSupplyGear: false },
-			selling: { pricePercent: 100, autoSellHours: 0 }, ui: { mode: 0, centerMenus: true },
+			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
 			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },
-		framework: 3.2, editor: "E:/modding/Tools/DovaStashEditor.exe", hotkeyClash: "",
+		editor: "E:/modding/Tools/DovaStashEditor.exe", hotkeyClash: "",
 		diagnostics: { categories: [{ error: false, source: "Categories/50_OCF.json", message: "keyword OCF_Foo is not loaded" }], templates: [], settings: [], selfSorting: [] },
 		templates: [{ source: "c", name: "Hjerim", version: "1.0.0", cell: "Hjerim", installed: false, missing: ["Hjerim Rebuilt.esp"] },{ source: "a", name: "Breezehome", version: "1.0.2", cell: "Breezehome", installed: true },
 			{ source: "b", name: "Lakeview Manor", version: "1.1.0", cell: "Lakeview Manor", installed: true }],
@@ -136,20 +138,29 @@
 		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
 		case "op": say(m.op === "Deposit" ? "Deposited 34 items" : m.op === "SortAll" ? "Sorted 12 items" : `Retrieved ${m.pattern}`); break;
 		case "setDisplayUsed": d.used = m.on; d.listed = true; break;
-		case "fillDisplay": if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); break;
-		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); break;
+		case "fillDisplay": if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
+		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); delete d.holdsNames; break;
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
-		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = (d.holds ?? "").split(", ").filter(Boolean); break;
+		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = d.holdsNames ?? (d.holds ?? "").split(", ").filter(Boolean); break;
 		case "setFillDisplays": displays.homeFill = m.fill ?? null; break;
 		case "clearMode": d.only = false; break;
-		case "applySettings": for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv); deliver({ t: "global", data: global }); return;
+		case "applySettings": {
+			for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv);
+			deliver({ t: "global", data: global });
+			if (m.settings?.ui && "matchGameUI" in m.settings.ui) {
+				deliver({ t: "theme", data: m.settings.ui.matchGameUI ? activeThemeData : { enabled: false } });
+			}
+			return;
+		}
 		case "resetSettings": say("Settings reset"); return;
 		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
 		case "setKeep": home.keep = m.keep ?? undefined; break;
 		case "renameArea": home.areas.find((a) => a.cell === m.area).name = m.label; break;
 		case "removeArea": home.areas = home.areas.filter((a) => a.cell !== m.area); break;
-		case "sellNow": deliver({ t: "ask", id: 1, text: "Sell 14 items for 862 gold?", buttons: ["Yes", "No"], alone: false }); return;
+		case "sellNow":
+			if (!global.settings.selling.confirm) { say("Sold 14 items for 862 gold"); break; }
+			deliver({ t: "ask", id: 1, text: "Sell 14 items for 862 gold?\nIron Dagger x5, Tankard x3 +4 more", buttons: ["Sell", "Look inside", "Cancel"], alone: false }); return;
 		default: say(`${m.a}`); break;
 		}
 		push();
@@ -172,6 +183,62 @@
 		settings: { kind: "settings", cell: 0 },
 	};
 
+	const themes = {
+		default: { enabled: false },
+		nordic: {
+			enabled: true,
+			colors: {
+				isLight: false, bg: "rgba(0, 0, 0, 0.90)", bg1: "#0a0a0a", bg2: "#161616", bg3: "#242424",
+				line: "#4a4a4a", text: "#e6e6e6", muted: "#9e9e9e", dim: "#707070", accent: "#ffffff",
+				onAccent: "#000000", onAccentMuted: "#474747", onAccentLine: "#8c8c8c", warn: "#e0b04a", err: "#d9634c", scrim: "rgba(0, 0, 0, 0.45)",
+			},
+			font: { family: "Georgia, serif", scale: 1.0 },
+		},
+		dragonborn: {
+			enabled: true,
+			colors: {
+				isLight: false, bg: "rgba(22, 18, 13, 0.94)", bg1: "#1f1912", bg2: "#2c2419", bg3: "#3a2f21",
+				line: "#69563c", text: "#ece2d0", muted: "#b6a58b", dim: "#87775f", accent: "#e0c07d",
+				onAccent: "#16110a", onAccentMuted: "#4f402a", onAccentLine: "#88714a", warn: "#e8b954", err: "#e06e55", scrim: "rgba(0, 0, 0, 0.45)",
+			},
+			font: { family: "Palatino Linotype, Book Antiqua, serif", scale: 1.0 },
+		},
+		dearDiary: {
+			enabled: true,
+			colors: {
+				isLight: true, bg: "rgba(235, 224, 201, 0.96)", bg1: "#dfd1b4", bg2: "#d2c09d", bg3: "#c3ae86",
+				line: "#877355", text: "#261d13", muted: "#584631", dim: "#78644c", accent: "#4e2a1b",
+				onAccent: "#f5eee0", onAccentMuted: "#c7b9a8", onAccentLine: "#988473", warn: "#8f5a08", err: "#a82b1d", scrim: "rgba(18, 14, 10, 0.42)",
+			},
+			font: { family: "Georgia, serif", scale: 1.0 },
+		},
+		dearDiaryDark: {
+			enabled: true,
+			colors: {
+				isLight: false, bg: "rgba(24, 21, 18, 0.94)", bg1: "#211d19", bg2: "#2e2822", bg3: "#3b342c",
+				line: "#5e5347", text: "#e6dccb", muted: "#aba08e", dim: "#7d7364", accent: "#d6b884",
+				onAccent: "#171410", onAccentMuted: "#4d4231", onAccentLine: "#827054", warn: "#e0b04a", err: "#d9634c", scrim: "rgba(0, 0, 0, 0.45)",
+			},
+			font: { family: "Georgia, serif", scale: 1.0 },
+		},
+		vanilla: {
+			enabled: true,
+			colors: {
+				isLight: false, bg: "rgba(10, 10, 10, 0.92)", bg1: "#121212", bg2: "#202020", bg3: "#2d2d2d",
+				line: "#525252", text: "#e0e0e0", muted: "#a3a3a3", dim: "#737373", accent: "#ffffff",
+				onAccent: "#0f0f0f", onAccentMuted: "#525252", onAccentLine: "#949494", warn: "#e0b04a", err: "#d9634c", scrim: "rgba(0, 0, 0, 0.45)",
+			},
+			font: { family: "Arial Narrow, sans-serif", scale: 1.04 },
+		},
+	};
+	let activeThemeData = themes.default;
+	window.previewTheme = (id) => {
+		activeThemeData = themes[id] ?? themes.default;
+		global.settings.ui.matchGameUI = id !== "default";
+		deliver({ t: "global", data: global });
+		deliver({ t: "theme", data: activeThemeData });
+	};
+
 	window.previewOpen = (name) => {
 		if (name === "ask") {
 			deliver({ t: "ask", id: 7, text: "Send all Ingredients to End Table?", buttons: ["Yes", "No"], alone: true });
@@ -187,7 +254,10 @@
 
 	let layout = {};
 	try { layout = JSON.parse(localStorage.getItem("dovaLayout") || "{}"); } catch (e) { /* none saved */ }
-	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout });
+	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout,
+		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 } });
+	// Once per page load, as the plugin sends them (?icons=0 shows the dots the page falls back to).
+	if (window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0") deliver({ t: "icons", data: window.PREVIEW_ICONS });
 	deliver({ t: "toast", text: "Breezehome: Deposited 34 items" });
 	const start = new URLSearchParams(location.search).get("card") ?? "container";
 	window.previewOpen(start);

@@ -17,10 +17,8 @@
 #include "UI/ArmorSetMenu.h"
 #include "UI/MessageBox.h"
 #include "UI/Panel/DisplaysModel.h"
-#include "UI/Panel/KeyCapture.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Prisma/PrismaHost.h"
-#include "UI/UIExtensions.h"
 
 #include <fstream>
 #include <regex>
@@ -82,21 +80,6 @@ namespace dova::autotest
 		{
 			auto* player = game::Player();
 			return player ? player->GetParentCell() : nullptr;
-		}
-
-		// "home", "displays", "settings", "about": a panel page (the panel check's status, panelVisible).
-		ui::panel::Page PanelPage(std::string_view a_name)
-		{
-			if (core::IEquals(a_name, "displays")) {
-				return ui::panel::Page::Displays;
-			}
-			if (core::IEquals(a_name, "settings")) {
-				return ui::panel::Page::Settings;
-			}
-			if (core::IEquals(a_name, "about")) {
-				return ui::panel::Page::About;
-			}
-			return ui::panel::Page::Home;
 		}
 
 		// "player", "master" (the current home's master), or a FormRef.
@@ -276,41 +259,6 @@ namespace dova::autotest
 					counts[ref ? ref->ToString() : game::Describe(object)] += count;
 				}
 			}
-		}
-
-		// The entries of the hotkey menu that is up: the pending UIExtensions list, else the open message box's
-		// buttons (the last box Dova Stash queued). Empty when neither is up.
-		std::vector<std::string> MenuEntries(std::string* a_source = nullptr)
-		{
-			if (auto list = ui::uiext::PendingList(); list.serial != 0) {
-				if (a_source) {
-					*a_source = "list";
-				}
-				return list.entries;
-			}
-			if (!MessageBoxText().empty()) {
-				if (a_source) {
-					*a_source = "message box";
-				}
-				return ui::LastMessageBoxButtons();
-			}
-			return {};
-		}
-
-		// The entry `a_text` names: the one equal to it, else the first that starts with it. -1 when none.
-		std::int32_t FindEntry(const std::vector<std::string>& a_entries, const std::string& a_text)
-		{
-			for (std::size_t i = 0; i < a_entries.size(); ++i) {
-				if (a_entries[i] == a_text) {
-					return static_cast<std::int32_t>(i);
-				}
-			}
-			for (std::size_t i = 0; i < a_entries.size(); ++i) {
-				if (a_entries[i].starts_with(a_text)) {
-					return static_cast<std::int32_t>(i);
-				}
-			}
-			return -1;
 		}
 
 		// A weapon or shield lying in the world: what a weapon rack holds (the item itself, moved onto it). Not books
@@ -788,82 +736,6 @@ namespace dova::autotest
 					return CheckRecord{ !failure, std::format("files {}/{}{}", s.value("dir", "Layouts"s), regexText, Expectation(s)), failure.value_or(std::format("{}", n)) };
 				});
 			}
-			if (a_kind == "menuEntries") {
-				// The hotkey menu that is up: "contains" (each text starts an entry), "lacks" (no entry starts with
-				// it), "eq" (exactly these entries, in order), "order" (entries starting with these texts, in this order,
-				// others between them allowed), "includes" (entries that contain these texts anywhere, in this order:
-				// "Chest - Cellar master ("), "body" (a message box's text contains it), "bodyLacks" (it does not).
-				return Check(s, c, [s]() {
-					std::string source;
-					const auto  entries = MenuEntries(&source);
-					CheckRecord r{ true, "hotkey menu entries", {} };
-					std::string problems;
-					for (const auto& want : s.value("contains", Json::array())) {
-						if (FindEntry(entries, want.get<std::string>()) < 0) {
-							problems += std::format("{}missing \"{}\"", problems.empty() ? "" : "; ", want.get<std::string>());
-						}
-					}
-					for (const auto& unwanted : s.value("lacks", Json::array())) {
-						if (FindEntry(entries, unwanted.get<std::string>()) >= 0) {
-							problems += std::format("{}has \"{}\"", problems.empty() ? "" : "; ", unwanted.get<std::string>());
-						}
-					}
-					if (s.contains("eq") && s["eq"].get<std::vector<std::string>>() != entries) {
-						problems += std::format("{}not exactly {}", problems.empty() ? "" : "; ", s["eq"].dump());
-					}
-					std::int32_t last = -1;
-					for (const auto& want : s.value("order", Json::array())) {
-						const auto text = want.get<std::string>();
-						std::int32_t at = -1;
-						for (std::size_t i = static_cast<std::size_t>(last + 1); i < entries.size(); ++i) {
-							if (entries[i].starts_with(text)) {
-								at = static_cast<std::int32_t>(i);
-								break;
-							}
-						}
-						if (at < 0) {
-							problems += std::format("{}\"{}\" not after entry {}", problems.empty() ? "" : "; ", text, last);
-							break;
-						}
-						last = at;
-					}
-					std::int32_t lastIn = -1;
-					for (const auto& want : s.value("includes", Json::array())) {
-						const auto   text = want.get<std::string>();
-						std::int32_t at = -1;
-						for (std::size_t i = static_cast<std::size_t>(lastIn + 1); i < entries.size(); ++i) {
-							if (entries[i].find(text) != std::string::npos) {
-								at = static_cast<std::int32_t>(i);
-								break;
-							}
-						}
-						if (at < 0) {
-							problems += std::format("{}no entry with \"{}\" after entry {}", problems.empty() ? "" : "; ", text, lastIn);
-							break;
-						}
-						lastIn = at;
-					}
-					if (s.contains("body")) {
-						const auto body = MessageBoxText();
-						if (body.find(s["body"].get<std::string>()) == std::string::npos) {
-							problems += std::format("{}body is \"{}\"", problems.empty() ? "" : "; ", body);
-						}
-					}
-					if (s.contains("bodyLacks")) {  // the message box's text does not contain it
-						const auto body = MessageBoxText();
-						if (body.find(s["bodyLacks"].get<std::string>()) != std::string::npos) {
-							problems += std::format("{}body is \"{}\"", problems.empty() ? "" : "; ", body);
-						}
-					}
-					std::string shown;
-					for (const auto& e : entries) {
-						shown += std::format("{}\"{}\"", shown.empty() ? "" : ", ", e);
-					}
-					r.ok = !entries.empty() && problems.empty();
-					r.detail = entries.empty() ? "no hotkey menu is up" : std::format("{} ({}: {})", problems, source, shown);
-					return r;
-				});
-			}
 			if (a_kind == "prismaCard") {
 				// The card the Prisma UI page was last told to open (Host::Open's context): "kind" (home, container, setup,
 				// partOf, area, settings, display, mannequin), "ref" (a form ref, or null: the card names no reference),
@@ -874,7 +746,7 @@ namespace dova::autotest
 					const auto& ctx = host.LastOpened();
 					CheckRecord r{ false, std::format("Prisma card {}", s.value("kind", "(any)"s)), {} };
 					if (!host.Ready()) {
-						r.detail = "the Prisma UI view is not there (iMode, Prisma UI installed?)";
+						r.detail = "the Prisma UI view is not there (Prisma UI installed?)";
 						return r;
 					}
 					std::string problems;
@@ -947,12 +819,12 @@ namespace dova::autotest
 				});
 			}
 			if (a_kind == "panel") {
-				// What the Menu Framework panel shows for this home, from a snapshot built now (main thread): a template's
+				// What the Prisma UI page shows for this home (PanelModel's snapshot, built now on the main thread): a template's
 				// row ("template": source, with "hidden" / "applied" / "best" true or false), an item in the keep
 				// rules' Add item picker ("inventoryHas": form ref), the container marked aimed ("aimed": form ref, or
 				// null for none), whether Use template asks first ("ownChanges": bool), a row of All templates
 				// ("catalogue": {"source", "installed"}: Only installed homes shows it), the name a keep rule's item shows
-				// ("keepEntry": form ref, "name": text; "" = not loaded) and the display marked aimed on the Displays page
+				// ("keepEntry": form ref, "name": text; "" = not loaded) and the display marked aimed on the Displays tab
 				// ("displayAimed": form ref, or null; the page's snapshot is rebuilt in a task: use "within").
 				return Check(s, c, [s]() {
 					auto& model = ui::panel::PanelModel::Get();
@@ -1057,28 +929,7 @@ namespace dova::autotest
 						}
 						return r;
 					}
-					if (s.contains("status")) {
-						// The status line of a page ("page": home, displays, settings, about): "contains" (text), "empty"
-						// (true: nothing shown there), "error" (red). Only filled while the panel is drawn (panelVisible).
-						const auto& st = s["status"];
-						const auto  pageName = st.value("page", "home"s);
-						const auto  text = model.Status(PanelPage(pageName));
-						const bool  error = model.StatusIsError();
-						r.what = std::format("panel status on {} {}", pageName, st.dump());
-						r.ok = true;
-						if (st.contains("contains")) {
-							r.ok = r.ok && text.find(st["contains"].get<std::string>()) != std::string::npos;
-						}
-						if (st.value("empty", false)) {
-							r.ok = r.ok && text.empty();
-						}
-						if (st.contains("error")) {
-							r.ok = r.ok && !text.empty() && error == st["error"].get<bool>();
-						}
-						r.detail = text.empty() ? "no status" : std::format("\"{}\"{}", text, error ? " (red)" : "");
-						return r;
-					}
-					r.detail = "nothing to check (template, inventoryHas, aimed, keepEntry, displayAimed, ownChanges, catalogue or status)";
+					r.detail = "nothing to check (template, inventoryHas, aimed, keepEntry, displayAimed, ownChanges or catalogue)";
 					return r;
 				});
 			}
@@ -1374,10 +1225,12 @@ namespace dova::autotest
 				a_v.sorting.suggestCategoryAfter = i();
 			} else if (a_key == "iLearnUndoSeconds") {
 				a_v.sorting.learnUndoSeconds = i();
-			} else if (a_key == "iFillDisplays") {
+			} else if (a_key == "iFillDisplayKinds") {
 				a_v.sorting.fillDisplays = i();
+			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 plaques and cases, 2 all
+				a_v.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(i()));
 			} else if (a_key == "bFillDisplays") {  // older plans: true = all, false = off
-				a_v.sorting.fillDisplays = b() ? 2 : 0;
+				a_v.sorting.fillDisplays = static_cast<std::int32_t>(b() ? core::DisplayFill::All : core::DisplayFill::Off);
 			} else if (a_key == "bRestockAfterDeposit") {
 				a_v.sorting.restockAfterDeposit = b();
 			} else if (a_key == "iCraftingSupply") {
@@ -1388,8 +1241,20 @@ namespace dova::autotest
 				a_v.selling.pricePercent = i();
 			} else if (a_key == "iAutoSellHours") {
 				a_v.selling.autoSellHours = i();
-			} else if (a_key == "iMode") {
-				a_v.ui.mode = i();
+			} else if (a_key == "bConfirmSell") {
+				a_v.selling.confirm = b();
+			} else if (a_key == "iQuickModifier") {
+				a_v.input.quickModifier = i();
+			} else if (a_key == "iQuickDeposit") {
+				a_v.input.quickDeposit = i();
+			} else if (a_key == "iQuickSortAll") {
+				a_v.input.quickSortAll = i();
+			} else if (a_key == "iQuickOpenMaster") {
+				a_v.input.quickOpenMaster = i();
+			} else if (a_key == "iQuickSell") {
+				a_v.input.quickSell = i();
+			} else if (a_key == "iQuickRestock") {
+				a_v.input.quickRestock = i();
 			} else {
 				logger::warn("AutoTest: unknown setting {}", a_key);
 			}
@@ -1510,8 +1375,8 @@ namespace dova::autotest
 			}
 			if (a_kind == "require") {
 				// The home as this game has it: furniture a player buys or builds first (Breezehome's racks, Hearthfire)
-				// may be off. Then the test is skipped, not failed. "plugin": a plugin the test needs (UIExtensions.esp
-				// for a list-mode test in a plan that runs without it), skipped the same way when it is not loaded.
+				// may be off. Then the test is skipped, not failed. "plugin": a plugin the test needs (a home's mod
+				// in a plan that can run without it), skipped the same way when it is not loaded.
 				if (s.contains("plugin")) {
 					const auto  name = s["plugin"].get<std::string>();
 					auto*       data = RE::TESDataHandler::GetSingleton();
@@ -1965,6 +1830,20 @@ namespace dova::autotest
 				Controller::Get().RunOperation(*cell, it->second, s.value("pattern", ""s));
 				return std::nullopt;
 			}
+			if (a_kind == "quickKey") {
+				// A quick key as the input hook sends it (modifier held, the key down, gameplay): {"do": "quickKey", "verb": "Deposit"}.
+				const auto name = s.value("verb", ""s);
+				static const std::map<std::string, Settings::QuickVerb, std::less<>> kVerbs{ { "Deposit", Settings::QuickVerb::Deposit },
+					{ "SortAll", Settings::QuickVerb::SortAll }, { "Sell", Settings::QuickVerb::Sell }, { "Restock", Settings::QuickVerb::Restock },
+					{ "OpenMaster", Settings::QuickVerb::OpenMaster } };
+				const auto it = kVerbs.find(name);
+				if (it == kVerbs.end()) {
+					AbortTest(c, "quickKey", "unknown verb " + name);
+					return std::nullopt;
+				}
+				Controller::Get().OnQuickKey(it->second);
+				return std::nullopt;
+			}
 			if (a_kind == "keep") {
 				const auto cell = cellId();
 				if (!cell) {
@@ -1985,14 +1864,26 @@ namespace dova::autotest
 			}
 			if (a_kind == "fillDisplays") {
 				// This home's display mode, as the Displays page's "Fill here" sets it: "mode" is "All", "UniquesOnly",
-				// "Off", or null / absent for "As in Settings".
+				// "Off", a kind ("rack"), an array of kinds, or null / absent for "As in Settings".
 				const auto cell = cellId();
 				if (!cell) {
 					return std::nullopt;
 				}
 				std::optional<core::DisplayFill> fill;
 				if (s.contains("mode") && !s["mode"].is_null()) {
-					fill = s["mode"].is_string() ? core::ParseDisplayFill(s["mode"].get<std::string>()) : std::nullopt;
+					if (s["mode"].is_string()) {
+						fill = core::ParseDisplayFill(s["mode"].get<std::string>());
+					} else if (s["mode"].is_array()) {
+						fill = core::DisplayFill::Off;
+						for (const auto& k : s["mode"]) {
+							const auto kind = k.is_string() ? core::ParseDisplayKind(k.get<std::string>()) : std::nullopt;
+							if (!kind) {
+								fill.reset();
+								break;
+							}
+							fill = *fill | core::DisplayFillOf(*kind);
+						}
+					}
 					if (!fill) {
 						AbortTest(c, "fillDisplays", "mode is not All, UniquesOnly, Off or null");
 						return std::nullopt;
@@ -2002,7 +1893,7 @@ namespace dova::autotest
 				return std::nullopt;
 			}
 			if (a_kind == "chooseArmorSet") {
-				// The set picker's choice for a mannequin (hotkey menu and Displays page): "set" names a piece of the set,
+				// The set picker's choice for a mannequin (the mannequin card and the Displays tab): "set" names a piece of the set,
 				// null or absent = Auto.
 				const auto cell = cellId();
 				if (const auto ref = cell ? refArg() : std::nullopt) {
@@ -2107,47 +1998,6 @@ namespace dova::autotest
 					Controller::Get().ToggleCategory(*cell, *ref, pattern.get<std::string>());
 				}
 				logger::info("AutoTest: categories of {} set to {}", ref->ToString(), s.value("categories", Json::array()).dump());
-				return std::nullopt;
-			}
-			if (a_kind == "panelVisible") {
-				// The Menu Framework panel as if it were drawn now ("page": home, displays, settings, about): for 1.5 s
-				// the Controller's notices go to its status line (PanelModel::SetStatus) instead of the HUD.
-				ui::panel::PanelModel::Get().MarkRendered(PanelPage(s.value("page", "home"s)));
-				return std::nullopt;
-			}
-			if (a_kind == "bindHotkey") {
-				// Settings > Hotkey's press-to-bind (UI/Panel/KeyCapture.h) as the page runs it: Begin, one key press
-				// through the capture's own input path (FeedForTest), then the page's apply (Controller::ApplySettings).
-				// "target": "keyboard" (default) or "gamepad"; "code": the SKSE key code pressed; "cancel": true ends the
-				// wait instead; "clear": true is the gamepad row's Clear (no wait). Logs what the page would show.
-				namespace kc = ui::panel::key_capture;
-				const auto target = s.value("target", "keyboard"s) == "gamepad" ? kc::Target::Gamepad : kc::Target::Keyboard;
-				auto       values = Settings::GetSingleton().Get();
-				auto&      slot = target == kc::Target::Gamepad ? values.input.gamepadHotkey : values.input.hotkey;
-				if (s.value("clear", false)) {
-					slot = Settings::kNoKey;
-				} else {
-					const bool before = kc::FrameworkKeyEnabled();
-					kc::Begin(target);
-					const bool during = kc::FrameworkKeyEnabled();
-					if (s.value("cancel", false)) {
-						kc::Cancel();
-					} else {
-						kc::FeedForTest(s.value("code", 0));
-					}
-					const auto code = kc::TakeResult(target);
-					logger::info("Hotkey capture (test): {}; framework key on before {}, during {}, after {}", code ? input::KeyName(*code) : "nothing bound"s,
-						before, during, kc::FrameworkKeyEnabled());
-					if (!code) {
-						return std::nullopt;
-					}
-					slot = *code;
-				}
-				Controller::Get().ApplySettings(values);
-				const auto now = Settings::GetSingleton().GetInput();
-				const auto bound = target == kc::Target::Gamepad ? now.gamepadHotkey : now.hotkey;
-				logger::info("Hotkey capture (test): hotkey is now {}, gamepad {}; clash \"{}\"", Controller::HotkeyName(),
-					now.gamepadHotkey == Settings::kNoKey ? "off"s : input::KeyName(now.gamepadHotkey), bound == Settings::kNoKey ? ""s : kc::Clash(target, bound));
 				return std::nullopt;
 			}
 			if (a_kind == "fill") {
@@ -2271,41 +2121,6 @@ namespace dova::autotest
 					c.next = std::move(again);
 				};
 				return wait;
-			}
-			if (a_kind == "choose") {
-				// Chooses an entry of the hotkey menu that is up, the way the player would: "entry" (its text, or the
-				// start of it) or "index" (-1: Esc, which cancels; a list with a parent goes back to it). Waits for the
-				// menu to be on screen first, then for what the choice opens.
-				const auto entry = s.value("entry", ""s);
-				const auto index = s.value("index", -1);
-				auto       ready = []() { return ui::uiext::PendingList().shown || !MessageBoxText().empty(); };
-				return WaitFor("a hotkey menu on screen", 10.0, ready, c, true, [&c, entry, index]() {
-					std::string source;
-					const auto  entries = MenuEntries(&source);
-					auto chosen = entry.empty() ? index : FindEntry(entries, entry);
-					const bool cancel = entry.empty() && index == -1;
-					if (cancel && source != "list") {
-						chosen = static_cast<std::int32_t>(entries.size()) - 1;  // a message box's last button cancels
-					}
-					if (!cancel && (chosen < 0 || static_cast<std::size_t>(chosen) >= entries.size())) {
-						c.Record(false, std::format("choose \"{}\"", entry.empty() ? std::to_string(index) : entry), std::format("not in the {}", source));
-						c.abortTest = true;
-						return;
-					}
-					logger::info("AutoTest: choosing \"{}\" in the {}", chosen < 0 ? "(Esc)"s : entries[static_cast<std::size_t>(chosen)], source);
-					if (source == "list") {
-						ui::uiext::ChooseForTest(chosen);
-					} else {
-						PressMessageBoxButton(chosen);
-					}
-					// What the choice opens comes a moment later (a list, a box, a notification): settle.
-					const auto since = Clock::now();
-					c.next = WaitFor("the menu after the choice", 10.0, [since]() {
-						const auto list = ui::uiext::PendingList();
-						return Clock::now() - since > 1s && (list.serial == 0 || list.shown);
-					},
-						c, false);
-				});
 			}
 			if (a_kind == "prismaSend") {
 				// "message": handled as if the Prisma UI page sent it (Host::Handle), e.g. {"t": "act", "a": "sellNow"}.
@@ -2885,7 +2700,7 @@ namespace dova::autotest
 				// Moves raise container-changed events that Dova Stash handles in later tasks (learning, items that come
 				// back): let them run before the next step, as they would between two things a player does.
 				static const std::set<std::string, std::less<>> kMoves{ "op", "additem", "additemMany", "removeitem", "store", "take", "consume",
-					"sellConfirmed", "buyBack", "fill", "makeMaster", "useTemplate", "reset", "restore" };
+					"sellConfirmed", "buyBack", "quickKey", "fill", "makeMaster", "useTemplate", "reset", "restore" };
 				if (!wait && !a_ctx.abortTest && kMoves.contains(kind)) {
 					const auto until = Clock::now() + std::chrono::milliseconds(static_cast<std::int64_t>(a_step.value("settle", 0.5) * 1000.0));
 					return WaitFor("settle", 10.0, [until]() { return Clock::now() >= until; }, a_ctx, false);

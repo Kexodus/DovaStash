@@ -11,10 +11,12 @@ const html = htm.bind(h);
 
 const store = {
 	init: null,
+	theme: null,
 	home: null,
 	displays: null,
 	sets: null,
 	global: null,
+	icons: null,    // the category icons: Map of category id ("*" for All) -> {url, key} (PRISMA-UI §3.2)
 	ctx: null,      // what the hotkey found: {kind, cell, ref?, name?, ...}
 	open: false,
 	view: "card",   // "card" | "manager"
@@ -24,6 +26,7 @@ const store = {
 	asks: [],
 	askGone: null,  // the question just answered, drawn while it fades out
 	layout: {},     // where the player moved and sized each window kind (PrismaLayout.json, through the plugin)
+	prefs: {},      // what the player left the menus showing: tab, filters, folds (PrismaView.json, through the plugin)
 };
 let rerender = () => {};
 const layers = [];  // Esc closes the newest first (a picker, an inline confirm, a rename)
@@ -31,7 +34,35 @@ let toastId = 0;
 
 function set(patch) {
 	Object.assign(store, patch);
+	if (patch.tab && patch.tab !== "settings") savePref("tab", patch.tab, "containers");
 	rerender();
+}
+
+// A menu opens the way it was closed (the user's rule, docs/PRISMA-UI.md §2): the manager's tab, each tab's search and
+// filters, its folds and open sections live in store.prefs, saved through the plugin a moment after the last change.
+// Sub-tasks (pickers, forms, questions) are never kept: they start closed.
+let prefsTimer = 0;
+// A value back at its default is dropped, so the file holds only what the player changed.
+function savePref(key, value, initial) {
+	if (store.prefs[key] === value || (value === initial && !(key in store.prefs))) return;
+	const prefs = { ...store.prefs };
+	if (value === initial || value === undefined) delete prefs[key]; else prefs[key] = value;
+	store.prefs = prefs;
+	clearTimeout(prefsTimer);
+	prefsTimer = setTimeout(() => send({ t: "prefs", prefs: store.prefs }), 400);
+}
+
+// useState that remembers: starts from the saved value (when it is one of `allowed`, if given), saves every change.
+function usePref(key, initial, allowed) {
+	const saved = store.prefs?.[key];
+	const ok = saved !== undefined && saved !== null && (!allowed || allowed(saved));
+	const [value, setValue] = useState(() => (ok ? saved : typeof initial === "function" ? initial() : initial));
+	const change = (next) => setValue((old) => {
+		const v = typeof next === "function" ? next(old) : next;
+		savePref(key, v, initial);
+		return v;
+	});
+	return [value, change];
 }
 
 function send(message) {
@@ -69,6 +100,66 @@ function toast(text, failed) {
 	setTimeout(() => set({ toasts: store.toasts.filter((t) => t.id !== id) }), 4000);
 }
 
+// ---- Adaptive UI skin theme & font (PRISMA-UI §3.3) ---------------------------------------------------------
+
+const THEME_PROPS = [
+	["bg", "--bg"], ["bg1", "--bg1"], ["bg2", "--bg2"], ["bg3", "--bg3"], ["line", "--line"],
+	["text", "--text"], ["muted", "--muted"], ["dim", "--dim"], ["accent", "--accent"],
+	["onAccent", "--on-accent"], ["onAccentMuted", "--on-accent-muted"], ["onAccentLine", "--on-accent-line"],
+	["warn", "--warn"], ["err", "--err"], ["scrim", "--scrim"],
+];
+
+function applyTheme(data) {
+	const root = document.documentElement;
+	let fontStyle = document.getElementById("dova-skin-font");
+	if (!data || !data.enabled) {
+		for (const [, prop] of THEME_PROPS) root.style.removeProperty(prop);
+		root.style.removeProperty("--font-ui");
+		root.style.removeProperty("--font-scale");
+		root.classList.remove("light-theme");
+		if (fontStyle) fontStyle.textContent = "";
+		return;
+	}
+
+	const colors = data.colors;
+	if (colors && typeof colors === "object") {
+		for (const [key, prop] of THEME_PROPS) {
+			if (typeof colors[key] === "string" && colors[key]) root.style.setProperty(prop, colors[key]);
+			else root.style.removeProperty(prop);
+		}
+		root.classList.toggle("light-theme", !!colors.isLight);
+	} else {
+		for (const [, prop] of THEME_PROPS) root.style.removeProperty(prop);
+		root.classList.remove("light-theme");
+	}
+
+	const font = data.font;
+	if (font && typeof font === "object" && (font.regular || font.family)) {
+		if (font.regular) {
+			if (!fontStyle) {
+				fontStyle = document.createElement("style");
+				fontStyle.id = "dova-skin-font";
+				document.head.appendChild(fontStyle);
+			}
+			const regUrl = `data:font/ttf;base64,${font.regular}`;
+			const medUrl = font.medium ? `data:font/ttf;base64,${font.medium}` : regUrl;
+			fontStyle.textContent =
+				`@font-face { font-family: "DovaSkin"; src: url("${regUrl}") format("truetype"); font-weight: 400; font-style: normal; }\n` +
+				`@font-face { font-family: "DovaSkin"; src: url("${medUrl}") format("truetype"); font-weight: 500; font-style: normal; }`;
+			root.style.setProperty("--font-ui", '"DovaSkin", "Jost", sans-serif');
+		} else if (font.family) {
+			if (fontStyle) fontStyle.textContent = "";
+			root.style.setProperty("--font-ui", `${font.family}, "Jost", sans-serif`);
+		}
+		const scale = typeof font.scale === "number" && Number.isFinite(font.scale) ? Math.min(1.18, Math.max(0.85, font.scale)) : 1;
+		root.style.setProperty("--font-scale", String(scale));
+	} else {
+		if (fontStyle) fontStyle.textContent = "";
+		root.style.removeProperty("--font-ui");
+		root.style.removeProperty("--font-scale");
+	}
+}
+
 window.dovaReceive = (json) => {
 	let m;
 	try {
@@ -78,19 +169,23 @@ window.dovaReceive = (json) => {
 		return;
 	}
 	switch (m.t) {
-	case "init": set({ init: m, layout: m.layout && typeof m.layout === "object" ? m.layout : store.layout }); break;
+	case "init": set({ init: m, layout: m.layout && typeof m.layout === "object" ? m.layout : store.layout,
+		prefs: m.prefs && typeof m.prefs === "object" && !Array.isArray(m.prefs) ? m.prefs : store.prefs }); applyScale(m.scale); break;
+	case "theme": applyTheme(m.data); set({ theme: m.data }); break;
 	case "home": set({ home: m.data }); break;
 	case "displays": set({ displays: m.data }); break;
 	case "sets": set({ sets: m.data }); break;
-	case "global": set({ global: m.data }); break;
+	case "global": set({ global: m.data }); applyScale(m.data?.settings?.ui?.scale); break;
+	case "icons": set({ icons: iconMap(m.data) }); break;
+	case "escape": escapeKey(); break;
 	case "open":
 		layers.length = 0;
 		store.promoted = null;
-		store.focusPromoted = false;
-		store.changeFrom = null;
+			store.changeFrom = null;
 		store.awaitMaster = null;
+		// `tab`: the long press of the hotkey and its letter chords (K+C, K+D...) open the manager on a tab.
 		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : "card", sel: m.ctx.ref ?? null,
-			tab: m.ctx.kind === "settings" ? "settings" : store.tab === "settings" ? "containers" : store.tab });
+			tab: m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab)) });
 		requestAnimationFrame(focusFirst);
 		break;
 	case "close":
@@ -123,6 +218,34 @@ function colourOf(pattern) {
 	if (COLOURS[id]) return COLOURS[id];
 	const root = id.split(".")[0];
 	return COLOURS[root] ?? "#9c9c9c";
+}
+
+// The player's own category icons (PRISMA-UI §3.2), each SVG once as an <img> data URI: Ultralight draws SVG images,
+// and an image keeps each icon's gradient and clip ids to itself.
+function iconMap(data) {
+	const urls = (data?.svgs ?? []).map((svg) => "data:image/svg+xml," + encodeURIComponent(svg));
+	const map = new Map();
+	for (const [id, i] of Object.entries(data?.of ?? {})) if (urls[i]) map.set(id, { url: urls[i], key: i });
+	return map;
+}
+
+function iconOf(pattern) {
+	return store.icons?.get(pattern === "*" ? "*" : pattern.replace(/\.\*$/, "")) ?? null;
+}
+
+// What marks a category: its icon, else its colour. Two equal marks say the same (a category showing its group's).
+function markOf(pattern) {
+	const icon = iconOf(pattern);
+	return icon ? "icon:" + icon.key : colourOf(pattern);
+}
+
+// A category's mark: its icon, or its colour dot when it has none. With icons on the page every mark takes the icon's
+// fixed slot, so a dot and an icon line up and nothing jumps; `quiet` keeps the slot empty, as does no `p`.
+function Mark({ p, quiet }) {
+	if (!store.icons?.size) return html`<span class=${"dot" + (p ? "" : " blank")} style=${p ? { background: quiet ? "transparent" : colourOf(p) } : null} aria-hidden="true"></span>`;
+	const icon = p && !quiet ? iconOf(p) : null;
+	return html`<span class="icon-slot" aria-hidden="true">${icon ? html`<img src=${icon.url} alt="" />`
+		: p && !quiet ? html`<span class="dot" style=${{ background: colourOf(p) }}></span>` : null}</span>`;
 }
 
 const treeCache = { serial: -1, tree: null };
@@ -162,7 +285,7 @@ function categoryRows(tree, query, counted = false, open = null) {
 }
 
 function plural(n, one, many) {
-	return `${n} ${n === 1 ? one : many}`;
+	return `${n}\u00a0${n === 1 ? one : many}`;
 }
 
 function indent(depth) {
@@ -232,10 +355,21 @@ function routesText(patterns, name = patternName) {
 }
 
 // A held list from the plugin names four and counts the rest ("A, B, C, D +3"): how many there are.
-function heldCount(holds) {
-	const parts = (holds ?? "").split(", ").filter(Boolean);
-	const more = parts.length ? /\s\+(\d+)$/.exec(parts[parts.length - 1]) : null;
-	return parts.length + (more ? Number(more[1]) : 0);
+// What a display holds: the plugin's list of names (a title can hold a comma: "The Lusty Argonian Maid, v1"),
+// else the one-line text, "A, B, C, D +3".
+function heldNames(d) {
+	return d?.holdsNames ?? (d?.holds ?? "").replace(/\s\+\d+$/, "").split(", ").filter(Boolean);
+}
+
+function heldCount(d) {
+	return heldNames(d).length + (d?.holdsNames ? 0 : Number(/\s\+(\d+)$/.exec(d?.holds ?? "")?.[1] ?? 0));
+}
+
+// The Holds / Wears view: one name per row, as every other list.
+function HeldList({ d }) {
+	const names = heldNames(d);
+	const more = heldCount(d) - names.length;
+	return html`<div class="held-list">${names.map((n, i) => html`<div key=${i} class="held">${n}</div>`)}${more > 0 ? html`<div class="held muted">and ${more} more</div>` : null}</div>`;
 }
 
 // "on" (chosen), "part" (a wider choice covers it), "" (not).
@@ -266,17 +400,15 @@ function useLayer(active, close) {
 	}, [active]);
 }
 
-// The n-th action's key: 1–9, or 1–0 without the digit the Dova Stash hotkey sits on (that key closes the page).
+// The n-th action's key: 1–9, then 0. (Esc closes menus; the Dova Stash hotkey does nothing while the page is open.)
 function actionKey(n) {
 	if (!n) return undefined;
-	const code = typeof DX === "undefined" ? null : DX[store.global?.settings?.input?.hotkey ?? store.init?.hotkey?.code];
-	const taken = code?.startsWith("Digit") ? code.slice(5) : null;
-	return !taken || taken === "0" ? String(n) : "1234567890".split("").filter((d) => d !== taken)[Number(n) - 1];
+	return Number(n) === 10 ? "0" : String(n);
 }
 
-function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first }) {
+function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first, tip }) {
 	const hotkey = actionKey(n);
-	return html`<button ref=${buttonRef} class=${"btn " + kind} data-key=${hotkey} disabled=${disabled} aria-label=${ariaLabel}
+	return html`<button ref=${buttonRef} class=${"btn " + kind} data-key=${hotkey} disabled=${disabled} aria-label=${ariaLabel} data-tip=${tip}
 		data-first=${first ? "" : undefined} aria-expanded=${expanded} onClick=${onClick}>
 		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${children}</button>`;
 }
@@ -284,12 +416,44 @@ function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, butt
 function Seg({ label, value, options, onChange, disabled }) {
 	const resolved = options.find((x) => x.inherited);
 	return html`<div class="seg" role="group" aria-label=${label}>${options.map((o) => html`
-		<button key=${o.value} ref=${o.buttonRef} data-first=${o.first ? "" : undefined} class=${value === o.value ? "on" : ""} aria-pressed=${value === o.value} disabled=${disabled || o.disabled}
+		<button key=${o.value} ref=${o.buttonRef} data-first=${o.first ? "" : undefined} data-tip=${o.tip} class=${value === o.value ? "on" : ""} aria-pressed=${value === o.value} disabled=${disabled || o.disabled}
 			onClick=${() => (value !== o.value ? onChange(o.value) : o.onReselect?.())}>${o.label}${value === o.value && resolved && resolved !== o ? html` <span class="muted">· ${resolved.label}</span>` : null}</button>`)}</div>`;
 }
 
-function DisplayUse({ on, onChange, label = "Auto-fill" }) {
-	return html`<${Toggle} label=${label} on=${on} onChange=${onChange} />`;
+// A filter is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
+// <select> popup, so the list is the page's own). Esc or a click elsewhere closes it; the d-pad moves through it.
+function Dropdown({ label, value, options, onChange, tip, shown = true }) {
+	const [open, setOpen] = useState(false);
+	const trigger = useRef(null);
+	const list = useRef(null);
+	const close = () => { setOpen(false); focusAfterRender(trigger); };
+	useLayer(open, close);
+	useLayoutEffect(() => { if (open) (list.current?.querySelector("[aria-selected='true']") ?? list.current?.querySelector("button"))?.focus(); }, [open]);
+	useEffect(() => {
+		if (!open) return undefined;
+		const away = (e) => { if (!list.current?.contains(e.target) && !trigger.current?.contains(e.target)) setOpen(false); };
+		window.addEventListener("mousedown", away, true);
+		return () => window.removeEventListener("mousedown", away, true);
+	}, [open]);
+	const current = options.find((o) => o.value === value) ?? options[0];
+	// Auto says what it comes to ("Auto · Prisma"), as the segmented control did.
+	const resolved = options.find((o) => o.inherited);
+	return html`<div class="dropdown">
+		<button ref=${trigger} class="dropdown-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label || undefined} data-tip=${tip} onClick=${() => setOpen(!open)}>
+			${shown ? html`<span class="muted">${label}</span>` : null}<span class="grow">${current?.label}${resolved && resolved !== current ? html` <span class="muted">· ${resolved.label}</span>` : null}</span>
+			<span class="chevron" aria-hidden="true"></span></button>
+		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
+			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== value) onChange(o.value); }}>
+			<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
+}
+
+// 10005 -> "10,005".
+function grouped(n) {
+	return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function DisplayUse({ on, onChange, label = "Auto-fill", tip }) {
+	return html`<${Toggle} label=${label} on=${on} tip=${tip} onChange=${onChange} />`;
 }
 
 function keyCounter(inManager, start = 0) {
@@ -391,7 +555,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 		onToggle(r.pattern);
 		requestAnimationFrame(() => box.current?.querySelector(`.opt[data-pattern="${r.pattern}"]`)?.focus());
 	};
-	const quietDot = (r) => r.pattern === "*" || (!q && r.depth > 0 && colourOf(r.pattern) === colourOf(r.pattern.split(".")[0]));
+	const quietDot = (r) => (r.pattern === "*" && !iconOf("*")) || (!q && r.depth > 0 && markOf(r.pattern) === markOf(r.pattern.split(".")[0]));
 	// What this container learned per category: a hint at what it already takes.
 	const learned = (pattern) => learnedBy ? Object.entries(learnedBy).filter(([id]) => patternMatches(pattern, id)).reduce((n, [, c]) => n + c, 0) : 0;
 	return html`<div class="picker" ref=${box}>
@@ -401,7 +565,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 			// A group whose own categories are chosen (Potions under Alchemy) shows a mark, still choosable as a whole.
 			const state = !state0 && r.group && patterns.some((p) => p !== "*" && patternMatches(r.pattern, p.replace(/\.\*$/, ""))) ? "some" : state0;
 			if (r.onlyOf) return html`<${TreeRow} key=${"only:" + r.pattern} row=${r}><button class="opt only in-tree" data-only=${r.pattern} onClick=${() => narrow(r.onlyOf, r.pattern)}>
-				<span class="box-slot"></span><span class="dot" style=${{ background: quietDot(r) ? "transparent" : colourOf(r.pattern) }}></span><span class="name">Only ${r.name}</span></button><//>`;
+				<span class="box-slot"></span><${Mark} p=${r.pattern} quiet=${quietDot(r)} /><span class="name">Only ${r.name}</span></button><//>`;
 			if (r.match === false && state !== "on") return html`<${TreeRow} key=${r.pattern} row=${r} searching=${true} inline=${true}><div class="opt path">${r.name}</div><//>`;
 			// Unchecking it here would take the whole group off for a narrower search: it says what it covers instead.
 			if (q && r.match === false && state === "on") {
@@ -409,20 +573,20 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 				const boxes = rows.some((o) => o !== r && o.match !== false && !patterns.includes(o.pattern) && choiceState(patterns, o.pattern) !== "part");
 				const slot = boxes ? html`<span class="box-slot"></span>` : null;
 				if (!l.length) return html`<${TreeRow} key=${r.pattern} row=${r} searching=${true} inline=${true}><div class="opt covered-row">${slot}
-					<span class="dot" style=${{ background: colourOf(r.pattern) }}></span><span class="name">${r.name}<span class="muted"> · chosen</span></span></div><//>`;
+					<${Mark} p=${r.pattern} /><span class="name">${r.name}<span class="muted"> · chosen</span></span></div><//>`;
 				// Each covered match is its narrowing, in the search: "Only Daggers · replaces Weapons".
 				return l.map((one) => html`<${TreeRow} key=${"only:" + one.pattern} row=${r} searching=${true} inline=${true}><button class="opt" data-only=${one.pattern} onClick=${() => narrow(r.pattern, one.pattern)}>${slot}
-					<span class="dot" style=${{ background: colourOf(one.pattern) }}></span><span class="name">Only ${one.name}<span class="muted"> · replaces ${r.name}</span></span></button><//>`);
+					<${Mark} p=${one.pattern} /><span class="name">Only ${one.name}<span class="muted"> · replaces ${r.name}</span></span></button><//>`);
 			}
 			if (state === "part") return html`<${TreeRow} key=${r.pattern} row=${r} toggle=${toggle} searching=${!!q} inline=${!!q}><div class="opt covered-row"><span class="box-slot"></span>
-				<span class="dot" style=${{ background: quietDot(r) ? "transparent" : colourOf(r.pattern) }}></span><span class="name">${r.name}</span><span class="count">Included</span></div><//>`;
+				<${Mark} p=${r.pattern} quiet=${quietDot(r)} /><span class="name">${r.name}</span><span class="count">Included</span></div><//>`;
 			const l0 = r.pattern === "*" ? 0 : learned(r.pattern);
 			const l = l0 && r.group && rows.some((o) => o !== r && o.pattern !== "*" && patternMatches(r.pattern, o.pattern.replace(/\.\*$/, "")) && learned(o.pattern) === l0) ? 0 : l0;
 			const onlyRows = q && state === "on" ? (includes.get(r.pattern) ?? []).map((one) => html`<${TreeRow} key=${"only:" + one.pattern} row=${r} searching=${true} inline=${true}><button class="opt" data-only=${one.pattern} onClick=${() => narrow(r.pattern, one.pattern)}><span class="box-slot"></span>
-					<span class="dot" style=${{ background: colourOf(one.pattern) }}></span><span class="name">Only ${one.name}<span class="muted"> · replaces ${r.name}</span></span></button><//>`) : [];
+					<${Mark} p=${one.pattern} /><span class="name">Only ${one.name}<span class="muted"> · replaces ${r.name}</span></span></button><//>`) : [];
 			return [html`<${TreeRow} key=${r.pattern} row=${r} toggle=${toggle} searching=${!!q} inline=${r.flat || !!q}><button class="opt" role="checkbox" data-pattern=${r.pattern}
 				aria-checked=${state === "part" || state === "some" ? "mixed" : state === "on"} disabled=${state === "part"} onClick=${() => pick(r)}>
-				<span class=${"box " + state}></span><span class="dot" style=${{ background: quietDot(r) ? "transparent" : colourOf(r.pattern) }}></span>
+				<span class=${"box " + state}></span><${Mark} p=${r.pattern} quiet=${quietDot(r)} />
 				<span class="name">${r.name}</span>${state === "part" ? html`<span class="count">Included</span>` : l ? html`<span class="count">${l} learned</span>` : null}
 				</button><//>`, ...onlyRows];
 		})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>`;
@@ -433,7 +597,7 @@ function ChoicePicker({ patterns, choices, onToggle, onClose }) {
 	useLayer(true, onClose);
 	const list = useRef(null);
 	const shownChoices = choices.filter((c) => !(choiceState(patterns, c.pattern) === "part" && patterns.some((p) => covers(p, c.pattern) && choices.some((o) => o.pattern === p))));
-	const dots = new Set(shownChoices.map((c) => colourOf(c.pattern))).size > 1;
+	const dots = new Set(shownChoices.map((c) => markOf(c.pattern))).size > 1;
 	useLayoutEffect(() => { (list.current?.querySelector('.opt[aria-checked="true"]') ?? list.current?.querySelector(".opt:not(:disabled)"))?.focus(); }, []);
 	const coverOf = (c) => patterns.find((p) => covers(p, c.pattern));
 	const under = new Map();
@@ -458,16 +622,16 @@ function ChoicePicker({ patterns, choices, onToggle, onClose }) {
 			const many = narrower.length > 1;
 			const shown = !many || onlyOpen.has(c.pattern);
 			return html`<div key=${c.pattern} class="choice-group"><div class="tree-row choice-row" data-depth="0"><button class="opt" role="checkbox" data-pattern=${c.pattern} aria-checked=${true} onClick=${() => onToggle(c.pattern)}>
-				<span class="box on"></span>${dots ? html`<span class="dot" style=${{ background: colourOf(c.pattern) }}></span>` : null}<span class="name">${choiceLabel(c)}</span></button>
+				<span class="box on"></span>${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button>
 				${many ? html`<button class="twist" tabIndex="-1" aria-expanded=${shown} aria-label=${`${shown ? "Fold" : "Unfold"} ${choiceLabel(c)}`} onClick=${() => toggleOnly(c.pattern)}><span class="chevron" aria-hidden="true"></span></button>` : null}</div>
 				${shown ? narrower.map((o) => html`<div key=${"only:" + o.pattern} class="tree-row" data-depth="1"><button class="opt only" data-only=${o.pattern} onClick=${() => narrow(c.pattern, o.pattern)}>
-					<span class="box-slot"></span>${dots ? html`<span class="dot" style=${{ background: colourOf(o.pattern) }}></span>` : null}<span class="name">Only ${choiceLabel(o)}</span></button></div>`) : null}</div>`;
+					<span class="box-slot"></span>${dots ? html`<${Mark} p=${o.pattern} />` : null}<span class="name">Only ${choiceLabel(o)}</span></button></div>`) : null}</div>`;
 		}
 		if (state === "part") return html`<div key=${c.pattern} class="opt covered covered-row"><span class="box-slot"></span>
-			${dots ? html`<span class="dot" style=${{ background: colourOf(c.pattern) }}></span>` : null}<span class="name">${choiceLabel(c)}</span><span class="count">Included</span></div>`;
+			${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span><span class="count">Included</span></div>`;
 		return html`<div key=${c.pattern} class="choice-group"><div class="tree-row choice-row" data-depth="0"><button class="opt" role="checkbox" data-pattern=${c.pattern} aria-checked=${state === "on"}
 			onClick=${() => onToggle(c.pattern)}><span class=${"box " + state}></span>
-			${dots ? html`<span class="dot" style=${{ background: colourOf(c.pattern) }}></span>` : null}<span class="name">${choiceLabel(c)}</span></button></div></div>`;
+			${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button></div></div>`;
 	})}</div></div>`;
 }
 
@@ -479,12 +643,12 @@ function Categories({ patterns, choices, onToggle, open, setOpen, disabled, lear
 	const removeAt = (pattern, i) => { onToggle(pattern); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
 	const Picker = choices ? ChoicePicker : CategoryPicker;
 	const full = choices ? choices.length > 0 && choices.every((c) => choiceState(patterns, c.pattern)) : patterns.includes("*");
-	const chipDots = !choices || new Set(choices.map((c) => colourOf(c.pattern))).size > 1;
+	const chipDots = !choices || new Set(choices.map((c) => markOf(c.pattern))).size > 1;
 	return html`<div class="category-control">
 		${shown && headDone ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
-			const content = html`${chipDots && pattern !== "*" ? html`<span class="dot" style=${{ background: colourOf(pattern) }}></span>` : null}${name}`;
+			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
 			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
 				onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button><button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
@@ -526,13 +690,13 @@ function roleOf(row) {
 function lossText(row) {
 	const routes = [routesText(row.patterns),
 		row.forms ? plural(row.forms, "item route", "item routes") : ""].filter(Boolean).join(", ");
-	const parts = [routes ? `routing: ${routes}` : "", row.learned ? `${row.learned} learned` : "",
+	const parts = [routes ? `routing: ${routes}` : "", row.learned ? `${row.learned}\u00a0learned` : "",
 		row.declined?.length ? plural(row.declined.length, "declined suggestion", "declined suggestions") : ""].filter(Boolean);
 	return parts.length ? "Clears " + parts.join(" · ") : "";
 }
 
 function lossesOf(row) {
-	return [routesText(row.patterns), row.learned ? `${row.learned} learned` : "",
+	return [routesText(row.patterns), row.learned ? `${row.learned}\u00a0learned` : "",
 		row.forms ? plural(row.forms, "item", "items") : "", row.declined?.length ? plural(row.declined.length, "declined suggestion", "declined suggestions") : ""].filter(Boolean);
 }
 
@@ -577,14 +741,24 @@ function ChangeMaster({ current, onDone }) {
 		const rowsNow = [...(list.current?.querySelectorAll(".list-row") ?? [])];
 		(rowsNow.find((el) => el.dataset.ref === last.current) ?? rowsNow[0])?.focus();
 	}, [asking]);
-	return html`<div class="list change-list" ref=${list}>${(asking ? rows.filter((r) => r.ref === asking) : rows).map((r) => {
+	// Every choice asks: the master is where everything lands, so it never moves on one stray click.
+	const chosen = asking ? rows.find((r) => r.ref === asking) : null;
+	if (chosen) {
+		const note = chosen.warning || chosen.note;
+		return html`<div class="list change-list" ref=${list}><div class="ask-row change-ask"><span class="grow">
+			<span class="sub-line">${nameOf(chosen)} becomes the master: everything you deposit lands there first.</span>
+			<span class="sub-line muted">${current.label} stops being the master; what is in it stays.</span>
+			${lossText(chosen) ? html`<span class="sub-line muted">${lossText(chosen)}</span>` : null}${note ? html`<span class="sub-line reason">${note}</span>` : null}</span>
+			<${ConfirmActions} label=${`Make ${nameOf(chosen)} master`} danger=${!!lossText(chosen)} onYes=${() => take(chosen)} onCancel=${() => setAsking(null)} /></div></div>`;
+	}
+	return html`<div class="list change-list" ref=${list}>
+		${rows.length ? html`<div class="list-head" aria-hidden="true"><span class="grow">Container</span><span>Takes now</span></div>` : null}
+		${rows.map((r) => {
 		const loses = lossesOf(r);
 		const note = r.warning || r.note;
-		return asking === r.ref ? html`<div key=${r.ref} class="ask-row"><span class="muted grow">${lossText(r)}${note ? html`<span class="sub-line reason">${note}</span>` : null}</span>
-			<${ConfirmActions} label=${`Make ${nameOf(r)} master`} danger=${!!lossText(r)} onYes=${() => take(r)} onCancel=${() => setAsking(null)} /></div>`
-			: html`<button key=${r.ref} class="list-row btn" data-ref=${r.ref} onClick=${() => { last.current = r.ref; if (loses.length || note) setAsking(r.ref); else take(r); }}>${loses.length
-				? html`<span>${nameOf(r)}</span><span class="muted loss">${lossText(r)}</span>`
-				: html`<span class="grow">${nameOf(r)}</span>${r.area && !nameOf(r).includes(r.area) ? html`<span class="muted">${r.area}</span>` : null}`}
+		return html`<button key=${r.ref} class="list-row btn" data-ref=${r.ref} onClick=${() => { last.current = r.ref; setAsking(r.ref); }}>
+				<span class="grow">${nameOf(r)}${r.area && !nameOf(r).includes(r.area) ? html`<span class="muted"> · ${r.area}</span>` : null}</span>
+				<span class="muted loss">${loses.length ? loses.join(" · ") : "Nothing yet"}</span>
 				${note ? html`<span class="sub-line reason note-line">${note}</span>` : null}</button>`;
 	})}${!rows.length ? html`<div class="muted list-row">No other container</div>` : null}</div>`;
 }
@@ -617,28 +791,37 @@ function ContainerCard({ row, inManager, railArea }) {
 
 	const loses = lossesOf(row);
 	const renamed = !!row.gameName && row.label !== row.gameName;
-	const [removing, setRemoving] = useState(false);
-	const [confirming, setConfirming] = useState(null);  // "clear" or "forget"
-	const clearButton = useRef(null);
-	const forgetButton = useRef(null);
-	const [learnedOpen, setLearnedOpen] = useState(false);
-	const [routingOpen, setRoutingOpen] = useState(false);
+	const name = row.label;
+	const [learnedOpen, setLearnedOpen] = usePref(`card.learned.${row.ref}`, false);
+	const [routingOpen, setRoutingOpen] = usePref(`card.routing.${row.ref}`, false);
 	const routingButton = useRef(null);
-	useLayer(routingOpen && !confirming && !!row.declined?.length, () => { setRoutingOpen(false); focusAfterRender(routingButton); });
+	useLayer(routingOpen && !!row.declined?.length, () => { setRoutingOpen(false); focusAfterRender(routingButton); });
 	useEffect(() => { if (learnedOpen && !row.learned) setLearnedOpen(false); if (routingOpen && !row.declined?.length) setRoutingOpen(false); });
 	const learnedButton = useRef(null);
-	useLayer(learnedOpen && !confirming && !!row.learned, () => { setLearnedOpen(false); focusAfterRender(learnedButton); });
-	const removeButton = useRef(null);
-	const closeRemove = () => { setRemoving(false); focusAfterRender(removeButton); };
+	useLayer(learnedOpen && !!row.learned, () => { setLearnedOpen(false); focusAfterRender(learnedButton); });
+	// Clear, Remove, Off and Forget ask in the question window (the user's rule: a destructive verb always asks).
+	const clearCategories = () => confirmBox(`Clear ${name}'s categories?\n${routesText(row.patterns)} stop going here. What is inside stays.`,
+		"Clear categories", () => act("clearCategories", { ref }));
+	const removeFromSetup = () => confirmBox(`Remove ${name} from the setup?\n${lossText(row) ? lossText(row) + ". " : ""}What is inside stays.`,
+		"Remove from setup", () => act("remove", { ref }));
+	const forgetLearned = () => confirmBox(`Forget what ${name} learned?\n${plural(row.learned, "learned item goes", "learned items go")} by category again. No items move.`,
+		"Forget", () => act("forgetLearned", { ref }));
+	const clearDeclined = () => confirmBox(`Clear ${name}'s declined suggestions?\nDova Stash may suggest them again.`,
+		"Clear all", () => act("clearDeclined", { ref, category: "" }));
 	const retrieving = !!(row.master && inManager && store.retrieving);
-	useSolo(inManager && (categoriesOpen || renaming || !!ask || removing || !!confirming || retrieving));
+	useSolo(inManager && (categoriesOpen || renaming || !!ask || retrieving));
 	const setRole = (r) => {
 		// Master clears the container's categories and what it learned (Controller::MakeMaster): asked only when there is any.
 		if (r === "master") { setCategoriesOpen(false); setPending(false); if (loses.length || row.warning || row.note) setAsk("master"); else makeMaster(); return; }
 		// A sell chest sells by itself only with timed selling on: asked then; otherwise selling waits for Sell (which asks).
 		if (r === "sell") { setCategoriesOpen(false); if (sellHours() === 0) { setAsk(null); act("setSell", { ref, on: true }); } else setAsk("sell"); return; }
 		setAsk(null);
-		if (r === "off") { setCategoriesOpen(false); setPending(false); act("setIgnored", { ref, on: true }); return; }
+		if (r === "off") {
+			if (role === "off") return;
+			confirmBox(`Turn ${name} off?\nNothing is sorted into it or learned for it until you turn it on again. What is inside and its categories stay.`,
+				"Turn off", () => { setCategoriesOpen(false); setPending(false); act("setIgnored", { ref, on: true }); });
+			return;
+		}
 		if (role === "off" && !row.patterns.length && !row.forms && !row.learned) { setPending(true); setCategoriesOpen(true); return; }
 		// r === "sorted": Off keeps the sell flag underneath, unseen in the snapshot, so it is cleared first.
 		if (row.sell || role === "off") act("setSell", { ref, on: false });
@@ -648,7 +831,7 @@ function ContainerCard({ row, inManager, railArea }) {
 	const makeMaster = () => {
 		setAsk(null);
 		setCategoriesOpen(false);
-		if (!inManager) { store.promoted = row.ref; store.focusPromoted = true; }
+		if (!inManager) { store.promoted = row.ref; }
 		makeMasterOf(row);
 	};
 	const rename = () => {
@@ -676,9 +859,9 @@ function ContainerCard({ row, inManager, railArea }) {
 		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} onClick=${() => act("browse", { ref }, true)}>Open<//>` : null}
 		${inManager || (role !== null && role !== "off") ? html`<${Btn} buttonRef=${renameButton} hotkey=${key()} onClick=${() => { setLabel(row.label); setRenaming(true); }}>Rename<//>` : null}
 		${role === "sell" && row.available && home?.sell?.items && (home.sell.byChest ? home.sell.byChest[ref] > 0 : true) ? html`<${Btn} hotkey=${key()} onClick=${() => act("sellNow", { ref })}>${home.sell.byChest?.[ref] > 0 ? (home.sell.byChest[ref] === 1 ? "Sell 1 item" : `Sell ${home.sell.byChest[ref]} items`) : "Sell now"}<//>` : null}
-		${inManager && row.patterns.length > 1 && (role === "sorted" || role === "sell") ? html`<${Btn} buttonRef=${clearButton} onClick=${() => setConfirming("clear")}>Clear categories<//>` : null}
-		${!row.master && (row.managed || row.learned) && (inManager || role === "off") ? html`<${Btn} buttonRef=${removeButton} hotkey=${key()}
-			onClick=${() => (loses.length ? setRemoving(true) : act("remove", { ref }))}>Remove from setup<//>` : null}`;
+		${inManager && row.patterns.length > 2 && (role === "sorted" || role === "sell") ? html`<${Btn} tip=${TIPS.clearCategories} onClick=${clearCategories}>Clear categories<//>` : null}
+		${!row.master && (row.managed || row.learned) && (inManager || role === "off") ? html`<${Btn} hotkey=${key()} tip=${TIPS.removeContainer}
+			onClick=${removeFromSetup}>Remove from setup<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="containers" sel=${ref} />`;
 	const includeBody = unavailable || row.warning || !row.master || inManager;
 
@@ -689,21 +872,17 @@ function ContainerCard({ row, inManager, railArea }) {
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }} /><//>`;
 	if (renaming) return html`<${Card} titleNode=${titleNode} foot=${foot} />`;
 	// A question, a removal, Retrieve or a new master has the card to itself.
+	// Once there is a master, only Change master (on the master's card) picks another: a stray click never moves it.
+	const masterTaken = row.extraArea ? home?.containers?.some((c) => c.master && c.extraArea === row.extraArea) : !!masterNow;
 	const roleSeg = html`<${Seg} label="Container role" value=${role} onChange=${setRole} options=${[
-		{ value: "sorted", label: "Sorted", first: role === null }, { value: "master", label: "Master", buttonRef: masterButton },
-		{ value: "sell", label: "Sell chest", buttonRef: sellButton }, { value: "off", label: "Off" }]} />`;
+		{ value: "sorted", label: "Sorted", first: role === null, tip: TIPS.roleSorted },
+		...(masterTaken && role !== "master" ? [] : [{ value: "master", label: "Master", buttonRef: masterButton, tip: TIPS.roleMaster }]),
+		{ value: "sell", label: "Sell chest", buttonRef: sellButton, tip: TIPS.roleSell }, { value: "off", label: "Off", tip: TIPS.roleOff }]} />`;
 	if (ask) return html`<${Card} titleNode=${titleNode}>
 		${ask === "master" ? html`<div class="ask-row"><span class="muted grow">${lossText(row)}${row.warning || row.note ? html`<span class=${"reason" + (lossText(row) ? " sub-line" : "")}>${row.warning || row.note}</span>` : null}</span>
 			<${ConfirmActions} label=${masterNow && masterNow.ref !== ref ? `Replace ${masterNow.label} as master` : "Make master"} danger=${!!lossText(row)} onYes=${makeMaster} onCancel=${() => { setAsk(null); focusAfterRender(masterButton); }} /></div>`
 			: html`<div class="ask-row"><span class="muted grow">${sellHours() ? `Auto-sell after ${sellHours()} h` : "Sells what goes in"}</span><${ConfirmActions} label="Make sell chest" onYes=${() => { setAsk(null); setCategoriesOpen(false); focusAfterRender(sellButton); act("setSell", { ref, on: true }); }}
 				onCancel=${() => { setAsk(null); focusAfterRender(sellButton); }} /></div>`}<//>`;
-	if (removing) return html`<${Card} titleNode=${titleNode}><div class="ask-row"><span class="muted grow">${lossText(row)}</span>
-		<${ConfirmActions} label="Remove from setup" onYes=${() => { setRemoving(false); act("remove", { ref }); }} onCancel=${closeRemove} /></div><//>`;
-	if (confirming) {
-		const done = () => { const b = confirming === "clear" ? clearButton : forgetButton; setConfirming(null); focusAfterRender(b); };
-		return html`<${Card} titleNode=${titleNode}><div class="ask-row"><span class="muted grow">${confirming === "clear" ? routesText(row.patterns) : plural(row.learned, "learned item", "learned items")}</span>
-			<${ConfirmActions} label=${confirming === "clear" ? "Clear categories" : "Forget"} onYes=${() => { setConfirming(null); act(confirming === "clear" ? "clearCategories" : "forgetLearned", { ref }); }} onCancel=${done} /></div><//>`;
-	}
 	// Retrieve open on the master keeps this same tree (a remount would close it again): everything else steps aside.
 	const r = !retrieving;
 	const changeMaster = row.master && inManager && r && masterCandidates(home, row).length
@@ -717,17 +896,17 @@ function ContainerCard({ row, inManager, railArea }) {
 		${!row.master && !unavailable ? roleSeg : null}
 		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${setCategoriesOpen} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null}
 			onToggle=${(pattern) => act("toggleCategory", { ref, pattern })} />` : null}
-		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} onClick=${() => setLearnedOpen(!learnedOpen)}>
+		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>
 			${learnedOpen ? html`<div class="line">${row.learnedText ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
-				<${Btn} buttonRef=${forgetButton} onClick=${() => setConfirming("forget")}>Forget<//></div>` : null}` : null}
+				<${Btn} tip=${TIPS.forgetLearned} onClick=${forgetLearned}>Forget<//></div>` : null}` : null}
 		${inManager && r && row.forms && !row.declined?.length ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && row.declined?.length ? html`<button ref=${routingButton} class="btn disclosure" aria-expanded=${routingOpen} onClick=${() => setRoutingOpen(!routingOpen)}>
 			<span class="grow">Routing</span>${routingOpen ? null : html`<span class="muted num">${[row.forms ? plural(row.forms, "item", "items") : "", row.declined?.length ? `${row.declined.length} declined` : ""].filter(Boolean).join(" · ")}</span>`}<span class="chevron" aria-hidden="true"></span></button>` : null}
 		${row.forms && inManager && r && routingOpen ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && routingOpen && row.declined?.length ? html`<${Line} label="Declined"><div class="chips">${row.declined.map((d) => html`
-			<button class="chip" onClick=${() => act("clearDeclined", { ref, category: d.category })}>${d.name}<span class="x">↺</span></button>`)}
-			${row.declined.length > 1 ? html`<${Btn} onClick=${() => act("clearDeclined", { ref, category: "" })}>Clear all<//>` : null}</div><//>` : null}
+			<button class="chip" data-tip=${TIPS.askAgain} onClick=${() => act("clearDeclined", { ref, category: d.category })}>${d.name}<span class="x">↺</span></button>`)}
+			${row.declined.length > 1 ? html`<${Btn} tip=${TIPS.askAgainAll} onClick=${clearDeclined}>Clear all<//>` : null}</div><//>` : null}
 		${row.note && inManager && r ? html`<div class="muted">${row.note}</div>` : null}` : null}
 	<//>`;
 }
@@ -805,7 +984,7 @@ function RetrieveRow({ hotkey }) {
 	const listedIds = new Set(rows.filter((r) => r.match !== false).map((r) => r.pattern.replace(/\.\*$/, "")));
 	const parentShown = (pattern) => {
 		const id = pattern.replace(/\.\*$/, "");
-		for (let at = id.lastIndexOf("."); at > 0; at = id.lastIndexOf(".", at - 1)) if (listedIds.has(id.slice(0, at)) && colourOf(id.slice(0, at) + ".*") === colourOf(pattern)) return true;
+		for (let at = id.lastIndexOf("."); at > 0; at = id.lastIndexOf(".", at - 1)) if (listedIds.has(id.slice(0, at)) && markOf(id.slice(0, at) + ".*") === markOf(pattern)) return true;
 		return false;
 	};
 	// Opening a group folds the others that aren't above it.
@@ -823,24 +1002,24 @@ function RetrieveRow({ hotkey }) {
 			requestAnimationFrame(() => Array.from(options.current?.querySelectorAll("[data-row]") ?? [])
 				.find((button) => button.dataset.row === askRow.key)?.focus());
 		};
-		return html`<div class="retrieve"><div class="ask-row retrieve-ask"><${ConfirmActions} label=${`Take ${askRow.count} · ${askRow.name}`} danger=${false}
+		return html`<div class="retrieve"><div class="ask-row retrieve-ask"><${ConfirmActions} label=${`Retrieve ${askRow.count} · ${askRow.name}`} danger=${false}
 			onYes=${() => act("op", { op: "Retrieve", pattern: askRow.pattern }, true)} onCancel=${cancel} /></div></div>`;
 	}
 	return html`<div class="retrieve">
 		${html`<button ref=${trigger} class="btn disclosure" data-key=${open ? undefined : actionKey(hotkey)} aria-expanded=${open} onClick=${toggle}>
-			${hotkey && !open ? html`<kbd class="key" aria-hidden="true">${actionKey(hotkey)}</kbd>` : null}<span class="grow">Retrieve</span>${open ? null : html`<span class="muted num">${home.total}</span>`}<span class="chevron" aria-hidden="true"></span></button>`}
+			${hotkey && !open ? html`<kbd class="key" aria-hidden="true">${actionKey(hotkey)}</kbd>` : null}<span class="grow">Retrieve</span>${open ? null : html`<span class="muted num">${grouped(home.total)} ${home.total === 1 ? "item" : "items"}</span>`}<span class="chevron" aria-hidden="true"></span></button>`}
 		${open ? html`<div class="picker">${searchable ? html`<${Search} value=${query} onInput=${setQuery} placeholder="Category" />` : null}
 			<div class="options" ref=${options}>${rows.map((row) => {
 			const { pattern, name, count } = row;
 			if (row.match === false) return html`<div key=${row.key} class="retrieve-option"><${TreeRow} row=${row} searching=${true} inline=${true}><div class="opt path">${name}</div><//></div>`;
 			if (row.group) return html`<div key=${row.key} class="retrieve-option"><${TreeRow} row=${row} inline=${true}>
 				<button class="opt fold-opt" data-fold="" aria-expanded=${row.open} onClick=${() => openOne(row.id)}><span class="twist" aria-hidden="true"><span class="chevron"></span></span>
-				<span class="dot" style=${{ background: colourOf(pattern) }}></span>
+				<${Mark} p=${pattern} />
 				<span class="name">${name}</span>${row.open ? null : html`<span class="count num muted">${count}</span>`}</button><//></div>`;
 			const retrieve = () => act("op", { op: "Retrieve", pattern }, true);
 			return html`<div key=${row.key} class="retrieve-option">
 				<${TreeRow} row=${row} toggle=${toggleFold} searching=${searching} inline=${row.flat || searching}><button data-row=${row.key} class="opt" onClick=${() => count > 50 ? setAsking(row.key) : retrieve()}>
-					<span class="dot" style=${{ background: pattern === "*" || (!searching && row.depth > 0 && colourOf(pattern) === colourOf(pattern.split(".")[0])) || (searching && parentShown(pattern)) ? "transparent" : colourOf(pattern) }}></span>
+					<${Mark} p=${pattern} quiet=${(pattern === "*" && !iconOf("*")) || (!searching && row.depth > 0 && markOf(pattern) === markOf(pattern.split(".")[0])) || (searching && parentShown(pattern))} />
 					<span class="name">${name}</span><span class="count num">${count}</span></button><//></div>`;
 		})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>` : null}</div>`;
 }
@@ -877,19 +1056,28 @@ function HomeVerbs({ keys = {} }) {
 			<${Btn} kind="big framed" hotkey=${keys.sort} onClick=${() => act("op", { op: "SortAll" }, true)}>Sort all<//>
 			${restocks(home) ? html`<${Btn} kind="big framed" hotkey=${keys.restock} onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>` : null}
 		</div>`}
-		<${RetrieveRow} hotkey=${keys.retrieve} />
-		${open ? null : html`<${SellBlock} sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />`}`;
+		${open ? null : html`<${SellBlock} sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />`}
+		<${RetrieveRow} />`;
 }
 
-// The home card's number keys, in reading order over what shows.
+// The home card's number keys are the quick keys (DESIGN §11.1), so K+3 does what the card's 3 does. Quick keys off: the
+// default numbers. A verb bound off the number row shows none; Retrieve and Buy back never have one (a stray digit
+// never fills your pockets).
+const QUICK_DEFAULTS = { quickDeposit: 2, quickSortAll: 3, quickOpenMaster: 4, quickRestock: 5, quickSell: 6 };
 function homeKeys(home, master) {
-	const next = keyCounter(false);
-	const keys = { deposit: next(), sort: next() };
-	if (restocks(home)) keys.restock = next();
-	if (categoryTree() && home.total) keys.retrieve = next();
-	if (home.sell?.reachable && home.sell.items > 0) keys.sell = next();
-	if (home.sell?.buyBack) keys.buyBack = next();
-	if (master?.available) keys.open = next();
+	const input = store.global?.settings?.input;
+	const quick = input ? { ...input, modifier: modifierKey(input) } : store.init?.quick;
+	const digit = (name) => {
+		const code = quick && quick.modifier >= 0 ? quick[name] : QUICK_DEFAULTS[name];
+		const d = (typeof DX === "undefined" ? null : DX[code])?.match(/^Digit(\d)$/)?.[1];
+		if (!d) return undefined;
+		const n = d === "0" ? 10 : Number(d);
+		return actionKey(n) === d ? n : undefined;
+	};
+	const keys = { deposit: digit("quickDeposit"), sort: digit("quickSortAll") };
+	if (restocks(home)) keys.restock = digit("quickRestock");
+	if (home.sell?.reachable && home.sell.items > 0) keys.sell = digit("quickSell");
+	if (master?.available) keys.open = digit("quickOpenMaster");
 	return keys;
 }
 
@@ -906,7 +1094,7 @@ function HomeCard() {
 		${master?.available ? html`<${Btn} kind="framed" hotkey=${keys.open} onClick=${() => act("browse", { ref: master.ref }, true)}>Open ${master.label}<//>` : null}`;
 	const nav = store.retrieving ? null : html`<${ManageHome} tab="containers" sel=${master?.ref ?? null} />`;
 	const changeBack = !store.retrieving && master && store.promoted === master.ref && masterCandidates(home, master).length
-		? html`<${Btn} kind="head-action" buttonRef=${(el) => { if (el && store.focusPromoted) { store.focusPromoted = false; el.focus(); } }}
+		? html`<${Btn} kind="head-action"
 			onClick=${() => { store.changeFrom = "card"; set({ view: "manager", tab: "containers", sel: master.ref, changingMaster: true }); }}>Change master<//>` : null;
 	return html`<${Card} title=${home.name} meta=${store.retrieving ? "" : meta} foot=${foot} nav=${nav} action=${changeBack}>
 		${master && !master.available && !store.retrieving ? html`<div class="reason">${master.label}: ${master.reason ?? "out of reach"}</div>` : null}
@@ -1014,15 +1202,23 @@ function AreaCard() {
 
 // ---- Displays ---------------------------------------------------------------------------------------------------
 
+// A display's name as the manager lists it: two of one name get their area, else a number ("Weapon Rack 2").
+function displayName(row, rows, areaShown = false) {
+	const same = rows.filter((r) => r.name === row.name);
+	if (same.length < 2) return row.name;
+	if (row.area && same.filter((r) => r.area === row.area).length === 1) return areaShown ? row.name : `${row.name} · ${row.area}`;
+	return `${row.name} ${same.indexOf(row) + 1}`;
+}
+
 // The display as the Displays model has it (fresh after every action), else as the hotkey found it.
 function displayOf(ctx) {
 	const row = store.displays?.cell === cellId() ? store.displays.rows.find((r) => r.ref === ctx.ref) : null;
 	const choices = (row?.fit && store.displays?.choices?.[row.fit]) ?? ctx.choices ?? [];
 	return {
-		ref: ctx.ref, name: ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
-		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "",
+		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
+		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames,
 		available: row?.available ?? true, madeFor: row?.madeFor ?? [], here: row?.here ?? true, loaded: row?.loaded ?? true,
-		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false,
+		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
 		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
@@ -1034,12 +1230,37 @@ function fillWhy(d) {
 	return fillBlocked(d) ?? dressWhy(d);
 }
 
-// Why the home's fill mode leaves this display out, or null.
+// Which kinds of display a home fills: one bit per kind (core::DisplayFillOf, 1 << DisplayKind).
+// `tip`: what filling that kind does (the Sorting default and a home's own switch alike).
+const FILL_KINDS = [
+	{ kind: "rack", bit: 1, label: "Weapon racks", short: "Racks",
+		tip: "Deposit and Sort all put your best weapons and shields on the racks you use, one of each. Off: racks stay as you dress them." },
+	{ kind: "mannequin", bit: 2, label: "Mannequins", short: "Mannequins",
+		tip: "Deposit and Sort all dress the mannequins you use in a matching armor set. Off: they stay as you dress them." },
+	{ kind: "item", bit: 4, label: "Item plaques", short: "Plaques",
+		tip: "Deposit and Sort all put on each plaque the one item it is made for, such as a dragon priest mask. Off: plaques stay as you dress them." },
+	{ kind: "case", bit: 8, label: "Display cases", short: "Cases",
+		tip: "Deposit and Sort all put in each display case the item it is made for. Off: cases stay as you dress them." },
+	{ kind: "bookshelf", bit: 16, label: "Bookshelves", short: "Bookshelves",
+		tip: "Deposit and Sort all put your books on the bookshelves you use, one of each. Off: shelves stay as you fill them." },
+];
+const FILL_ALL = 31;
+const fillTakes = (mask, kind) => !!(mask & (FILL_KINDS.find((k) => k.kind === kind)?.bit ?? 0));
+// The set in a few words: "All", "None", "Racks · Bookshelves", "3 kinds"; `kinds` limits it to the kinds a home has.
+function fillText(mask, kinds) {
+	const shown = FILL_KINDS.filter((k) => !kinds || kinds.includes(k.kind));
+	const on = shown.filter((k) => mask & k.bit);
+	if (!on.length) return "None";
+	if (on.length === shown.length) return "All";
+	return on.length <= 2 ? on.map((k) => k.short).join(" · ") : `${on.length} kinds`;
+}
+
+// Why the home's fill choice leaves this display out, or null.
 function fillBlocked(d) {
 	const ds = store.displays;
-	const mode = ds ? (ds.homeFill ?? ds.globalFill) : 2;
-	if (mode === 0) return "Home auto-fill off";
-	if (mode === 1 && d.kind !== "item" && d.kind !== "case") return "Auto-fill for plaques and cases only";
+	const mode = ds ? (ds.homeFill ?? ds.globalFill) : FILL_ALL;
+	if (!mode) return "Home auto-fill off";
+	if (d.kind && !fillTakes(mode, d.kind)) return `Home auto-fill off for ${(FILL_KINDS.find((k) => k.kind === d.kind)?.label ?? "this kind").toLowerCase()}`;
 	return null;
 }
 
@@ -1070,17 +1291,16 @@ function DisplayCard({ ctx, inManager }) {
 	const why = d.used && !d.full ? fillWhy(d) : null;
 	const canTake = d.available && d.full && d.kind === "item";
 	// From the hotkey a plaque's one item rides on its verb ("Take down Golden Claw") instead of a Holds line.
-	const takeName = !inManager && canTake && d.holds && !d.holds.includes(", ") ? d.holds : "";
+	const takeName = !inManager && canTake && d.holds && heldCount(d) === 1 ? heldNames(d)[0] : "";
 	const canFill = d.used && !d.full && !why;
 	const holdsButton = useRef(null);
-	const held = heldCount(d.holds);
+	const held = heldCount(d);
 	const holdsShown = !!d.holds && !d.empty && !takeName && (inManager || d.used || canTake) && d.kind === "bookshelf" && held >= 3 && !picker;
 	useLayer(holdsOpen && holdsShown, () => { setHoldsOpen(false); focusAfterRender(holdsButton); });
 	useEffect(() => { if (holdsOpen && !holdsShown) setHoldsOpen(false); });
-	const moreHeld = Number(/\s\+(\d+)$/.exec(d.holds ?? "")?.[1] ?? 0);
 	const placeName = !inManager && canFill && d.kind === "item" && d.madeFor.length === 1 ? d.madeFor[0] : "";
 	const foot = html`
-		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} onClick=${() => act("fillDisplay", { ref })}>${placeName ? `Place ${placeName}` : "Fill now"}<//>` : null}
+		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} onClick=${() => act("fillDisplay", { ref })}>${placeName ? `Place ${placeName}` : "Fill now"}<//>` : null}
 		${canTake ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"}
 			onClick=${() => act("takeDown", { ref }, !inManager)}>${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
@@ -1089,22 +1309,24 @@ function DisplayCard({ ctx, inManager }) {
 	if (picker && d.used && d.choices.length) return html`<${Card} title=${d.name} action=${html`<${Btn} kind="head-action" onClick=${() => { setPicker(false); refocusCard(); }}>Done<//>`}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setPicker} headDone=${true}
 		onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} /><//>`;
 	if (holdsOpen && holdsShown) return html`<${Card} title=${d.name} action=${html`<${Btn} kind="head-action" onClick=${() => { setHoldsOpen(false); focusAfterRender(holdsButton); }}>Back<//>`}>
-		<div class="line"><span class="grow fold-title">Holds</span><span class="muted num">${moreHeld ? `${held - moreHeld} of ${held} titles` : plural(held, "title", "titles")}</span></div>
-		<div class="value wrap wears-list">${d.holds.replace(/\s\+\d+$/, "")}</div><//>`;
+		<div class="line"><span class="grow fold-title">Holds</span><span class="muted num">${plural(held, "title", "titles")}</span></div>
+		<${HeldList} d=${d} /><//>`;
 	if (!inManager && dressWhy(d)) return html`<${Card} title=${d.name} meta=${[kind, areaMeta(d)].filter(Boolean).join(" · ")} nav=${nav}>
 		<div class="reason">${dressWhy(d)}</div><//>`;
 	const left = inManager ? null : fillBlocked(d);
 	const note = inManager ? (d.used && !d.full ? dressWhy(d) : null) ?? (ctx.barHidden ? fillBlocked(d) : null) : why;
 	return html`<${Card} title=${d.name} meta=${[kind, areaMeta(d)].filter(Boolean).join(" · ")} foot=${foot} nav=${nav}>
 		${!d.available ? html`<div class="reason">${dressWhy(d) ?? "Not built yet"}</div>` : note || left ? html`<div class="muted note">${note || left}</div>` : null}
-		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
+		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
+			on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${picker} setOpen=${setPicker} none=${ANY_KIND[d.kind]}
 			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} />` : null}
 		${!left && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
 		${!left && d.used && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
 		${d.holds && !d.empty && !takeName && (inManager || d.used || canTake) ? (holdsShown ? html`<button ref=${holdsButton} class="btn disclosure setting" aria-expanded=${false} onClick=${() => { setHoldsOpen(true); headBack(); }}>
 			<span class="grow">Holds</span><span class="muted num">${ctx.match || plural(held, "title", "titles")}</span><span class="chevron" aria-hidden="true"></span></button>`
-			: html`<${Line} label="Holds"><span class="value wrap">${d.holds}</span><//>`) : null}
+			: html`<div class="line setting holds"><span class="grow">Holds</span><span class="value muted wrap">${d.holds}</span></div>`) : null}
+		<${MarkToggle} d=${d} inManager=${inManager} />
 	<//>`;
 }
 
@@ -1143,7 +1365,7 @@ function SetPicker({ current, currentName, onChoose, onClose }) {
 			${q && !shown.length && !missing ? html`<div class="picker-empty muted">${all ? "No matching sets" : "No matching owned sets"}</div>` : null}
 			${!q && !shown.length && !missing && !all ? html`<div class="picker-empty muted">No owned sets</div>` : null}
 		</div></div>
-		<${Toggle} label="Include unowned sets" on=${all} onChange=${(on) => { setEvery(on); send({ t: "refresh", what: "sets", all: on }); }} />`;
+		<${Toggle} label="Include unowned sets" on=${all} tip=${TIPS.unownedSets} onChange=${(on) => { setEvery(on); send({ t: "refresh", what: "sets", all: on }); }} />`;
 }
 
 function MannequinCard({ ctx, inManager }) {
@@ -1183,26 +1405,25 @@ function MannequinCard({ ctx, inManager }) {
 	const cancelSet = () => { const id = setAsk; setSetAsk(null); requestAnimationFrame(() => document.querySelector(`.picker .opt[data-set="${CSS.escape(id)}"]`)?.focus()); };
 	const why = dressWhy(d);
 	const key = keyCounter(inManager);
-	const worn = (d.holds ?? "").split(", ").filter(Boolean);
-	const wornMore = Number(/\s\+(\d+)$/.exec(d.holds ?? "")?.[1] ?? 0);
+	const worn = heldNames(d);
 	const wearsButton = useRef(null);
 	const wearsAt = d.used || inManager;
 	const wearsShown = wearsAt && !!d.holds && d.wearing && !picker && !cats && worn.length >= 3;
 	useLayer(wearsOpen && wearsShown, () => { setWearsOpen(false); focusAfterRender(wearsButton); });
 	useEffect(() => { if (wearsOpen && !wearsShown) setWearsOpen(false); });
 	const sameOutfit = d.only && !d.hasSet && d.madeFor.length === worn.length && d.madeFor.every((p) => worn.includes(p));
-	const [savedOpen, setSavedOpen] = useState(false);
+	const [savedOpen, setSavedOpen] = usePref(`card.saved.${d.ref}`, false);
 	const savedButton = useRef(null);
 	const savedShown = d.used && !picker && !cats && mode === "outfit" && !sameOutfit && d.only && !d.hasSet && d.madeFor.length >= 3;
 	useLayer(savedOpen && savedShown, () => { setSavedOpen(false); focusAfterRender(savedButton); });
 	useEffect(() => { if (savedOpen && !savedShown) setSavedOpen(false); });
 	const canRemember = d.used && d.available && d.wearing && !why && mode === "outfit" && !sameOutfit;
-	const remember = html`<${Btn} onClick=${() => act("rememberOutfit", { ref })}>Remember outfit<//>`;
+	const remember = html`<${Btn} tip=${TIPS.rememberOutfit} onClick=${() => act("rememberOutfit", { ref })}>Remember outfit<//>`;
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
 	const foot = picker ? null : html`
-		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} onClick=${() => act("redress", { ref })}>Redress<//>` : null}
-		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
-		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} onClick=${() => act("stashArmor", { ref })}>Stash armor<//>` : null}`;
+		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} onClick=${() => act("redress", { ref })}>Redress<//>` : null}
+		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
+		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} onClick=${() => act("stashArmor", { ref })}>Stash armor<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
 	if (picker) return html`<${Card} title=${d.name} wide=${true} action=${setAsk ? null : html`<${Btn} kind="head-action" onClick=${closeSet}>Back<//>`}>
@@ -1223,18 +1444,19 @@ function MannequinCard({ ctx, inManager }) {
 		<div hidden=${!!catAsk}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} headDone=${true} refocus=${pendingAuto ? '[aria-label="Dressing mode"] button' : undefined}
 		onToggle=${(pattern) => { if (pendingAuto && ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss))) setCatAsk(pattern); else pickCat(pattern); }} /></div><//>`;
 	}
-	if (wearsOpen && wearsShown) return html`<${Card} title=${d.name} action=${html`<${Btn} kind="head-action" onClick=${() => { setWearsOpen(false); focusAfterRender(wearsButton); }}>Back<//>`}>
-		<div class="line"><span class="grow fold-title">Wears</span><span class="muted num">${wornMore ? `${heldCount(d.holds) - wornMore} of ${heldCount(d.holds)} pieces` : `${heldCount(d.holds)} pieces`}</span></div>
-		<div class="value wrap wears-list">${d.holds.replace(/\s\+\d+$/, "")}</div><//>`;
+	if (wearsOpen && wearsShown) return html`<${Card} title=${d.name} wide=${true} action=${html`<${Btn} kind="head-action" onClick=${() => { setWearsOpen(false); focusAfterRender(wearsButton); }}>Back<//>`}>
+		<div class="line"><span class="grow fold-title">Wears</span><span class="muted num">${plural(heldCount(d), "piece", "pieces")}</span></div>
+		<${HeldList} d=${d} /><//>`;
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
 		${why || left || (inManager && ctx.barHidden && fillBlocked(d)) ? html`<div class="muted note">${why || left || fillBlocked(d)}</div>` : null}
-		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
+		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
+			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used ? html`
-			<${Seg} label="Dressing mode" value=${mode} onChange=${setMode} options=${[{ value: "auto", label: "By category" },
-				{ value: "set", label: mode === "set" && d.setName ? html`${d.setName}<span class="chevron" aria-hidden="true"></span>` : "Set", buttonRef: setSeg,
+			<${Seg} label="Dressing mode" value=${mode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
+				{ value: "set", label: mode === "set" && d.setName ? html`${d.setName}<span class="chevron" aria-hidden="true"></span>` : "Set", buttonRef: setSeg, tip: TIPS.dressSet,
 					onReselect: () => { opener.current = setSeg; setPicker(true); } },
-				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", buttonRef: outfitSeg }] : []]} />
+				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", buttonRef: outfitSeg, tip: TIPS.dressOutfit }] : []]} />
 			${mode === "outfit" && !sameOutfit ? (saved.length >= 3 ? html`<button ref=${savedButton} class="btn disclosure" aria-expanded=${savedOpen} onClick=${() => setSavedOpen(!savedOpen)}>
 				<span class="grow">Saved outfit</span>${savedOpen ? null : html`<span class="muted num">${saved.length} pieces</span>`}<span class="chevron" aria-hidden="true"></span></button>
 				${savedOpen ? html`<div class="value wrap wears-list">${saved.join(", ")}</div>` : null}`
@@ -1242,25 +1464,26 @@ function MannequinCard({ ctx, inManager }) {
 			${mode === "auto" && !picker && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} />` : null}` : null}
 		${wearsShown ? html`<button ref=${wearsButton} class="btn disclosure setting" aria-expanded=${false} onClick=${() => { setWearsOpen(true); headBack(); }}>
-			<span class="grow">Wears</span><span class="muted num">${ctx.match || `${heldCount(d.holds)} pieces`}</span><span class="chevron" aria-hidden="true"></span></button>
+			<span class="grow">Wears</span><span class="muted num">${ctx.match || `${heldCount(d)} pieces`}</span><span class="chevron" aria-hidden="true"></span></button>
 			${canRemember ? html`<div class="save-row">${remember}</div>` : null}` : null}
 		${wearsAt && d.holds && d.wearing && !picker && worn.length < 3 ? html`<div class="line"><span class="label">Wears</span><span class="grow value wrap">${d.holds}</span>
 			${canRemember ? remember : null}</div>` : null}
+		<${MarkToggle} d=${d} inManager=${inManager} />
 	<//>`;
 }
 
 // ---- Manager -------------------------------------------------------------------------------------------------
 
 function Rail({ groups, sel, onSelect, filter, setFilter, placeholder, empty }) {
-	const marks = groups.some((g) => g.items.some((it) => it.dots?.length));
+	const marks = groups.some((g) => g.items.some((it) => it.dots?.length || it.logo));
 	return html`<div class="rail"><div class="rail-search"><input class="search" value=${filter} aria-label=${placeholder}
 		placeholder=${placeholder} onInput=${(e) => setFilter(e.target.value)} /></div>
 		<div class="rail-list">${groups.map((g) => html`<div key=${g.name}>
 			${g.name && !g.items.every((it) => it.name.toLowerCase().includes(g.name.toLowerCase())) ? html`<div class="group"><span>${g.name}</span></div>` : null}
-			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub && (sel !== it.ref || it.keepSub) ? " match" : "")} aria-current=${sel === it.ref}
-				onClick=${() => onSelect(it.ref)}><span class="name">${it.name}${it.aimed && sel !== it.ref ? html`<span class="aimed"> · looking at</span>` : null}</span>
-				${it.sub && (sel !== it.ref || it.keepSub) ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${sel === it.ref && it.selSub ? it.selSub : it.sub}</span>` : null}
-				${marks ? html`<span class="mark">${(sel === it.ref ? [] : it.dots ?? []).map((p) => html`<span key=${p} class="dot" style=${{ background: colourOf(p) }}></span>`)}</span>` : null}</button>`)}
+			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub ? " match" : "")} aria-current=${sel === it.ref}
+				onClick=${() => onSelect(it.ref)}><span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
+				${it.sub ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
+				${marks ? html`<span class=${"mark" + (store.icons?.size ? " icons" : "")}>${it.logo ? html`<span class="tip" data-tip="Master"><span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.svg" alt="" /></span></span>` : null}${(it.dots ?? []).map((p) => html`<span key=${p} class="tip" data-tip=${it.sell ? "Sell chest" : patternName(p)}><${Mark} p=${p} /></span>`)}</span>` : null}</button>`)}
 		</div>`)}
 		${empty && !groups.some((g) => g.items.length) ? html`<div class="rail-empty"><div class="empty">${empty}</div><${Btn} onClick=${() => setFilter("")}>Clear<//></div>` : null}</div></div>`;
 }
@@ -1303,7 +1526,7 @@ function ContainersTab() {
 		set({ view: "card" });
 		requestAnimationFrame(focusFirst);
 	}, [masterRef]);
-	const [filter, setFilter] = useState("");
+	const [filter, setFilter] = usePref("containers.search", "");
 	const shown = useRef(null);
 	const track = useRef({ filter, sel: store.sel });
 	const q = filter.trim().toLowerCase();
@@ -1329,14 +1552,14 @@ function ContainersTab() {
 		// A status down the rail is a muted word; only a container that can't sort now is marked, so a home that works
 		// stays quiet. A category suggestion is asked once, when the container closes, never shown here.
 		const warn = !row.available;
-		groups.get(area).push({ ref: row.ref, name: row.label, warn, aimed: row.ref === aimed, match: !!via && row.available, selSub: via && (role === "off" || role === "sell") ? via.text : "", keepSub: !!via && row.available && (role === "off" || !via.direct), dots: !via && row.available && (role === "sorted" || role === "sell") && !row.patterns.includes("*") ? row.patterns.filter((p) => !row.patterns.some((o) => covers(o, p))).slice(0, 3) : [],
+		groups.get(area).push({ ref: row.ref, name: row.label, warn, aimed: row.ref === aimed, match: !!via && row.available, logo: role === "master" && row.available, sell: role === "sell", dots: !via && row.available && role === "sell" ? ["*"] : !via && row.available && role === "sorted" && !row.patterns.includes("*") ? row.patterns.filter((p) => !row.patterns.some((o) => covers(o, p))).slice(0, 3) : [],
 			sub: !row.available ? row.reason
-				: role === "master" ? "Master" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? (via ? `Sell · ${via.text}` : row.patterns.includes("*") ? "Sell · Everything" : "Sell") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length ? "" : (row.learned ? `${row.learned} learned` : "") });
+				: role === "master" ? "Master" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? (via ? `Sell · ${via.text}` : row.patterns.includes("*") ? "Sell · Everything" : "Sell") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length || row.forms ? "" : (row.learned ? `${row.learned}\u00a0learned` : "No categories") });
 	}
 	const sel = stableSelection(shown, track, groups, filter, (ref) => home.containers.some((r) => r.ref === ref));
 	const row = home.containers.find((r) => r.ref === sel);
 	const master = home.containers[home.masterRow];
-	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title=${store.confirming ? null : `Replace ${master.label} as master`}
+	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title=${store.confirming ? null : "Choose the new master"} meta=${store.confirming ? "" : `Now ${master.label}`}
 		action=${store.confirming ? null : html`<${Btn} kind="head-action" onClick=${closeChange}>Back<//>`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
 	return html`<div class="manager-main">
 		${store.detailSolo ? null : html`<${Rail} groups=${[...groups].map(([name, items]) => ({ name: groups.size > 1 ? name : "", items }))} sel=${sel}
@@ -1346,36 +1569,45 @@ function ContainersTab() {
 			: q ? null : html`<div class="empty">No containers</div>`}</div></div>`;
 }
 
-const FILL_HERE = [{ value: "settings", label: "Default" }, { value: 0, label: "Off" }, { value: 1, label: "Plaques & cases" }, { value: 2, label: "All" }];
-const SHOW = [{ value: "all", label: "All" }, { value: "used", label: "Used" }, { value: "unused", label: "Unused" }, { value: "problem", label: "Can't fill" }];
+const SHOW = [{ value: "all", label: "All" }, { value: "used", label: "Used" }, { value: "unused", label: "Unused" },
+	{ value: "problem", label: "Can't fill", tip: "Displays in use that can't be filled from here: not built yet, or in another area." }];
 
 function displayStatus(row, q) {
 	if (row.ignored) return "Ignored";
-	if (!row.used) return "Unused";
+	if (!row.used) return row.marked ? "Unused · Marked" : "Unused";
 	if (!row.available) return "Not built";
 	if (!row.loaded) return "Elsewhere";
 	// What it holds shows here only when it is what the filter found.
-	return heldMatch(row, q);
+	return heldMatch(row, q) || (row.marked ? "Marked" : "");
+}
+
+// "Mark in the world": the display's icon floats over it so it can be found (UI/Overlay.h). The manager only, not VR.
+function MarkToggle({ d, inManager }) {
+	if (!inManager || store.init?.vr || !d.loaded || !d.available) return null;
+	return html`<${Toggle} label="Mark in the world" on=${d.marked} tip="Floats an icon over this display so you can find it, even through walls. Stays until you turn it off or quit the game."
+		onChange=${(on) => act("markDisplay", { ref: d.ref, on })} />`;
 }
 
 // The held pieces a search found: the one piece's name, or how many.
 function heldMatch(row, q) {
 	if (!q || !row?.holds) return "";
-	const hits = row.holds.split(", ").filter((p) => p.toLowerCase().includes(q));
+	const hits = heldNames(row).filter((p) => p.toLowerCase().includes(q));
 	return hits.length === 1 ? (hits[0].toLowerCase() === q ? "" : hits[0]) : hits.length ? `${hits.length} matches` : "";
 }
 
 function UseAll({ kind }) {
 	const n = kind.unlisted.length;
-	return html`<${Btn} kind="framed" onClick=${() => act("useDisplays", { refs: kind.unlisted })}>${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}<//>`;
+	return html`<${Btn} kind="framed" tip=${TIPS.useAll} onClick=${() => act("useDisplays", { refs: kind.unlisted })}>${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}<//>`;
 }
 
 function DisplaysTab() {
 	const displays = store.displays;
-	const [filter, setFilter] = useState("");
-	const [show, setShow] = useState("all");
+	const [filter, setFilter] = usePref("displays.search", "");
+	const [show, setShow] = usePref("displays.show", "all", (v) => typeof v === "string");
+	const [kindFilter, setKindFilter] = usePref("displays.kind", "all", (v) => typeof v === "string");
+	const [folds, setFolds] = usePref("displays.folds", {}, (v) => typeof v === "object" && !Array.isArray(v));  // kind -> open, where the player folded or unfolded it
 	const shown = useRef(null);
-	const track = useRef({ filter: `${filter}|${show}`, sel: store.sel });
+	const track = useRef({ filter: `${filter}|${show}|all`, sel: store.sel });
 	const [options, setOptions] = useState(false);
 	const optionsButton = useRef(null);
 	const closeOptions = () => { setOptions(false); set({ detailSolo: false }); focusAfterRender(optionsButton); };
@@ -1383,63 +1615,80 @@ function DisplaysTab() {
 	useSolo(options);
 	// No snapshot yet: the plugin is building it (a moment), so the tab waits blank rather than say there are none.
 	if (!displays) return html`<div class="manager-main"><div class="detail"></div></div>`;
-	const rescan = html`<${Btn} onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}>Look again<//>`;
+	const rescan = html`<${Btn} tip=${TIPS.lookAgain} onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}>Look again<//>`;
 	if (!displays.rows.length) return html`<div class="manager-main"><div class="detail"><div class="empty">No displays</div>${rescan}</div></div>`;
 	const q = filter.trim().toLowerCase();
 	const blocked = (row) => !!dressWhy({ ...row, here: row.here ?? true, loaded: row.loaded ?? true, available: row.available ?? true });
-	const named = new Map();
-	for (const row of displays.rows) named.set(row.name, [...(named.get(row.name) ?? []), row]);
-	const nameOf = (row) => {
-		const same = named.get(row.name);
-		if (same.length < 2) return row.name;
-		if (row.area && same.filter((r) => r.area === row.area).length === 1) return `${row.name} · ${row.area}`;
-		return `${row.name} ${same.indexOf(row) + 1}`;
-	};
+	const nameOf = (row) => displayName(row, displays.rows);
 	const textHit = (row) => !q || [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
-	const matched = displays.rows.filter(textHit);
+	// The kinds this home has, in fill order; Uniques (plaques and cases, made for one item each) only beside another kind.
+	const kindsHere = FILL_KINDS.filter((k) => displays.rows.some((r) => r.kind === k.kind));
+	const unique = (kind) => kind === "item" || kind === "case";
+	const uniquesHere = kindsHere.some((k) => unique(k.kind)) && kindsHere.some((k) => !unique(k.kind));
+	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", count: displays.rows.filter(textHit).length },
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", tip: "Item plaques and display cases: displays made for one item each" }] : []),
+		...kindsHere.map((k) => ({ value: k.kind, label: k.label, count: displays.rows.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
+	const kindNow = kindOptions.some((o) => o.value === kindFilter) ? kindFilter : "all";
+	const kindHit = (row) => kindNow === "all" || (kindNow === "uniques" ? unique(row.kind) : row.kind === kindNow);
+	const matched = displays.rows.filter((row) => textHit(row) && kindHit(row));
 	const counts = { all: matched.length, used: matched.filter((row) => row.used).length, unused: matched.filter((row) => !row.used).length,
 		problem: matched.filter((row) => row.used && !row.full && blocked(row)).length };
 	const showOptions = SHOW.filter((o) => o.value === "all" || o.value === show || (counts[o.value] > 0 && counts[o.value] < counts.all));
 	const showNow = show;
 	const keep = (row) => showNow === "all" || (showNow === "used" ? row.used : showNow === "unused" ? !row.used : row.used && !row.full && blocked(row));
+	// One group per kind, in fill order (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves).
 	const groups = new Map();
-	// Two displays of one name tell themselves apart by area, then by number (nameOf, above).
-	for (const row of matched) {
-		if (!keep(row)) continue;
-		const g = row.kindName || "Other";
-		if (!groups.has(g)) groups.set(g, []);
-		groups.get(g).push({ ref: row.ref, name: nameOf(row), warn: row.used && !row.available, aimed: displays.rows[displays.aimedRow]?.ref === row.ref, sub: displayStatus(row, q) });
+	for (const kind of [...FILL_KINDS.map((k) => k.kind), ""]) {
+		// Two displays of one name tell themselves apart by area, then by number (nameOf, above).
+		for (const row of matched) {
+			if ((FILL_KINDS.some((k) => k.kind === row.kind) ? row.kind : "") !== kind || !keep(row)) continue;
+			if (!groups.has(kind)) groups.set(kind, []);
+			groups.get(kind).push({ ref: row.ref, name: nameOf(row), warn: row.used && !row.available, aimed: displays.rows[displays.aimedRow]?.ref === row.ref, sub: displayStatus(row, q) });
+		}
 	}
-	const sel = stableSelection(shown, track, groups, `${filter}|${showNow}`, (ref) => displays.rows.some((r) => r.ref === ref));
+	const groupLabel = (kind) => FILL_KINDS.find((k) => k.kind === kind)?.label ?? "Other";
+	const sel = stableSelection(shown, track, groups, `${filter}|${showNow}|${kindNow}`, (ref) => displays.rows.some((r) => r.ref === ref));
+	// Kinds fold: closed at first but for the selected display's; a search or a kind filter shows everything it found.
+	const folding = groups.size > 1 && !q && kindNow === "all";
+	const selKind = [...groups].find(([, items]) => items.some((it) => it.ref === sel))?.[0];
+	const isOpen = (kind) => !folding || (folds[kind] ?? kind === selKind);
 	const row = displays.rows.find((r) => r.ref === sel);
 	const ctx = row ? { ref: row.ref, name: nameOf(row), label: nameOf(row), used: row.used, full: row.full, categories: row.categories, displayKind: row.kind, match: heldMatch(row, q), barHidden: !!q } : null;
-	const fill = displays.homeFill ?? "settings";
+	const asSettings = displays.homeFill == null;
 	const editable = displays.enabled && !displays.broken;
-	const fillOptions = FILL_HERE.map((o) => ({ ...o, inherited: fill === "settings" && o.value === displays.globalFill }));
-	const resolved = FILL_HERE.find((o) => o.value === (fill === "settings" ? displays.globalFill : fill))?.label ?? "";
-	const mode = fill === "settings" ? displays.globalFill : fill;
-	// DisplayFillTakes: All every kind, Plaques & cases item plaques and cases, Off none.
-	const fills = displays.kinds.filter((k) => k.unlisted.length && (mode === 2 || (mode === 1 && (k.kind === "item" || k.kind === "case"))));
-	const fillSummary = fill === "settings" ? `Default · ${resolved}` : resolved;
+	const mode = asSettings ? displays.globalFill : displays.homeFill;
+	// The kinds this home has: only those get a switch (and count in the summary).
+	const homeKinds = FILL_KINDS.filter((k) => displays.kinds.some((h) => h.kind === k.kind));
+	const kindNames = homeKinds.map((k) => k.kind);
+	const fills = displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
+	const fillSummary = asSettings ? `Default · ${fillText(mode, kindNames)}` : fillText(mode, kindNames);
+	// A switch flipped while following Settings makes the choice this home's own, starting from Settings' set.
+	const flip = (bit, on) => act("setFillDisplays", { fill: on ? (mode | bit) : (mode & ~bit) });
 	return html`<div class="displays-tab">
-		${editable && (options || (!store.detailSolo && !q)) ? html`<div class="display-bar">${options ? html`<div class="line fill-head"><span class="grow fold-title">Fill here</span>
-			<${Btn} onClick=${closeOptions}>Back<//></div>` : html`<button ref=${optionsButton} class="btn disclosure setting" aria-expanded=${false} onClick=${() => setOptions(true)}>
-			<span class="grow">Fill here</span><span class="muted num">${fillSummary}</span><span class="chevron" aria-hidden="true"></span></button>`}
+		${editable && (options || (!store.detailSolo && !q)) ? html`<div class="display-bar">${options ? html`<div class="line fill-head"><span class="grow fold-title">Displays to fill</span>
+			<${Btn} onClick=${closeOptions}>Back<//></div>` : html`<button ref=${optionsButton} class="btn disclosure setting" aria-expanded=${false} data-tip=${TIPS.displaysToFill} onClick=${() => setOptions(true)}>
+			<span class="grow">Displays to fill</span><span class="muted num">${fillSummary}</span><span class="chevron" aria-hidden="true"></span></button>`}
 			${options ? html`<div class="display-options">
-			<${Seg} label="Fill displays here" value=${fill} options=${fillOptions} onChange=${(v) => act("setFillDisplays", { fill: v === "settings" ? null : v })} />
+			<${Toggle} label=${html`Use the default <span class="muted">· Settings › Sorting</span>`} on=${asSettings}
+				tip="On: this home fills the kinds of display chosen in Settings › Sorting › Default display fill. Off: it keeps its own choice, below."
+				onChange=${(on) => act("setFillDisplays", { fill: on ? null : displays.globalFill })} />
+			${homeKinds.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${fillTakes(mode, k.kind)} tip=${k.tip} onChange=${(on) => flip(k.bit, on)} />`)}
 			${fills.map((k) => html`<${UseAll} key=${k.kind} kind=${k} />`)}
 			${rescan}</div>` : null}</div>` : null}
 		${options ? null : html`<div class="manager-main">
 		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><input class="search" value=${filter} aria-label="Display or item"
 			placeholder="Display or item" onInput=${(e) => setFilter(e.target.value)} />
-			${showOptions.length > 1 ? html`<${Seg} label="Show" value=${showNow} options=${showOptions} onChange=${setShow} />` : null}</div>
-			<div class="rail-list">${[...groups].map(([name, items]) => html`<div key=${name}>
-				${!items.every((it) => it.name.toLowerCase().includes(name.toLowerCase())) ? html`<div class="group"><span>${name}</span></div>` : null}
-				${items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "")} aria-current=${sel === it.ref}
-					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}><span class="name">${it.name}${it.aimed && sel !== it.ref ? html`<span class="aimed"> · looking at</span>` : null}</span>
-					${it.sub && sel !== it.ref && !(showNow === "unused" && it.sub === "Unused") ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}</button>`)}</div>`)}
+			${kindOptions.length || showOptions.length > 1 ? html`<div class="filters">
+				${kindOptions.length ? html`<${Dropdown} label="Kind" value=${kindNow} options=${kindOptions} onChange=${setKindFilter} />` : null}
+				${showOptions.length > 1 ? html`<${Dropdown} label="Show" value=${showNow} options=${showOptions.map((o) => ({ ...o, count: counts[o.value] }))} onChange=${setShow} />` : null}</div>` : null}</div>
+			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
+				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
+					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
+				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "")} aria-current=${sel === it.ref}
+					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}><span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
+					${it.sub && !(showNow === "unused" && it.sub === "Unused") ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}</button>`)}</div>`)}
 				${!groups.size ? html`<div class="rail-empty"><div class="empty">No matching displays</div>
-					<${Btn} onClick=${() => { setFilter(""); setShow("all"); }}>Clear<//></div>` : null}</div></div>`}
+					<${Btn} onClick=${() => { setFilter(""); setShow("all"); setKindFilter("all"); }}>Clear<//></div>` : null}</div></div>`}
 		<div class=${"detail" + (store.detailSolo ? " solo" : "")}>
 			${displays.broken ? html`<div class="reason err">Setup file broken · the Home tab can restore or reset it</div>` : null}
 			${ctx && editable ? (row.mannequin ? html`<${MannequinCard} key=${row.ref} ctx=${ctx} inManager=${true} />` : html`<${DisplayCard} key=${row.ref} ctx=${ctx} inManager=${true} />`) : null}
@@ -1448,20 +1697,17 @@ function DisplaysTab() {
 
 function LearnedTab() {
 	const home = store.home;
-	const [filter, setFilter] = useState("");
+	const [filter, setFilter] = usePref("learned.search", "");
 	const q = filter.trim().toLowerCase();
 	const rows = home.learned.filter((l) => !q || l.name.toLowerCase().includes(q) || l.containerLabel.toLowerCase().includes(q));
 	const unused = home.learned.filter((l) => l.unused).length;
-	const [asking, setAsking] = useState(false);
-	const forgetButton = useRef(null);
-	useSolo(asking);
-	if (asking) return html`<div class="manager-main"><div class="detail"><div class="ask-row"><span class="muted grow">${plural(unused, "unused learned item", "unused learned items")}</span>
-		<${ConfirmActions} label="Forget unused" onYes=${() => { setAsking(false); act("forgetStale", {}); }} onCancel=${() => { setAsking(false); focusAfterRender(forgetButton); }} /></div></div></div>`;
+	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again. No items move.`,
+		"Forget unused", () => act("forgetStale", {}));
 	return html`<div class="manager-main"><div class="detail">
 		<div class="line learned-search"><input class="field grow" value=${filter} aria-label="Item or container" placeholder="Item or container" onInput=${(e) => setFilter(e.target.value)} />
-			${unused && !q ? html`<${Btn} buttonRef=${forgetButton} onClick=${() => setAsking(true)}>Forget ${unused} unused<//>` : null}</div>
-		<div class="list">${rows.map((l) => html`<div class="list-row"><span class="grow">${l.name}</span>
-			<span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}
+			${unused > 1 && !q ? html`<${Btn} onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
+		<div class="list learned-list">${rows.map((l) => html`<div class="list-row"><span class="grow">${l.name}</span>
+			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>
 			<${Btn} onClick=${() => act("removeLearned", { item: l.item })}>Forget<//></div>`)}</div>
 		${!rows.length ? html`<div class="empty">${filter ? "No match" : "Nothing learned"}</div>` : null}</div></div>`;
 }
@@ -1479,6 +1725,14 @@ function selectorName(sel) {
 		return names[sel] ?? Object.entries(names).find(([k]) => refKey(k) === key)?.[1] ?? store.home?.inventory?.find((i) => refKey(i.ref) === key)?.name ?? sel;
 	}
 	return patternName(sel);
+}
+
+// The category of an item a keep rule names (the plugin classifies it), for its icon.
+function keepCategoryOf(sel) {
+	if (!sel.includes("|")) return null;
+	const cats = store.home?.keepCategories ?? {};
+	const key = refKey(sel);
+	return cats[sel] ?? Object.entries(cats).find(([k]) => refKey(k) === key)?.[1] ?? null;
 }
 
 function quotaName(q) {
@@ -1547,21 +1801,21 @@ function SelectorPicker({ categoriesOnly, onPick, onClose, exclude = [], kept = 
 	const added = q ? [...exclude.map((x) => [x, "Already added"]), ...kept.filter((x) => !exclude.some((e) => refKey(e) === refKey(x))).map((x) => [x, "Always kept here"])]
 		.filter(([x]) => selectorName(x).toLowerCase().includes(q)).slice(0, 5) : [];
 	const exactAdded = added.filter(([x]) => selectorName(x).toLowerCase() === q);
-	const statusRow = ([x, why]) => html`<div key=${"added:" + x} class="opt covered-row inline">${rows.some((o) => o.dot) ? html`<span class="dot blank" aria-hidden="true"></span>` : null}<span class="name">${selectorName(x)}</span><span class="count">${why}</span></div>`;
+	const statusRow = ([x, why]) => html`<div key=${"added:" + x} class="opt covered-row inline">${rows.some((o) => o.dot) ? html`<${Mark} />` : null}<span class="name">${selectorName(x)}</span><span class="count">${why}</span></div>`;
 	return html`<div class="picker">
 		<${Search} value=${query} onInput=${setQuery} placeholder=${categoriesOnly ? "Category" : "Category or item"} />
 		<div class="options">${exactAdded.map(statusRow)}${rows.slice(0, 160).map((r) => r.foldOnly ? html`<${TreeRow} key=${r.id} row=${{ ...r, id: r.key ?? r.id }} toggle=${toggleFold} searching=${false}>
-			<button class="opt" aria-expanded=${r.open} onClick=${() => toggleFold(r.key ?? r.id)}><span class="dot" style=${{ background: colourOf(r.id) }}></span><span class="name">${r.name}</span></button><//>`
+			<button class="opt" aria-expanded=${r.open} onClick=${() => toggleFold(r.key ?? r.id)}><${Mark} p=${r.id} /><span class="name">${r.name}</span></button><//>`
 			: kept.length && !r.item && keptBy(kept, r.id) ? html`<${TreeRow} key=${r.id} row=${{ ...r, group: false, id: r.key ?? r.id }} toggle=${toggleFold} searching=${!!q} inline=${!!q}>
 				<div class=${"opt covered-row" + (q ? " inline" : "")}><span class="name">${r.name}</span><span class="count">Always kept here</span></div><//>`
 			: html`<${TreeRow} key=${r.id} row=${{ ...r, id: r.key ?? r.id }} toggle=${toggleFold} searching=${!!q} inline=${!!q}><button class=${"opt" + (q ? " inline" : "")} onClick=${() => onPick(r.id)}>
-			${r.dot ? html`<span class="dot" style=${{ background: colourOf(r.id) }}></span>` : q && rows.some((o) => o.dot) ? html`<span class="dot blank" aria-hidden="true"></span>` : null}<span class="name">${r.name}${r.item && rows.some((o) => !o.item && (o.name.toLowerCase().startsWith(r.name.toLowerCase()) || r.name.toLowerCase().startsWith(o.name.toLowerCase()))) ? html`<span class="muted"> · Item</span>` : null}${everyHome.some((x) => refKey(x) === refKey(r.id)) ? html`<span class="muted"> · Every home</span>` : null}${kept.length && keptBy(kept, r.id) ? html`<span class="muted"> · Always kept here</span>` : null}</span></button><//>`)}
+			${r.dot ? html`<${Mark} p=${r.id} />` : q && rows.some((o) => o.dot) ? html`<${Mark} />` : null}<span class="name">${r.name}${r.item && rows.some((o) => !o.item && (o.name.toLowerCase().startsWith(r.name.toLowerCase()) || r.name.toLowerCase().startsWith(o.name.toLowerCase()))) ? html`<span class="muted"> · Item</span>` : null}${everyHome.some((x) => refKey(x) === refKey(r.id)) ? html`<span class="muted"> · Every home</span>` : null}${kept.length && keptBy(kept, r.id) ? html`<span class="muted"> · Always kept here</span>` : null}</span></button><//>`)}
 			${raw ? html`<button class="opt" onClick=${() => onPick(refText(typedRef))}><span class="name">Use “${typed}”</span></button>` : null}
 			${added.filter((e) => !exactAdded.includes(e)).map(statusRow)}
 			${!rows.length && !raw && !added.length ? html`<div class="picker-empty muted">${hidAdded || (typedRef && excluded.has(refKey(typed))) ? "Already added" : hidKept || (typedRef && taken.has(refKey(typed))) ? "Always kept here" : had ? "Already added" : "No match"}</div>` : null}</div></div>`;
 }
 
-function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [] }) {
+function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [], tip }) {
 	const trigger = useRef(null);
 	const chips = useRef(null);
 	const close = () => { setAdding(false); focusAfterRender(trigger); };
@@ -1570,11 +1824,11 @@ function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = 
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
 		<${Btn} buttonRef=${trigger} expanded=${true} onClick=${close}>Back<//></div>
 		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} /></div>`;
-	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label">${label}</span><div class="grow chips">
+	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
 		<${Btn} buttonRef=${trigger} kind="category-trigger" ariaLabel=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)}>Add rule<//></div></div></div>`;
-	return html`<div class="keep-list"><div class="line"><span class="label">${label}</span><div class="grow chips" ref=${chips}>
+	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
 		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : "")}>
-			${!sel.includes("|") && !TOKENS.some((t) => t.id === sel) ? html`<span class="dot" style=${{ background: colourOf(sel) }}></span>` : null}
+			${!sel.includes("|") && !TOKENS.some((t) => t.id === sel) ? html`<${Mark} p=${sel} />` : keepCategoryOf(sel) && iconOf(keepCategoryOf(sel)) ? html`<${Mark} p=${keepCategoryOf(sel)} />` : null}
 			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Always wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
 		<${Btn} buttonRef=${trigger} kind="category-trigger" ariaLabel=${`Add ${label.toLowerCase()}-keep rule`} expanded=${adding} onClick=${adding ? close : () => setAdding(true)}>${adding ? "Done" : "Add rule"}<//></div></div>
 		${adding ? html`<${SelectorPicker} exclude=${list} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} />` : null}</div>`;
@@ -1645,9 +1899,9 @@ function KeepEditor({ keep, onSave, inherited, onActive, scope }) {
 	const setQuota = (i, patch) => saveQuotas(quotas.map((q, j) => (j === i ? { ...q, ...patch } : q)));
 	const part = (q) => [q.keywordsAny?.length && q.category ? q.keywordsAny.join(", ") : "", q.forms?.length && q.category ? q.forms.map(selectorName).join(", ") : ""].filter(Boolean).join(" · ");
 	return html`<div class="keep">
-		${shows("always") ? html`<${SelectorList} label="Always" scope=${scope} list=${keep.always ?? []} everyHome=${inherited?.always ?? []} onChange=${(always) => save({ always })}
+		${shows("always") ? html`<${SelectorList} label="Always" scope=${scope} tip=${TIPS.keepAlways} list=${keep.always ?? []} everyHome=${inherited?.always ?? []} onChange=${(always) => save({ always })}
 			adding=${active === "always"} setAdding=${(on) => setActive(on ? "always" : null)} />` : null}
-		${shows("never") ? html`<${SelectorList} label="Never" scope=${scope} list=${keep.never ?? []} kept=${keep.always ?? []} wins=${keep.always ?? []} onChange=${(never) => save({ never })}
+		${shows("never") ? html`<${SelectorList} label="Never" scope=${scope} tip=${scope === "This home" ? TIPS.keepNeverHome : TIPS.keepNever} list=${keep.never ?? []} kept=${keep.always ?? []} wins=${keep.always ?? []} onChange=${(never) => save({ never })}
 			adding=${active === "never"} setAdding=${(on) => setActive(on ? "never" : null)} />` : null}
 		${addingQuota ? html`<div class="keep-list"><div class="line"><span class="grow fold-title">New quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
 			<${Btn} buttonRef=${addQuota} expanded=${true} onClick=${() => closeQuota()}>Back<//></div>
@@ -1658,23 +1912,23 @@ function KeepEditor({ keep, onSave, inherited, onActive, scope }) {
 			<${SelectorPicker} categoriesOnly=${true} exclude=${[quotas[changing].category, ...(plainQuota(quotas[changing]) ? quotaTaken(changing) : [])].filter(Boolean)}
 				onPick=${(category) => { const i = changing; closeQuota(i); if (category !== quotas[i].category) setQuota(i, { category }); }}
 				onClose=${() => closeQuota(changing)} /></div>` : null}
-		${active === null && !quotas.length ? html`<div class="keep-list"><div class="line"><span class="label">Quotas</span><div class="grow chips">
+		${active === null && !quotas.length ? html`<div class="keep-list"><div class="line"><span class="label" data-tip=${TIPS.keepQuotas}>Quotas</span><div class="grow chips">
 			<${Btn} buttonRef=${addQuota} kind="category-trigger" onClick=${() => setActive("quota")}>Add quota<//></div></div></div>` : null}
 		${editing ? (() => { const i = openQuota; const q = quotas[i]; return q ? html`<div class="keep-list" ref=${quotaPane}><div class="line"><span class="grow fold-title">${quotaName(q)} quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
 				<${Btn} onClick=${foldQuota}>Back<//></div>
 				<div class="line quota-edit"><${Stepper} value=${q.quota ?? 0} min=${0} max=${999} field="Quota amount" onChange=${(quota) => setQuota(i, { quota })} />
-					${(q.quota ?? 0) > 0 ? html`<button class="btn restock" role="switch" aria-checked=${!!q.restock} onClick=${() => setQuota(i, { restock: !q.restock })}>Restock<span aria-hidden="true" class=${"switch" + (q.restock ? " on" : "")}></span></button>` : null}
+					${(q.quota ?? 0) > 0 ? html`<button class="btn restock" role="switch" aria-checked=${!!q.restock} data-tip=${TIPS.quotaRestock} onClick=${() => setQuota(i, { restock: !q.restock })}>Restock<span aria-hidden="true" class=${"switch" + (q.restock ? " on" : "")}></span></button>` : null}
 					<${Btn} buttonRef=${changeButton} onClick=${() => setActive(i)}>Change category<//>
 					<${Btn} onClick=${() => { setOpenQuota(-1); saveQuotas(quotas.filter((_, j) => j !== i)); requestAnimationFrame(() => (quotaButtons.current[Math.min(i, quotas.length - 2)] ?? addQuota.current)?.focus()); }}>Remove<//></div></div>` : null; })() : null}
-			${active === null && !editing && quotas.length ? html`<div class="line"><span class="label">Quotas</span><div class="grow quota-list">
+			${active === null && !editing && quotas.length ? html`<div class="line"><span class="label" data-tip=${TIPS.keepQuotas}>Quotas</span><div class="grow quota-list">
 			${quotas.map((q, i) => (changing >= 0 && changing !== i) || addingQuota ? null : html`<div key=${i} class="quota-fold">
 				<button class="btn disclosure quota-row" ref=${(el) => { quotaButtons.current[i] = el; }} aria-expanded=${false} onClick=${() => { fromRow.current = true; setOpenQuota(i); }}>
-					<span class="grow">${q.category ? html`<span class="dot" style=${{ background: colourOf(q.category) }}></span>` : null}${quotaName(q)}${part(q) ? html`<span class="muted"> · ${part(q)}</span>` : null}</span>
+					<span class="grow">${q.category ? html`<${Mark} p=${q.category} />` : null}${quotaName(q)}${part(q) ? html`<span class="muted"> · ${part(q)}</span>` : null}</span>
 					<span class="muted num">${q.quota ?? 0}${q.restock && q.quota > 0 ? " · Restock" : ""}</span><span class="chevron" aria-hidden="true"></span></button>
 
 				</div>`)}
 			${changing < 0 && openQuota < 0 ? html`<${Btn} buttonRef=${addQuota} kind="category-trigger" expanded=${false} onClick=${() => setActive("quota")}>Add quota<//>` : null}</div></div>` : null}
-			${inheritedShown ? html`<button ref=${inheritedButton} class="btn disclosure setting" aria-expanded=${showInherited} onClick=${() => setShowInherited(!showInherited)}>
+			${inheritedShown ? html`<button ref=${inheritedButton} class="btn disclosure setting" aria-expanded=${showInherited} data-tip=${TIPS.inheritedRules} onClick=${() => setShowInherited(!showInherited)}>
 			<span class="grow">Inherited rules</span><span class="chevron" aria-hidden="true"></span></button>
 			${showInherited ? html`<${InheritedKeep} keep=${others} heading=${false} />` : null}` : null}</div>`;
 }
@@ -1697,14 +1951,12 @@ function InheritedKeep({ keep, heading = true }) {
 
 function AreaRow({ area, onBusy }) {
 	const [renaming, setRenaming] = useState(false);
-	const [removing, setRemoving] = useState(false);
 	const [name, setName] = useState(area.name);
 	const field = useRef(null);
 	const renameButton = useRef(null);
-	const removeButton = useRef(null);
 	// Only the busy row reports: a sibling hidden meanwhile unmounts without clearing it.
 	const busy = useRef(false);
-	useEffect(() => { const on = renaming || removing; if (on !== busy.current) { busy.current = on; onBusy?.(on); } }, [renaming, removing]);
+	useEffect(() => { const on = renaming; if (on !== busy.current) { busy.current = on; onBusy?.(on); } }, [renaming]);
 	useEffect(() => () => { if (busy.current) onBusy?.(false); }, []);
 	useLayoutEffect(() => { if (renaming) { field.current?.focus(); field.current?.select(); } }, [renaming]);
 	const cancel = () => { setRenaming(false); focusAfterRender(renameButton); };
@@ -1715,10 +1967,9 @@ function AreaRow({ area, onBusy }) {
 			onKeyDown=${(e) => e.key === "Enter" && !e.repeat && name.trim() && save()} />
 			<${Btn} kind="primary" disabled=${!name.trim()} onClick=${save}>Save<//><${Btn} onClick=${cancel}>Cancel<//>`
 				: html`<span class="grow">${area.name}<span class="muted">${area.main ? " · Main" : ""}${area.here ? " · Here" : ""}</span></span>
-			${removing ? html`<${ConfirmActions} label="Remove area" onYes=${() => { setRemoving(false); act("removeArea", { area: area.cell }); }}
-				onCancel=${() => { setRemoving(false); focusAfterRender(removeButton); }} />`
-			: !area.main ? html`<${Btn} buttonRef=${renameButton} onClick=${() => { setName(area.name); setRenaming(true); }}>Rename<//>
-				<${Btn} buttonRef=${removeButton} onClick=${() => setRemoving(true)}>Remove<//>` : null}`}</div>`;
+			${!area.main ? html`<${Btn} buttonRef=${renameButton} onClick=${() => { setName(area.name); setRenaming(true); }}>Rename<//>
+				<${Btn} tip=${TIPS.removeArea} onClick=${() => confirmBox(`Remove ${area.name} from this home?\nIts containers are no longer used from here. No items move.`,
+					"Remove area", () => act("removeArea", { area: area.cell }))}>Remove<//>` : null}`}</div>`;
 }
 
 function SaveTemplate({ home, onCancel }) {
@@ -1731,19 +1982,20 @@ function SaveTemplate({ home, onCancel }) {
 	useLayer(details, () => { setDetails(false); focusAfterRender(detailsButton); });
 	const file = name.trim().replace(/[<>:"/\\|?*]/g, "").replace(/^[ .]+|[ .]+$/g, "");
 	const save = () => file && act("exportTemplate", { name: name.trim(), author: author.trim(), version: version.trim(), learnedAsForms: forms });
+	const enterSaves = (e) => { if (e.key === "Enter" && !e.repeat) save(); };
 	const nameField = useRef(null);
 	useLayoutEffect(() => { nameField.current?.focus(); nameField.current?.select(); nameField.current?.scrollIntoView?.({ block: "nearest" }); }, []);
 	return html`<div class="save-template">
 		<div class="line"><span class="label">Name</span><input ref=${nameField} class="field grow" value=${name} aria-label="Template name" aria-invalid=${!!name.trim() && !file}
-				onInput=${(e) => setName(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat) save(); }} /></div>
+				onInput=${(e) => setName(e.target.value)} onKeyDown=${enterSaves} /></div>
 			${name.trim() && !file ? html`<div class="reason note name-why">Use letters or numbers</div>` : null}
 		<button ref=${detailsButton} class="btn disclosure" aria-expanded=${details} onClick=${() => setDetails(!details)}><span class="grow">Details</span>
 			${details ? null : html`<span class="muted num">${[author.trim(), version.trim() && version.trim() !== "1.0.0" && "v" + version.trim()].filter(Boolean).join(" · ")}</span>`}<span class="chevron" aria-hidden="true"></span></button>
-		${details ? html`<div class="line"><span class="label">Author</span><input class="field grow" value=${author} aria-label="Author" placeholder="You" onInput=${(e) => setAuthor(e.target.value)} />
-			<span class="label short">Version</span><input class="field version" value=${version} aria-label="Version" onInput=${(e) => setVersion(e.target.value)} /></div>` : null}
-		${home.containers.some((r) => r.learned) ? html`<${Toggle} label="Include learned items" on=${forms} onChange=${setForms} />` : null}
+		${details ? html`<div class="line"><span class="label">Author</span><input class="field grow" value=${author} aria-label="Author" placeholder="You" onInput=${(e) => setAuthor(e.target.value)} onKeyDown=${enterSaves} />
+			<span class="label short">Version</span><input class="field version" value=${version} aria-label="Version" onInput=${(e) => setVersion(e.target.value)} onKeyDown=${enterSaves} /></div>` : null}
+		${home.containers.some((r) => r.learned) ? html`<${Toggle} label="Include learned items" on=${forms} tip=${TIPS.exportLearned} onChange=${setForms} />` : null}
 		<div class="line"><span class="grow"></span>
-			<${Btn} kind="framed" disabled=${!file} onClick=${save}>Save as template<//>
+			<${Btn} kind="primary" disabled=${!file} onClick=${save}>Save as template<//>
 			<${Btn} onClick=${onCancel}>Cancel<//></div></div>`;
 }
 
@@ -1752,10 +2004,10 @@ function templateCredit(t, flags = []) {
 }
 
 // One folded row per part of the home; one opens at a time (the setup file opens on its own when it is broken).
-function Fold({ id, title, summary, open, setOpen, solo, bare, children }) {
+function Fold({ id, title, summary, open, setOpen, solo, bare, tip, children }) {
 	if (solo && open !== id) return null;
 	if (solo) return html`<div class="fold">${bare ? null : html`<div key="head" class="fold-title">${title}</div>`}<div key="body" class="fold-body">${children}</div></div>`;
-	return html`<div class="fold"><button key="head" class="btn disclosure setting" data-fold=${id} aria-expanded=${open === id} onClick=${() => setOpen(open === id ? null : id)}>
+	return html`<div class="fold"><button key="head" class="btn disclosure setting" data-fold=${id} aria-expanded=${open === id} data-tip=${tip} onClick=${() => setOpen(open === id ? null : id)}>
 		<span class="grow">${title}</span>${summary && open == null ? html`<span class="muted num">${summary}</span>` : null}<span class="chevron" aria-hidden="true"></span></button>
 		${open === id ? html`<div key="body" class="fold-body">${children}</div>` : null}</div>`;
 }
@@ -1763,15 +2015,18 @@ function Fold({ id, title, summary, open, setOpen, solo, bare, children }) {
 function HomeTab() {
 	const home = store.home;
 	const [openSale, setOpenSale] = useState(-1);
-	const [salesOpen, setSalesOpen] = useState(false);
+	const [salesOpen, setSalesOpen] = usePref("home.sales", false);
 	const salesButton = useRef(null);
 	const saleButtons = useRef([]);
 	const openSaleNow = useRef(openSale);
 	openSaleNow.current = openSale;
 	useLayer(salesOpen, () => { setSalesOpen(false); setOpenSale(-1); focusAfterRender(salesButton); });
 	useLayer(openSale >= 0, () => { const i = openSaleNow.current; setOpenSale(-1); requestAnimationFrame(() => saleButtons.current[i]?.focus()); });
-	const [saving, setSaving] = useState(false);
-	const [part, setPart] = useState(home.broken ? "file" : null);
+	// Settings › Templates' "Save <home> as template" lands here with the form open.
+	const fromSettings = useRef(!!store.openSave && home.enabled);
+	if (store.openSave) store.openSave = false;
+	const [saving, setSaving] = useState(fromSettings.current);
+	const [part, setPart] = usePref("home.part", home.broken ? "file" : fromSettings.current ? "templates" : null, (v) => !home.broken && !fromSettings.current && typeof v === "string");
 	useEffect(() => { if (part !== "selling") { setSalesOpen(false); setOpenSale(-1); } }, [part]);
 	useEffect(() => { if (part === "templates" && !home.templates.length && !home.enabled) setPart(null); });
 	// Esc closes the save form, then the open part, then the manager.
@@ -1830,7 +2085,7 @@ function HomeTab() {
 			${(home.warnings ?? []).map((w) => html`<div class="reason">${w}</div>`)}</div>` : null}
 		${home.broken && !solo ? html`<div class="reason err">Setup file broken</div>` : null}
 
-		${home.templates.length || home.enabled ? html`<${Fold} id="templates" title="Templates" summary=${inUse ? (inUse.name === home.name ? "In use" : inUse.name) : home.templates.length ? String(home.templates.length) : ""} ...${f}>
+		${home.templates.length || home.enabled ? html`<${Fold} id="templates" title="Templates" tip=${TIPS.foldTemplates} summary=${inUse ? (inUse.name === home.name ? "In use" : inUse.name) : home.templates.length ? String(home.templates.length) : ""} ...${f}>
 			${saving ? html`<${SaveTemplate} home=${home} onCancel=${closeSave} />` : html`
 			${headLine && !useAsk ? html`<div class="muted note">${headLine}</div>` : null}
 			${home.templates.length ? html`<div class="list">${home.templates.filter((t) => !useAsk || t.source === useAsk).map((t) => {
@@ -1842,24 +2097,24 @@ function HomeTab() {
 				<span class="grow">${t.name}${credit ? html`<span class="muted"> · ${credit}</span>` : null}</span>
 				${t.applied && !(!t.hidden && !home.broken && home.ownChanges) ? html`<span class="muted status">In use</span>` : null}
 				${useAsk === t.source ? null
-					: !t.hidden && !home.broken && (!t.applied || home.ownChanges) ? html`<${Btn} buttonRef=${(el) => { useButtons.current[t.source] = el; }}
+					: !t.hidden && !home.broken && (!t.applied || home.ownChanges) ? html`<${Btn} buttonRef=${(el) => { useButtons.current[t.source] = el; }} tip=${t.applied ? TIPS.reapplyTemplate : TIPS.useTemplate}
 						onClick=${() => (home.ownChanges ? setUseAsk(t.source) : act("useTemplate", { source: t.source }))}>${t.applied ? "Reapply" : "Use"}<//>` : null}
-				${home.enabled && !useAsk ? html`<${Btn} onClick=${() => act("setTemplateHidden", { source: t.source, hidden: !t.hidden })}>${t.hidden ? "Add back" : "Hide"}<//>` : null}</div>`;
+				${home.enabled && !useAsk ? html`<${Btn} tip=${t.hidden ? TIPS.addBackTemplate : TIPS.hideTemplate} onClick=${() => act("setTemplateHidden", { source: t.source, hidden: !t.hidden })}>${t.hidden ? "Add back" : "Hide"}<//>` : null}</div>`;
 			})}
 				</div>` : null}
-			${home.enabled && !useAsk ? html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} onClick=${() => setSaving(true)}>Save as template<//></div>` : null}`}
+			${home.enabled && !useAsk ? html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} tip=${TIPS.saveTemplate} onClick=${() => setSaving(true)}>Save as template<//></div>` : null}`}
 		<//>` : null}
 
-		${home.enabled && (multi || home.areasExcluded?.length) ? html`<${Fold} id="areas" title="Areas" summary=${multi ? String(home.areas.length) : ""} ...${f}>
+		${home.enabled && (multi || home.areasExcluded?.length) ? html`<${Fold} id="areas" title="Areas" tip=${TIPS.foldAreas} summary=${multi ? String(home.areas.length) : ""} ...${f}>
 			${multi ? html`<div class="list">${home.areas.filter((ar) => areaBusy === null || ar.cell === areaBusy).map((ar) => html`<${AreaRow} key=${ar.cell} area=${ar}
 				onBusy=${(on) => setAreaBusy(on ? ar.cell : null)} />`)}</div>` : null}
 			${home.areasExcluded?.length && areaBusy === null ? html`<div class="muted note">Have a setup of their own: ${home.areasExcluded.join(", ")}</div>` : null}<//>` : null}
 
-		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
-			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
+		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
+			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
 			<${KeepEditor} keep=${keep ?? {}} scope="This home" onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking} /><//>` : null}
 
-		${home.sell || home.sales?.length ? html`<${Fold} id="selling" title="Selling" summary=${home.sell?.reachable && home.sell.items > 0 ? `${home.sell.items} to sell · ${home.sell.gold} g` : home.sales?.length ? plural(home.sales.length, "sale", "sales") : ""} ...${f}>
+		${home.sell || home.sales?.length ? html`<${Fold} id="selling" title="Selling" tip=${TIPS.foldSelling} summary=${home.sell?.reachable && home.sell.items > 0 ? `${home.sell.items} to sell · ${home.sell.gold} g` : home.sales?.length ? plural(home.sales.length, "sale", "sales") : ""} ...${f}>
 			${home.sell ? html`<${SellBlock} sell=${home.sell} />` : null}
 			${home.sales?.length ? html`<button ref=${salesButton} class="btn disclosure" aria-expanded=${salesOpen} onClick=${() => { setSalesOpen(!salesOpen); setOpenSale(-1); }}><span class="grow">Sales history</span>
 				${salesOpen ? null : html`<span class="muted num">${plural(home.sales.length, "sale", "sales")}</span>`}<span class="chevron" aria-hidden="true"></span></button>` : null}
@@ -1870,18 +2125,18 @@ function HomeTab() {
 			${openSale === i ? html`<div class="sale-lines">${sale.lines.map((l) => html`<div class="line"><span class="grow">${l.name}</span>
 				<span class="muted num">${l.count} · ${l.gold} g</span></div>`)}</div>` : null}</div>`)}</div>` : null}<//>` : null}
 
-		${home.backups.length || home.enabled || home.broken ? html`<${Fold} id="file" title="Setup file" summary=${home.backups.length ? plural(home.backups.length, "backup", "backups") : ""} ...${f}>
+		${home.backups.length || home.enabled || home.broken ? html`<${Fold} id="file" title="Setup file" tip=${TIPS.foldFile} summary=${home.backups.length ? plural(home.backups.length, "backup", "backups") : ""} ...${f}>
 			${html`
 			${home.backups.length && !resetAsk && !restoreAsk ? (datesOnly ? html`<div class="line dates-head"><span class="grow fold-title">Restore backup</span><${Btn} onClick=${closeDates}>Back<//></div>`
-				: html`<${Btn} buttonRef=${restoreButton} kind="disclosure" expanded=${restoring} onClick=${() => { const on = !restoring; setRestoring(on); if (on) requestAnimationFrame(() => document.querySelector(".detail .list-row.btn.backup")?.focus()); }}>Restore backup<span class="chevron" aria-hidden="true"></span><//>`) : null}
+				: html`<${Btn} buttonRef=${restoreButton} kind="disclosure" expanded=${restoring} tip=${TIPS.restoreBackup} onClick=${() => { const on = !restoring; setRestoring(on); if (on) requestAnimationFrame(() => document.querySelector(".detail .list-row.btn.backup")?.focus()); }}>Restore backup<span class="chevron" aria-hidden="true"></span><//>`) : null}
 			${home.backups.length && (restoring || restoreAsk) && !resetAsk ? html`<div class="list dates">${home.backups.filter((b) => !restoreAsk || b.path === restoreAsk).map((b) => restoreAsk === b.path
 				? html`<div class="ask-row"><span class="muted grow num">${b.date}${home.enabled ? " · replaces your setup" : ""}</span><${ConfirmActions} label="Restore backup" danger=${home.enabled} onYes=${() => { setRestoreAsk(null); act("restoreBackup", { path: b.path }); }}
 					onCancel=${() => { setRestoreAsk(null); requestAnimationFrame(() => backupButtons.current[b.path]?.focus()); }} /></div>`
 				: html`<button class="list-row btn backup" ref=${(el) => { backupButtons.current[b.path] = el; }} aria-label=${`Restore ${b.date}`} onClick=${() => (home.enabled || home.broken ? setRestoreAsk(b.path) : act("restoreBackup", { path: b.path }))}>
 					<span class="grow num">${b.date}</span></button>`)}</div>` : null}
 			${(home.enabled || home.broken) && !restoreAsk && !(restoring && !home.broken) ? html`<div class="save-row">${resetAsk
-				? html`<div class="ask-row"><span class="muted grow">${home.broken ? "Keeps the broken file as .bak" : "Removes this home's setup · backed up first"}</span><${ConfirmActions} label="Reset setup" onYes=${() => { setResetAsk(false); act("resetHome", {}); }} onCancel=${closeReset} /></div>`
-				: html`<${Btn} buttonRef=${resetButton} onClick=${() => setResetAsk(true)}>Reset setup<//>`}</div>` : null}`}<//>` : null}
+				? null : html`<${Btn} tip=${TIPS.resetHome} onClick=${() => confirmBox(`Reset ${home.name}'s setup?\n${home.broken ? "The broken file is kept as .bak." : "Clears this home's setup. A backup is kept."}`,
+					"Reset setup", () => act("resetHome", {}))}>Reset setup<//>`}</div>` : null}`}<//>` : null}
 	</div></div>`;
 }
 
@@ -1904,15 +2159,15 @@ function keyName(code) {
 
 let capture = null;  // the key binding waiting for a press: keyboard and gamepad events go to it first
 
-function KeyBind({ value, pad, onChange, allowOff }) {
+function KeyBind({ value, pad, keysOnly, shown, onChange, allowOff, tip }) {
 	const [waiting, setWaiting] = useState(false);
 	useLayoutEffect(() => {
 		if (!waiting) return undefined;
-		capture = { pad, done: (code) => { capture = null; setWaiting(false); if (code != null) onChange(code); } };
+		capture = { pad, keysOnly, done: (code) => { capture = null; setWaiting(false); if (code != null) onChange(code); } };
 		return () => { if (capture?.pad === pad) capture = null; };
 	}, [waiting]);
 	return html`<span class="keybind">
-		<button class=${"btn framed" + (waiting ? " waiting" : "")} onClick=${() => setWaiting(!waiting)}>${waiting ? (pad ? "Press a button" : "Press a key") : keyName(value)}</button>
+		<button class=${"btn framed" + (waiting ? " waiting" : "")} data-tip=${waiting ? undefined : tip} onClick=${() => setWaiting(!waiting)}>${waiting ? (pad ? "Press a button" : "Press a key") : shown ?? keyName(value)}</button>
 		${allowOff && !waiting && value >= 0 ? html`<${Btn} onClick=${() => onChange(-1)}>Off<//>` : null}</span>`;
 }
 
@@ -1920,20 +2175,164 @@ function setting(section, key, value) {
 	act("applySettings", { settings: { [section]: { [key]: value } } });
 }
 
-function Toggle({ label, on, onChange, disabled }) {
-	return html`<button class="btn disclosure setting" role="switch" aria-checked=${!!on} disabled=${disabled} onClick=${() => onChange(!on)}>
+// Quick keys: held with the modifier, in a set-up home, each runs its verb without a menu ([Input] iQuick*).
+// `tip`: what the verb does; every quick key's tip ends with where it works (QUICK_WHERE).
+const QUICK_WHERE = " Held with the modifier in a home you set up; elsewhere the key works as usual.";
+const QUICK = [{ key: "quickDeposit", label: "Deposit", tip: "Moves your items into their containers; keep rules decide what stays with you." },
+	{ key: "quickSortAll", label: "Sort all", tip: "Moves everything in the master and in containers with categories to where it belongs." },
+	{ key: "quickOpenMaster", label: "Open master", tip: "Opens the master, or the area's own master where an area has one." },
+	{ key: "quickRestock", label: "Restock", tip: "Tops you up from your containers to your keep quotas marked Restock." },
+	{ key: "quickSell", label: "Sell", tip: "Sells what is in the sell chest; asks first while Ask before selling is on." }];
+// Shift, Ctrl and Alt count on either side (DX codes), so the modifier is named without one.
+const sideless = (code) => ({ 54: 42, 157: 29, 184: 56 })[code] ?? code;
+const modifierName = (code) => ({ 42: "Shift", 29: "Ctrl", 56: "Alt" })[sideless(code)] ?? keyName(code);
+// -2: the modifier is the hotkey, following it (none while the hotkey is a mouse button).
+const HOTKEY_MODIFIER = -2;
+const modifierKey = (input) => input.quickModifier !== HOTKEY_MODIFIER ? input.quickModifier : input.hotkey > 0 && input.hotkey <= 255 ? input.hotkey : -1;
+
+// One key per verb, never the modifier: a key another verb had moves to this one (one change, so nothing is refused).
+function bindQuick(input, which, code) {
+	const patch = { [which]: code };
+	if (which === "quickModifier") {
+		const key = code === HOTKEY_MODIFIER ? modifierKey({ ...input, quickModifier: code }) : code;
+		for (const q of QUICK) if (key >= 0 && sideless(input[q.key]) === sideless(key)) patch[q.key] = -1;
+	} else {
+		if (code >= 0 && sideless(code) === sideless(modifierKey(input))) return;
+		for (const q of QUICK) if (q.key !== which && code >= 0 && input[q.key] === code) patch[q.key] = -1;
+	}
+	act("applySettings", { settings: { input: patch } });
+}
+
+function Toggle({ label, on, onChange, disabled, tip }) {
+	return html`<button class="btn disclosure setting" role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} onClick=${() => onChange(!on)}>
 		<span class="grow">${label}</span><span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
 }
 
-function Row({ label, children, disabled }) {
-	return html`<div class=${"line setting" + (disabled ? " off" : "")}><span class="grow">${label}</span>${children}</div>`;
+function Row({ label, children, disabled, tip }) {
+	return html`<div class=${"line setting" + (disabled ? " off" : "")}><span class="grow" data-tip=${tip}>${label}</span>${children}</div>`;
 }
 
 const STEP_NAMES = { suggestCategoryAfter: "suggestion threshold", pricePercent: "price", autoSellHours: "auto-sell delay",
-	radius: "range", maxIcons: "icon count", iconSize: "icon size", logLevel: "log level" };
-const MODES = [{ value: 0, label: "Auto" }, { value: 4, label: "Prisma" }, { value: 1, label: "Message boxes" }, { value: 2, label: "Menu panel" }];
-const FILLS = [{ value: 0, label: "Off" }, { value: 1, label: "Plaques & cases" }, { value: 2, label: "All" }];
-const SUPPLY = [{ value: 0, label: "Auto" }, { value: 1, label: "Off" }, { value: 2, label: "Move" }, { value: 3, label: "From storage" }];
+	radius: "range", maxIcons: "icon count", iconSize: "icon size", logLevel: "log level", scale: "menu size" };
+// Each choice says what it does on hover ([Sorting] iCraftingSupply in DovaStash.ini.default).
+const SUPPLY = [
+	{ value: 0, label: "Auto", tip: "From storage; Off when another crafting-from-storage mod is installed; Move on VR." },
+	{ value: 1, label: "Off", tip: "Stations use only what you carry." },
+	{ value: 2, label: "Move", tip: "Sitting down brings the materials to you; getting up puts back what you didn't use. What you made stays with you." },
+	{ value: 3, label: "From storage", tip: "The crafting menu counts your containers and takes what you lack from them. Nothing moves, so a big store causes no lag." }];
+
+// Hover help (data-tip) for the settings and the manager's setup controls: what the control does, as a verb, in one or
+// two short sentences (DovaStash.ini.default explains the same settings).
+const TIPS = {
+	// Settings › Hotkey
+	hotkey: "Opens Dova Stash: at a container, its card; at nothing, your home's. Click, then press a key or mouse button.",
+	gamepad: "The hotkey on a controller; off by default, as every button already has a game action. Click, then press a button.",
+	quickSame: "Hold the hotkey and press a quick key to run its verb; a tap still opens the menu. Off: the quick keys get a modifier of their own.",
+	quickModifier: "Hold this key and press a quick key to run its verb without a menu. Shift, Ctrl and Alt count on either side.",
+	// Settings › Menus
+	menuScale: "Makes these menus bigger or smaller. 100 % follows your screen height.",
+	matchGameUI: "Adapts Dova Stash's colours and font to match your installed Skyrim UI reskin and font mod. Off: uses Dova Stash's default monochrome Jost look.",
+	windows: "Moves every window you dragged or resized back to where it started.",
+	// Settings › QuickLoot
+	quickLoot: "Shows what a container holds and where the selected item goes in QuickLoot's info bar, with a Stash button. Off: QuickLoot looks as it does without Dova Stash.",
+	quickLootTags: "Tags items that belong elsewhere in QuickLoot's list, as “Iron Sword > Weapon Rack”. Only in your homes.",
+	quickLootIcons: "Shows a container's categories as your SkyUI or I4 icons in QuickLoot's corner, instead of their names.",
+	// Settings › World
+	activatePrompt: "Looking at a container shows its role, as “Chest (Weapons)”. Nothing is written to your save.",
+	overlay: "Floats your own category icons above the containers around you, in your homes.",
+	iconOptions: "How far, how many and how big the floating icons are, and whether walls hide them.",
+	lineOfSight: "Hides the icons of containers behind walls.",
+	range: "Icons show for containers up to this far away.",
+	maxIcons: "Only the nearest ones show, up to this many.",
+	iconSize: "Their size up close; icons shrink with distance.",
+	// Settings › Sorting
+	sortOnArrival: "What you put into the master moves on to its container about half a second later, even with the menu open.",
+	sortOnClose: "Closing the master sorts what is left in it.",
+	restockAfterDeposit: "After a Deposit, tops you up from your containers to every keep quota marked Restock. Without one, nothing happens.",
+	// Settings › Learning
+	learn: "An item you put into a container yourself goes there from then on. An enchanted or other variant counts as the item it is made from.",
+	suggest: "Once this many items of one category were learned in a container, asks once whether to send the whole category there. No is remembered.",
+	// Settings › Crafting
+	materials: "At a crafting station in your home, the materials in your containers count as yours.",
+	craftingGear: "Stored weapons, armor and ammo count too where a recipe uses them up, such as breakdown recipes at the smelter. Tempered or enchanted copies never count.",
+	// Settings › Selling
+	price: "What a sale pays, as a share of what a merchant would pay you with your Speech and perks. 100%: the game's price.",
+	autoSell: "What has been in the sell chest this long sells by itself when you come home, close a container or wake up there. Never: only Sell sells.",
+	confirmSell: "Sell shows the total first, with Look inside to check the chest. Off: it sells at once; the last sale can still be bought back.",
+	// Keep rules (Settings › Keep rules and the Home tab)
+	keepAlways: "Deposit leaves these in your inventory, and a sell chest never sells them. Worn, favorited and quest items stay without a rule.",
+	keepNever: "Deposit takes these even when a quota would keep them. Always wins over Never.",
+	keepNeverHome: "Deposit takes these even when a quota or every home's rules would keep them. Always wins over Never.",
+	keepQuotas: "Deposit leaves up to this many of a category on you. Marked Restock, it also tops you back up from your containers.",
+	quotaRestock: "Restock, and Restock after Deposit, top you up to this many from your containers. Off: the quota only limits what Deposit leaves on you.",
+	inheritedRules: "Every home's rules (Settings › Keep rules). They apply here after this home's own.",
+	keepInherit: "This home's rules come first; every home's rules cover the rest. Off: only this home's rules.",
+	// Settings › Templates
+	autoEnable: "Sets a home up from its template as soon as you walk in, instead of asking. Not where a saved setup of yours can be restored.",
+	saveTemplate: "Saves this home's setup as a template, to bring back after a reset or to share.",
+	catalogue: "Every template in Data/SKSE/Plugins/DovaStash/Templates. One is offered in its home when its plugins are loaded.",
+	catalogueInstalled: "Only templates for homes whose mods are loaded.",
+	catalogueAll: "Every template, its home's mods loaded or not.",
+	// Settings › Troubleshooting
+	problems: "What went wrong loading categories, templates and settings, mods that sort homes themselves, and this home's warnings.",
+	logLevel: "How much goes into Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log. Trace logs everything, for a bug report.",
+	resetSettings: "Puts every setting back to its default. Your hotkeys, quick keys and keep rules stay.",
+	about: "Version, integrations and paths for a bug report, and the credits.",
+	// Home tab
+	foldTemplates: "Templates made for this home. Using one sets the master, sell chest and categories; learned items and keep rules stay, and nothing is moved.",
+	foldAreas: "The cells this home spans. Containers in another area are used while it is loaded or when persistent; displays fill only in the area you are in.",
+	foldKeep: "What Deposit leaves in your inventory in this home.",
+	foldSelling: "Sells what is in the sell chest at a merchant's price, only when you choose Sell or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
+	foldFile: "Copies of this home's setup, one per recent session, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups. Restore one or start over.",
+	useTemplate: "Sets this home up from this template: master, sell chest and categories. Learned items and keep rules stay; nothing is moved.",
+	reapplyTemplate: "Puts the template's master, sell chest and categories back, undoing your changes to them. Nothing is moved.",
+	hideTemplate: "Stops offering this template in this home. The file stays; Add back undoes it.",
+	addBackTemplate: "Offers this template in this home again.",
+	exportLearned: "Saves where you put items by hand, so they go to the same containers for anyone using the template. Off: share it without your habits.",
+	restoreBackup: "Puts this home's setup back to an earlier copy; the current one is backed up first.",
+	resetHome: "Clears this home's setup to start over; it is backed up first.",
+	removeArea: "Takes this area out of the home: its containers are no longer used from here. No items are moved.",
+	// A container
+	roleSorted: "Deposit and Sort all send it the items of its categories.",
+	roleMaster: "Items with no other container go here. Making it the master clears its categories and what it learned.",
+	roleSell: "What goes in is sold when you choose Sell, or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
+	roleOff: "Left out of sorting and learning; what is inside stays. Its categories are kept.",
+	clearCategories: "Removes every category; its learned items stay.",
+	removeContainer: "Takes it out of the setup; what is inside stays. Put items in by hand and it is learned again; Off keeps it out for good.",
+	learned: "Items that go here because you put them here by hand.",
+	forgetLearned: "Forgets the items learned for this container: they go by category again. No items are moved.",
+	askAgain: "Lets Dova Stash suggest this category for this container again.",
+	askAgainAll: "Lets Dova Stash suggest every declined category for this container again.",
+	// A display, a mannequin
+	autoFill: "Deposit, Sort all and Fill now fill it with what fits, from what you carry and store. Nothing is taken off it.",
+	autoDress: "Deposit, Sort all and Redress dress it from what you carry and store.",
+	includeWhenEnabled: "This home doesn't fill this kind now. On: it is filled once Displays to fill includes it.",
+	fillNow: "Fills it now with what fits: what Deposit would move, and what you store.",
+	dressByCategory: "Wears your best matching armor set from the categories you pick. None picked: any armor.",
+	dressSet: "Wears one armor set you choose, modded ones included. It fills in as you get the pieces.",
+	dressOutfit: "Keeps the exact pieces it wears now as its outfit, saved in your setup and templates.",
+	redress: "Puts worn armor that doesn't match back in your containers and dresses it now.",
+	dressByHand: "Opens its inventory to dress it yourself. With learning on, closing it learns the outfit.",
+	stashArmor: "Takes off all its armor and puts it in your containers.",
+	rememberOutfit: "Saves the pieces it wears now as its outfit, in your setup and templates.",
+	unownedSets: "Lists every armor set in your load order, not only the ones you have pieces of.",
+	displaysToFill: "Which kinds of display Deposit, Sort all and Fill now fill in this home.",
+	useAll: "Adds every one of these not in the setup yet; ignored ones stay off.",
+	lookAgain: "Looks for displays again, for example after building a new wing.",
+};
+
+// Settings › About: who made Dova Stash and what it stands on (presskit/nexus-description.bbcode.txt, the page's lib/
+// and fonts/).
+const CREDITS = [
+	["SKSE team", "SKSE64"],
+	["meh321", "Address Library for SKSE Plugins"],
+	["Ryan McKenzie, CharmedBaryon, alandtse & contributors", "CommonLibSSE-NG"],
+	["The QuickLoot IE team", "QuickLoot IE"],
+	["PrismaUI-SKSE", "Prisma UI, which draws these menus (prismaui.dev)"],
+	["The Jost Project Authors", "Jost font (OFL)"],
+	["Jason Miller", "Preact (MIT) and htm (Apache-2.0)"],
+	["Eddoursul", "Stash Organizer for Fallout: New Vegas, the inspiration"],
+];
 const LEVELS = ["Trace", "Debug", "Info", "Warnings", "Errors", "Critical", "Off"];
 const SECTION_GROUPS = [["Hotkey", "Menus", "QuickLoot", "World"], ["Sorting", "Learning", "Crafting", "Selling"], ["Keep rules", "Templates", "Troubleshooting"]];
 const SECTIONS = SECTION_GROUPS.flat();
@@ -1948,17 +2347,18 @@ function SectionRail({ body, active, onPick }) {
 function TemplateCatalogue({ templates, open, setOpen }) {
 	const button = useRef(null);
 	useLayer(open, () => { setOpen(false); focusAfterRender(button); });
-	const [all, setAll] = useState(false);
+	const [all, setAll] = usePref("settings.allTemplates", false);
 	const shown = templates.filter((t) => all || t.installed);
 	const status = (t) => t.homeMissing ? "home not loaded" : t.missing?.length ? `needs ${t.missing.join(", ")}` : t.conflicts?.length ? `off beside ${t.conflicts.join(", ")}` : "";
 	const more = templates.some((t) => !t.installed);
 	const installed = templates.filter((t) => t.installed).length;
 	if (!templates.length) return html`<div class="muted note">No templates</div>`;
-	const head = html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class="grow">Catalogue</span>
+	const head = html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} data-tip=${TIPS.catalogue} onClick=${() => setOpen(!open)}><span class="grow">Catalogue</span>
 		${open ? null : html`<span class="muted num">${installed} installed</span>`}<span class="chevron" aria-hidden="true"></span></button>`;
 	if (!open) return head;
-	return html`${head}${more ? html`<div class="line setting"><${Seg} label="Templates shown" value=${all} onChange=${setAll} options=${[
-		{ value: false, label: html`Installed <span class="muted num">${installed}</span>` }, { value: true, label: html`All <span class="muted num">${templates.length}</span>` }]} /></div>` : null}
+	return html`${head}${more ? html`<div class="filters"><${Dropdown} label="Show" value=${all} onChange=${setAll} options=${[
+		{ value: false, label: "Installed", count: installed, tip: TIPS.catalogueInstalled },
+		{ value: true, label: "All", count: templates.length, tip: TIPS.catalogueAll }]} /></div>` : null}
 		<div class="list">${shown.map((t) => {
 		const credit = templateCredit(t, [t.autoDraft ? "draft" : ""]);
 		const where = status(t) || (t.cell !== t.name ? t.cell : "");
@@ -1975,16 +2375,20 @@ function About({ g, v, open, setOpen }) {
 	const button = useRef(null);
 	useLayer(open, () => { setOpen(false); focusAfterRender(button); });
 	const yes = (b) => (b ? "installed" : "not installed");
-	return html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+	return html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} data-tip=${TIPS.about} onClick=${() => setOpen(!open)}>
 		<span class="grow">About</span><span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="about">
 			<div class="num">Version ${g.version} · ${g.runtime}</div>
 			<div>Hotkey ${keyName(v.input.hotkey)}${v.input.gamepadHotkey >= 0 ? ` · gamepad ${keyName(v.input.gamepadHotkey)}` : ""}</div>
-			<div>SKSE Menu Framework ${g.framework ? g.framework.toFixed(1) : "not installed"} · QuickLoot IE ${yes(g.quickLoot)} · UIExtensions ${yes(g.uiExtensions)}</div>
+			<div>QuickLoot IE ${yes(g.quickLoot)}</div>
 			<div>${g.categoryCount} categories · ${(g.templates ?? []).length} templates</div>
 			${store.home?.cellText ? html`<div>Cell ${store.home.cellText}</div>` : null}
 			${g.editor ? html`<div class="muted">Editor: ${g.editor}</div>` : null}
-			<div class="muted">Log: Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log · backups in SKSE/DovaStash/Backups</div></div>` : null}`;
+			<div class="muted">Log: Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log · backups in SKSE/DovaStash/Backups</div>
+			<div>By Kexodus · github.com/Kexodus/DovaStash</div>
+			<div class="muted">License GPL-3.0-or-later</div>
+			<div>Credits</div>
+			${CREDITS.map(([who, what]) => html`<div key=${who} class="muted">${who} · ${what}</div>`)}</div>` : null}`;
 }
 
 // Problems the plugin found loading its data: categories, templates, settings, self-sorting mods, this home.
@@ -1996,7 +2400,7 @@ function Diagnostics({ g, open, setOpen }) {
 	const home = store.home?.inHome && store.home.enabled ? store.home.warnings ?? [] : [];
 	const count = groups.reduce((n, [, l]) => n + l.length, 0) + home.length;
 	if (!count) return html`<div class="muted note">No problems found</div>`;
-	return html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+	return html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} data-tip=${TIPS.problems} onClick=${() => setOpen(!open)}>
 		<span class="grow">Problems</span>${open ? null : html`<span class="reason num">${count}</span>`}<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="diagnostics">${groups.map(([name, list]) => html`${list.length === 1 && /^[^/\\]+[/\\]/.test(list[0].source ?? "")
 			&& (list[0].source ?? "").toLowerCase().startsWith(name.toLowerCase()) ? null : html`<div class="muted">${name}</div>`}${list.map((d) => html`<div class="diag"><span class=${"dot " + (d.error ? "err" : "warn")}></span>
@@ -2007,12 +2411,10 @@ function Diagnostics({ g, open, setOpen }) {
 function SettingsTab() {
 	const g = store.global;
 	const body = useRef(null);
-	const [active, setActive] = useState(() => store.settingsSection ?? SECTIONS[0]);
-	const [disclosed, setDisclosed] = useState(null);  // Problems or About: one open at a time
-	const [catalogueOpen, setCatalogueOpen] = useState(false);
+	const [active, setActive] = usePref("settings.section", SECTIONS[0], (v) => SECTIONS.includes(v));
+	const [disclosed, setDisclosed] = usePref("settings.disclosed", null, (v) => v === "problems" || v === "about");  // Problems or About: one open at a time
+	const [catalogueOpen, setCatalogueOpen] = usePref("settings.catalogue", false);
 	const [keepPicking, setKeepPicking] = useState(false);
-	const [resetAsk, setResetAsk] = useState(false);
-	const resetButton = useRef(null);
 	const [iconsOpen, setIconsOpen] = useState(false);
 	const iconsButton = useRef(null);
 	const iconsShown = active === "World" && !!g?.settings && !(g.vr || !g.settings.overlay.enabled);
@@ -2020,10 +2422,9 @@ function SettingsTab() {
 	useLayer(iconsOpen && iconsShown, closeIcons);
 	useEffect(() => { if (iconsOpen && !iconsShown) setIconsOpen(false); });
 	const iconsSolo = iconsOpen && iconsShown;
-	useSolo(keepPicking || resetAsk || iconsSolo);
+	useSolo(keepPicking || iconsSolo);
 	if (!g?.settings) return html`<div class="manager-main"><div class="detail"></div></div>`;
 	const pick = (name) => {
-		store.settingsSection = name;
 		setActive(name);
 		setCatalogueOpen(false);
 		setDisclosed(null);
@@ -2031,67 +2432,74 @@ function SettingsTab() {
 	};
 	const v = g.settings;
 	const set1 = setting;
-	const seg = (section, key, options) => html`<${Seg} label=${key} value=${v[section][key]} options=${options} onChange=${(x) => set1(section, key, x)} />`;
-	const tog = (label, section, key, disabled) => html`<${Toggle} label=${label} on=${v[section][key]} disabled=${disabled} onChange=${(x) => set1(section, key, x)} />`;
+	const tog = (label, section, key, tip, disabled) => html`<${Toggle} label=${label} on=${v[section][key]} tip=${tip} disabled=${disabled} onChange=${(x) => set1(section, key, x)} />`;
 	const step = (section, key, min, max, stepBy, format, disabled) => html`<${Stepper} value=${v[section][key]} min=${min} max=${max} step=${stepBy} format=${format} name=${STEP_NAMES[key]}
 		disabled=${disabled} onChange=${(x) => set1(section, key, x)} />`;
-	const mode = v.ui.mode === 3 ? 0 : v.ui.mode;
 	const qlOff = !g.quickLoot || !v.integrations.quickLoot;
 	const overlayOff = g.vr || !v.overlay.enabled;
 	const supplyNow = g.craftingMode === "off" ? 1 : g.craftingMode === "move" ? 2 : g.craftingMode ? 3 : -1;
 	const hasLayout = Object.keys(store.layout ?? {}).length > 0;
-	if (resetAsk) return html`<div class="manager-main"><div class="detail settings"><div class="ask-row"><span class="muted grow">Every setting but the hotkey</span>
-		<${ConfirmActions} label="Reset settings" onYes=${() => { setResetAsk(false); act("resetSettings", {}); }} onCancel=${() => { setResetAsk(false); focusAfterRender(resetButton); }} /></div></div></div>`;
 	return html`<div class="manager-main">${keepPicking || iconsSolo ? null : html`<${SectionRail} active=${active} onPick=${pick} />`}<div class=${"detail settings" + (keepPicking ? " solo" : "")} ref=${body}>
 		${active === "Keep rules" && !keepPicking ? html`<div class="muted note">Every home</div>` : null}
-		${active === "Hotkey" ? html`		<${Row} label="Keyboard"><${KeyBind} value=${v.input.hotkey} onChange=${(x) => set1("input", "hotkey", x)} /><//>
+		${active === "Hotkey" ? html`		<${Row} label="Keyboard" tip=${TIPS.hotkey}><${KeyBind} value=${v.input.hotkey} tip=${TIPS.hotkey} onChange=${(x) => set1("input", "hotkey", x)} /><//>
 		${g.hotkeyClash ? html`<div class="reason note">${keyName(v.input.hotkey)} is also ${g.hotkeyClash}</div>` : null}
-		<${Row} label="Gamepad"><${KeyBind} pad=${true} allowOff=${true} value=${v.input.gamepadHotkey} onChange=${(x) => set1("input", "gamepadHotkey", x)} /><//>
+		<${Row} label="Gamepad" tip=${TIPS.gamepad}><${KeyBind} pad=${true} allowOff=${true} value=${v.input.gamepadHotkey} tip=${TIPS.gamepad} onChange=${(x) => set1("input", "gamepadHotkey", x)} /><//>
 		${g.gamepadClash ? html`<div class="reason note">${keyName(v.input.gamepadHotkey)} is also ${g.gamepadClash}</div>` : null}
+		${g.vr ? null : html`<div class="muted note">Quick keys, in a home you set up</div>
+		<${Toggle} label="Modifier same as hotkey" on=${v.input.quickModifier === HOTKEY_MODIFIER} tip=${TIPS.quickSame}
+			onChange=${(x) => bindQuick(v.input, "quickModifier", x ? HOTKEY_MODIFIER : modifierKey(v.input) >= 0 ? modifierKey(v.input) : 42)} />
+		${v.input.quickModifier === HOTKEY_MODIFIER ? null : html`<${Row} label="Modifier" tip=${TIPS.quickModifier}><${KeyBind} keysOnly=${true} allowOff=${true} value=${v.input.quickModifier} shown=${v.input.quickModifier >= 0 ? modifierName(v.input.quickModifier) : null}
+			tip=${TIPS.quickModifier} onChange=${(x) => bindQuick(v.input, "quickModifier", x)} /><//>`}
+		${modifierKey(v.input) >= 0 ? QUICK.map((q) => html`<${Row} key=${q.key} label=${q.label} tip=${q.tip + QUICK_WHERE}><${KeyBind} allowOff=${true} value=${v.input[q.key]} tip=${q.tip + QUICK_WHERE}
+			onChange=${(x) => bindQuick(v.input, q.key, x)} /><//>`) : null}`}
 		` : null}
-		${active === "Menus" ? html`		<div class="line setting"><${Seg} label="Menu mode" value=${mode} options=${MODES.map((o) => ({ ...o, inherited: mode === 0 && o.value === 4 }))} onChange=${(x) => set1("ui", "mode", x)} /></div>
-		${mode === 1 ? (g.uiExtensions ? tog("Centre UIExtensions text entry", "ui", "centerMenus")
-			: html`<div class="muted note">${g.vr ? "No UIExtensions lists on VR" : "UIExtensions not installed"}</div>`) : null}
-		${hasLayout ? html`<${Row} label="Windows"><${Btn} kind="framed" onClick=${resetLayout}>Put back<//><//>` : null}
+		${active === "Menus" ? html`		<${Row} label="Size" tip=${TIPS.menuScale}>${step("ui", "scale", 70, 150, 5, (x) => `${x} %`)}<//>
+		${tog("Match game UI skin and font", "ui", "matchGameUI", TIPS.matchGameUI)}
+		${hasLayout ? html`<${Row} label="Windows" tip=${TIPS.windows}><${Btn} kind="framed" tip=${TIPS.windows} onClick=${resetLayout}>Put back<//><//>` : null}
 		` : null}
-		${active === "Sorting" ? html`		${tog("Sort what reaches the master", "sorting", "sortOnArrival")}
-		${tog("Sort when the master closes", "sorting", "distributeOnMasterClose")}
-		${tog("Restock after Deposit", "sorting", "restockAfterDeposit")}
-		<${Row} label="Default display fill">${seg("sorting", "fillDisplays", FILLS)}<//>
+		${active === "Sorting" ? html`		${tog("Sort what reaches the master", "sorting", "sortOnArrival", TIPS.sortOnArrival)}
+		${tog("Sort when the master closes", "sorting", "distributeOnMasterClose", TIPS.sortOnClose)}
+		${tog("Restock after Deposit", "sorting", "restockAfterDeposit", TIPS.restockAfterDeposit)}
+		<div class="muted note">Default display fill</div>
+		${FILL_KINDS.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${fillTakes(v.sorting.fillDisplays, k.kind)} tip=${k.tip}
+			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | k.bit) : (v.sorting.fillDisplays & ~k.bit))} />`)}
 		` : null}
-		${active === "Learning" ? html`		${tog("Learn where you put things", "sorting", "learn")}
-		${v.sorting.learn ? html`<${Row} label="Suggest a category after">${step("sorting", "suggestCategoryAfter", 0, 20, 1, (x) => (x ? `${x} items` : "Never"))}<//>` : null}
+		${active === "Learning" ? html`		${tog("Learn where you put things", "sorting", "learn", TIPS.learn)}
+		${v.sorting.learn ? html`<${Row} label="Suggest a category after" tip=${TIPS.suggest}>${step("sorting", "suggestCategoryAfter", 0, 20, 1, (x) => (x ? `${x} items` : "Never"))}<//>` : null}
 		` : null}
-		${active === "Crafting" ? html`		<${Row} label="Materials"><${Seg} label="Materials" value=${v.sorting.craftingSupply} onChange=${(x) => set1("sorting", "craftingSupply", x)}
+		${active === "Crafting" ? html`		<${Row} label="Materials" tip=${TIPS.materials}><${Dropdown} label="Materials" shown=${false} value=${v.sorting.craftingSupply} onChange=${(x) => set1("sorting", "craftingSupply", x)}
 			options=${SUPPLY.map((o) => ({ ...o, inherited: v.sorting.craftingSupply === 0 && o.value === supplyNow }))} /><//>
 		${g.craftingWhy ? html`<div class="reason">${g.craftingWhy}</div>` : null}
-		${v.sorting.craftingSupply !== 1 && g.craftingMode !== "off" ? tog("Include weapons, armor and ammo", "sorting", "craftingSupplyGear") : null}
+		${v.sorting.craftingSupply !== 1 && g.craftingMode !== "off" ? tog("Include weapons, armor and ammo", "sorting", "craftingSupplyGear", TIPS.craftingGear) : null}
 		` : null}
-		${active === "Selling" ? html`		<${Row} label="Price">${step("selling", "pricePercent", 10, 200, 5, (x) => `${x}%`)}<//>
-		<${Row} label="Auto-sell delay">${step("selling", "autoSellHours", 0, 168, 6, (x) => (x ? `${x} h` : "Never"))}<//>
+		${active === "Selling" ? html`		<${Row} label="Price" tip=${TIPS.price}>${step("selling", "pricePercent", 10, 200, 5, (x) => `${x}%`)}<//>
+		<${Row} label="Auto-sell delay" tip=${TIPS.autoSell}>${step("selling", "autoSellHours", 0, 168, 6, (x) => (x ? `${x} h` : "Never"))}<//>
+		${tog("Ask before selling", "selling", "confirm", TIPS.confirmSell)}
 		` : null}
-		${active === "QuickLoot" ? html`		${g.quickLoot ? html`${tog("Info bar and button", "integrations", "quickLoot")}
-			${!qlOff ? html`${tog("Where items belong", "integrations", "quickLootItemTags")}${tog("Category icons", "integrations", "quickLootIcons")}` : null}`
+		${active === "QuickLoot" ? html`		${g.quickLoot ? html`${tog("Info bar and button", "integrations", "quickLoot", TIPS.quickLoot)}
+			${!qlOff ? html`${tog("Where items belong", "integrations", "quickLootItemTags", TIPS.quickLootTags)}${tog("Category icons", "integrations", "quickLootIcons", TIPS.quickLootIcons)}` : null}`
 			: html`<div class="muted note">QuickLoot IE not installed</div>`}
 		` : null}
 		${active === "World" && iconsOpen && iconsShown ? html`<div class="line setting"><span class="grow fold-title">Icon options</span><${Btn} onClick=${closeIcons}>Back<//></div>
-			${tog("Only in line of sight", "overlay", "requireLineOfSight")}
-			<${Row} label="Range">${step("overlay", "radius", 100, 5000, 100, (x) => `${Math.round(x / 70)} m`)}<//>
-			<${Row} label="Icons at most">${step("overlay", "maxIcons", 1, 32, 1, null)}<//>
-			<${Row} label="Icon size">${step("overlay", "iconSize", 8, 128, 4, null)}<//>`
-		: active === "World" ? html`		${tog("Role in the activate prompt", "integrations", "activatePrompt")}
-		${g.vr ? html`<div class="muted note">No floating icons on VR</div>` : tog("Icons over containers", "overlay", "enabled")}
-		${!overlayOff ? html`<button ref=${iconsButton} class="btn disclosure setting" aria-expanded=${false} onClick=${() => { setIconsOpen(true); requestAnimationFrame(() => body.current?.querySelector(".btn.setting")?.focus()); }}>
+			${tog("Only in line of sight", "overlay", "requireLineOfSight", TIPS.lineOfSight)}
+			<${Row} label="Range" tip=${TIPS.range}>${step("overlay", "radius", 100, 5000, 100, (x) => `${Math.round(x / 70)} m`)}<//>
+			<${Row} label="Icons at most" tip=${TIPS.maxIcons}>${step("overlay", "maxIcons", 1, 32, 1, null)}<//>
+			<${Row} label="Icon size" tip=${TIPS.iconSize}>${step("overlay", "iconSize", 8, 128, 4, null)}<//>`
+		: active === "World" ? html`		${tog("Role in the activate prompt", "integrations", "activatePrompt", TIPS.activatePrompt)}
+		${g.vr ? html`<div class="muted note">No floating icons on VR</div>` : tog("Icons over containers", "overlay", "enabled", TIPS.overlay)}
+		${!overlayOff ? html`<button ref=${iconsButton} class="btn disclosure setting" aria-expanded=${false} data-tip=${TIPS.iconOptions} onClick=${() => { setIconsOpen(true); requestAnimationFrame(() => body.current?.querySelector(".btn.setting")?.focus()); }}>
 			<span class="grow">Icon options</span><span class="muted num">${Math.round(v.overlay.radius / 70)} m</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 		` : null}
 		${active === "Keep rules" ? html`		${g.globalKeep ? html`<${KeepEditor} keep=${g.globalKeep} scope="Every home" onSave=${(keep) => act("setGlobalKeep", { keep })} onActive=${setKeepPicking} />` : null}
 		` : null}
-		${active === "Templates" ? html`		${catalogueOpen ? null : tog("Set up homes from templates", "templates", "autoEnable")}
+		${active === "Templates" ? html`		${catalogueOpen ? null : tog("Set up homes from templates", "templates", "autoEnable", TIPS.autoEnable)}
+		${!catalogueOpen && store.ctx?.kind !== "settings" && store.home?.inHome && store.home.enabled ? html`<button class="btn disclosure setting" data-tip=${TIPS.saveTemplate}
+			onClick=${() => set({ tab: "home", openSave: true })}><span class="grow">Save ${store.home.name} as template</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 		<${TemplateCatalogue} templates=${g.templates ?? []} open=${catalogueOpen} setOpen=${setCatalogueOpen} />
 		` : null}
 		${active === "Troubleshooting" ? html`		${disclosed !== "about" ? html`<${Diagnostics} g=${g} open=${disclosed === "problems"} setOpen=${(on) => setDisclosed(on ? "problems" : null)} />` : null}
-		${disclosed ? null : html`<${Row} label="Log">${step("general", "logLevel", 0, 6, 1, (x) => LEVELS[x] ?? x)}<//>
-		<${Btn} buttonRef=${resetButton} onClick=${() => setResetAsk(true)}>Reset settings<//>`}
+		${disclosed ? null : html`<${Row} label="Log" tip=${TIPS.logLevel}>${step("general", "logLevel", 0, 6, 1, (x) => LEVELS[x] ?? x)}<//>
+		<${Btn} kind="framed" tip=${TIPS.resetSettings} onClick=${() => confirmBox("Reset every setting?\nEvery setting but the hotkey goes back to its default.", "Reset settings", () => act("resetSettings", {}))}>Reset settings<//>`}
 		${disclosed !== "problems" ? html`<${About} g=${g} v=${v} open=${disclosed === "about"} setOpen=${(on) => setDisclosed(on ? "about" : null)} />` : null}
 		` : null}
 	</div></div>`;
@@ -2129,7 +2537,7 @@ function Manager() {
 			${fromCard && !busy ? html`<${Btn} onClick=${returnToCard}>Back<//>` : null}
 			${busy ? null : html`<${Btn} onClick=${closePage}>Close<//>`}</div>
 		${tabs.length > 1 && !busy ? html`<nav class="tabs" aria-label="Sections">${tabs.map((t) => html`<button key=${t.id} class=${"tab" + (t.id === tab.id ? " on" : "")}
-			aria-current=${t.id === tab.id} onClick=${() => set({ tab: t.id })}>${t.label}</button>`)}</nav>` : null}
+			aria-current=${t.id === tab.id} data-tip=${`${t.label[0]}, or hold the hotkey and press ${t.label[0]} in your home`} onClick=${() => set({ tab: t.id })}><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}</button>`)}</nav>` : null}
 		<${Body} key=${tab.id} /></div>`;
 }
 
@@ -2137,11 +2545,27 @@ function Manager() {
 
 let askReturn = null;  // the button that led to the open questions
 
+// Settings › Menus › Size: every size is in rem, so the root size scales the whole page.
+function applyScale(percent) {
+	if (typeof percent !== "number" || !isFinite(percent)) return;
+	document.documentElement.style.setProperty("--scale", String(Math.min(150, Math.max(70, percent)) / 100));
+}
+let pageAsks = 0;
+
+// A destructive verb asks in the question window before it runs (docs/PRISMA-UI.md §4.4): what goes, then the verb and
+// Cancel, Cancel focused. The page's own question: the plugin never sees it.
+function confirmBox(text, yes, onYes, onNo) {
+	if (!store.asks.length) askReturn = document.activeElement?.closest?.("button") ?? null;
+	set({ asks: [...store.asks, { id: `page-${++pageAsks}`, local: true, text, buttons: [yes, "Cancel"], resolve: (b) => (b === 0 ? onYes() : onNo?.()) }] });
+	requestAnimationFrame(focusFirst);
+}
+
 function Ask({ ask }) {
 	const answer = (button) => {
 		const rest = store.asks.filter((a) => a.id !== ask.id);
 		const closing = ask.alone && !rest.length;
-		send({ t: "answer", id: ask.id, button, close: closing });
+		if (ask.local) ask.resolve(button);
+		else send({ t: "answer", id: ask.id, button, close: closing });
 		set({ asks: rest, open: closing ? false : store.open, askGone: closing ? null : ask });
 		if (!closing) setTimeout(() => store.askGone === ask && set({ askGone: null }), 180);
 		const back = rest.length ? null : askReturn;
@@ -2183,7 +2607,7 @@ function CardFor() {
 // Each kind of window (the card, the manager, a question) is one frame the player can drag by its head and size by
 // the corner grip. Where it was left is remembered per kind, as fractions of the screen (so a new resolution keeps
 // it on screen) and sizes in rem (so it scales with the text). A double click on the head puts it back.
-const WIN_MIN = { card: [22, 12], manager: [44, 24], ask: [22, 10] };  // rem: width, height
+const WIN_MIN = { card: [22, 12], manager: [44, 27], ask: [22, 10] };  // rem: width, height
 const RESIZE_H = { manager: true };  // the card and a question grow with their content; their height is a cap only
 
 function rootRem() {
@@ -2360,7 +2784,7 @@ function Win({ kind, leaving, behind, children }) {
 		if (store.layout[kind]) saveLayout(kind, null);
 	};
 	return html`<div ref=${ref} class=${`win ${kind}-win` + (leaving ? " leaving" : "") + (behind ? " behind" : "")} style=${winStyle(kind)} onMouseDown=${onDown} onDblClick=${onDouble}>
-		<img class="brand" src="img/logo.png" alt="" />
+		<img class="brand" src="img/logo.svg" alt="" />
 		${children}
 		${leaving ? null : html`<div class="grip" aria-hidden="true" onMouseDown=${(e) => begin(e, "size")}></div>`}</div>`;
 }
@@ -2425,16 +2849,6 @@ const DX = { 2: "Digit1", 3: "Digit2", 4: "Digit3", 5: "Digit4", 6: "Digit5", 7:
 const MOUSE_DX = { 1: 258, 3: 259, 4: 260 };
 const MOUSE_NAMES = { 258: "Middle mouse", 259: "Mouse 4", 260: "Mouse 5", 261: "Mouse 6", 262: "Mouse 7", 263: "Mouse 8" };
 
-const MENU_CODES = new Set(["Enter", "NumpadEnter", "Space", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
-
-function isHotkey(e) {
-	const code = DX[store.global?.settings?.input?.hotkey ?? store.init?.hotkey?.code];
-	if (!code) return false;
-	if (e.code) return e.code === code;
-	const ch = code.startsWith("Key") ? code.slice(3) : code.startsWith("Digit") ? code.slice(5) : null;
-	return ch !== null && e.keyCode === ch.charCodeAt(0);
-}
-
 function scope() {
 	const win = document.querySelector(".ask:not(.leaving)") ?? document.querySelector(".manager") ?? document.querySelector(".card");
 	// An open inline confirmation takes the keys: number keys and arrows can't reach the verbs behind it.
@@ -2475,7 +2889,7 @@ function focusables(root) {
 function focusFirst() {
 	const root = scope();
 	if (!root) return;
-	const primary = (store.promoted ? root.querySelector(".card-head .head-action") : null) ?? root.querySelector(".rail-list .item.on") ?? root.querySelector(".picker .search") ?? root.querySelector("[data-first]") ?? root.querySelector(".btn.primary")
+	const primary = root.querySelector(".rail-list .item.on") ?? root.querySelector(".picker .search") ?? root.querySelector("[data-first]") ?? root.querySelector(".btn.primary")
 		?? root.querySelector(".card-foot .btn:not([disabled])")
 		?? focusables(root)[0];
 	primary?.focus();
@@ -2501,6 +2915,8 @@ function move(dir, sideways, rows) {
 	if (sideways && active) {
 		const group = active.closest(".seg, .chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
 		if (group) list = focusables(group);
+		// The chips wrap over lines: Right on the last (Add category) stays put rather than jump back to the first chip's ×.
+		if (group?.matches(".chips")) { const i = list.indexOf(active); if (i + dir < 0 || i + dir >= list.length) return; }
 	}
 	const i = list.indexOf(active);
 	const next = list[i < 0 ? 0 : (i + dir + list.length) % list.length];
@@ -2512,6 +2928,52 @@ function returnToCard() {
 	set({ view: "card" });
 	requestAnimationFrame(() => { const nav = document.querySelector(".card-foot .btn.nav"); if (nav) nav.focus(); else focusFirst(); });
 }
+
+// In game the plugin forwards Esc (Prisma's focus menu keeps it from the page); a browser preview has only the key.
+function inGame() {
+	return typeof window.dovaSend === "function";
+}
+
+// Esc: a key wait first, then the newest picker, form or question, then the whole menu.
+function escapeKey() {
+	if (!store.open) return;
+	if (capture) { capture.done(null); return; }
+	if (layers.length) back();
+	else closePage();
+}
+
+// Hover help: any element with data-tip shows it in one floating label after a short rest, kept inside the window.
+let tipFor = null;
+let tipTimer = 0;
+let tipBox = null;
+function hideTip() {
+	clearTimeout(tipTimer);
+	tipBox?.remove();
+	tipBox = null;
+	tipFor = null;
+}
+document.addEventListener("mouseover", (e) => {
+	const target = e.target.closest?.("[data-tip]");
+	if (target === tipFor) return;
+	hideTip();
+	if (!target?.dataset.tip) return;
+	tipFor = target;
+	tipTimer = setTimeout(() => {
+		if (!target.isConnected) return;
+		tipBox = document.createElement("div");
+		tipBox.className = "hover-tip";
+		tipBox.textContent = target.dataset.tip;
+		document.body.appendChild(tipBox);
+		const r = target.getBoundingClientRect();
+		const w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+		const x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+		const y = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
+		tipBox.style.left = `${x}px`;
+		tipBox.style.top = `${y}px`;
+	}, 350);
+});
+document.addEventListener("mousedown", hideTip, true);
+window.addEventListener("keydown", hideTip, true);
 
 function back() {
 	if (layers.length) {
@@ -2530,7 +2992,7 @@ const CODE_DX = Object.fromEntries(Object.entries(DX).map(([dx, code]) => [code,
 window.addEventListener("mousedown", () => document.body.classList.add("mouse"), true);
 
 window.addEventListener("mousedown", (e) => {
-	if (!capture || capture.pad || MOUSE_DX[e.button] == null) return;
+	if (!capture || capture.pad || capture.keysOnly || MOUSE_DX[e.button] == null) return;
 	e.preventDefault();
 	capture.done(MOUSE_DX[e.button]);
 }, true);
@@ -2541,42 +3003,64 @@ window.addEventListener("keydown", (e) => {
 	if (capture) {
 		e.preventDefault();
 		if (e.repeat) return;
-		if (e.key === "Escape") { capture.done(null); return; }
+		if (e.key === "Escape") { if (!inGame()) capture.done(null); return; }
 		if (!capture.pad && CODE_DX[e.code] != null) capture.done(CODE_DX[e.code]);
 		return;
 	}
 	const typing = e.target instanceof HTMLInputElement;
 	if (e.repeat && e.key === "Enter" && !typing) { e.preventDefault(); return; }
-	if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) back(); return; }
-	if (!typing && isHotkey(e) && !MENU_CODES.has(e.code)) { e.preventDefault(); if (!e.repeat) closePage(); return; }
+	// Esc closes the open picker, form or question first; otherwise it closes the menu (Back is the on-screen way back).
+	if (e.key === "Escape") { e.preventDefault(); if (!e.repeat && !inGame()) escapeKey(); return; }
+	// A tab's letter (its underlined first letter) opens it, as K+letter does from the world.
+	if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && store.view === "manager" && !managerBusy() && /^[a-z]$/i.test(e.key)) {
+		const t = tabsNow().find((x) => x.label[0].toLowerCase() === e.key.toLowerCase());
+		if (t && tabsNow().length > 1) { e.preventDefault(); set({ tab: t.id }); return; }
+	}
 	if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); move(1, false, e.key === "ArrowDown" && !typing); return; }
 	if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) { e.preventDefault(); move(-1, false, e.key === "ArrowUp" && !typing); return; }
 	if (!typing && (e.key === "ArrowRight" || e.key === "ArrowLeft") && twistFocused(e.key === "ArrowRight")) { e.preventDefault(); return; }
-	if (!typing && !openConfirm && e.key === "ArrowRight" && e.target.closest?.(".rail-list .item") && !e.target.classList.contains("on")) {
-		e.preventDefault();
-		e.target.click();
-		requestAnimationFrame(() => focusables(document.querySelector(".manager .detail"))[0]?.focus());
-		return;
-	}
-	if (!typing && !openConfirm && e.key === "ArrowRight" && e.target.closest?.(".rail-list") && (!e.target.closest(".sections") || e.target.classList.contains("on"))) {
-		e.preventDefault();
-		const first = focusables(document.querySelector(".manager .detail"))[0];
-		if (first) { first.focus(); return; }
-	}
-	if (!typing && !openConfirm && e.key === "ArrowLeft" && e.target.closest?.(".manager .detail")) {
-		const group = e.target.closest(".seg, .chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
-		if (!group || focusables(group)[0] === e.target) {
-			const back = document.querySelector(".manager .rail-list .item.on");
-			if (back) { e.preventDefault(); back.focus(); return; }
-		}
-	}
+	if (!typing && (e.key === "ArrowRight" || e.key === "ArrowLeft") && crossPanes(e.target, e.key === "ArrowRight")) { e.preventDefault(); return; }
 	if (!typing && e.key === "ArrowRight") { e.preventDefault(); move(1, true); return; }
 	if (!typing && e.key === "ArrowLeft") { e.preventDefault(); move(-1, true); return; }
+	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".picker")) {
+		const hits = [...e.target.closest(".picker").querySelectorAll(".opt:not(:disabled)")].filter((o) => o.offsetParent);
+		if (hits.length === 1) { e.preventDefault(); hits[0].click(); return; }
+	}
+	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".rail-search")) {
+		const hits = [...e.target.closest(".rail").querySelectorAll(".rail-list .item")].filter((o) => o.offsetParent);
+		if (hits.length === 1) { e.preventDefault(); crossPanes(hits[0], true); return; }
+		if (hits.length) { e.preventDefault(); hits[0].focus(); return; }
+	}
 	if (!typing && !e.repeat && /^[0-9]$/.test(e.key)) {
 		const target = scope()?.querySelector(`[data-key="${e.key}"]:not([disabled])`);
 		if (target) { e.preventDefault(); target.focus(); target.click(); }
 	}
 });
+
+// Right from the manager's rail opens the entry (selecting it first) and steps into its detail; Left from the first
+// control of a detail group steps back to the selected entry. Arrow keys and the d-pad share it. True when handled.
+function crossPanes(el, right) {
+	if (openConfirm || !el?.closest) return false;
+	const detailFirst = () => focusables(document.querySelector(".manager .detail"))[0];
+	if (right && el.closest(".rail-list .item") && !el.classList.contains("on")) {
+		el.click();
+		requestAnimationFrame(() => detailFirst()?.focus());
+		return true;
+	}
+	if (right && el.closest(".rail-list") && (!el.closest(".sections") || el.classList.contains("on"))) {
+		const first = detailFirst();
+		if (first) { first.focus(); return true; }
+		return false;
+	}
+	if (!right && el.closest(".manager .detail")) {
+		const group = el.closest(".seg, .chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
+		if (!group || focusables(group)[0] === el) {
+			const back = document.querySelector(".manager .rail-list .item.on");
+			if (back) { back.focus(); return true; }
+		}
+	}
+	return false;
+}
 
 // Gamepad (Prisma UI's controls events): A accepts, B goes back, the d-pad moves, the bumpers switch tabs.
 window.addEventListener("mousemove", () => document.body.classList.remove("pad"));
@@ -2597,6 +3081,7 @@ window.prismaUi?.controls?.addEventListener("gamepadbuttondown", (e) => {
 	else if (b === 12) move(-1, false, true);
 	else if (b === 13) move(1, false, true);
 	else if ((b === 14 || b === 15) && twistFocused(b === 15)) return;
+	else if ((b === 14 || b === 15) && crossPanes(document.activeElement, b === 15)) return;
 	else if (b === 14) move(-1, true);
 	else if (b === 15) move(1, true);
 	else if ((b === 4 || b === 5) && store.view === "manager" && !store.asks.length && !managerBusy()) {

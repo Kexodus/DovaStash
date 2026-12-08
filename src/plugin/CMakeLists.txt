@@ -32,6 +32,7 @@ endif()
 
 find_package(spdlog CONFIG REQUIRED)
 find_package(minhook CONFIG REQUIRED)  # function detours for craft from storage (Hooks/CraftingHooks)
+find_package(ZLIB REQUIRED)  # inflates the player's icon SWFs for the Prisma page (Icons/IconService, core::SwfMovie)
 find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h" REQUIRED)
 
 # ---- Plugin target -----------------------------------------------------------------------------
@@ -83,38 +84,16 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Events/EventSinks.cpp
 	Input/InputHandler.h
 	Input/InputHandler.cpp
-	UI/IStashUI.h
-	UI/WorldMenus.h
-	UI/WorldMenus.cpp
 	UI/MessageBox.h
 	UI/MessageBox.cpp
-	UI/MessageBoxUI.h
-	UI/MessageBoxUI.cpp
-	UI/MenuFramework.h
-	UI/MenuFramework.cpp
-	UI/MenuFrameworkUI.h
-	UI/MenuFrameworkUI.cpp
 	UI/Panel/Snapshot.h
 	UI/Panel/Strings.h
-	UI/Panel/Widgets.h
 	UI/Panel/PanelModel.h
 	UI/Panel/PanelModel.cpp
-	UI/Panel/PanelInternal.h
-	UI/Panel/PanelHome.cpp
-	UI/Panel/PanelSettings.cpp
-	UI/Panel/PanelAbout.cpp
-	UI/Panel/PanelRender.h
-	UI/Panel/PanelRender.cpp
 	UI/Panel/ArmorSetsModel.h
 	UI/Panel/ArmorSetsModel.cpp
-	UI/Panel/ArmorSetPicker.h
-	UI/Panel/ArmorSetPicker.cpp
 	UI/Panel/DisplaysModel.h
 	UI/Panel/DisplaysModel.cpp
-	UI/Panel/DisplaysPage.h
-	UI/Panel/DisplaysPage.cpp
-	UI/Panel/MannequinsPage.h
-	UI/Panel/MannequinsPage.cpp
 	UI/Panel/EditorInfo.h
 	UI/Panel/EditorInfo.cpp
 	UI/Panel/KeyCapture.h
@@ -125,11 +104,6 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/ArmorSetMenu.cpp
 	UI/Labels.h
 	UI/Labels.cpp
-	UI/SaveTemplate.h
-	UI/SaveTemplate.cpp
-	UI/AreaPrompt.h
-	UI/AreaPrompt.cpp
-	UI/Factory.cpp
 	UI/Panel/ModelEvents.h
 	UI/Prisma/PrismaApi.h
 	UI/Prisma/PrismaApi.cpp
@@ -139,12 +113,10 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/Prisma/PrismaJson.cpp
 	UI/Prisma/PrismaActions.h
 	UI/Prisma/PrismaActions.cpp
+	UI/Prisma/PrismaTheme.h
+	UI/Prisma/PrismaTheme.cpp
 	UI/Prisma/PrismaStashUI.h
 	UI/Prisma/PrismaStashUI.cpp
-	UI/UIExtensions.h
-	UI/UIExtensions.cpp
-	UI/ListUI.h
-	UI/ListUI.cpp
 	UI/Overlay.h
 	UI/Overlay.cpp
 	Hooks/ActivatePrompt.h
@@ -184,13 +156,12 @@ target_include_directories(DovaStash
 # Third-party headers: /external:I so /W4 does not apply to them.
 target_include_directories(DovaStash SYSTEM
 	PRIVATE
-		"${PROJECT_SOURCE_DIR}/extern/SKSEMenuFramework"
 		"${PROJECT_SOURCE_DIR}/extern/QuickLootIE"
 		"${PROJECT_SOURCE_DIR}/extern/PrismaUI"
 		"${SIMPLEINI_INCLUDE_DIRS}"
 )
 # dova::core: engine-independent logic (categories, layouts, templates, keep rules, sort planner).
-target_link_libraries(DovaStash PRIVATE spdlog::spdlog minhook::minhook dova::core Version)  # Version: file version resources (Diagnostics)
+target_link_libraries(DovaStash PRIVATE spdlog::spdlog minhook::minhook ZLIB::ZLIB dova::core Version windowscodecs ole32)  # Version: file version resources (Diagnostics); windowscodecs/ole32: WIC JPEG decode for UI skin SWFs
 
 target_precompile_headers(DovaStash PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/PCH.h")
 

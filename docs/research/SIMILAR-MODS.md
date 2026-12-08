@@ -76,7 +76,7 @@ author wrote it because they missed Clockwork's sorter in other homes.
 | Displays, mannequin sets, bookshelves, plaques | **We have it**, they don't |
 | Materials at the workbench | **We have it**, they don't |
 | Multi-cell homes | **We have it** (they use one cell per tab) |
-| In-world UI | They: SkyPrompt prompts. We: UIExtensions lists, message boxes, QuickLoot IE |
+| In-world UI | They: SkyPrompt prompts. We: Prisma UI cards and manager (since 2026-12-08), QuickLoot IE |
 
 Compatibility: both are hotkey-at-the-master SKSE plugins. Setting up the same home in both means two
 systems moving the same items. HAS's SkyPrompt "takes precedence" over other bindings of the same key
@@ -359,7 +359,7 @@ Ranked by how many players use the mods that have them (Nexus counts; Reddit evi
 - **No ESP, SE + AE + VR in one DLL.** Most competitors need an ESP; VR is rarely stated.
 - **Leaves self-sorting homes alone** (Clockwork, LOTD), which [Handy Crafting](https://www.nexusmods.com/skyrimspecialedition/mods/59258)
   had to add in v4.
-- **The player's own UI** (UIExtensions, QuickLoot IE, Menu Framework) and backups outside Data.
+- **The player's own UI** (QuickLoot IE, the skin's icons, colours and font in the Prisma UI menus) and backups outside Data.
 
 ## Compatibility actions (prioritised)
 

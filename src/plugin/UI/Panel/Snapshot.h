@@ -2,10 +2,10 @@
 
 #include "Settings.h"
 
-// Plain-data snapshots rendered by the Menu Framework panel (DESIGN §10.1).
+// Plain-data snapshots the Prisma UI page renders (UI/Prisma/PrismaJson.cpp, DESIGN §10.1).
 //
 // Threading contract: snapshots are built on the MAIN thread (PanelModel, from HomeRegistry/Store and
-// game forms), published as shared_ptr<const ...> under a mutex, and only READ on the render thread.
+// game forms), published as shared_ptr<const ...> under a mutex, and only READ elsewhere.
 // Nothing in here points into game memory or into HomeRegistry/Store: every field is a copy.
 
 namespace dova::ui::panel
@@ -206,6 +206,8 @@ namespace dova::ui::panel
 		// Names of the items the keep rules (this home's and the defaults) name by form ref, resolved on each rebuild:
 		// "Skyrim.esm|0x00012EB7" -> "Iron Sword"; "" when the form is not loaded.
 		std::map<std::string, std::string> keepNames;
+		// Their categories ("Skyrim.esm|0x0000000F" -> "misc.gold"), so a rule shows the player's icon for it.
+		std::map<std::string, std::string> keepCategories;
 
 		// Retrieve counts (managed, available containers). Only refreshed on open / after actions.
 		bool                                countsValid{ false };
@@ -262,29 +264,14 @@ namespace dova::ui::panel
 
 		std::string version;
 		std::string runtime;
-		float       frameworkVersion{ 0.0f };
 
 		// What is installed (decides which settings can do anything).
 		bool        isVR{ false };
 		bool        quickLootReady{ false };
-		bool        uiExtensions{ false };
 
 		// Materials at the workbench as resolved now (sort::crafting::Mode): what Auto means here, and why.
 		std::string craftingMode;  // core::crafting::SupplyModeName
 		std::string craftingWhy;   // "" when nothing needs saying
 		bool        craftingFromStorage{ false };  // the hooks are available on this runtime
-	};
-
-	struct ExportState
-	{
-		std::uint64_t            serial{ 0 };
-		std::uint32_t            cell{ 0 };  // the home it was saved from: another home's result is not shown
-		bool                     pending{ false };
-		bool                     ok{ false };
-		bool                     exists{ false };  // waiting for an overwrite confirmation
-		std::string              name;             // the name it was saved (or asked about) under
-		std::string              path;
-		std::string              message;
-		std::vector<std::string> warnings;
 	};
 }

@@ -185,8 +185,13 @@
           "do": "hotkey"
         },
         {
-          "check": "notify",
-          "contains": "Dova Stash: this home's setup file is broken (see DovaStash.log)"
+          "check": "prismaCard",
+          "kind": "setup",
+          "ref": null,
+          "within": 5
+        },
+        {
+          "do": "prismaClose"
         },
         {
           "do": "op",

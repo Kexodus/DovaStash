@@ -32,12 +32,12 @@ without reading anything.
 ## Positioning
 
 Any home, not a fixed list: templates describe a home's containers by form reference, so a mod home works like
-a vanilla one. The in-game UI borrows the player's own UI mods instead of shipping a skin. The editor reads the
+a vanilla one. The in-game menus are one Prisma UI page that takes the player's UI skin colours and font; QuickLoot IE and the world icons borrow the player's own icon art. The editor reads the
 MO2 instance and the plugins itself and shows the real meshes of the home.
 
 ## Operating Context
 
-- In game: SkyUI-style menus, QuickLoot IE prompts, UIExtensions lists, the SKSE Menu Framework settings page.
+- In game: the Prisma UI cards and manager (every menu and setting), QuickLoot IE prompts, SkyUI's container menu.
   The player is in a game session, mouse or controller, dark surroundings, reading at TV or monitor distance.
 - On the desktop: the editor at 1280x720 and up, DPI 100 to 200 %, usually beside MO2. Operate mode: the
   author is in a task (find a home, see it, give its chests jobs, check, save).

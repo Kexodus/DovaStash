@@ -1,7 +1,8 @@
 # The player's UI stack for the "Dova Stash AutoTest - ui" profile:
 #   pwsh -File tests\ingame\install.ps1 -Profile -ProfileName "Dova Stash AutoTest - ui" -TopMods tests\ingame\profile\top-mods-ui.txt
 # Enabled ABOVE the base mods (just below the two Dova Stash mods), in this order, highest priority first, so the skins
-# win their file conflicts with SkyUI, UIExtensions and QuickLoot IE. Same format as extra-mods.txt.
+# win their file conflicts with SkyUI and QuickLoot IE (NORDIC UI - UIExtensions stays for its listmenu skin, which the
+# Prisma page samples for its colours when bMatchGameUI is on). Same format as extra-mods.txt.
 # Picked from what the Default profile enables, in its relative order, for the files they provide: the UIExtensions
 # and QuickLoot IE skins, interface/skyui (menus, icons, config.txt), the I4 / I5 / DIII DLLs and rule files, OCF and
 # its KID patches, and the ultrawide fixes that touch those same files. Plugins: ESL-flagged, masters base game, DLC,

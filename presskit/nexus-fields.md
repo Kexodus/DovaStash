@@ -20,7 +20,7 @@ that wherever a version is asked for.
 | Detailed description | contents of `nexus-description.bbcode.txt` |
 | Primary image | `dovastash-thumbnail-1280x720.png` |
 | Is this a translation? | No |
-| Uses assets from other mods? | No. The API headers built in (SKSE Menu Framework's, LGPL-2.1; QuickLoot IE's, MIT) are code, not assets, and are credited. |
+| Uses assets from other mods? | No. The API headers built in (Prisma UI's; QuickLoot IE's, MIT) are code, not assets, and are credited. |
 
 **Optional longer name for search:** `Dova Stash - Auto-Sorting Storage for Any Home`. Name check (DESIGN §15 #8),
 2026-10-30: no mod named "Dova Stash", "DovaStash", "Dova's Stash" or "Dovah Stash" on Nexus for Skyrim, Skyrim SE
@@ -67,11 +67,8 @@ Leave out: Lore-friendly (the mod adds no content), Immersion, Adult.
 |---|---|
 | Address Library for SKSE Plugins (32444) | SE and AE. Required. |
 | VR Address Library for SKSEVR (58101) | VR only. Required on VR instead of Address Library. |
-| SKSE Menu Framework (120352) | Optional. SE and AE only. Adds the settings page and the full panel. Without it, settings are in DovaStash.ini. |
-| UIExtensions (17561) | Optional. The in-world list menus. Without it, the game's message boxes. |
+| Prisma UI (148718) | Required. Every Dova Stash menu and setting. Without it, Dova Stash says so; quick keys and sorting still work. |
 | QuickLoot IE (120075) | Optional. Category icons and where each item goes, in QuickLoot. |
-
-SKSE Menu Framework lists its own requirements (SSE Engine Fixes, 17230); Nexus shows them on its page.
 
 **Off-site requirements**
 
@@ -110,7 +107,7 @@ You may re-upload, modify, translate, port and include it in other works, provid
 - you provide the complete corresponding source code (or a link to it) with any binary you distribute,
 - you keep the copyright and license notices and credit the original author.
 Source code: https://github.com/Kexodus/DovaStash
-The vendored SKSE Menu Framework API header (QTR-Modding) is LGPL-2.1; the QuickLoot IE API header is MIT.
+The vendored Prisma UI API header comes from PrismaUI-SKSE/framework; the QuickLoot IE API header is MIT.
 Templates and category files you make yourself are your own work and you may license them however you like.
 ```
 
@@ -123,8 +120,7 @@ Templates and category files you make yourself are your own work and you may lic
 SKSE team - Skyrim Script Extender
 CommonLibSSE-NG: Ryan McKenzie (CommonLibSSE), CharmedBaryon (NG), alandtse and contributors (CommonLibVR ng branch)
 meh321 - Address Library for SKSE Plugins; the VR Address Library maintainers
-Thiago099 / QTR-Modding - SKSE Menu Framework and its API
-Expired - UIExtensions
+PrismaUI-SKSE - Prisma UI and its API, which draw the menus
 Miss Corruption, AtomCrafty, Faen - QuickLoot IE and its API
 Eddoursul - Stash Organizer (Fallout: New Vegas), the inspiration for this mod
 spdlog, nlohmann/json, SimpleIni, MinHook, Catch2
@@ -147,11 +143,12 @@ One file per release: the installable zip, with short notes. No optional, debug-
 | Requirements popup | On (it shows the requirements tab at download) |
 | Mod manager download | On |
 
-**Archive layout.** `SKSE/` and `Interface/` at the top, with no wrapping folder, so it maps onto `Data/`
+**Archive layout.** `SKSE/`, `Interface/` and `PrismaUI/` at the top, with no wrapping folder, so it maps onto `Data/`
 (`src/plugin/cmake/Package.cmake`):
 
 ```
-Interface/DovaStash/logo.dds
+Interface/DovaStash/logo-icon.dds                (the master's icon over containers and in QuickLoot)
+PrismaUI/views/DovaStash/*                       (the menus: index.html, app.js, style.css, img/, fonts)
 SKSE/Plugins/DovaStash.dll, DovaStash.pdb
 SKSE/Plugins/DovaStash.ini.default             (the plugin creates DovaStash.ini from it on the first start)
 SKSE/Plugins/DovaStash/Categories/00_Default.json

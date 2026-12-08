@@ -241,12 +241,3 @@ threads: the T3 Code section of `AGENTS.md`.
 3. **CommonLib only defines `add_commonlibsse_plugin()` in prebuilt mode.** For source builds,
    `src/plugin/CMakeLists.txt` includes `extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake` itself.
 4. **Git Bash mangles MSBuild switches.** `cmake --build ... -- /m` becomes `M:/`. Use `--parallel`.
-5. **SKSE Menu Framework header** (`extern/SKSEMenuFramework/SKSEMenuFramework.h`, vendored from
-   QTR-Modding/SKSE-Menu-Framework-3-API @ `1dcb701`, LGPL-2.1):
-   - It includes `<windows.h>` and uses `std::filesystem` without including `<filesystem>`. Include it
-     **only** from `src/plugin/UI/MenuFramework.cpp` and `src/plugin/UI/Panel/PanelRender.cpp` (as the
-     last include), never from a header or the PCH.
-   - It is on a `SYSTEM` include path because it emits C4099/C5054 under `/W4`.
-   - Call into it only from `kPostLoad` or later. Its function-pointer lookups are cached in function
-     statics, so calling during `SKSEPluginLoad`, before the framework DLL is loaded, would cache null
-     pointers for good.

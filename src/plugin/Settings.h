@@ -15,6 +15,8 @@ namespace dova
 
 		// Sentinel for "no gamepad hotkey".
 		static constexpr std::int32_t kNoKey = -1;
+		// [Input] iQuickModifier: the quick-key modifier is whatever the hotkey is (DESIGN §11.1).
+		static constexpr std::int32_t kHotkeyModifier = -2;
 
 		struct General
 		{
@@ -40,8 +42,65 @@ namespace dova
 			// input sink in M1.
 			std::int32_t gamepadHotkey{ kNoKey };
 
+			// Quick keys (DESIGN §11.1): held with this key, a quick key runs its verb in a set-up home without a
+			// menu. Scan code of a keyboard key; for Shift, Ctrl and Alt either side counts. kNoKey: no quick keys.
+			// kHotkeyModifier (the default): the hotkey, following it when it is rebound; in a set-up home the hotkey
+			// then opens its menu on release, unless a quick key came first. Read it through QuickModifierKey.
+			std::int32_t quickModifier{ kHotkeyModifier };
+			// Each verb's key (keyboard scan code or mouse 256-265), or kNoKey. While the modifier is held the key
+			// does only that: in a set-up home the game never sees it (Shift+1 does not also use favorite 1).
+			// The defaults match the home card's numbers (the card shows each verb's own key): 1 Deposit, 2 Sort all,
+			// 3 Open master, 4 Restock, 5 Sell.
+			std::int32_t quickDeposit{ 0x02 };     // 1
+			std::int32_t quickSortAll{ 0x03 };     // 2
+			std::int32_t quickOpenMaster{ 0x04 };  // 3
+			std::int32_t quickRestock{ 0x05 };     // 4
+			std::int32_t quickSell{ 0x06 };        // 5
+
 			bool operator==(const Input&) const = default;
 		};
+
+		// What a quick key runs (Controller::OnQuickKey).
+		enum class QuickVerb : std::uint8_t
+		{
+			Deposit,
+			SortAll,
+			OpenMaster,
+			Sell,
+			Restock
+		};
+		// The verb bound to `a_code` (nullopt: none).
+		// The modifier's scan code: kHotkeyModifier resolves to the hotkey (kNoKey while that is a mouse button).
+		[[nodiscard]] static std::int32_t QuickModifierKey(const Input& a_input) noexcept
+		{
+			if (a_input.quickModifier != kHotkeyModifier) {
+				return a_input.quickModifier;
+			}
+			return a_input.hotkey > 0 && a_input.hotkey <= 255 ? a_input.hotkey : kNoKey;
+		}
+
+		[[nodiscard]] static std::optional<QuickVerb> QuickVerbOf(const Input& a_input, std::int32_t a_code) noexcept
+		{
+			if (a_code == kNoKey) {
+				return std::nullopt;
+			}
+			if (a_code == a_input.quickDeposit) {
+				return QuickVerb::Deposit;
+			}
+			if (a_code == a_input.quickSortAll) {
+				return QuickVerb::SortAll;
+			}
+			if (a_code == a_input.quickOpenMaster) {
+				return QuickVerb::OpenMaster;
+			}
+			if (a_code == a_input.quickRestock) {
+				return QuickVerb::Restock;
+			}
+			if (a_code == a_input.quickSell) {
+				return QuickVerb::Sell;
+			}
+			return std::nullopt;
+		}
 
 		struct Templates
 		{
@@ -65,12 +124,12 @@ namespace dova
 			std::int32_t suggestCategoryAfter{ 3 };
 			// DESIGN §8.6: for this many seconds after a learn, the hotkey takes it back. 0 = no undo.
 			std::int32_t learnUndoSeconds{ 5 };
-			// DESIGN §8.4: which displays Deposit, Sort all and Fill now fill (core::DisplayFill): 0 = off,
-			// 1 = uniques only (item plaques and display cases, made for their own items), 2 = all (racks, mannequins,
-			// bookshelves too). A home's own "fillDisplays" overrides it (core::Layout::FillDisplays).
-			std::int32_t fillDisplays{ 2 };
+			// DESIGN §8.4: which kinds of display Deposit, Sort all and Fill now fill (core::DisplayFill), one bit per
+			// kind: 1 racks, 2 mannequins, 4 item plaques, 8 display cases, 16 bookshelves (31 = all, 0 = none).
+			// A home's own "fillDisplays" overrides it (core::Layout::FillDisplays).
+			std::int32_t fillDisplays{ 31 };
 
-			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return static_cast<core::DisplayFill>(std::clamp(fillDisplays, 0, 2)); }
+			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return core::DisplayFillBits(fillDisplays); }
 			// DESIGN §8.7: Deposit then tops you up to every keep quota marked "Restock" from the home's containers
 			// (nothing happens without such a quota).
 			bool restockAfterDeposit{ true };
@@ -94,20 +153,19 @@ namespace dova
 			// Timed selling: what has been in the sell chest for this many game hours is sold by itself (you get
 			// the gold and one HUD line). 0 = off (the default): only "Sell now" sells, after you confirm. 0-168.
 			std::int32_t autoSellHours{ 0 };
+			// Sell asks first ("Sell 14 items for 862 gold?" with Sell, Look inside and Cancel). Off: Sell sells at
+			// once; the last sale can still be bought back.
+			bool confirm{ true };
 
 			bool operator==(const Selling&) const = default;
 		};
 
 		struct UIOptions
 		{
-			// DESIGN §10.1/§10.3: what the hotkey opens in the world.
-			// 0 = auto: UIExtensions list menus when UIExtensions is installed (not VR), else native
-			//     message boxes. The SKSE Menu Framework panel stays available from that framework's menu.
-			// 1 = always message boxes, 2 = the SKSE Menu Framework panel (when loaded),
-			// 3 = UIExtensions (falls back to message boxes when it is not installed).
-			std::int32_t mode{ 0 };
-			// UIExtensions lists and text entry open centred on screen (whatever the skin's own position).
-			bool centerMenus{ true };
+			// Prisma UI menus' size in percent of the default (which follows the screen height), 70-150.
+			std::int32_t scale{ 100 };
+			// Prisma UI: auto-adapt colours and UI font to the player's installed Skyrim UI reskin and font mod.
+			bool matchGameUI{ true };
 
 			bool operator==(const UIOptions&) const = default;
 		};

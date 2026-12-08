@@ -11,7 +11,7 @@
 #                                       longer has are removed (a renamed template would stay live otherwise),
 #                                       except what the plugin or the player writes (Layouts/, Backups/,
 #                                       Templates/User/, AutoTest/: under MO2 those live in overwrite anyway)
-#   Interface/...                       dist/Data/Interface (if present: the list menu logo); Interface/DovaStash
+#   Interface/...                       dist/Data/Interface (if present: the icon rows' logo-icon.dds); Interface/DovaStash
 #                                       is an exact mirror
 #   PrismaUI/views/DovaStash/...        dist/Data/PrismaUI (the Prisma UI page, docs/PRISMA-UI.md), an exact mirror
 #
@@ -165,7 +165,7 @@ else()
 	message(STATUS "No dist data folder (${DIST_DIR}), skipping")
 endif()
 
-# The hotkey list menu's logo (Interface/DovaStash/logo.dds): Scaleform loads it relative to Interface/.
+# The master's icon (Interface/DovaStash/logo-icon.dds): Scaleform loads it relative to Interface/.
 if(DEFINED INTERFACE_DIR AND IS_DIRECTORY "${INTERFACE_DIR}")
 	if(IS_DIRECTORY "${INTERFACE_DIR}/DovaStash")
 		_dova_prune("${INTERFACE_DIR}/DovaStash" "${DEPLOY_DIR}/Interface/DovaStash" "Interface/DovaStash")

@@ -6,17 +6,16 @@
 #include "Events/EventSinks.h"
 #include "Game/Displays.h"
 #include "Game/Eligibility.h"
+#include "Game/ItemAdapter.h"
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
 #include "Home/Store.h"
 #include "Home/TemplateDisplays.h"
 #include "Settings.h"
-#include "UI/UIExtensions.h"
 #include "Integrations/QuickLoot.h"
 #include "Sort/SellChest.h"
 #include "Sort/CraftingStorage.h"
 #include "Sort/SortEngine.h"
-#include "UI/MenuFramework.h"
 #include "UI/Panel/KeyCapture.h"
 #include "UI/Panel/Strings.h"
 
@@ -26,14 +25,6 @@ namespace dova::ui::panel
 {
 	namespace
 	{
-		constexpr std::int64_t kVisibleMs = 1500;     // panel counts as visible this long after its last frame
-		constexpr std::int64_t kAutoRefreshMs = 2000;  // light rebuild period while visible
-
-		std::int64_t NowMs()
-		{
-			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-		}
-
 		std::string Capitalize(std::string a_text)
 		{
 			if (!a_text.empty() && a_text[0] >= 'a' && a_text[0] <= 'z') {
@@ -125,29 +116,6 @@ namespace dova::ui::panel
 		return _global;
 	}
 
-	std::string PanelModel::Status(Page a_page) const
-	{
-		std::scoped_lock lock(_lock);
-		// Nothing from another home carries over (the page shows the player's current one), nor from another page
-		// (a Deposit's line is not about Settings).
-		const std::uint32_t cell = _home ? _home->cellId : 0;
-		return cell == _statusCell && a_page == _statusPage ? _status : std::string{};
-	}
-
-	ExportState PanelModel::Export() const
-	{
-		std::scoped_lock lock(_lock);
-		return _export;
-	}
-
-	void PanelModel::BeginExport(std::uint32_t a_cell)
-	{
-		std::scoped_lock lock(_lock);
-		_export = ExportState{};
-		_export.cell = a_cell;
-		_export.pending = true;
-	}
-
 	void PanelModel::RequestRefresh(Refresh a_refresh)
 	{
 		if (a_refresh == Refresh::Full) {
@@ -167,65 +135,6 @@ namespace dova::ui::panel
 		});
 	}
 
-	void PanelModel::Post(std::function<void()> a_action, Refresh a_refresh)
-	{
-		auto* tasks = SKSE::GetTaskInterface();
-		if (!tasks) {
-			return;
-		}
-		tasks->AddTask([this, action = std::move(a_action), a_refresh]() {
-			if (action) {
-				action();
-			}
-			Rebuild(a_refresh);
-		});
-	}
-
-	void PanelModel::MarkRendered(Page a_page)
-	{
-		_renderPage = a_page;
-		const auto now = NowMs();
-		_lastRenderMs = now;
-		if (now - _lastAutoRefreshMs.load() >= kAutoRefreshMs) {
-			_lastAutoRefreshMs = now;
-			RequestRefresh(Refresh::Light);
-		}
-	}
-
-	bool PanelModel::RecentlyRendered() const
-	{
-		return NowMs() - _lastRenderMs.load() < kVisibleMs;
-	}
-
-	void PanelModel::SetStatus(std::string a_message, bool a_error, std::uint32_t a_cellId)
-	{
-		std::scoped_lock lock(_lock);
-		_status = std::move(a_message);
-		_statusError = a_error;
-		_statusCell = a_cellId;
-		_statusPage = _renderPage.load();
-	}
-
-	void PanelModel::ClearStatus()
-	{
-		std::scoped_lock lock(_lock);
-		_status.clear();
-		_statusError = false;
-	}
-
-	bool PanelModel::StatusIsError() const
-	{
-		std::scoped_lock lock(_lock);
-		return _statusError;
-	}
-
-	void PanelModel::SetExport(ExportState a_state)
-	{
-		std::scoped_lock lock(_lock);
-		a_state.serial = _export.serial + 1;
-		_export = std::move(a_state);
-	}
-
 	// --- main thread -----------------------------------------------------------------------------------
 
 	void PanelModel::Focus(std::uint32_t a_cellId, std::optional<core::FormRef> a_container, Tab a_tab)
@@ -234,7 +143,6 @@ namespace dova::ui::panel
 		_focus = std::move(a_container);
 		_focusTab = a_tab;
 		++_focusSerial;
-		ClearStatus();  // the window opens: what happened before it is on the HUD already
 		Rebuild(Refresh::Full);
 	}
 
@@ -300,6 +208,13 @@ namespace dova::ui::panel
 					const auto* form = game::LookupForm(selector.form);
 					const char* name = form ? form->GetName() : nullptr;
 					snap->keepNames.try_emplace(selector.form.ToString(), name && *name ? name : (form ? selector.form.ToString() : ""s));
+					auto*          object = form ? const_cast<RE::TESBoundObject*>(form->As<RE::TESBoundObject>()) : nullptr;
+					core::ItemInfo info;
+					if (object && game::FillBaseInfo(info, object)) {
+						if (auto category = home::Store::Get().Categories().Classify(info)) {
+							snap->keepCategories.try_emplace(selector.form.ToString(), std::move(*category));
+						}
+					}
 				}
 			}
 		};
@@ -664,7 +579,6 @@ namespace dova::ui::panel
 		global->settings = settings.Get();
 		global->isVR = REL::Module::IsVR();
 		global->quickLootReady = integrations::quickloot::IsReady();
-		global->uiExtensions = ui::uiext::IsInstalled();
 		{
 			const auto crafting = sort::crafting::Mode();
 			global->craftingMode = std::string(core::crafting::SupplyModeName(crafting.resolution.mode));
@@ -712,7 +626,6 @@ namespace dova::ui::panel
 
 		global->version = std::string(version::kString);
 		global->runtime = std::format("{} {}", RuntimeName(), REL::Module::get().version().string());
-		global->frameworkVersion = menu_framework::GetVersion();
 
 		{
 			std::scoped_lock lock(_lock);

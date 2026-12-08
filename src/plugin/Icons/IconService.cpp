@@ -5,7 +5,14 @@
 #include "Home/Store.h"
 #include "Sort/SortEngine.h"
 
+#include <dova/core/SwfSvg.h>
+
+#include <zlib.h>
+
+#include <atomic>
 #include <fstream>
+#include <limits>
+#include <mutex>
 #include <sstream>
 
 namespace dova::icons
@@ -16,15 +23,26 @@ namespace dova::icons
 
 		struct State
 		{
-			std::string     itemSource{ core::kSkyUIItemIcons };
-			std::string     categorySource{ core::kSkyUICategoryIcons };
+			std::string itemSource{ core::kSkyUIItemIcons };
+			std::string categorySource{ core::kSkyUICategoryIcons };
+			bool        noColor{ false };
+
+			bool operator==(const State&) const = default;
 		};
 
-		State& Get()
+		// Read on any thread, replaced on the main thread (Refresh): one immutable snapshot at a time.
+		std::atomic<std::shared_ptr<const State>>& Current()
 		{
-			static State state;
-			return state;
+			static std::atomic<std::shared_ptr<const State>> current{ std::make_shared<const State>() };
+			return current;
 		}
+
+		std::shared_ptr<const State> Get()
+		{
+			return Current().load();
+		}
+
+		State g_fromConfig;  // config.txt, read once at Load(); main thread only
 
 		// A loose file wins over archives, even when empty (that is how patches blank out a rule file).
 		std::optional<std::string> ReadResource(const std::string& a_relative)
@@ -132,13 +150,165 @@ namespace dova::icons
 		// Data-file icons name SkyUI's stock SWFs; use the ones the player's SkyUI is configured with.
 		core::IconRef WithPlayerSources(core::IconRef a_icon)
 		{
-			const auto& state = Get();
+			const auto state = Get();
 			if (core::IEquals(a_icon.source, core::kSkyUIItemIcons)) {
-				a_icon.source = state.itemSource;
+				a_icon.source = state->itemSource;
 			} else if (core::IEquals(a_icon.source, core::kSkyUICategoryIcons)) {
-				a_icon.source = state.categorySource;
+				a_icon.source = state->categorySource;
 			}
 			return a_icon;
+		}
+
+		// ---- SVG for the Prisma page -------------------------------------------------------------------------
+
+		constexpr std::size_t kMaxSwfBody = 64u << 20;  // inflated; icon SWFs are well under 1 MB
+
+		// zlib body of a CWS file. A stream cut short keeps what it inflated (the parser bounds-checks the rest).
+		std::optional<std::vector<std::uint8_t>> Inflate(std::span<const std::uint8_t> a_in, std::size_t a_expected)
+		{
+			z_stream zs{};
+			if (inflateInit(&zs) != Z_OK) {
+				return std::nullopt;
+			}
+			std::vector<std::uint8_t> out(std::clamp<std::size_t>(a_expected, 4096, kMaxSwfBody));
+			zs.next_in = const_cast<Bytef*>(a_in.data());
+			zs.avail_in = static_cast<uInt>(std::min<std::size_t>(a_in.size(), std::numeric_limits<uInt>::max()));
+			int result = Z_OK;
+			for (;;) {
+				if (zs.total_out == out.size()) {
+					if (out.size() >= kMaxSwfBody) {
+						result = Z_MEM_ERROR;
+						break;
+					}
+					out.resize(std::min(out.size() * 2, kMaxSwfBody));
+				}
+				zs.next_out = out.data() + zs.total_out;
+				zs.avail_out = static_cast<uInt>(out.size() - zs.total_out);
+				result = inflate(&zs, Z_NO_FLUSH);
+				if (result == Z_STREAM_END) {
+					break;
+				}
+				if (result != Z_OK || (zs.avail_in == 0 && zs.avail_out > 0)) {
+					break;  // an error, or the input ran out
+				}
+			}
+			const auto produced = static_cast<std::size_t>(zs.total_out);
+			inflateEnd(&zs);
+			if (result != Z_STREAM_END && result != Z_OK && result != Z_BUF_ERROR) {
+				return std::nullopt;
+			}
+			out.resize(produced);
+			return out;
+		}
+
+		struct SvgCache
+		{
+			std::mutex                                                          lock;
+			std::unordered_map<std::string, std::shared_ptr<const core::SwfMovie>> movies;  // lower-case source -> movie (null: unusable)
+			std::unordered_map<std::string, std::optional<std::string>>           svgs;    // source|label|colour
+		};
+
+		SvgCache& Svgs()
+		{
+			static SvgCache cache;
+			return cache;
+		}
+
+		std::shared_ptr<const core::SwfMovie> LoadMovie(const std::string& a_source)
+		{
+			const auto path = "Interface/" + a_source;
+			const auto file = ReadResource(path);
+			if (!file) {
+				logger::debug("Icons: {} not found; its icons show as dots on the page", path);
+				return nullptr;
+			}
+			const std::span bytes(reinterpret_cast<const std::uint8_t*>(file->data()), file->size());
+			const auto      header = core::ReadSwfHeader(bytes);
+			if (!header) {
+				logger::debug("Icons: {} is not a SWF", path);
+				return nullptr;
+			}
+			std::vector<std::uint8_t> body;
+			const auto                rest = bytes.subspan(core::kSwfHeaderSize);
+			switch (header->compression) {
+			case core::SwfHeader::Compression::None:
+				body.assign(rest.begin(), rest.end());
+				break;
+			case core::SwfHeader::Compression::Zlib:
+				if (auto inflated = Inflate(rest, header->fileLength > core::kSwfHeaderSize ? header->fileLength - core::kSwfHeaderSize : 0)) {
+					body = std::move(*inflated);
+				} else {
+					logger::debug("Icons: {} does not inflate", path);
+					return nullptr;
+				}
+				break;
+			case core::SwfHeader::Compression::Lzma:
+				logger::debug("Icons: {} is LZMA-compressed, which the page cannot read", path);
+				return nullptr;
+			}
+			std::string error;
+			auto        movie = core::SwfMovie::Parse(body, &error);
+			if (!movie) {
+				logger::debug("Icons: {} does not parse: {}", path, error);
+				return nullptr;
+			}
+			logger::debug("Icons: {} read for the page ({} labels)", path, movie->Labels().size());
+			return std::make_shared<const core::SwfMovie>(std::move(*movie));
+		}
+
+		// The settings changed in SkyUI's own MCM (or by another mod through SkyUI's API) live in the save, not in
+		// config.txt: SKI_SettingsManager on SkyUI's configuration quest keeps them as two parallel string arrays,
+		// keys like "Appearance$icons$category$source". Main thread (the VM).
+		std::vector<std::pair<std::string, std::string>> ReadSkyUIOverrides()
+		{
+			std::vector<std::pair<std::string, std::string>> out;
+			auto* const data = RE::TESDataHandler::GetSingleton();
+			auto* const vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			if (!data || !vm) {
+				return out;
+			}
+			RE::TESQuest* quest = nullptr;
+			for (const auto plugin : { "SkyUI_SE.esp"sv, "SkyUI_VR.esp"sv, "SkyUI.esp"sv }) {
+				if ((quest = data->LookupForm<RE::TESQuest>(0x80A, plugin))) {
+					break;
+				}
+			}
+			auto* const policy = quest ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy) {
+				return out;
+			}
+			const auto handle = policy->GetHandleForObject(RE::TESQuest::FORMTYPE, quest);
+			if (handle == policy->EmptyHandle()) {
+				return out;
+			}
+			RE::BSTSmartPointer<RE::BSScript::Object> object;
+			if (!vm->FindBoundObject(handle, "SKI_SettingsManager", object) || !object) {
+				return out;
+			}
+			const auto* keys = object->GetVariable("_overrideKeys");
+			const auto* values = object->GetVariable("_overrideValues");
+			if (!keys || !values || !keys->IsArray() || !values->IsArray()) {
+				return out;
+			}
+			const auto keyArray = keys->GetArray();
+			const auto valueArray = values->GetArray();
+			if (!keyArray || !valueArray) {
+				return out;
+			}
+			const auto count = std::min(keyArray->size(), valueArray->size());
+			for (std::uint32_t i = 0; i < count; ++i) {
+				const auto& key = (*keyArray)[i];
+				const auto& value = (*valueArray)[i];
+				if (!key.IsString() || !value.IsString()) {
+					continue;
+				}
+				const auto keyText = key.GetString();
+				if (keyText.empty()) {
+					continue;
+				}
+				out.emplace_back(std::string(keyText), std::string(value.GetString()));
+			}
+			return out;
 		}
 
 		// Binding pattern -> category id whose icon stands for it ("a.b.*" -> "a.b", "*" -> "").
@@ -156,18 +326,44 @@ namespace dova::icons
 
 	void Load()
 	{
-		auto& state = Get();
-		state = State{};
-
+		g_fromConfig = State{};
 		const auto appearance = ReadSkyUIAppearance();
 		if (appearance.itemSource && !appearance.itemSource->empty()) {
-			state.itemSource = Normalize(*appearance.itemSource);
+			g_fromConfig.itemSource = Normalize(*appearance.itemSource);
 		}
 		if (appearance.categorySource && !appearance.categorySource->empty()) {
-			state.categorySource = Normalize(*appearance.categorySource);
+			g_fromConfig.categorySource = Normalize(*appearance.categorySource);
 		}
-		logger::info("Icons: SkyUI item icons '{}', category icons '{}', item icon colours {}", state.itemSource,
-			state.categorySource, appearance.noColor.value_or(false) ? "off" : "on");
+		g_fromConfig.noColor = appearance.noColor.value_or(false);
+		Current().store(std::make_shared<const State>(g_fromConfig));
+		logger::info("Icons: SkyUI config.txt: item icons '{}', category icons '{}', item icon colours {}", g_fromConfig.itemSource,
+			g_fromConfig.categorySource, g_fromConfig.noColor ? "off" : "on");
+	}
+
+	bool Refresh(std::string_view a_why)
+	{
+		auto       state = g_fromConfig;
+		const auto overrides = ReadSkyUIOverrides();
+		for (const auto& [key, value] : overrides) {
+			if (value.empty()) {
+				continue;
+			}
+			if (core::IEquals(key, "Appearance$icons$item$source")) {
+				state.itemSource = Normalize(value);
+			} else if (core::IEquals(key, "Appearance$icons$category$source")) {
+				state.categorySource = Normalize(value);
+			} else if (core::IEquals(key, "Appearance$icons$item$noColor")) {
+				state.noColor = core::IEquals(value, "true") || value == "1";
+			}
+		}
+		const auto before = Get();
+		if (*before == state) {
+			return false;
+		}
+		Current().store(std::make_shared<const State>(state));
+		logger::info("Icons: SkyUI's in-game settings ({}): item icons '{}', category icons '{}', item icon colours {}", a_why,
+			state.itemSource, state.categorySource, state.noColor ? "off" : "on");
+		return true;
 	}
 
 	core::IconRef ForCategory(std::string_view a_categoryId)
@@ -195,6 +391,45 @@ namespace dova::icons
 		return ForCategory(a_pattern);
 	}
 
+	std::optional<std::string> Svg(const core::IconRef& a_icon)
+	{
+		if (a_icon.Empty() || a_icon.source.empty()) {
+			return std::nullopt;
+		}
+		auto&            cache = Svgs();
+		std::scoped_lock guard(cache.lock);
+		const auto       source = core::ToLower(Normalize(a_icon.source));
+		const auto       key = std::format("{}|{}|{}", source, a_icon.label, a_icon.color ? core::FormatIconColor(*a_icon.color) : ""s);
+		if (const auto it = cache.svgs.find(key); it != cache.svgs.end()) {
+			return it->second;
+		}
+		auto movie = cache.movies.find(source);
+		if (movie == cache.movies.end()) {
+			movie = cache.movies.emplace(source, LoadMovie(Normalize(a_icon.source))).first;
+		}
+		std::optional<std::string> svg;
+		if (movie->second) {
+			std::string why;
+			svg = movie->second->FrameSvg(a_icon.label, a_icon.color, &why);
+			if (!svg) {
+				logger::debug("Icons: '{}' in {} shows as a dot on the page: {}", a_icon.label, a_icon.source, why);
+			}
+		}
+		return cache.svgs.emplace(key, std::move(svg)).first->second;
+	}
+
+	core::IconRef MasterIcon()
+	{
+		// 64 px with mips (tools/logo_icon_dds.py): tools/logo.dds is 256 px and aliases when shrunk to an icon.
+		return { .source = "DovaStash/logo-icon.dds", .label = "logo" };
+	}
+
+	bool IsImage(const core::IconRef& a_icon) noexcept
+	{
+		const std::string_view source = a_icon.source;
+		return source.size() > 4 && (core::IEquals(source.substr(source.size() - 4), ".dds") || core::IEquals(source.substr(source.size() - 4), ".png"));
+	}
+
 	IconRow RowForContainer(const core::Layout& a_layout, RE::TESObjectREFR* a_container, std::size_t a_max)
 	{
 		IconRow    row;
@@ -203,11 +438,15 @@ namespace dova::icons
 			return row;
 		}
 		if (a_layout.IsAnyMaster(*ref)) {
-			row.icons.push_back(ForPattern("*"));
+			row.icons.push_back(MasterIcon());
 			return row;
 		}
 		const auto* binding = a_layout.FindContainer(*ref);
 		if (!binding || binding->ignored) {
+			return row;
+		}
+		if (a_layout.IsSellChest(*ref)) {
+			row.icons.push_back(ForPattern("*"));  // the sell chest: SkyUI's "All" icon alone
 			return row;
 		}
 		for (const auto& pattern : binding->categories) {
@@ -238,12 +477,15 @@ namespace dova::icons
 			return {};
 		}
 		if (a_layout.IsAnyMaster(*ref)) {
-			// The inbox for everything: SkyUI's "All" category icon.
-			return WithPlayerSources(core::IconRef{ std::string(core::kSkyUICategoryIcons), "inv_all", std::nullopt });
+			return MasterIcon();  // the inbox for everything: the Dova Stash logo
 		}
 		const auto* binding = a_layout.FindContainer(*ref);
 		if (!binding || binding->ignored) {
 			return {};
+		}
+		if (a_layout.IsSellChest(*ref)) {
+			// The sell chest takes anything it is given to sell: SkyUI's "All" category icon, whatever it routes.
+			return WithPlayerSources(core::IconRef{ std::string(core::kSkyUICategoryIcons), "inv_all", std::nullopt });
 		}
 		// 1. The first bound pattern (the binding's main purpose).
 		for (const auto& pattern : binding->categories) {

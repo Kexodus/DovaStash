@@ -869,6 +869,25 @@ namespace dova::display
 		}
 	}
 
+	std::string FillKindsText(core::DisplayFill a_fill)
+	{
+		std::vector<std::string_view> names;
+		static constexpr std::array<std::pair<core::DisplayKind, std::string_view>, 5> kKinds{ { { core::DisplayKind::Rack, "racks" },
+			{ core::DisplayKind::Mannequin, "mannequins" }, { core::DisplayKind::Item, "plaques" }, { core::DisplayKind::Case, "cases" },
+			{ core::DisplayKind::Bookshelf, "bookshelves" } } };
+		for (const auto& [kind, name] : kKinds) {
+			if (core::DisplayFillTakes(a_fill, kind)) {
+				names.push_back(name);
+			}
+		}
+		std::string out;
+		for (std::size_t i = 0; i < names.size(); ++i) {
+			out += i == 0 ? "" : i + 1 == names.size() ? " and " : ", ";
+			out += names[i];
+		}
+		return out;
+	}
+
 	bool Busy() noexcept
 	{
 		return g_busy.load();
@@ -1025,7 +1044,7 @@ namespace dova::display
 		for (const auto& [kind, n] : counts) {
 			summary += std::format("{}{} {} ({} empty)", summary.empty() ? "" : ", ", n.first, core::DisplayKindName(kind), n.second);
 		}
-		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name, mode == core::DisplayFill::All ? "" : " (uniques only)",
+		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name, mode == core::DisplayFill::All ? ""s : " (only " + FillKindsText(mode) + ")",
 			summary.empty() ? "none usable" : summary, out.plan.size(), out.plan.size() == 1 ? "" : "s");
 		for (const auto& a : out.plan) {
 			const auto& stock = out.stocks[a.stock];

@@ -3,32 +3,43 @@
 // Icons borrowed from the player's own UI (DESIGN §1 principle 6, §10.3). Dova Stash ships no art:
 // every icon is a frame label in an SWF the player already has. Container icons come from the
 // category definitions ("icon" in Categories/*.json), resolved against the SWFs the player's SkyUI is
-// configured with (Interface/skyui/config.txt [Appearance] icons.item.source / icons.category.source).
+// configured with (Interface/skyui/config.txt [Appearance] icons.item.source / icons.category.source), and over
+// those the settings the player changed in game (SkyUI's MCM keeps them in the save: Refresh).
 //
-// Any thread after Load() (kDataLoaded, after home::Store::Load()): nothing here changes afterwards.
+// Any thread after Load() (kDataLoaded, after home::Store::Load()). Refresh swaps the sources atomically.
 
 namespace dova::icons
 {
-	// Reads SkyUI's icon settings (which SWFs the player's icons live in). Logs them.
+	// Reads SkyUI's config.txt icon settings (which SWFs the player's icons live in). Logs them.
 	void Load();
+	// Applies SkyUI's in-game overrides (SKI_SettingsManager's _overrideKeys/_overrideValues on SkyUI's configuration
+	// quest) over config.txt: a game loaded, the Journal Menu (where the MCM lives) closed, or the inventory opened. Main thread. True when
+	// the sources changed (logged at info); callers drop what they cached from the old ones.
+	bool Refresh(std::string_view a_why);
 
 	// The category's own "icon" (falling back to the nearest ancestor category that has one), with
 	// SkyUI's default SWFs replaced by the player's configured ones. Empty when none. Accepts a binding
 	// pattern too ("weapons.*" -> "weapons"; "*" -> empty).
 	[[nodiscard]] core::IconRef ForCategory(std::string_view a_categoryId);
 
+	// The master's icon in the icon rows (overlay, QuickLoot): the Dova Stash logo (Data/Interface/DovaStash/logo-icon.dds,
+	// user-approved, DESIGN §1 principle 6). An image, not an SWF frame: IsImage.
+	[[nodiscard]] core::IconRef MasterIcon();
+	// The icon is a whole image file (loadMovie shows it as is; no frame label to go to).
+	[[nodiscard]] bool IsImage(const core::IconRef& a_icon) noexcept;
+
 	// ForCategory, plus "*" -> SkyUI's "All" category icon. For showing every pattern a container is
 	// bound to.
 	[[nodiscard]] core::IconRef ForPattern(std::string_view a_pattern);
 
 	// Icon for a container, stable for as long as its layout entry does not change (DESIGN §10.3):
-	// master -> SkyUI's "All" category icon; bound -> the first bound pattern's category icon ("*" ->
+	// master -> the Dova Stash logo (MasterIcon); sell chest -> SkyUI's "All" category icon; bound -> the first bound pattern's category icon ("*" ->
 	// "All"); learned-only -> the icon of the category most of its learned items belong to; ignored or
 	// unmanaged -> empty. The container's current contents never matter.
 	[[nodiscard]] core::IconRef ForContainer(const core::Layout& a_layout, RE::TESObjectREFR* a_container);
 
 	// Everything a container holds, as icons: QuickLoot's bottom-right row and the floating overlay show
-	// the same row. Master: SkyUI's "All" icon. Bound: one icon per bound pattern in binding order
+	// the same row. Master: the Dova Stash logo (MasterIcon). Sell chest: SkyUI's "All" icon alone. Bound: one icon per bound pattern in binding order
 	// (duplicates shown once), at most `a_max`, the rest counted in `extra` ("+N"). Learned-only: its
 	// single ForContainer icon. Ignored or unmanaged: empty.
 	struct IconRow
@@ -40,4 +51,10 @@ namespace dova::icons
 		bool               operator==(const IconRow&) const = default;
 	};
 	[[nodiscard]] IconRow RowForContainer(const core::Layout& a_layout, RE::TESObjectREFR* a_container, std::size_t a_max = 5);
+
+	// The icon as SVG, for the Prisma page (docs/PRISMA-UI.md §3.2): the frame `label` of the SWF the icon names (loose
+	// or in an archive, so a mod that replaces the SWF wins as it does in SkyUI), converted by core::SwfMovie and drawn
+	// in the icon's colour. nullopt when the SWF or the label is missing or the frame is not plain vector art (bitmaps):
+	// the page shows its dot then. Cached per (source, label, colour); each failure is logged once, at debug.
+	[[nodiscard]] std::optional<std::string> Svg(const core::IconRef& a_icon);
 }

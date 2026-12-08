@@ -61,6 +61,9 @@ namespace dova::display
 	// True while a Fill is still placing items.
 	[[nodiscard]] bool Busy() noexcept;
 
+	// The kinds a fill set takes, for messages: "racks", "racks and bookshelves", "racks, mannequins and cases".
+	[[nodiscard]] std::string FillKindsText(core::DisplayFill a_fill);
+
 	// kPreLoadGame / kNewGame (main.cpp): a Fill still running belongs to the old game; it stops touching
 	// anything (its handles, refs and stacks are gone) and the busy flag is cleared. Any thread.
 	void Reset(std::string_view a_why);

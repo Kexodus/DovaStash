@@ -14,4 +14,10 @@ namespace dova::ui::overlay
 {
 	// kDataLoaded. No-op on VR. [Overlay] settings are read every frame (live changes).
 	void Install();
+
+	// Marks a display so the player can find it (the Displays tab's "Mark in the world"): the player's icon for
+	// what it holds floats over it at full size wherever it is loaded, with no range, sight or icon limit, and
+	// whether or not the container icons are on. For this game session; any thread.
+	void SetMarked(const core::FormRef& a_display, bool a_on);
+	[[nodiscard]] bool IsMarked(const core::FormRef& a_display);
 }

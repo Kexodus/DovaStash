@@ -9,7 +9,9 @@
       "steps": [
         {"do": "enter"},
         {"do": "hotkey"},
-        {"check": "notify", "regex": "not a player home \\(owned by (a faction|WLightHouseFaction)\\)"},
+        {"check": "log", "regex": "Hotkey outside a home \\(owned by (a faction|WLightHouseFaction)\\)"},
+        {"check": "prismaCard", "kind": "settings", "within": 5},
+        {"do": "prismaClose"},
         {"check": "home", "is": false},
         {"check": "layoutFile", "exists": false},
         {"check": "noErrors"}

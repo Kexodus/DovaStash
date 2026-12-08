@@ -6,7 +6,7 @@
   - Mirrors tests/ingame/mod into the mod "Dova Stash AutoTest" (the plans and the test INI). Nothing else in
     the instance changes.
   - With -Profile: (re)creates the MO2 profile "Dova Stash AutoTest": base game, DLCs and Creation Club as installed,
-    the Unofficial Patches, SKSE, Address Library, SKSE Menu Framework, UIExtensions, QuickLoot IE (and SkyUI, which its loot menu needs), KID, Dova Stash
+    the Unofficial Patches, SKSE, Address Library, Prisma UI (the menus), QuickLoot IE (and SkyUI, which its loot menu needs), KID, Dova Stash
     and the two AutoTest mods, Crash Logger when installed (optional: a crash then leaves a crash-*.log the runner keeps;
     a warning when it is missing), nothing else; profile-local INIs for unattended runs (tests/ingame/profile).
     The Creation Club and DLC entries are copied from -SourceProfile. No other profile is changed.
@@ -39,7 +39,7 @@
   Another list of extra home mods instead of tests/ingame/profile/extra-mods.txt (e.g. extra-mods-wynter.txt).
 .PARAMETER TopMods
   A list of mods (same format as extra-mods.txt, highest priority first) enabled ABOVE the base mods, just below the
-  two Dova Stash mods, so their files win over SkyUI, UIExtensions and QuickLoot IE (e.g. top-mods-ui.txt: the
+  two Dova Stash mods, so their files win over SkyUI and QuickLoot IE (e.g. top-mods-ui.txt: the
   player's skins, icon packs and OCF). Their plugins load after the base plugins, before the extra home mods'.
 
 .EXAMPLE
@@ -198,8 +198,7 @@ $mods = @(
 	'Dova Stash',
 	'QuickLoot IE - A QuickLoot EE Fork',
 	'SkyUI',
-	'SKSE Menu Framework',
-	'UIExtensions',
+	'Prisma UI',
 	'Keyword Item Distributor',
 	'Unofficial Skyrim Creation Club Content Patch',
 	'Unofficial Skyrim Special Edition Patch - USSEP',
@@ -253,7 +252,7 @@ $modlist = @($header) + ($mods[0..1] | ForEach-Object { "+$_" }) + ($aboveMods |
 $modlist | Set-Content -Path (Join-Path $target 'modlist.txt') -Encoding utf8
 
 # Plugins: the masters and Creation Club files as the source load order has them, then the mods' plugins.
-$plugins = @('Unofficial Skyrim Special Edition Patch.esp', 'unofficial skyrim creation club content patch.esl', 'SkyUI_SE.esp', 'UIExtensions.esp', 'QuickLootIE.esp') + $topPlugins + $extraPlugins
+$plugins = @('Unofficial Skyrim Special Edition Patch.esp', 'unofficial skyrim creation club content patch.esl', 'SkyUI_SE.esp', 'QuickLootIE.esp') + $topPlugins + $extraPlugins
 $base = Get-Content (Join-Path $source 'loadorder.txt') | Where-Object {
 	$_ -match '^(Skyrim|Update|Dawnguard|HearthFires|Dragonborn)\.esm$' -or $_ -match '^cc\w+.*\.es[ml]$' -or $_ -eq '_ResourcePack.esl'
 }

@@ -4,7 +4,7 @@
 // the home manager, questions, toasts) is a state of this single page: Prisma UI asks for one view per plugin.
 //
 // Messages are JSON both ways:
-//   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "open" | "close" |
+//   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "icons" | "open" | "close" |
 //                                          "toast" | "ask", ...}
 //   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh", ...}
 //
@@ -31,6 +31,9 @@ namespace dova::ui::prisma
 		// needs goes first (PushAll). `a_pause`: pause the game while it is open.
 		void Open(Json a_context, bool a_pause = true);
 		void Close();
+		// Esc while the page is open: Prisma UI's focus menu keeps the key from the page, so the input sink forwards it
+		// and the page runs its Esc (a picker or question first, then the whole menu).
+		void Escape();
 		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too).
 		void Toast(std::string_view a_text, bool a_failed);
 		// A question with buttons (native message boxes are retired, docs/PRISMA-UI.md §4.4). `a_answer` gets the index
@@ -43,6 +46,11 @@ namespace dova::ui::prisma
 		void PushDisplays(bool a_force = false);
 		void PushSets(bool a_force = false);
 		void PushGlobal(bool a_force = false);
+		// The category icons as SVG, once per page load and again after the player picks other SkyUI icons (IconsChanged).
+		void PushIcons();
+		// SkyUI's icon sources changed (icons::Refresh): send the icons again now if the page is open, else on the next Open.
+		void IconsChanged();
+		void PushTheme(bool a_force = false);
 		void PushAll();
 
 		void Send(const Json& a_message);
@@ -88,5 +96,7 @@ namespace dova::ui::prisma
 		std::uint64_t _displaysSerial{ 0 };
 		std::uint64_t _setsSerial{ 0 };
 		bool          _setsAll{ false };  // send every armor set, not only the ones the player has (the picker's "every set")
+		bool          _iconsSent{ false };  // this page load has the icons
+		std::optional<bool> _themeSentEnabled;  // last bMatchGameUI state sent to this page load
 	};
 }

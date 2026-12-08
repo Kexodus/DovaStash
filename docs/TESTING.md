@@ -2,12 +2,16 @@
 
 This script is run by hand in Skyrim. It covers the M1 exit criterion (enchanted, tempered and
 renamed items survive round-trips), the M2 exit criterion (the full manual workflow in
-Breezehome) and the M4 Menu Framework panel (section 5). Section 8 is the Dova Stash Editor, outside the game.
+Breezehome) and the borrowed UI (section 6). Section 8 is the Dova Stash Editor, outside the game.
+The menus are Prisma UI only since 2026-12-08: the UIExtensions lists, message-box menus and SKSE Menu Framework
+panel are retired, and so are their test rows (section 5 now covers a game without Prisma UI). A step below that names a hotkey entry
+(*Make sell chest...*, *Retrieve...*) means the same verb on the card or in the manager (`docs/PRISMA-UI.md` §5 maps
+each one).
 Section 9 runs much of sections 1-4 by itself, unattended (`tools/autotest/run.ps1`).
 Unit tests for `src/core` are separate: `ctest --preset core-tests`.
 
-Test rig: Skyrim AE 1.6.1170 through MO2, with SKSE and Address Library installed. Optional mods:
-QuickLoot IE, SKSE Menu Framework, KID.
+Test rig: Skyrim AE 1.6.1170 through MO2, with SKSE, Address Library and Prisma UI installed. Optional mods:
+QuickLoot IE, KID.
 
 ## 0. Setup
 
@@ -39,7 +43,7 @@ QuickLoot IE, SKSE Menu Framework, KID.
    the **overwrite** folder. Delete `Skyrim.esm_000165A8.json` there to start Breezehome from scratch,
    and also its copies in `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/`
    (`Skyrim.esm_000165A8.json*`): otherwise the home offers *Restore your last setup* (§3.6a) instead of
-   the template notice, and the setup prompt lists it first. "A clean Breezehome" below means both.
+   the template notice, and the setup card leads with it. "A clean Breezehome" below means both.
 
 The default hotkey is **K** (`iHotkey = 37`).
 
@@ -50,7 +54,6 @@ Settings: iLogLevel=1 bAutoEnableTemplates=false iHotkey=37 iGamepadHotkey=-1 bD
 Dova Stash v1.0.0 loaded
 Runtime: Skyrim AE 1-6-1170-0 (SKSE 0x2020080, plugin built against CommonLibSSE-NG SE+AE+VR)
 Dova Stash loaded
-SKSE Menu Framework: installed (v3.80)                                   (when installed)
 QuickLoot IE: API V21, item destinations + info bar + button bar         (when installed)
 kDataLoaded: forms are available
 FormUtil: <n> full + <m> light plugins loaded
@@ -61,9 +64,8 @@ Keep defaults: built-in (no Data/SKSE/Plugins/DovaStash/Settings.json)
 Homes that sort themselves: 14 listed, <k> apply in this game (0 errors, 0 warnings)
   Clockwork (Clockwork.esp): its cells are left alone                    (one line per entry whose plugin is loaded)
 Home backup: copies go to C:/Users/<you>/Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups
-SKSE Menu Framework: stash window and "Dova Stash" section registered    (when installed)
-UI: in-world menus are UIExtensions list menus                           (or "native message boxes (UIExtensions not installed)")
-UI: editor is the SKSE Menu Framework panel                              (or "native message boxes")
+Prisma UI: API v2 ready
+UI: in-world menus are Prisma UI                                         (without Prisma UI: an [error] line, "Dova Stash's menus need it")
 Events: container-changed and cell-loaded sinks registered
 Events: menu sink registered
 Events: crosshair sink registered
@@ -71,14 +73,13 @@ Events: crafting station sinks registered
 Events: sell chest sinks registered
 Crafting hooks: installed (...)
 Materials at the workbench: craft from storage (auto, game data loaded)
-UIExtensions: installed, list and text-entry menus available
 Input: hotkey sink registered (key 37, gamepad -1)
 Activate prompt: TESObjectCONT and TESObjectACTI GetActivateText hooked
 Overlay: HUDMenu::AdvanceMovie hooked
 Environment:
   QuickLootIE.dll                  4.1.3.0      (info bar + button bar)  (one line per DLL and plugin Dova Stash works with)
   ...
-  In-world menus: UIExtensions lists (iMode = 0)
+  In-world menus: Prisma UI
   Runtime: AE
 kPostLoadGame (success: true)
 Events: player cell sink registered
@@ -109,8 +110,8 @@ Start from a clean Breezehome (no layout file).
 ### 2.1 Make a master
 
 1. `coc WhiterunBreezehome`. Look at the chest next to the alchemy lab and press **K**.
-2. The prompt *Dova Stash: set up Breezehome?* shows these buttons: *Make Chest the master*,
-   *Use template "Breezehome"*, *Open panel...* (with the SKSE Menu Framework), *Cancel*. Choose **Make ... the master**.
+2. The setup card *Breezehome* leads with *Use template*; **Other ways** lists *Make Chest the master*. Choose
+   **Make Chest the master**.
 3. HUD: *Dova Stash: Chest is now the master container*. The log shows `Saved layout .../Skyrim.esm_000165A8.json`.
    That file contains `"master"` and no containers.
 
@@ -147,10 +148,8 @@ Write down the inventory list, including names, *(Fine)* suffixes, enchantments 
 
 ### 2.3 Deposit (everything goes to the master: no categories bound yet)
 
-1. In Breezehome, press K at nothing. The master menu shows *Deposit*, *Sort all*, *Retrieve...*,
-   *Advanced...* and, with UIExtensions installed, *Rename Chest...* (message boxes add *Cancel*). *Advanced...* has
-   *Browse containers...*, *Use template "Breezehome"*, *Save as template...*, *Reset home...* and, with the SKSE
-   Menu Framework, *Open panel...*. The UIExtensions list shows the same entries (§6.2.1).
+1. In Breezehome, press K at nothing. The home card shows *Deposit*, *Sort all*, *Retrieve*, *Open Chest* and
+   *Manage home*.
 2. Choose **Deposit**.
 3. HUD (one line, no per-item spam): *Dova Stash: deposited N items into 1 container*.
 4. The log shows `Deposit in Breezehome (Skyrim.esm|0x000165A8)` and
@@ -171,7 +170,7 @@ Write down the inventory list, including names, *(Fine)* suffixes, enchantments 
 
 ### 2.4 Round-trip (M1 exit criterion)
 
-1. Master menu → **Retrieve...** → **Everything (N)**. HUD: *retrieved N items from 1 container*.
+1. Home card → **Retrieve** → **All items**. HUD: *retrieved N items from 1 container*.
 2. Check the inventory against your list. Every special stack is still special: tempered, enchanted,
    renamed, soul, stolen.
 3. Deposit again, then retrieve again. Nothing changes after a second round-trip.
@@ -182,7 +181,7 @@ Write down the inventory list, including names, *(Fine)* suffixes, enchantments 
 
 1. Open the master (activate it) and keep the ContainerMenu open.
 2. You can't press K: the menu uses the cursor, so the hotkey is ignored.
-3. With **QuickLoot IE**, look at the master without opening it and press K. The master menu opens
+3. With **QuickLoot IE**, look at the master without opening it and press K. The home card opens
    because QuickLoot's overlay doesn't block the hotkey. Deposit works, and no operation runs while a
    real ContainerMenu is open. If one is open, the log shows
    `Operation dropped: a ContainerMenu stayed open` after about 5 s.
@@ -222,15 +221,13 @@ an arrow or bolt, its plain copies count as equipped too and stay (the game equi
 
 ### 3.1 Bind containers
 
-1. Look at the cupboard in the loft (by the weapon plaque) and press K. The container menu shows
-   *Dova Stash: Cupboard* / *Not managed yet ...*.
-2. **Categories...** lists category roots with `[ ]` / `[~]` / `[x]` marks.
-   - *Weapons...* → **[ ] All Weapons**. Selecting it toggles the item to `[x]`. The menu reopens and every child shows `[+]`.
-3. Back → Back → **Cancel**. The layout file now has the cupboard with `"categories": ["weapons.*"]`.
-4. Bind the housecarl's dresser to *Armor → Heavy* and *Armor → Light* (individual children show `[x]`).
-5. Press K at the dresser again: the body lists *Heavy armor, Light armor* (category names from `00_Default.json`).
-6. Pagination: *Weapons...* has 10 children + *All*. The menu shows *More...* and the body shows
-   *(page 1/3)*. *Back* on page 2 returns to page 1.
+1. Look at the cupboard in the loft (by the weapon plaque) and press K. The container card shows *Cupboard* with
+   the role control and *Manage home* (not set up yet).
+2. **Sorted** opens the category picker, folded to its groups. Open *Weapons* and pick **All weapons**.
+3. Close the picker. The layout file now has the cupboard with `"categories": ["weapons.*"]`; the card shows the
+   chip *All weapons*.
+4. Bind the housecarl's dresser to *Armor › Heavy armor* and *Armor › Light armor*.
+5. Press K at the dresser again: the chips read *Heavy armor*, *Light armor* (category names from `00_Default.json`).
 
 ### 3.2 Distribute on master close
 
@@ -255,15 +252,15 @@ an arrow or bolt, its plain copies count as equipped too and stay (the game equi
 
 ### 3.3a Undo, item families, category suggestion (DESIGN §8.6)
 
-Defaults: `iSuggestCategoryAfter = 3`, `iLearnUndoSeconds = 5` (both on the settings page under *Learn
-where you put things by hand*, live).
+Defaults: `iSuggestCategoryAfter = 3`, `iLearnUndoSeconds = 5` (the INI; the suggestion count is under
+Settings › Learning, live).
 
 1. **Undo.** Put a Dwarven Gyro into the end table by hand and close the menu. HUD: *Dova Stash: Dwarven
    Gyro now goes to End Table. K: undo*. Press **K** within 5 s (aimed at anything, or at nothing).
    HUD: *Dova Stash: undone, Dwarven Gyro is not learned*; the log has `Learn: 1 learn(s) undone in
    Breezehome`; the layout file has no `learned` entry for it, and the end table is gone from
    `containers` again (it only entered the setup with that learn). Repeat and wait 6 s before pressing K:
-   the hotkey opens the usual menu, nothing is undone.
+   the hotkey opens the usual card, nothing is undone.
 2. Put three different items in at once and close. HUD: *3 items now go to End Table. K: undo*
    (no item list). K within 5 s undoes all three.
 3. **Families.** `help "Iron Sword of" 4 WEAP` lists the enchanted iron swords (made from the Iron Sword,
@@ -277,20 +274,18 @@ where you put things by hand*, live).
 4. **Suggestion.** Clean slate; three different ordinary books (`help book 4 BOOK`, or take them off
    Breezehome's shelves). Put the first two into the end table by hand and close
    it: no question (2 < 3). Put the third in and close. ~5.5 s after closing (the undo window must pass
-   first; with `iLearnUndoSeconds = 0` right after the close animation) a message box asks *Dova Stash:
-   send all Books to End Table?* with **Yes** / **No**. Not while any menu is open; never while a sort
+   first; with `iLearnUndoSeconds = 0` right after the close animation) the question window asks whether all
+   Books go to End Table, with **Yes** / **No**. Not while any menu is open; never while a sort
    runs. Log: `Learn: asking whether all books.other go to End Table (3 learned)`.
    - **Yes.** HUD: *Dova Stash: End Table now takes Other books*. The layout: the end table has
      `"categories": ["books.other"]` and the three books are gone from `learned` (log: `... (3 learned
      item(s) now covered by it dropped)`). A book put into the master goes to the end table by category.
    - **No** (or Esc). Nothing on the HUD; the layout has `"declined": {"<end table ref>": ["books.other"]}`.
-     Put a fourth book in: no question. Panel → Containers → End Table: *Not asked again for: Books*
+     Put a fourth book in: no question. Manage home → Containers → End Table lists the declined *Books*;
      **Ask again** removes it; the next book put in asks again.
    - A fourth kind: put three potions into a container another container already takes with the exact
      `alchemy.potions`: no question (an exact binding elsewhere). With `alchemy.*` elsewhere instead: the
      question comes (the exact binding wins by specificity, 3.4 shows the potions then go to the end table).
-   - The panel's container page shows the same question (*Dova Stash: send all Books to End Table? (3
-     learned items)*) with **Yes** / **No, don't ask again** while it is pending.
 5. **Save as template** with learned items: the template has no `declined` (and `esm_dump.py check` warns
    if one is put in by hand). **Use template** over the layout keeps the `declined` entries of containers
    still in the setup.
@@ -301,56 +296,52 @@ where you put things by hand*, live).
 
 ### 3.4 Sort all and Retrieve by category
 
-1. Unbind the cupboard (container menu → Categories... → Weapons → All Weapons toggles off), and bind it to *Weapons → Swords* only.
-2. Master menu → **Sort all**. Daggers now sitting in the cupboard move back to the master
+1. Unbind the cupboard (its card: remove the *All weapons* chip with ×), and bind it to *Weapons › Swords* only.
+2. Home card → **Sort all**. Daggers now sitting in the cupboard move back to the master
    (homeless), and swords stay. HUD: *re-sorted ...*.
-3. Master menu → **Retrieve...**. Only roots with items appear, with counts, e.g. *Weapons... (5)*.
-   Choose **Weapons... → Swords (3)**. Only swords come back (*retrieved 3 items from 1 container*).
-4. Retrieve a root with one category, e.g. *Keys*. It retrieves directly, with no submenu.
-5. With more than 50 items stored, **Retrieve... → Everything (N)**: it asks *Retrieve N items? You may be
-   over-encumbered. Deposit puts them back.* No goes back to Retrieve...; Yes retrieves them. With 50 or fewer it
-   retrieves at once.
+3. Home card → **Retrieve**. Only groups with items appear, with counts, e.g. *Weapons 5*.
+   Open *Weapons* and choose **Swords 3**. Only swords come back (*retrieved 3 items from 1 container*).
+4. A group whose one stocked category is all of it (*Keys*) is that category's row: it retrieves directly.
+5. With more than 50 items stored, **All items**: it asks inline (*Retrieve 70 · All items · Cancel*). Cancel goes
+   back to the list; Retrieve retrieves them. With 50 or fewer it retrieves at once.
 
 ### 3.5 Ignore / Remove / Make master / Reset
 
-1. Container menu → **Ignore**. HUD: *... is now ignored*. Deposit and Sort all never touch it, and
-   learned items no longer go there.
-2. **Stop ignoring** restores it.
-2a. Container menu on a container with categories and a learned item → **Remove...** → *Yes*. HUD:
+1. Container card → role **Off** → confirm (it asks first). HUD: *... is now ignored*. Deposit and Sort all never
+   touch it, and learned items no longer go there.
+2. **Sorted** restores it.
+2a. A container with categories and a learned item: set it **Off**, then **Remove from setup** → confirm. HUD:
    *<name> removed (what's inside stays)*. Its entry and its learned items are gone from the layout
-   JSON; its items are still inside. The master menu has no **Remove...**.
+   JSON; its items are still inside. The master's card has no **Remove from setup**.
 2b. Put a book into a container with no categories by hand (learning on), close it and look at it.
-   **Expected:** the activate prompt reads e.g. *End Table (Books, learned)*. Then **Categories...**: the
-   book's group reads *[ ] Books... (1 learned)* and, inside it, *[ ] Books (1 learned)*.
-3. Container menu on another chest → **Make master...**. It asks first, in the hotkey menus as in the panel (*Make X
-   the master? Its categories and learned items are forgotten; the current master becomes an ordinary container. No
-   items are moved.*, without the first clause when the chest has no categories or learned items); **No** returns to
-   the container menu. **Yes**: the old master becomes unmanaged and the new one is the master. The old master's
+   **Expected:** the activate prompt reads e.g. *End Table (Books, learned)*.
+3. Container card on another chest: no **Master** role (the home has a master). Manage home → the master →
+   **Change master** lists the other set-up containers of the master's area → pick one. It asks first (its
+   categories and learned items are forgotten; the current master becomes an ordinary container; no items are
+   moved); **Cancel** returns to the *Change master* list. **Yes**: the old master becomes unmanaged and the new one is the master. The old master's
    items are not moved.
-4. Master menu → **Advanced...** → **Reset home...** → *Yes* (the question: *Reset Breezehome? Its setup is
-   backed up (.bak). No items are moved.*). HUD: *Breezehome reset (setup backed up)*. The layout
-   file is renamed to `<file>.json.<YYYYMMDD-HHMMSS>.bak`; only the newest 5 backups are kept.
+4. Manage home → Home → Setup file → **Reset setup** → confirm (*Clears this home's setup · backed up*). HUD:
+   *Breezehome reset (setup backed up)*. The layout file is renamed to `<file>.json.<YYYYMMDD-HHMMSS>.bak`; only the newest 5 backups are kept.
    **No items are moved.**
 
 ### 3.6 Templates (zero-touch preview of M3)
 
-1. After a reset, press K at any container and choose **Use template "Breezehome"**.
+1. After a reset, press K at any container and choose **Use template** on the setup card.
    HUD: *Dova Stash: Breezehome is set up*. The layout file has `"basedOn": "Templates/Vanilla/Breezehome.json@1.0.2"`.
 2. Deposit. Loot is spread over the bound containers.
-3. Master menu → **Advanced...** → **Re-apply template** (the label says Re-apply only for the template the
-   layout is based on; another template reads **Use template**). With no changes of your own it applies at once;
-   bind a category by hand first and it asks *Use the template "Breezehome"? It replaces your changes: ...*
-   (*Yes*). A template that may not fit reads *... (may not fit)* and its question adds *It may not fit this home.* A timestamped `.bak` copy of the
-   layout is written first.
+3. Manage home → Home → Templates: the one in use offers **Reapply** while the home has changes of its own;
+   another template reads **Use**. Bind a category by hand first and Reapply asks (*Replaces your changes · Reapply
+   template · Cancel*). A template that may not fit asks *May not fit this home* first. A timestamped `.bak` copy of
+   the layout is written first.
    Category bindings come from the template; learned destinations, keep rules, ignored containers,
    explicit forms and containers you added yourself (now without categories) are kept.
 4. Set `bAutoEnableTemplates = true` (the default), start a new session and enter Honeyside (`coc RiftenHoneyside`).
    HUD: *Dova Stash: Honeyside is set up (press K)*. Press K without
-   aiming at anything: the master menu opens; Deposit puts the loot away.
-5. **Save as template (hotkey).** In Breezehome with a setup of your own (master, a few containers with
+   aiming at anything: the home card opens; Deposit puts the loot away.
+5. **Save as template.** In Breezehome with a setup of your own (master, a few containers with
    categories, one ignored container, a rack with categories, a mannequin with an armor set, a keep
-   rule, some learned items): master menu → **Advanced...** → **Save as template...**. The text box shows *Breezehome*;
-   type *My Breezehome* and confirm. HUD: *Dova Stash: saved as template "My Breezehome" (incl. N learned
+   rule, some learned items): Manage home → Home → Templates → **Save as template**. Name shows *Breezehome*;
+   type *My Breezehome* and save. HUD: *Dova Stash: saved as template "My Breezehome" (incl. N learned
    items)*. The file `Templates/User/My Breezehome.json` (MO2: `overwrite/SKSE/Plugins/DovaStash/`) has
    your character's name as `author`, `"version": "1.0.0"`, the Breezehome `cell`, no `learned` and no
    `basedOn`, the master, containers, displays (with `set`) and `keep`; each learned item is in the
@@ -358,24 +349,19 @@ where you put things by hand*, live).
    `requires` lists every plugin the refs and those items point into. Log: *Exported Breezehome as
    template "My Breezehome" v1.0.0 ... N learned item(s) kept as item bindings ...*, then
    *Templates: N loaded* and the home's template line.
-6. **Offered right away.** Press K again (no restart): the master menu's **Advanced...** now has
-   **Use template "My Breezehome"** (the player's own templates rank before the shipped one). The
-   panel's **Template → Templates** lists it as *(offered first)*; outside the home, **This home → All
-   templates** lists it.
-7. **Same name again.** **Advanced...** → **Save as template...** → *My Breezehome* → a box asks *Replace the template
-   "My Breezehome"? Templates/User/My Breezehome.json (v1.0.0) is saved as v1.0.1; the old file is
-   backed up.* **No** writes nothing (check the file time). **Yes** writes v1.0.1 and leaves
-   `My Breezehome.json.<YYYYMMDD-HHMMSS>.bak` next to it. Save a different home under the same name: the
-   box adds *It is the template of another home.*
-8. **Round trip.** Master menu → **Advanced...** → **Reset home...** → *Yes*, then press K at a container →
-   **Use template "My Breezehome"**. The layout file has the same master, categories, ignored
+6. **Offered right away.** No restart: Manage home → Home → Templates lists **My Breezehome** first (the player's own
+   templates rank before the shipped one); outside the home, Settings → Templates → Catalogue lists it.
+7. **Same name again.** **Save as template** → *My Breezehome* → the question window asks to replace it (the file,
+   v1.0.0 saved as v1.0.1, the old file backed up). **Cancel** writes nothing (check the file time). Replacing
+   writes v1.0.1 and leaves `My Breezehome.json.<YYYYMMDD-HHMMSS>.bak` next to it. Save a different home under the
+   same name: the question says it is the template of another home.
+8. **Round trip.** Manage home → Home → Setup file → **Reset setup**, then press K at a container → **Use
+   template** (My Breezehome leads). The layout file has the same master, categories, ignored
    containers, displays, mannequin set and keep rules as before, an empty `learned`, the learned items
    as `forms` of their containers, and `"basedOn": "Templates/User/My Breezehome.json@1.0.1"`. Deposit
-   sorts as before, learned items included. (Exported from the panel with *Include where you put things by hand* unticked,
+   sorts as before, learned items included. (Saved with *Include learned items* off,
    the template has no such `forms`, and learned-only items go to the master until you teach them again.)
-9. Esc in the text box saves nothing (debug log: *Save as template: cancelled*). With `iMode = 1`
-   (message boxes) the master menu offers the same entry; without UIExtensions it saves under the
-   home's name directly.
+9. Cancel (or Esc) in the save form saves nothing.
 
 ### 3.6a Setups backed up outside Data (DESIGN §6.6)
 
@@ -393,20 +379,20 @@ to `DovaStash.log`; MO2 never puts it in `overwrite`.
    home's file in `Layouts/`), start the game and enter Breezehome. Log: *a backup of its layout can be
    restored: ... (date)*. HUD once: *Dova Stash: a saved setup for Breezehome can be restored (press K)*
    (not the template notice; with `bAutoEnableTemplates = true` no template is turned on).
-4. Press K at a container (or at nothing). The setup list starts with *Restore your last setup
-   (2026-10-12 14:03)* (the copy's time), then *Make ... the master*, *Use template ...* and, with the SKSE
-   Menu Framework, *Open panel...*. Choose it. HUD: *Dova Stash: Breezehome restored*; the layout file is back with the
-   same master, categories, learned items and displays; Deposit sorts as before. Same with `iMode = 1`
-   (message boxes, *Restore your last setup (...)* first).
-5. **Reset keeps it.** Master menu → **Advanced...** → **Reset home...** → *Yes*. The layout goes to a `.bak` as before;
-   the copy in `Backups/` stays, and the hotkey offers *Restore your last setup* again. Set the home up
+4. Press K at a container (or at nothing). The setup card leads with **Restore last setup** (the copy's time on a
+   second line); the templates and *Make ... the master* are under **Other ways**. Choose it. HUD: *Dova Stash:
+   Breezehome restored*; the layout file is back with the same master, categories, learned items and displays;
+   Deposit sorts as before.
+5. **Reset keeps it.** Manage home → Home → Setup file → **Reset setup**. The layout goes to a `.bak` as before;
+   the copy in `Backups/` stays, and the hotkey offers *Restore last setup* again. Set the home up
    anew (Make master): the copy from before the reset moves to history first (log line as in 2).
 6. **Broken copy.** Break `Backups/Skyrim.esm_000165A8.json` (delete a brace) and delete the layout file.
-   Choosing *Restore your last setup* gives *Dova Stash: that saved setup is broken (see DovaStash.log)*;
+   Choosing *Restore last setup* gives *Dova Stash: that saved setup is broken (see DovaStash.log)*;
    the log says *could not be parsed; it is not used*. Nothing is written; the home stays not set up.
 7. **No Documents access** (make `Backups` read-only): saving still works; the log warns once
    (*Home backup: could not write ...*), then only at debug.
-8. Panel: see 5.2 step 11.
+8. Manage home → Home → Setup file → **Restore backup** lists each copy by date; each asks first. When the latest
+   copy is the setup as it is now, it is not offered.
 
 ### 3.6b Other home mods: homes that sort themselves, rebuilt homes (DESIGN §9.1)
 
@@ -417,22 +403,21 @@ Wynter's Breezehome Redux; `Dova Stash Testing` adds LUFTSHIP K747, Skyfall Esta
    home whose plugin is loaded (Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn: *its cells are left
    alone*). No `[error]` line.
 2. **Left alone.** Enter Mirele Bismath (and Clockwork's castle, the Safehouse) and press K at a container and
-   at nothing. HUD: *not a player home (Mirele Bismath Reborn.esp sorts items itself)*; no menu, no template
+   at nothing. HUD: *not a player home (Mirele Bismath Reborn.esp sorts items itself)*; no card, no template
    notice, no layout file written. Same message as before for Clockwork and Legacy of the Dragonborn.
 3. **Conflicts (Wynter's Breezehome Redux enabled).** New session, `coc WhiterunBreezehome` with no Breezehome
    layout file. Log: *template Templates/Vanilla/Breezehome.json not offered: WynterBreezehomeRedux.esp rebuilds
-   this home (conflicts)*, then *no layout*. No HUD notice; K at a container offers *Make ... the master
-   container* but no *Use template*. Step outside, Panel → This home → *All templates* (untick **Only installed
-   homes** if needed): Breezehome reads *conflicts:
-   WynterBreezehomeRedux.esp* (tooltip *Not offered: a mod that rebuilds this home is loaded.*). Disable
+   this home (conflicts)*, then *no layout*. No HUD notice; K at a container offers *Make ... the master*
+   but no *Use template*. Settings → Templates → Catalogue (**Show** All if needed): Breezehome reads *conflicts:
+   WynterBreezehomeRedux.esp*. Disable
    Wynter's: the template is offered again (§1.1).
 4. **The auto-enable guard (Wynter's still enabled).** Copy `Templates/Vanilla/Breezehome.json` to
    `Templates/User/Breezehome test.json` and delete its `"conflicts"` line. With `bAutoEnableTemplates = true`,
    start a new session and enter Breezehome (no layout file). **Expected** (if Wynter's took out most vanilla
    containers): no setup is enabled; HUD *Dova Stash: Breezehome setup may not fit (press K)*; log, once: *Breezehome: template Templates/User/Breezehome test.json may not fit this
    home (another mod may have rebuilt it): x of y references there (... disabled or deleted, ... missing ...);
-   offered, not enabled automatically*. K at a container: *Use template "Breezehome" (may not fit)* (message
-   boxes: *Template available: ..., may not fit this home*). Choosing it still works and reports the
+   offered, not enabled automatically*. K at a container: the setup card offers the template, and
+   using it asks *May not fit this home* first. Choosing it still works and reports the
    unavailable containers (*N containers unavailable for now*). Nothing is moved or deleted. Note the counts
    in the log either way: if Wynter's keeps 60% or more of them, the template is enabled and the log line is the
    debug *... fits: ...*. Delete the test file afterwards.
@@ -447,11 +432,11 @@ Wynter's Breezehome Redux; `Dova Stash Testing` adds LUFTSHIP K747, Skyfall Esta
    (*1 cell(s) left alone, 0 container(s) not used* and the reverse). Tundra Homestead (Creation Club) is left
    alone (*Skyrim.esm sorts items itself*; stands in for Tundra Homestead - LotD Storage). In Breezehome (no
    Wynter's) K at the loft cupboard by the weapon plaque: *can't use Cupboard (Skyrim.esm sorts this container
-   itself)*; with the Breezehome template enabled, Deposit sends weapons to the master instead, and the panel's
-   Containers tab shows the cupboard grey with that reason; the layout keeps its entry. Delete the file and
+   itself)*; with the Breezehome template enabled, Deposit sends weapons to the master instead, and the manager's
+   Containers tab shows the cupboard with that reason; the layout keeps its entry. Delete the file and
    restart: all as before.
 7. **Broken files.** Put `{` in `SelfSorting/50_Test.json`: log *[error] Homes that sort themselves: ...
-   50_Test.json ...*, the panel's About page lists it under *Diagnostics*, *Homes that sort themselves (SelfSorting)*,
+   50_Test.json ...*, Settings → Troubleshooting → Problems lists it under *Homes that sort themselves (SelfSorting)*,
    and the shipped entries still apply. Rename `00_Default.json` away as well: *[warning] Homes that sort
    themselves: no list loaded; leaving Clockwork and Legacy of the Dragonborn alone*, and step 2 still holds
    for those two. Put the files back.
@@ -470,24 +455,24 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    Equip one more sword and keep it equipped.
 2. Deposit before turning anything on. **Expected:** no `Displays in` line; everything is stored, no rack
    gets anything.
-3. Take the gear back out (Retrieve), look at an empty weapon rack, press the hotkey. **Expected:** a menu
-   with *Use this rack*. Choose it. **Expected:** HUD *Weapon Rack is used now*; nothing goes on the rack yet. (A rack that already holds a
+3. Take the gear back out (Retrieve), look at an empty weapon rack, press the hotkey. **Expected:** the display
+   card with *Auto-fill* off. Turn it on. **Expected:** HUD *Weapon Rack is used now*; nothing goes on the rack yet. (A rack that already holds a
    weapon or shield says *Weapon Rack is used now (full)*, and Deposit leaves it alone.)
-4. Its menu opens again by itself: *Categories... (any weapon)*, *Fill now*, *Stop using this rack*. Open
-   *Categories...*, tick *Bows*, go back: the entry reads *Categories... (Bows)*.
-4a. Categories that fit. Open *Categories...* on a plain rack or weapon plaque, a dagger display, the middle and a
+4. The card now says *Any weapon* before *Add category*, with *Fill now*. **Add category** → *Bows*: the chip reads
+   *Bows*.
+4a. Categories that fit. Open *Add category* on a plain rack or weapon plaque, a dagger display, the middle and a
    side of a coat-of-arms rack, a mannequin and a bookshelf. **Expected:** the plain rack lists *All Weapons* and
    each weapon category (*Crossbows* only on a rack with a crossbow spot, the Unofficial Patch's), never Shields,
    soul gems, potions or misc; the dagger display *All Weapons* and *Daggers*; the coat-of-arms middle *All Armor*,
    *Shields*, *Heavy armor*, *Light armor*; its side every weapon category but Daggers, Bows and Crossbows; the
-   mannequin the armor categories but Shields; the bookshelf the book categories. The panel's *Displays* page
+   mannequin the armor categories but Shields; the bookshelf the book categories. The manager's *Displays* tab
    offers the same per display. Then, in this home's layout file, give a used weapon plaque
    `"categories": ["soulgems.*"]` and leave and re-enter the home. **Expected:** the log has, once, `Displays:
    <plaque>: Soul gems can't go on a weapon rack; ignored (nothing goes on it)`; Deposit with a soul gem and a
    sword puts nothing on that plaque; the file still lists `soulgems.*`.
 5. Use a second rack without categories, a dagger display, the middle of a coat-of-arms rack, a mannequin
-   (aim at the mannequin: Whitepeak's have no name and no prompt, the hotkey still opens *Mannequin* with
-   *Use this mannequin*, then *Categories...* and *Armor set... (Auto)*; set its categories to *Light Armor*) and, in Whitepeak, a glass display case (aim
+   (aim at the mannequin: Whitepeak's have no name and no prompt, the hotkey still opens the *Mannequin* card;
+   turn Auto-fill on and set its categories to *Light Armor*) and, in Whitepeak, a glass display case (aim
    inside it, at *Weapon Rack*), Konahrik's and the Elder Scroll's plaques. Then Deposit. **Expected:**
    - the elven bow on the bow rack (not the more valuable sword), the daedric sword or battleaxe on the
      second rack, the glass dagger on the dagger display, a weapon lying in the glass case,
@@ -527,60 +512,33 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    on that rack never puts the claw up: it waits for its plaque, as in a Deposit. Deposit, then take the
    weapon off the rack and Deposit again: it goes up again (the log never says it "came back ... it stays
    where it is from now on" for an item a display took).
-7. Look at the weapon on the rack, press the hotkey. **Expected:** the rack's menu (*Stop using this rack*).
-   Choose it: the weapon stays; after you take it down, Deposit stores it instead.
+7. Look at the weapon on the rack, press the hotkey. **Expected:** the rack's card. Turn Auto-fill off: the
+   weapon stays; after you take it down, Deposit stores it instead.
 8. Temper a second Konahrik copy (`player.additem 00061CD6 1`, grindstone) and empty its plaque: Deposit puts
    only plain copies on item plaques (the tempered one goes to storage).
-8a. Mannequins, Auto. Clear the mannequin's categories (*Categories...*, untick *Light Armor*), keep the
+8a. Mannequins, Auto. Clear the mannequin's categories (remove the *Light Armor* chip), keep the
    Daedric set and the steel armor and helmet stored, *Fill now*. **Expected:** it wears the whole Daedric set
    (four pieces beat the steel pair); the steel stays stored; the log has `Display plan: ... (mannequin)`
    lines for the four pieces. With an armor mod whose pieces have no vanilla material keyword (most
    standalone armor mods), store its pieces, use a second mannequin, *Fill now*: it wears that mod's pieces,
    never mixed with vanilla ones.
 8b. Mannequins, a chosen set. Use a third (empty) mannequin. Carry only the Ebony Armor
-   (`player.additem 00013961 1`; other pieces: `help "Ebony" 4`). Hotkey at it: **Expected:** *Armor set...
-   (Auto)* under *Categories...*; open it: `[x] Auto` and the sets you have, most complete first, e.g.
-   `[ ] Ebony (1/4)`. Choose Ebony: HUD *Mannequin wears Ebony*, back in its menu: *Armor set... (Ebony)* and
-   *Fill now*; the layout entry has `"set": "Skyrim.esm|0x00013961"`. *Fill now*: only the cuirass goes on
+   (`player.additem 00013961 1`; other pieces: `help "Ebony" 4`). Hotkey at it: **Expected:** the mannequin card's set
+   picker lists *Auto* (chosen) and the sets you have, most complete first, e.g. *Ebony 1/4*. Choose Ebony: HUD
+   *Mannequin wears Ebony*, the card shows Ebony and *Fill now*; the layout entry has `"set": "Skyrim.esm|0x00013961"`. *Fill now*: only the cuirass goes on
    (the Daedric set stays stored). Give yourself Ebony Boots, Deposit: the boots go on too; *Fill now* is
-   offered until all four slots are taken. *Armor set...* → `Auto` removes `set` (HUD *... picks its own
-   set*); nothing is taken off. With `iMode = 1` the message box lists at most 15 entries (3 pages): `Auto`, the
-   current set, the complete sets, then the most complete others; with more sets its body adds *More sets: Dova
-   Stash > Displays* (panel loaded), else *(N more sets not shown)*.
+   offered until all four slots are taken. Choosing *Auto* removes `set` (HUD *... picks its own
+   set*); nothing is taken off.
 8c. Choose a set for a mannequin that wears another one (the Daedric mannequin → Ebony). **Expected:** HUD
    *... wears Ebony once you take its armor off*; Deposit puts nothing on it; take the Daedric pieces off by
    hand, Deposit: the Ebony pieces you have go on.
-8d. Armor set picker (SKSE Menu Framework → Dova Stash → *Displays*, select a mannequin, open *Armor set
-   (Auto)*; moved from the former *Armor sets* page). **Expected:** the first open takes a moment once; the log
-   has one `Armor sets: N sets from M armor pieces in the load order` line. The table lists every set, the ones
-   you have first (complete ones first). Searching `ebony` lists `Ebony` (Skyrim.esm) and modded Ebony-tagged
-   sets separately; a mod's name or a piece's name finds its set; *Only sets you have* narrows to sets with
-   pieces you carry or store (the *You have* column, e.g. `1/4`); hovering a set lists its pieces, `(have)` on
-   yours. Click a set you have no piece of (e.g. Dragonplate): the node reads *Armor set (Dragonplate)* and the
-   row *set: Dragonplate*, Deposit puts nothing on it; add a Dragonplate piece, Deposit: it goes on. **Auto**
-   returns it to Auto. Select a mannequin not in use: no picker, only *Use it to choose its armor set.*; one turned
-   off with *Stop using* refuses a set (*Dova Stash: &lt;name&gt; isn't used*).
-8e. Displays page (SKSE Menu Framework → Dova Stash → *Displays*), in the home of the steps above.
-   **Expected:** one row per rack, mannequin, plaque and case of the cell (the log has one `Displays page: N
-   display(s) in 1 loaded cell(s)` debug line when the page first opens, and again only after **Refresh** or a
-   cell change, never every few seconds): name, kind (*Rack*, *Mannequin*, *Plaque*, *Display case*), status
-   (green *used*, *not used*, *ignored* for one you stopped using), what it takes (*Bows*, *any weapon*, *set:
-   Ebony*, a plaque's mask) and what it holds (a mannequin's pieces, *full* / *empty* for racks, the plaque's
-   item once placed). The kind, status and contents filters, the search box (try `mask`, `ebony`, `bows`) and
-   the sort combo narrow and order the list; *N of M* follows. Select an unused rack: **Use** → its status
-   reads *used* within a second and the hotkey at it offers *Stop using this rack*. *Categories (any weapon)*:
-   tick *Bows*, the hotkey picker shows `[x] Bows`; tick *All Weapons*, *Bows* reads *(via a wider choice)*.
-   **Fill now** on an empty used rack puts a weapon up (greyed with a reason on a full one). **Stop using**:
-   *ignored*, the weapon stays. On a mannequin, *Armor set (Auto)*: the set picker (8d). Under *Use all*,
-   *Use all 12 racks...* asks first (*... 1 ignored stay off.*); Yes: HUD *12 displays used now*, the ignored
-   rack stays *ignored*, nothing is moved until Deposit. In a home with areas (§3.9), the *Area*
-   column names each display's area; displays in the other loaded area show, with **Fill now** greyed
-   (*Only displays in the area you are in are filled.*); a used display in an unloaded area reads *used (not
-   loaded)*. A display case used as a storage container is not listed. Outside a home: *Go to one of your
-   homes to see its displays.* *Use all* is automated (plan 14 3.7-useall).
-9. Settings → *Put gear on displays* → **Off**, Deposit: no `Displays in` line, everything is stored. The INI has
-   `iFillDisplays = 0` and no `bFillDisplays`. An INI with only `bFillDisplays = false` loads as **Off** (log
-   *bFillDisplays=false (older INI) -> iFillDisplays=0 (off)*).
+9. Settings → Sorting → *Default display fill*: every kind switched off, Deposit: no `Displays in` line, everything
+   is stored. The INI has `iFillDisplayKinds = 0`. An INI with only `iFillDisplays = 1` loads as plaques and cases
+   (log *iFillDisplays=1 (older INI) -> iFillDisplayKinds=12*); one with only `bFillDisplays = false` loads as none.
+   9c. **A set of kinds.** Displays tab → *Displays to fill*: **Use the default** on, every kind the home has switched on.
+   Switch **Mannequins** off: Use the default turns off, the setup has `"fillDisplays"` without `"mannequin"` (an
+   array, or `"UniquesOnly"`/`"All"` when the set has that name), Deposit leaves the mannequins as they are and
+   their card reads *Home auto-fill off for mannequins*. **Use the default** on again removes the key.
 9a. **Uniques only.** Settings → **Uniques only**. In a home with a used empty rack, a used empty mannequin and an
    empty item plaque in use (Whitepeak Tower; or Breezehome with a plaque turned on), carry a sword, an armor set
    and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home> (uniques only): ...`);
@@ -634,9 +592,8 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    Vol. 1, a plain book worth 500), `000F5CB2` (Paralysis Poison Recipe, a note), `0002D513` (the Elder Scroll
    (Dragon)), a second Three Thieves, and a dozen cheap books (`help "Book" 4`).
    - Aim at a living-room bookshelf (the shelf itself, where the game says *Book Shelf*), press the hotkey.
-     **Expected:** *Use this bookshelf*. Choose it: HUD *Book Shelf is used now*, nothing moves yet. The
-     hotkey again: *Categories... (any book)*, *Fill now*, *Stop using this bookshelf* (same in the message
-     boxes with UIExtensions off). The log has `Hotkey -> display menu: ... (bookshelf, used, empty)`.
+     **Expected:** the display card. Turn Auto-fill on: HUD *Book Shelf is used now*, nothing moves yet. The card
+     then says *Any book*, with *Fill now*. The log has `Hotkey -> display menu: ... (bookshelf, used, empty)`.
    - Deposit. **Expected:** the books appear on the shelf right away (no need to open it): the two skill
      books' titles first, the spell tome, The Nightingales, then the cheap books by value; never the note,
      the Elder Scroll, or the second Three Thieves; the rest is stored as usual. The log has
@@ -649,12 +606,12 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
      back up. *Fill now* is not offered on a full shelf.
    - Use an alchemy-lab shelf (11 markers) with more books than fit stored or carried, *Fill now*. **Expected:**
      exactly 11 books go up, no *There is no more room* message, nothing handed back; the shelf's menu lists 11.
-   - *Categories...* on the second living-room shelf: tick *Notes & recipes* only, *Fill now*: the recipe goes
-     up (and nothing else). Untick it, tick *Spell tomes*: nothing more goes up there (the spell tome is on the
+   - *Add category* on the second living-room shelf: *Notes & recipes* only, *Fill now*: the recipe goes
+     up (and nothing else). Remove it, add *Spell tomes*: nothing more goes up there (the spell tome is on the
      first shelf: one copy of each title in the home).
    - A shelf the layout stores items in (before loading the save, remove `"ignored": true` from the other
      alchemy-lab shelf's entry in the home's layout file and give it `"categories": ["books.*"]`): the hotkey
-     at it opens the container menu, not the display menu, and nothing fills it as a display.
+     at it opens the container card, not the display card, and nothing fills it as a display.
    - Leave and come back: the books are still on the shelves, the shelves' menus list them; the books on the
      shelf can be taken as usual.
    - A book you did not take that goes missing from a shelf (Wuth Rein's `0x13C5`, §9.5) is put back: the
@@ -709,15 +666,13 @@ master and a chest. `iLogLevel = 0`. Settings → *Materials at the workbench* �
 Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a quiver chest bound to *Ammo*.
 `iLogLevel = 0`. Start with no keep quota of your own.
 
-1. **Nothing for people who did not ask.** Master menu (hotkey at nothing): there is **no** *Restock* entry
-   (lists and message boxes). Panel → This home → Actions: *Restock* is greyed out; its tooltip says to tick
-   Restock on a quota. Deposit behaves exactly as before (no *restocked* in the HUD line).
+1. **Nothing for people who did not ask.** Home card (hotkey at nothing): there is **no** *Restock*. Deposit behaves exactly as before (no *restocked* in the HUD line).
 2. Stock the home: `player.additem 0003EADE 20` (Potion of Minor Healing), a few better healing potions
    (`help "Potion of Healing" 4` gives an ID), `player.additem 0001397F 120` (Steel Arrow),
    `player.additem 0001397D 30` (Iron Arrow). Deposit: everything goes into the satchel and the quiver chest.
-3. Panel → Keep rules → *Add quota*: Potions, 10, and another: Arrows, 50. **Expected:** the new rows have
-   *Restock* ticked; Save. `Layouts/<cell>.json` has `"restock": true` on both rules.
-4. Master menu → **Restock** (now listed right after Deposit). **Expected:** HUD *Dova Stash: restocked 60
+3. Manage home → Home → Keep rules → *Add quota*: Potions, 10, and another: Arrows, 50. **Expected:** the new
+   quotas have *Restock* on (a pick saves). `Layouts/<cell>.json` has `"restock": true` on both rules.
+4. Home card → **Restock** (now shown with the other verbs). **Expected:** HUD *Dova Stash: restocked 60
    items*; you carry 10 potions, the most valuable first (the better healing potions before minor ones), and
    50 arrows: the 30 iron arrows are worth less than steel, so 50 steel arrows come (value order), taken from the
    quiver chest. Log: `Restock: quota alchemy.potions 10 (layout): carried 0, taking 10` and one
@@ -730,8 +685,8 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
 7. Carry more than the quota (`player.additem 0001397F 30`) and Deposit: the 30 extra steel arrows go to the
    quiver chest (the quota keeps 50 on you); nothing is restocked.
 8. Settings → turn off *Restock after Deposit* (`[Sorting] bRestockAfterDeposit`). Drop to 5 potions and
-   Deposit: nothing comes back. Master menu → Restock still works. Turn it on again.
-9. Untick *Restock* on the Arrows quota, Save; the JSON loses `"restock"` on that rule. Restock tops potions only.
+   Deposit: nothing comes back. Home card → Restock still works. Turn it on again.
+9. Turn *Restock* off on the Arrows quota; the JSON loses `"restock"` on that rule. Restock tops potions only.
 10. Global quota on one item (lockpicks have no category of their own, so edit the file): in
    `Data/SKSE/Plugins/DovaStash/Settings.json` add to `keep` `"quotas": [{"forms": ["Skyrim.esm|0x0000000A"],
    "quota": 5, "restock": true}]`, restart, store 20 lockpicks in a container, carry 2. **Expected:** Restock
@@ -750,8 +705,8 @@ Same home as 3.8, Settings → *Materials at the workbench* → **Auto** (`iCraf
 no other crafting mod installed. `iLogLevel = 0`.
 
 1. Startup. **Expected:** `Crafting hooks: installed (item count ..., inventory list .../..., PlayerCharacter::RemoveItem)`
-   and `Materials at the workbench: craft from storage (auto, game data loaded)`. The Settings page shows
-   *Auto (now: craft from storage)*. On VR instead: `Crafting hooks: not on VR ...` and `move (auto, ...)`.
+   and `Materials at the workbench: craft from storage (auto, game data loaded)`. Settings → Crafting shows
+   *Auto · From storage*. On VR instead: `Crafting hooks: not on VR ...` and `move (auto, ...)`.
 2. Store materials as in 3.8 step 1 and carry none: Deposit everything, then make sure you carry no Iron Ingot,
    Leather Strips or Leather. Put **one** Iron Ingot into the master and **one** into another container by hand
    (two containers hold ingots), and keep the rest of the ingots where Deposit put them.
@@ -808,8 +763,8 @@ no other crafting mod installed. `iLogLevel = 0`.
     `bCraftingSupply`.
 17. With another crafting mod (install Crafting Pulls Resources From Containers, Nexus 135613, or Linked
     Crafting Storage): **Expected:** `Materials at the workbench: off (auto, game data loaded): Crafting Pulls
-    Resources From Containers is loaded and already does this`, no `Crafting hooks: installed` line, and the
-    Settings page shows *Auto (now: off)* with the same note. Sitting at the forge: Dova Stash does nothing, the
+    Resources From Containers is loaded and already does this`, no `Crafting hooks: installed` line, and
+    Settings → Crafting shows *Auto · Off* with the same note. Sitting at the forge: Dova Stash does nothing, the
     other mod works alone. Then set `iCraftingSupply = 3` (your choice wins): `craft from storage (your setting,
     ...)`. Both mods now answer the menu: counts may include the containers twice. **Fail if** anything is lost
     or the game crashes; report what you see.
@@ -831,21 +786,19 @@ satchels, barrels and strong boxes are not (`esm_dump.py cell "HearthFires.esm|0
    results and log lines as before this feature (no `area` lines, no `Multi-cell homes:` line at startup).
 2. **Add the grounds.** Deposit some iron ingots, leather strips, ore and leather (they go to the main hall
    chest (east) and the display wardrobe). Walk out of the front door and press the hotkey at nothing.
-   **Expected:** a message box *Dova Stash: add this area to Lakeview Manor?* with *Add this area to Lakeview
-   Manor* / *Cancel*; choosing it opens the UIExtensions text box pre-filled with *BYOHHouse1Exterior* (the
-   cell's own name). Type *Grounds* and confirm: HUD *Dova Stash: Grounds is now part of Lakeview Manor*; the
+   **Expected:** the area card, *Add to Lakeview Manor*, with the name field pre-filled with *BYOHHouse1Exterior*
+   (the cell's own name). Type *Grounds* and add: HUD *Dova Stash: Grounds is now part of Lakeview Manor*; the
    layout file `Layouts/HearthFires.esm_00002FEC.json` now has
    `"cells": [{"cell": "Skyrim.esm|0x00009BF7", "label": "Grounds"}]` right after `cell`; the log has
    `Add area: ... named "Grounds"` and, on the next hotkey, `Cell ...: part of Lakeview Manor` with the areas
    and, per container, `reachable from every area (persistent)` or `reachable only in Lakeview Manor (not
-   persistent)`. Pressing the hotkey again opens the master menu (UIExtensions list or message boxes) with
-   *Rename Grounds...* (both UIs, with UIExtensions installed: it needs its text box) and *Remove this area from
-   Lakeview Manor...*.
-   **Variants:** cancel the text box, or confirm it unchanged: the area is still added (HUD *this area is now
-   part of Lakeview Manor*, `"cells": ["Skyrim.esm|0x00009BF7"]`, no `label`). Without UIExtensions (or with
-   `iMode = 1`, which still uses the text box when UIExtensions is installed) the add happens at once.
-   *Rename Grounds...* → type *Yard*: HUD *Dova Stash: area renamed to "Yard"*; the panel's header and Areas
-   list and the remove prompt say *Yard*; cancelling the box changes nothing.
+   persistent)`. Pressing the hotkey again opens the home card; Manage home → Home → Areas lists *Grounds* with
+   *Rename* and *Remove*.
+   **Variants:** add with the name unchanged or empty: the area is added without a label (HUD *this area is now
+   part of Lakeview Manor*, `"cells": ["Skyrim.esm|0x00009BF7"]`, no `label`).
+   Areas → *Rename* → type *Yard*, Save: HUD *Dova Stash: area renamed to "Yard"*; the cards' meta line, the Areas
+   list and the remove question say *Yard*; an empty name brings the cell's own name back (written as a plain
+   string again); Cancel changes nothing.
 3. **Forge outside, supplies inside.** Sit at the outside anvil. **Expected:** *Dova Stash: N materials at hand*;
    the ingots and strips came from the main hall containers (log: `brought ... from Chest [HearthFires.esm|...]`).
    Craft an iron dagger, leave: *put N back*, and inside, the unused ingots and strips are back in the same
@@ -860,57 +813,69 @@ satchels, barrels and strong boxes are not (`esm_dump.py cell "HearthFires.esm|0
    master of its own). In an area with its own master (`cells[].master`: the Tundra Homestead cellar, the Myrwatch
    gallery) Deposit puts what has no container there in that chest (plan 38, 3.9-tundra-b: a potion into
    `ccEEJSSE001-Hstead.esm|0x00000F85`); the hotkey at nothing there is titled plainly, with no *(master not here)*
-   (3.9-tundra-b3), and the hotkey at `0xF85` opens the master menu (3.9-tundra-b5). A sword stored in the cellar
-   chest moves on when it is closed, and nothing is learned (3.9-tundra-b4). Retrieve → Ingots: they come from inside. Advanced... → Browse containers → a main hall chest: its container menu
-   opens (unverified: report if it closes at once or shows nothing).
-5. **Panel.** Outside, open the panel: header *Lakeview Manor in Grounds* (the name you gave it; the cell's own
-   name, *BYOHHouse1Exterior*, without one); Actions → **Areas** lists *Lakeview Manor (main)* and *Grounds (you
-   are here)* with *Rename* and *Remove*. *Rename* opens a box under the row with the current name; type
-   *Yard*, Enter (or *Save*): status *Dova Stash: area renamed to "Yard"*, the row and the header follow, the
-   file's `label` is *Yard*; an empty box brings the cell's own name back (the entry is written as a plain
-   string again). Containers: rows inside show *(Lakeview Manor)* next to *available*, sacks show
-   *unavailable: only reachable in Lakeview Manor* (the debug log says *(not a persistent reference)*; no warning).
-   When the panel is opened in a cell that can join a home, the *Add this area to ...* button has a name box
-   next to it (hint: the cell's own name); the name typed there becomes the label.
+   (3.9-tundra-b3), and the hotkey at `0xF85` opens the home card (3.9-tundra-b5). A sword stored in the cellar
+   chest moves on when it is closed, and nothing is learned (3.9-tundra-b4). Retrieve → Ingots: they come from inside. Manage home → Containers → a main hall chest → **Open**: its container
+   menu opens (unverified: report if it closes at once or shows nothing).
+5. **Manager.** Outside, Manage home → Containers: the rail groups containers by area; sacks inside read *only
+   reachable in Lakeview Manor* (the debug log says *(not a persistent reference)*; no warning).
 6. **Cellar with its own setup.** `coc BYOHHouse1FalkreathBasement` with a setup of its own (a master made there,
    or the retired *Lakeview Manor Cellar* template: plan 21 installs a copy as `Templates/AutoTest/LakeviewManorCellar.json`):
-   the cellar stays its own home (header *Lakeview Manor, Cellar*, its own master). Add
+   the cellar stays its own home (its own master). Add
    `"HearthFires.esm|0x00004849"` to the main hall's `cells` by hand: the cellar still stays its own home, and the
-   main hall's panel says *&lt;cellar&gt; has its own setup; Reset it there to make it part of this home.* (the
-   `cells` entry's label, else the cell's name, never a form ref). **Advanced...** → **Reset home...** in the cellar: on the
+   main hall's manager says *&lt;cellar&gt; has its own setup; Reset it there to make it part of this home.* (the
+   `cells` entry's label, else the cell's name, never a form ref). **Reset setup** (Manage home → Home → Setup file) in the cellar: on the
    next hotkey there it is part of Lakeview Manor. With a setup made by the old Cellar template and nothing
    changed, applying *Lakeview Manor* in the hall takes the cellar in (its `replaces` names the old file): log *Lakeview Manor: took in Cellar (untouched template setup)*, the cellar's file goes to a `.bak`, and the
    next hotkey in the cellar shows it as part of Lakeview Manor. Reset is only needed when the cellar's setup has
    changes of the player's. Automated in plan 21, test 3.9.6.
-7. **Remove.** Outside, master menu → *Remove this area from Lakeview Manor...* → Yes: HUD *Dova Stash: Grounds
+7. **Remove.** Outside, Manage home → Home → Areas → *Remove* on Grounds → confirm: HUD *Dova Stash: Grounds
    is no longer part of Lakeview Manor*; the hotkey there says *not a player home (exterior cell not owned by
    you)* or offers the area again right after coming out of the door. `cells` is gone from the file (no empty
    list).
 7a. **One home per cell.** With the grounds part of Lakeview Manor, set the cellar up as its own home (step 6)
    and walk from the cellar out into the grounds: no *Add this area to Lakeview Manor, Cellar* is offered there
-   (the cell already belongs to Lakeview Manor; the hotkey opens Lakeview's master menu), and no template
+   (the cell already belongs to Lakeview Manor; the hotkey opens Lakeview's home card), and no template
    notice or auto-enabled template appears in the grounds.
 7b. **Part of a home not set up.** With no setup in Tundra Homestead, `coc` into its cellar: the first visit says
-   *Dova Stash: part of Tundra Homestead; set it up in its main room*. Press the hotkey: *Dova Stash: part of Tundra
-   Homestead* offers only *Use template "Tundra Homestead"* (no separate setup); Cancel changes nothing
+   *Dova Stash: part of Tundra Homestead; set it up in its main room*. Press the hotkey: the *Part of a template* card offers
+   only *Use Tundra Homestead* (no separate setup); Esc changes nothing
    (3.9-tundra-h). Choosing it sets up the whole home from there, and the cellar is an area of it (3.9-tundra-h2).
    When the main room already has a setup of its own, the hotkey in the cellar gives the notice instead.
 7c. **Make master of the container's area.** In Heljarchen Hall's Smelter yard, aim the hotkey at the Grounds chest
-   across the border: its menu offers *Make master of Grounds...* (the container's area, not yours); Yes makes it
-   the Grounds' master, and the Smelter yard and the home's master stay. Plan 22 3.9-heljarchen-border.
+   across the border: its card's **Master** makes it master of Grounds (the container's area, not yours), asking
+   first; it becomes the Grounds' master, and the Smelter yard and the home's master stay. Plan 22 3.9-heljarchen-border.
 8. **Persistent exterior container.** Add the grounds again, bind the outside chest `HearthFires.esm|0x00003068`
-   to *Building materials* (from the panel, outside), go inside, Deposit lumber. **Expected:** it goes to the
+   to *Building materials* (from the manager, outside), go inside, Deposit lumber. **Expected:** it goes to the
    outside chest while you are inside (it is persistent). If it does not (log: `container is not in this home`),
    the exterior cell's grid was not known: report it with the log.
 9. **Loading a game** outside right after leaving the house: no area is offered until you come out of a home
    again.
 10. **Two exterior areas.** Add the garden's cell too (`Skyrim.esm|0x00009BD6`, walk into it from the grounds
    and press the hotkey). Standing in the grounds, aim the hotkey at a container in the garden's cell (both
-   loaded): its container menu opens, as for one in your own cell. A rack or mannequin across the border is not
+   loaded): its container card opens, as for one in your own cell. A rack or mannequin across the border is not
    offered (displays only in your own cell).
 11. **Fail if** an item disappears, a move touches a non-persistent container in another cell, a display in
    another cell is filled, a single-cell home behaves differently from before, or a file without `cells` gains
    one.
+
+### 3.10b Quick keys (DESIGN §11.1)
+
+In Breezehome, set up, with a sell chest holding a few tankards and favorite 1 bound to a weapon:
+
+1. **Deposit.** Pick up a few things, hold K (the hotkey), press 1, let go of K. **Expected:** they are deposited
+   (HUD *deposited N items*), no menu opens, not even when K comes up, and the favorite-1 weapon is not equipped.
+   A tap of K alone opens the home's menu when the key comes up.
+2. **Sort all / Open master / Restock.** K+2 sorts every container; K+3 opens the master (the same 3 as the home
+   card's *Open master*); K+4 restocks to your Restock quotas, or says *no keep
+   quota restocks here* without one.
+3. **Sell.** K+5. **Expected:** *Sell N items for G gold?* with *Sell*, *Look inside*, *Cancel* (focus on
+   Cancel). *Look inside* opens the sell chest; close it and the question is back. Settings › Selling › *Ask before
+   selling* off: K+5 sells at once.
+4. **Elsewhere.** Outside the home (Whiterun's streets), K opens its menu as soon as it goes down, and K+1 uses
+   favorite 1 as usual; in the home with the inventory open, K+1 does nothing of ours.
+5. **Follows the hotkey.** Settings › Hotkey: Keyboard → J. J+1 deposits; K+1 is the game's again.
+6. **Rebind.** *Modifier same as hotkey* off: Modifier shows J. Modifier → Ctrl, Deposit → 5. Ctrl+5 deposits, and
+   J opens its menu on the press again. Pressing 2 for Deposit takes it from Sort all (Sort all shows Off).
 
 ### 3.10 The sell chest (DESIGN §8.8)
 
@@ -918,9 +883,9 @@ Breezehome set up (a master plus a chest bound to `weapons.*`), `iLogLevel = 0`,
 (`iSellPricePercent = 100`, `iAutoSellHours = 0`). Pick a spare container (a sack or an end table) as the sell
 chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Goblet" 4`.
 
-1. **Mark it.** Hotkey at the spare container → *Make sell chest...*. **Expected:** a message box explains it
+1. **Mark it.** Hotkey at the spare container → role **Sell**. **Expected:** the question window explains it
    (sold only on Sell now, after you confirm; stolen, improved, quest and kept items stay; nothing sold now).
-   *Yes* → HUD *Dova Stash: Sack is now the sell chest (Clutter)*; the setup file has `"sell": true` and
+   Confirm → HUD *Dova Stash: Sack is now the sell chest (Clutter)*; the setup file has `"sell": true` and
    `"categories": ["misc.clutter"]` on it; the activate prompt reads *Sack (Sell: Clutter)*. Nothing was sold.
    Startup log once a sale is planned: `Sell chest: barter settings fBarterMin 2 fBarterMax 3.3 fBarterSellMax ...`
    (send the fBarterSellMax value back).
@@ -928,39 +893,39 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
    Dagger), Deposit. **Expected:** the tankards and goblets go to the sell chest, the daggers to the weapons chest.
    Put one Iron Dagger into the sell chest by hand: HUD *Iron Dagger now goes to Sack. K: undo*; no category
    question is ever asked for the sell chest. **Sort all**: the dagger stays in the sell chest. **Retrieve >
-   Everything**: nothing comes out of the sell chest. Sit at the forge: nothing comes from the sell chest.
+   All items**: nothing comes out of the sell chest. Sit at the forge: nothing comes from the sell chest.
 3. **Never sold.** Into the sell chest by hand: a stolen item (take something from a shop while unseen), an
    improved weapon (grindstone), a potion you made, 10 lockpicks, a quest item if you have one (it will not go in:
-   fine). Then hotkey at the sell chest. **Expected:** *Sell now (N gold)...* is in its menu (above Rename).
+   fine). Then hotkey at the sell chest. **Expected:** its card shows *Sell N items*.
 4. **Price.** Note the gold for the tankards and the dagger, then compare with a merchant (Belethor) for the same
    items, Speech unchanged and no Allure: the same per-item price (the vanilla formula: value / (3.3 - 1.3 ×
    Speech / 100), times Haggling and Fortify Barter). `player.setav speechcraft 100` → the sell chest's price
    rises to half the value. `player.addperk 000BE128` (Haggling) → 10% more.
-5. **Sell now.** *Sell now (N gold)...* → message box *Sell 8 items for N gold?* with the items (*Silver Goblet
+5. **Sell now.** *Sell 8 items* → the question *Sell 8 items for N gold?* with the items (*Silver Goblet
    x2, Tankard x5 +1 more*) and what stays (*13 stay: 1 made by you, 1 customized, 1 stolen, 10 kept by a keep
-   rule*). *No*: goes back to the menu it came from, and nothing is sold (the same for Buy back's question;
-   automated in plan 18, test 8.8-mb-sell-no). *Yes*: HUD *Dova Stash: sold 8 items for N gold*; your gold rose by N; the
+   rule*), buttons *Sell*, *Look inside* and *Cancel*. *Cancel*: goes back to the card it came from, and nothing is
+   sold (Buy back's question the same). *Look inside*: the sell
+   chest opens; take one tankard out and close it: the question is back with *Sell 7 items* (automated in plan 26,
+   prisma-sell-look). *Sell*: HUD *Dova Stash: sold 8 items for N gold*; your gold rose by N; the
    chest holds only what stays. Log: one `Sell chest: sold <item> xN for G gold (g each) from Sack [...]` per
    stack and `Sell chest (sell now): sold 8 items for N gold in Breezehome` at info.
-6. **Buy back.** Hotkey at the sell chest (or the master) → *Buy back (N gold)...* → *Buy back 8 items for N
-   gold?* → *Yes*: HUD *bought back 8 items for N gold*, the items are back in the sell chest, your gold is down
+6. **Buy back.** Hotkey at the sell chest (or the master) → *Buy back* → confirm: HUD *bought back 8 items for N gold*, the items are back in the sell chest, your gold is down
    by N. The entry is gone afterwards (one buy-back per sale). Drop your gold below N after a sale (`player.removeitem
    0000000F <n>`): *buying back takes N gold*, nothing changes. Load a save: no buy-back is offered.
-7. **Changed meanwhile.** Panel → Actions → Sell chest shows *8 items for N gold: ...*. Click *Sell now
-   (N gold)...*, then before *Yes* put another tankard into the sell chest via the hotkey's Open (or Deposit).
-   **Expected:** *Yes* sells nothing: *the sell chest changed; sell again*. Click again: the new total.
-8. **Panel.** Containers tab: the sell chest is tagged *[Sell]*, its page says what it is, *Stop selling from it*
-   turns it off (HUD), *Make sell chest...* asks inline. Actions tab: *Sales this session* lists each sale (game
-   time, chest, items, gold, *(bought back)*); each opens to its items.
-9. **Timed selling.** Settings → *Auto-sell delay* = 1 h. Put 3 tankards in the sell chest, close it.
+7. **Changed meanwhile.** Choose *Sell*, then *Look inside* and put another tankard into the sell chest; or answer
+   after a Deposit added one. **Expected:** a stale *Sell* sells nothing: *the sell chest changed; sell again*. The
+   question comes back with the new total.
+8. **Manager.** Containers: the sell chest reads *Sell chest*; another role turns it off (HUD). Home → Selling →
+   *Sales history* lists each sale (game time, chest, items, gold, *(bought back)*); each opens to its items.
+9. **Timed selling.** Settings → Selling → auto-sell delay = 1 h. Put 3 tankards in the sell chest, close it.
    **Expected:** nothing sold yet (log at debug: `timed selling (a container closed): 1 kinds of item seen since
    day ...`). Wait 1 hour in the home (T): HUD *Dova Stash: sold 3 items for N gold*; the log says `(timed)`.
    Put 2 more in, wait 30 minutes: nothing; wait another hour: they go. Leave the home for a day and come back:
    what was there when you left is sold on entering. Load a save and wait 30 minutes: nothing (the period starts
    again after a load). Set it back to *off*: nothing sells by itself any more.
-10. **Template switch.** With a sell chest of your own, switch to the home's template (panel *Use*): the sell
+10. **Template switch.** With a sell chest of your own, switch to the home's template (Manage home → Home → Templates → *Use*): the sell
     chest is no longer one (the role comes from the template); its items stay in it.
-11. **Fail if** anything is sold without a *Yes* (or timed selling off), anything leaves any other container, a
+11. **Fail if** anything is sold without a confirmation (or timed selling off), anything leaves any other container, a
     stolen / improved / enchanted-by-you / renamed / quest / favorited item or a potion you made is sold, the gold
     differs from the confirmation, a buy-back gives back other items, or items appear on the floor next to the
     chest instead of disappearing (then `RemoveItem` without a target drops rather than removes: send the log).
@@ -969,291 +934,36 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
 
 | # | Steps | Expected |
 |---|---|---|
-| 4.1 | Corrupt the layout JSON by hand (delete a brace) and re-enter the home | Log: `Layout ... could not be parsed; leaving it untouched`. The hotkey gives *this home's setup file is broken (see DovaStash.log)*. The file is never overwritten. **Reset home** moves it to a timestamped `.bak`. Same if `"containers"` is not an array or `"learned"` is not an object. |
+| 4.1 | Corrupt the layout JSON by hand (delete a brace) and re-enter the home | Log: `Layout ... could not be parsed; leaving it untouched`. The hotkey opens the recovery card (*Setup file broken*, **Restore** the latest backup, **Reset setup**). The file is never overwritten. **Reset setup** moves it to a timestamped `.bak`. Same if `"containers"` is not an array or `"learned"` is not an object. |
 | 4.2 | Change the load order (move a plugin up or down) and reload | Bindings still resolve, because FormRefs are local ids. |
 | 4.3 | Disable a plugin a template binding refers to | Log: `Container <ref> unavailable: reference not found (plugin missing?)`. Items for it stay in the master. The JSON entry is kept. |
 | 4.4 | Large inventory: `player.additem` about 200 different items, then Deposit | One HUD line. No hitch over about 0.5 s; if there is one, report it, because chunking across frames is a TODO. |
 | 4.5 | Save and reload right after a learn (without closing the container) | `kSaveGame` flushes the layout. The learned entry is in the file. |
 | 4.6 | Player-crafted potion (dynamic `FF` form), then Deposit/Retrieve | It moves like other potions but is never written to `learned`. |
 
-## 5. M4: Menu Framework panel
+## 5. Without Prisma UI
 
-Requires **SKSE Menu Framework** (QTR-Modding, v3) in the load order, on SE or AE (not VR). Keep
-`iMode = 0` under `[UI]` in `DovaStash.ini`. If you omit the key, the default is also 0.
-
-### 5.0 Startup and fallback
+The SKSE Menu Framework panel (the old section 5), the UIExtensions lists and the message-box menus are retired
+(2026-12-08); Prisma UI is the one menu interface.
 
 | # | Steps | Expected |
 |---|---|---|
-| 5.0.1 | Start the game with the framework installed | Log: `SKSE Menu Framework: installed (v...)`, `SKSE Menu Framework: stash window and "Dova Stash" section registered`, `UI: SKSE Menu Framework panel`. The `Settings:` line ends with `iMode=0`. |
-| 5.0.2 | Set `iMode = 1` and restart | Log: `UI: native message boxes (iMode = 1)`. Every M1/M2 step works with message boxes, as before. |
-| 5.0.3 | Disable SKSE Menu Framework in MO2 and set `iMode = 2` | Log: `UI: iMode = 2 but SKSE Menu Framework is not loaded; using native message boxes`. Message boxes work. |
-| 5.0.4 | Set `iMode = 0` again with the framework enabled | The panel is used again (5.0.1). |
-
-### 5.1 Opening the stash window (contextual)
-
-Start from a clean Breezehome: delete `Skyrim.esm_000165A8.json` from MO2 `overwrite` and its copies in
-`Documents/.../SKSE/DovaStash/Backups/` (§0).
-
-1. In Breezehome, look at the chest near the alchemy lab and press **K**. The window **Dova Stash**
-   opens and the game pauses. The header shows *Breezehome* (its cell's form ref is a tooltip, not a line). The body shows
-   *This home is not set up yet.*, a **Make Chest the master** button, and *Templates* (tooltip: which home),
-   which lists *Breezehome v1.0.2 by Dova Stash (offered first)* with a **Use** button. No *All templates*
-   (that catalogue is only shown outside a home).
-2. Click **Make Chest the master**. The view switches to the tabs (Actions, Containers, Learned,
-   Keep rules, Template). The header now shows *Setup: Breezehome v1.0.0 by Player*,
-   *Custom setup (not from a template)* and *Master: Chest*. The status line at the top, under the header, reads
-   *Chest is now the master container* (no *Dova Stash:* prefix; red when an action failed).
-3. Close the window with the title-bar **X**, the **Close** button, or Esc. The game unpauses, and the
-   HUD shows any queued notifications.
-4. Press K at nothing. The window opens on the **Actions** tab.
-5. Press K at another container (for example the cupboard in the loft). The window opens on the
-   **Containers** tab with that container selected. If it is not managed yet, it appears in the table
-   as *not managed yet*.
-6. Press K at a respawning container in a dungeon (`coc BleakFallsBarrow01`). No window opens. The HUD
-   shows *can't use ...* (same as M2).
-7. Outside a home: open the SKSE Menu Framework menu (its own hotkey) → **Dova Stash**. The section lists four
-   pages: **This home**, **Displays**, **Settings**, **About**. **This home** shows *You are not in a player home
-   (...)*, then *Templates* with *Go into a player home to use a template there or save its
-   setup.*, then *All templates*, open (5.2 step 9).
-
-### 5.2 Actions tab (steps 5 to 9b: Template tab, Templates)
-
-1. Build the test inventory from 2.2. Click **Deposit**. The status line and, after you close the
-   window, the HUD show *deposited N items into ...*. The **Retrieve** tree refreshes with counts.
-2. **Retrieve**: *Everything (N)* plus one row per root that has items, such as *Weapons (5)*. A root
-   with populated children expands (for example *Swords (3)*, *Daggers (2)*), and each row has a
-   **Retrieve** button. Retrieve *Swords*: only swords come back, and the counts drop.
-3. Click **Refresh counts** after moving items by hand. The counts match the containers.
-4. **Sort all** behaves like the M2 menu action (3.4).
-5. **Template → Templates** (Actions has only **Use or save a template**, which opens the Template
-   tab): *Breezehome v1.0.2 by Dova Stash (offered first)* with a small **Use...**. The setup from 5.1 is your own (*Custom setup*), so it asks
-   first: a yellow *Use the template "Breezehome"? It replaces your changes: ... Your setup is backed up first.
-   No items are moved.* with **Yes**/**No** (the hotkey menus ask the same). **No** leaves things unchanged.
-   **Yes** applies the template: the header shows *Based on template: Breezehome v1.0.2* (hover:
-   *Templates/Vanilla/Breezehome.json@1.0.2*), the row shows *(in use)*, the button becomes **Re-apply**, and
-   the status line reads *Breezehome is set up*.
-6. **Switching templates** (DESIGN §6.2 step 4). Copy `Templates/Vanilla/Breezehome.json` to
-   `Templates/Test/Breezehome.json`, set its `name` to *Test* and `"priority": -1`, give one container other
-   categories and pick another master; restart (debug log level). Both rows are listed, *Breezehome* first
-   with *(offered first)*, then *Test*. Note what each container and display holds. Right after step 5 the
-   setup has no changes of your own, so **Use** on *Test* switches at once, with no question: the header
-   says *Based on template: Test v1.0.1* (hover: *Templates/Test/Breezehome.json@1.0.1*) and *(in use)* moves to *Test*. Log:
-   *Breezehome: template switched from Templates/Vanilla/Breezehome.json@1.0.2 to
-   Templates/Test/Breezehome.json@1.0.1*. Nothing moved: every container and display holds what it held;
-   learned items, keep rules and ignored containers are still there (Containers, Learned, Keep rules tabs).
-   **Sort all** then follows *Test*. **Use** on *Breezehome* switches back the same way.
-7. **Asks when you changed something.** Tick one more category on a container (Containers tab), back to
-   the Template tab: the other template's button reads **Use...** and asks first. **Yes** switches; `Layouts/` has a new timestamped
-   `.bak`, and **Saved setups** → *Older copies* has a new entry whose **Restore** brings back the setup with
-   your extra category. **Re-apply** on the template in use, after no change of yours, does not ask. Leave the
-   panel open a minute: no repeated log lines (the check runs only when the setup changes).
-8. **Drafts come last.** Add an auto-draft for the cell: the editor's *Save N drafts...*, or a copy of the
-   Breezehome template under `Templates/Breezehome/Unknown.json` with `"autoDraft": true` and
-   `"priority": 10`. Restart. It is listed last with *(draft)* (hover: drafted by the editor for many homes
-   at once), never *(offered first)*, priority 10 or not; its **Use** works like the others. Reset the home
-   with `bAutoEnableTemplates = true` and walk in again: the template someone made is enabled, not the draft,
-   and with `false` the notice and the hotkey's *Use template* name it. Remove `Templates/Test/` and the
-   Vanilla Breezehome (or add a missing plugin to their `requires`) and restart: the draft is now
-   *(offered first)*, the notice and the hotkey offer it, and a first visit enables it.
-9. **All templates** (moved from the former Templates page, which showed the same). In Breezehome, the Template
-   tab ends with *Save as template*: no *All templates*, and none on the setup page of a home without a setup.
-   Outside a home, **This home** shows *Templates* with *Go into a player home to use a template there or save
-   its setup.*, then *All templates* open (hover: where templates load from and when one is offered):
-   **Only installed homes** is ticked, Breezehome's rows read *ok*, red *missing: ...* for homes whose mods are
-   not loaded once you untick the box (ticked, it hides those rows); the auto-draft reads *(draft)*.
-9b. **Remove from this home.** On *Test*'s row, **Remove...** asks *Remove Test from this home? ...*; **Yes**:
-   the row moves to the end, dimmed, *(removed)*, with **Add back**; the setup file has `"hiddenTemplates":
-   ["Templates/Test/Breezehome.json"]`; the hotkey's *Advanced...* no longer offers it;
-   `Templates/Test/Breezehome.json` is still on disk. Remove the template in use: the header shows *Custom
-   setup (not from a template)*, nothing moved. **Add back** offers it again. Automated in plan 11 test *5.2.11* (resolution, Remove and Add back through the
-   harness's `hideTemplate`, the setup file, nothing moved).
-10. **Reset home...** → **Yes**. The layout is backed up to `.json.bak` and the window returns to the
-   setup view. No items are moved. The setup view shows *Saved setups* with a **Restore your last setup
-   (date)** button (no question: there is nothing to replace); it brings the setup back.
-11. **Saved setups** (above Reset; hover its header for where the copies are): **Restore your last setup (date)...** →
-   *Restore the setup saved (date)? This home's current setup is backed up first (.bak); no items are
-   moved.* **No** changes nothing; **Yes**: status line *Breezehome restored* (HUD: *Dova Stash: Breezehome restored*), and `Layouts/` has a
-   new timestamped `.bak` of the setup that was there. *Older copies (N)* lists the history copies (one per
-   earlier session, newest first), each with **Restore the setup from (date)...**. With a broken layout
-   file (4.1) the setup view offers the same buttons above **Reset home...**.
-12. **Only meaningful restores.** Right after a save (bind a category, close the panel, open it again; or
-   after step 11's restore) the latest copy equals the setup, so **Saved setups** shows *The latest copy
-   (date) is this setup as it is now.* instead of the **Restore last setup** button; *Older copies* stay.
-   Change something (tick another category) and refresh: the button is back. The comparison ignores
-   formatting: reformat `Backups/<file>.json` by hand (one line, spaces instead of tabs) and it still counts
-   as the same. Nothing is compared per frame (no log lines, no hitch while the panel is open).
-
-### 5.3 Containers tab
-
-1. The table lists the master first (*[Master] Chest*, *(items without a destination)*), then every
-   managed container with its categories, learned count and status. A container that is
-   unavailable, such as unbuilt Hearthfire furniture, shows *unavailable: not built yet* in red (the log keeps
-   *container is disabled (not built yet?)*). Hover the name to see the FormRef. A container with learned items only
-   (2b in §3.5) shows *Books, learned* in grey under Categories; selected, its tree shows
-   *[ ] Books (1 learned)* and a grey *Learned here: Books. ...* line.
-2. Select the loft cupboard. In the details:
-   - Type *Weapons* into the name box (empty, it shows the game's name) and click **Rename** or press
-     Enter (hover **Rename**: *Saves the name. Empty: the game's name.*). The table shows *Weapons*, and the
-     layout JSON has `"label": "Weapons"`.
-   - **Categories sent here** shows a tree, each category by name (hover: *Id: weapons.\**). Expand *[ ] Weapons*
-     and tick **All Weapons**.
-     The node shows *[x]*, and every child shows *(via a wider choice)*. The JSON has `"weapons.*"`.
-   - Untick it, then tick only *Swords*. The root shows *[~]*.
-   - Tick **Everything** (hover: *Id: \**). It is added as `"*"`. Untick it.
-   - Add `"weapons.swords.*"` by hand in the JSON and re-enter the cell. The pattern is listed under
-     *Other patterns (unknown categories)* with a **Remove** button, which works.
-3. **Ignore** → the status shows *ignored* and the category tree shows the ignored note.
-   **Stop ignoring** (hover: *Lets it receive items and learn again, with its categories.*) restores it.
-   **Remove...** → **Yes** takes the container out of the list.
-   **Remove...** is not offered on the master or on a container that is not managed yet.
-4. **Clear categories...** asks first (Yes / No); **Yes** empties the list (status line: *Categories cleared for ...*).
-5. Hover **Make sell chest...** (*Makes it the sell chest: what you put in is sold when you choose Sell now.*) and
-   **Make master...** (*Makes it the master: items without a destination go here.*). **Make master...** → **Yes**.
-   The selected container becomes the master (header updates). The old
-   master is no longer listed. No items are moved.
-6. With learned entries pointing at a container (3.3), **Forget learned (n)...** → **Yes** removes
-   them. The Learned column drops to 0.
-7. An unavailable container (for example an unbuilt Hearthfire chest bound by a template) shows its
-   reason in red, and its category tree is greyed out.
-8. **Aimed container** (new). Look at the loft cupboard and open the framework menu → **This home** →
-   **Containers**: its row's status ends in *(looking at it)*, e.g. *managed (looking at it)* (hover: *The container
-   you are looking at.*), the table is scrolled to it and, with nothing selected, it is selected. A chest not in the
-   setup yet is listed, *not managed yet (looking at it)*. Close the menu, look at another container, open it again: the mark moves and the table
-   scrolls to it once (scrolling away by hand is not undone). Look at nothing: no row is marked. The hotkey's
-   window marks the container it was opened at the same way.
-
-### 5.4 Learned tab
-
-1. Teach a destination by hand (3.3), then open the window. The tab lists *Item → Container*, sorted
-   by item name. Hover a cell to see its FormRef.
-2. **Forget** (the row button; it was *Remove*) drops one entry. The layout JSON no longer has it, and the next Distribute uses
-   categories again for that item.
-3. With nothing learned, the tab shows the explanation text.
-4. **Stale entries.** Ignore a container with learned items (3.5): its rows read *<container>
-   (ignored)* in yellow, and the tab says *N of these point at a container that is no longer used, so
-   they do nothing.* with **Forget those (N)...** → **Yes** removes exactly those (HUD: *forgot N learned
-   items*); the others stay. A learned entry for an unbuilt Hearthfire chest reads its reason in grey
-   (*not built yet*) and is not counted or removed. In a multi-cell home, an entry for a container out
-   of reach from this area is not marked.
-
-### 5.5 Keep rules tab
-
-1. A home without a `keep` block shows *This home has no keep rules of its own: only the defaults below
-   apply...*. The read-only *Default keep rules* list shows the items *Gold*, *Lockpick* and *Torch* by name
-   (each form ref in its tooltip), or your `Settings.json`. Settings → *Default keep rules* says a home's own
-   rules come first and these follow unless the home unticks *Also apply the default keep rules*.
-2. Add `misc.clutter` under **Never keep** with the *Add category* picker, add `misc.gems` under **Always
-   keep** with the text field and **Add**, and add a quota: **Add quota**, choose *Potions* (hover: *Id: alchemy.potions*), set the
-   quota to 3 with the +/- buttons. *Unsaved changes* appears. **Save** is disabled while a quota has
-   no category.
-2a. The pickers next to the text field: **Add category** and **Add item** (no *Add rule*: worn, favorited and quest
-   items are always kept) (the items you carry, with a *Search* box: type `iron` and only iron items stay; `zzz` shows *No item
-   matches.*) each add their choice; each button has a tooltip. Type `quets` and click **Add**: a yellow *Not a keep
-   selector.* and nothing is added.
-3. **Save** → status *Keep rules saved*. The layout JSON has
-   `"keep": { "inherit": true, "always": ["misc.gems"], "never": ["misc.clutter"], "quotas": [ { "category": "alchemy.potions", "quota": 3 } ] }`
-   (key order may differ).
-4. Deposit with 5 Potions of Minor Healing and some clutter. 3 potions stay in the inventory and the
-   clutter goes, even if a global rule would keep it.
-5. Untick **Also apply the default keep rules** and save. Gold and lockpicks are no longer
-   kept; equipped, favorited and quest items still are.
-6. **Revert** discards unsaved edits. **Use the defaults only...** → **Yes** removes the `keep`
-   block.
-7. A layout whose keep block came from JSON with extra keys or `"rules"` instead of `"quotas"` keeps
-   them after saving (round-trip).
-
-### 5.6 Template tab
-
-0. The tab starts with *Templates* (5.2 steps 5 to 9b), then **Save as template**, then *All
-   templates* (collapsed, 5.2 step 9).
-1. The name defaults to the home's name; author and version are empty (hints *your character's name*
-   and *automatic*); **Include where you put things by hand** is ticked (hover: the items go to
-   the same containers for anyone using the template). Set the name to *My Breezehome*, then click
-   **Save** (Enter in the name field saves too).
-2. The status reads *Saved to Data/SKSE/Plugins/DovaStash/Templates/User/My Breezehome.json. This home
-   offers it now. N learned items kept as fixed item bindings.* and the status line *Saved as template "My Breezehome"
-   (incl. N learned items)*; the HUD says the same with the *Dova Stash:* prefix. Under MO2
-   the file is in `overwrite/SKSE/Plugins/DovaStash/Templates/User/`. It has your character's name as
-   author, version 1.0.0, no `learned` (its items are `forms` of their containers) and no `basedOn`,
-   `"cell"` is the Breezehome cell, and
-   `"requires"` lists every plugin the refs point into (at least `Skyrim.esm`, and the plugins of
-   display refs, plaque items and mannequin sets). Any template lint (for example *no "master"
-   container*) is listed in yellow.
-3. Click **Save** again with the same name. The shared yellow question *Replace the template "My Breezehome"?
-   Templates/User/My Breezehome.json (v1.0.0) is saved as v1.0.1; the old file is backed up.* appears with **Yes**
-   and **No**. **No** writes nothing (check the file timestamp). **Yes** writes v1.0.1 and a timestamped `.bak` of
-   the old file. Changing the name withdraws the question. A version typed into the field is used as it is.
-4. A name with `/:*?` characters is written with `_` in their place (the grey line shows the file
-   name). An empty name gives *Enter a template name.*
-4b. Untick **Include where you put things by hand** and save under another name: no `forms` from learned items, and the
-   HUD has no *incl. ... learned items*. The box is ticked again in another home.
-5. No restart: outside a home, *All templates* lists *My Breezehome*, and in Breezehome the
-   **Template → Templates** section lists it as *(offered first)* (the player's own templates
-   rank before the shipped ones of the same priority). The hotkey's **Save as template...** (§3.6) writes the same
-   file.
-
-### 5.7 The pages (SKSE Menu Framework menu → Dova Stash)
-
-Four pages, in this order: **This home**, **Displays**, **Settings**, **About**. The former Armor sets,
-Templates and Diagnostics pages are gone; rows 5.7.3 and 5.7.4 keep their ids and say where they moved.
-
-| # | Page | Expected |
-|---|---|---|
-| 5.7.1 | **This home** | The same panel as the window, for the current cell. Actions work from here too. Outside a home: 5.1 step 7. |
-| 5.7.2 | **Settings** | Every `DovaStash.ini` key, applied at once (§6.6), in sections: Hotkey (press-to-bind buttons: keyboard *K*, gamepad *Off* with Clear), Menus, Sorting, Learning, Crafting, Templates, Sell chest, QuickLoot IE, In the world, Log; then the *Default keep rules*, and last, under a *Reset* header, **Reset settings to defaults...** (keeps the hotkeys and the default keep rules). Hovering a setting shows what it does and its INI key, also while it is greyed out. The status line sits under the page's note: make `DovaStash.ini` read-only and change a setting: a red *Settings not saved (see DovaStash.log)*. |
-| 5.7.3 | **This home → Template** (moved from the Templates page) | In a home: *Templates* (5.2 steps 5 to 9b) and *Save as template*; outside one, This home shows one dimmed line instead. Outside a home, then *All templates* (open; none in a home): **Only installed homes** (ticked) and every loaded template with name and version (*(draft)* on an auto-draft), author, home name (hover: cell FormRef), requires, status (*ok*, red *missing: ...* / *conflicts: ...*) and an issue count (hover: the warnings). Untick the box: templates for DLC or CC homes you don't have show *missing*. |
-| 5.7.4 | **About → Diagnostics** (moved from the Diagnostics page) | One line each for *Categories*, *Templates*, *Settings.json (default keep rules)*, *Homes that sort themselves (SelfSorting)* and, in a home with a setup, *This home's setup (&lt;home&gt;)*: green *No problems.*, or the counts with the problems under it, matching the `[warning]`/`[error]` lines in the log (each listed once), such as a container pattern that matches no category. Break a category file on purpose (`"formTypes": ["XXXX"]`) and restart: the error is listed in red. Put `"equiped"` in `Settings.json`'s `keep.always` and restart: *Settings.json (default keep rules)* warns *keep.always: category pattern "equiped" matches no known category; did you mean "equipped"?* (the same in the log; a layout's or template's keep block gets the same hint). |
-| 5.7.5 | **About** | *Dova Stash vX*, *Auto-sorting loot storage for any player home. Look at a container in a player home and press the hotkey to open its menu.*, the hotkey (*Hotkey: K (gamepad: LB)* when a gamepad hotkey is set), *Dova Stash Editor: installed at ...\Tools\DovaStashEditor.exe* only when a build deployed the editor next to the plugin (under MO2 the path may read as the game's `Data\Tools\...`; rename the exe and restart: no editor line, as with the release zip, which has no editor yet), the license; then *Diagnostics* (5.7.4); then *For bug reports*, collapsed: runtime, Menu Framework version, QuickLoot IE and UIExtensions, category and template counts, where the data, the log and the setup copies are. |
-| 5.7.6 | **Displays** | See §3.7 Displays, step 8e; a mannequin's *Armor set* is step 8d (moved from the Armor sets page). In a home with more than 500 displays (or sets in the picker), the table says *Showing the first 500; search to narrow it down.* The status line sits at the top, under the header, and stays in view while the table scrolls. Filters that match nothing: *No display matches.*; a set search that finds nothing: *No set matches.*. |
-
-### 5.8 Threading and robustness
-
-| # | Steps | Expected |
-|---|---|---|
-| 5.8.1 | Keep the window open for a minute on each tab | No hitch. The log shows no repeated lines. A light refresh runs every ~2 s, and item counts are only recomputed on open, after actions, and on **Refresh counts**. |
-| 5.8.2 | Click **Deposit**, **Sort all** and **Retrieve** several times quickly | Each runs once, in order. No crash, no duplicated or lost items (check the totals). |
-| 5.8.3 | Open the window in Breezehome, Deposit, close it, travel to Honeyside, and open the framework menu → **This home** | It shows Honeyside, not Breezehome. Nothing from Breezehome (selection, keep draft, the status line) carries over: the status line belongs to the home it was set in and is cleared when the window opens. The header, status line and tabs stay in view; only the tab body scrolls. |
-| 5.8.4 | Open the master by hand (ContainerMenu), close it, then press K | The window shows the distributed result. |
-| 5.8.5 | Save and reload with the window closed | Nothing in the panel survives the reload except the data in the layout JSON. |
+| 5.1 | Disable Prisma UI in MO2, start the game, load a save | Log: an `[error]` line *Prisma UI is not installed (or its view could not be made): Dova Stash's menus need it...*; the Environment block reads *In-world menus: none (Prisma UI not installed)*. HUD when the game loads: *Dova Stash needs Prisma UI*. |
+| 5.2 | In a set-up home, tap K at nothing and at a container | HUD *Dova Stash needs Prisma UI* each time; no card, no message box. |
+| 5.3 | Same home: K+1 (Deposit), put an item into the master, look at a container with QuickLoot IE | Quick keys, sorting on arrival, QuickLoot's icons and tags and the world icons work as with Prisma UI. |
+| 5.4 | Enable Prisma UI again, restart | No `[error]` line; K opens the cards (5.1's notice is gone). |
 
 ## 6. Borrowed-UI integration (M4b)
 
 These features draw nothing of their own: what you see should look like the rest of your UI. Test with
-your normal skin, then repeat 6.2 with UIExtensions' stock `listmenu.swf` (disable any UIExtensions
-skin in MO2). Dova Stash must work the same with both.
+your normal skin.
 
 ### 6.1 Startup log
 
 | # | Steps | Expected |
 |---|---|---|
-| 6.1.1 | Start the game, read `DovaStash.log` | Lines for: QuickLoot IE (`API V21, item destinations + info bar + button bar` with QuickLoot IE 4.1+), `UIExtensions: installed, list and text-entry menus available`, `Activate prompt: ... hooked`, `Overlay: HUDMenu::AdvanceMovie hooked`, `Icons: SkyUI item icons '...', category icons '...'`, and `UI: in-world menus are UIExtensions list menus`. |
-| 6.1.2 | Disable QuickLoot IE, UIExtensions and I4 in MO2, start the game | The game starts and the log says each one is not installed. The hotkey opens native message boxes; the overlay uses SkyUI's default icons. |
-
-### 6.2 UIExtensions lists (hotkey menus)
-
-| # | Steps | Expected |
-|---|---|---|
-| 6.2.1 | In an enabled home, press K at nothing | A top-down list headed `-- <home name> --`: Deposit, Restock (when a quota restocks), Sort all, Retrieve..., Advanced..., Sell now / Buy back (with a sell chest), Rename \<master\>... / Restore original name, and in an added area Rename \<area\>... / Remove this area from \<home\>... It is drawn by your UIExtensions list menu skin. With `iMode = 1` the message box has the same entries in the same order (body *Dova Stash: \<home\>*). |
-| 6.2.2 | Press K at a managed container | A list headed `-- <container name> --`: Categories... (with a summary that fits inside the list's panel: up to three names, fewer when they are long, the rest counted, e.g. *Categories... (Ingredients, Potions +1)*), Open \<name\>, Sell now (N gold)... / Buy back (N gold)... (at a sell chest, after Open), Rename..., Learned items (N)..., Clear categories..., Ignore, Make sell chest... / Stop selling from it, Remove..., Make master..., Open panel... (Open panel... only with the SKSE Menu Framework; Learned items (N)..., Restore original name, Clear categories... and Remove... when they apply). Clear categories..., Make sell chest..., Remove... and Make master... ask first; No returns to this list. No Advanced... |
-| 6.2.3 | Categories... -> pick a group -> toggle two categories | The menu stays open: each toggle flips its `[x]` in place, with the selection and scroll position where they were and no close/reopen flash. Debug log: `entry N chosen, list instance M stays open`, then `updated in place`. **< Back** returns to the groups, which show `[x]` / `[~]` / `[ ]`. Esc also goes back. |
-| 6.2.4 | Retrieve... -> a group -> a category; then Retrieve... -> Everything with more than 50 items stored | The items move to you. Counts match what was stored. Everything asks first: *Retrieve N items? You may be over-encumbered. Deposit puts them back.*; No returns to Retrieve... (plan 17 6.2.4-lists-everything, plan 18 6.2.4-mb-everything) |
-| 6.2.5 | Advanced... -> Browse containers... -> pick a container across the room | That container's own menu opens (SkyUI, with your I4 icons). Items you put in are learned like a normal visit. In a home with area masters each is listed right after the home's master, as *\<container\> - \<area\> master (N items)* (plan 38 6.2.5-tundra-browse). With `iMode = 1`, a list over 3 pages shows the masters, then one *\<area\> (N)...* line per area (a single-area home: per category root, *Other* without one), each opening its containers (plan 21 6.2.5-lakeview-browse). |
-| 6.2.6 | Advanced... on the home's list; Open panel... on a container's list and the setup prompt | Advanced... opens a list `-- Advanced --` (message box: *Dova Stash: \<home\>: Advanced*): Browse containers..., Use / Re-apply template "\<name\>", Save as template..., Reset home..., and with the framework Open panel..., which opens the panel's This home page. Containers and the setup prompt have no Advanced...: their Open panel... (only with the framework) opens the panel on that container. |
-| 6.2.7 | Open the list, press Esc; open it again right away | It reopens. No "close the open menu first" message. |
-| 6.2.8 | Set `iMode = 1`, restart, press K | Native message boxes, as before: 5 options a page, then More..., Back and Cancel; the last page holds up to 6, so a lone 6th option never gets a page of its own. |
-| 6.2.9 | Walk through every list: Categories... and a group, Learned items..., Advanced..., Retrieve... and a group, Browse containers..., a display and its Categories... | Each starts with a plain header naming it, then **< Back** on sub-lists: `-- Chest: Categories --`, `-- Chest: Weapons --`, `-- Chest: Learned items --`, `-- Advanced --`, `-- Retrieve --`, `-- Retrieve: Weapons --`, `-- Browse containers --`, `-- Weapon Rack --`, `-- Weapon Rack: Categories --`. Choosing a header does nothing (the menu stays open). |
-| 6.2.10 | With "Open the lists in the middle of the screen" on (default), open lists of different lengths and the rename box | No jump: each menu appears already centred, never at the skin's own position first. With the debug log, one `centred (... -> ...) after N tries` line per menu. |
-| 6.2.11 | Turn that setting off in the panel, press K | The list opens where the skin puts it, shown at once. |
-| 6.2.12 | Press K at nothing, then at a container, then open a sub-list | The Dova Stash logo sits centred above every list, clear of the entries, in the same colour as the list text, and the whole menu (logo included) is centred. Debug log: `logo shown`. |
-| 6.2.13 | Categories..., a group, Retrieve..., Browse containers..., a display's Categories... | Each category entry has its icon left of the text (your SkyUI/I4 icons, same as the floating icons and QuickLoot); Browse shows each container's icon; the container menu's Categories... shows the container's icon. Text lines up in one column; the header and `< Back` have a blank icon slot. The master menu's actions have no icons. |
-| 6.2.14 | In a long list (more rows than fit), scroll down and up with the mouse wheel and the keys | Every row keeps the icon of its own entry (rows are reused while scrolling). No stutter. |
-| 6.2.15 | Rename `Interface/DovaStash/logo.dds` in the mod folder, open a list | The list shows after at most ~0.4 s, with an empty space where the logo goes; after ~2 s one warning `did not load` in the log. Restore the file. |
-| 6.2.16 | At a container with learned items: Learned items (N)... -> Forget all N learned items... (*Forget 1 learned item...* with one) | A message box asks *Forget N learned items for X? They go by category again. No items are moved.* (*1 learned item* for one); Yes forgets them and returns to the container's list, No returns to the learned list. |
-| 6.2.17 | In a home over several areas, press K at nothing in an area without the master | Where no master takes the leftovers from there, the list is headed `-- <home> (master not here) --` (message box: *Dova Stash: \<home\> (master not here)*). In an area whose own master (`cells[].master`) is reachable it is headed plainly, and K at that area master opens this same master menu (no Ignore, no Make sell chest...). A container in an extra area offers *Make master of \<area\>...* instead of *Make master...*, naming the area the container is in, not the one you stand in (Heljarchen's Grounds chest seen from the Smelter yard: *Make master of Grounds...*; in a message box on page 2, More..., when it has categories); Yes sets that area's `cells[].master` and keeps the home's master (HUD: *Dova Stash: \<container\> is now the master of \<area\>*). In a cellar or gallery of a merged template with no setup anywhere, K offers *Use template "\<home\>"* (body *Dova Stash: part of \<home\>*): it sets up the whole home from there and the cellar becomes an area of it; Cancel changes nothing. Plan 38 3.9-tundra-b3, 3.9-tundra-b5, 3.9-tundra-i, 3.9-tundra-h and 3.9-tundra-h2; plan 22 3.9-heljarchen-border. |
-| 6.2.18 | Press K at a container nothing is assigned to, in both UIs | The list's *Categories...* reads *(not managed yet)*; the message box body reads *Not managed yet (put items in by hand to teach it, or assign categories)*. |
-| 6.2.19 | Leave another mod's custom menu open (or rename `listmenu.swf`), press K | HUD *Dova Stash: the list menu did not open (see DovaStash.log)*. |
-| 6.2.20 | Give a container more than 128 learned items, open its *Learned items (N)...* | Paged: the first page ends with *More...*, the next starts with *< Back*, which returns to the first (plan 17 6.2-lists-pages, 130 items). |
+| 6.1.1 | Start the game, read `DovaStash.log` | Lines for: QuickLoot IE (`API V21, item destinations + info bar + button bar` with QuickLoot IE 4.1+), `Activate prompt: ... hooked`, `Overlay: HUDMenu::AdvanceMovie hooked`, `Icons: SkyUI item icons '...', category icons '...'`, `Prisma UI: API v2 ready` and `UI: in-world menus are Prisma UI`. |
+| 6.1.2 | Disable QuickLoot IE and I4 in MO2, start the game | The game starts and the log says each one is not installed. The hotkey opens the cards as before; the overlay uses SkyUI's default icons. |
 
 ### 6.3 Activate prompt
 
@@ -1266,9 +976,9 @@ skin in MO2). Dova Stash must work the same with both.
 
 | # | Steps | Expected |
 |---|---|---|
-| 6.4.1 | Look at a bound container | QuickLoot shows the container's category icons bottom-right (their names, without a prefix, when *Show category icons instead of names* is off); the master reads *Master*. The button bar shows **Stash** with your hotkey's glyph. |
+| 6.4.1 | Look at a bound container | QuickLoot shows the container's category icons bottom-right (their names, without a prefix, when *Category icons* is off); the master shows the Dova Stash logo. The button bar shows **Stash** with your hotkey's glyph. |
 | 6.4.2 | Scroll the list in the master | With *Show where each item goes* on, misplaced items read *Iron Sword  >  Weapon Rack* in the list. With it off, the info bar shows *> \<container\>* for the selected item. |
-| 6.4.3 | Press K while QuickLoot is showing | Dova Stash's container list opens. |
+| 6.4.3 | Press K while QuickLoot is showing | Dova Stash's container card opens. |
 | 6.4.4 | Bind a new category to the container you're looking at, close the list | QuickLoot's info bar updates. |
 
 ### 6.5 Floating icons
@@ -1281,17 +991,16 @@ skin in MO2). Dova Stash must work the same with both.
 | 6.5.4 | Put a stack of swords in an unbound container | Within ~3 s its icon becomes a sword. |
 | 6.5.5 | Load a save in a home, then another save elsewhere | No leftover icons, no crash. |
 
-### 6.6 Live settings (SKSE Menu Framework → Dova Stash → Settings)
+### 6.6 Live settings (Manage home → Settings, or K outside a home)
 
 | # | Steps | Expected |
 |---|---|---|
-| 6.6.1 | Click the keyboard hotkey on the Settings page (it turns yellow, "Press a key..."), press L, close the menu, press L in a home | The Dova Stash menu opens; K does nothing. No restart. `DovaStash.ini` now has `iHotkey = 38`, comments intact. Pressing L while binding opens nothing. |
-| 6.6.1a | Bind the gamepad hotkey to LB, then Clear it; start a binding and press Esc; start one and click the button again | LB shows "Gamepad LB" and `iGamepadHotkey = 274`, the window stays open; Clear sets Off (-1); Esc closes the window and nothing is bound; clicking again cancels; F1/LB open and close the window as before. Binding LB shows a yellow *Gamepad LB is also \<game control\> and the SKSE Menu Framework key.* (*Gamepad LB is also the SKSE Menu Framework key.* when no game control uses it; the framework's keys come from `SKSEMenuFramework.ini`). |
-| 6.6.1b | Bind the keyboard hotkey to E | E is bound, and a yellow line says *E is also Activate.* Bind K again. |
-| 6.6.2 | Untick "Show icons above containers" | Floating icons disappear at once; tick it again and they return. |
-| 6.6.3 | Drag "Icon size", release | Icons resize when you release the slider (one save per release, see the log). |
-| 6.6.4 | Switch "What the hotkey opens" between all four modes, pressing the hotkey after each | Each mode opens its menu immediately (log: `UI rebuilt for iMode=...`). |
-| 6.6.5 | Untick QuickLoot / activate prompt | QuickLoot's info bar line and the "(Weapons)" prompt suffix disappear immediately. |
+| 6.6.1 | Settings → Hotkey: click the keyboard hotkey, press L, close the menu, press L in a home | The Dova Stash card opens; K does nothing. No restart. `DovaStash.ini` now has `iHotkey = 38`, comments intact. Pressing L while binding opens nothing. |
+| 6.6.1a | Bind the gamepad hotkey to LB, then turn it Off; start a binding and press Esc | LB shows "Gamepad LB" and `iGamepadHotkey = 274`; Off sets -1; Esc cancels the binding and nothing is bound. |
+| 6.6.1b | Bind the keyboard hotkey to E | E is bound, with a warning that E is also Activate. Bind K again. |
+| 6.6.2 | Turn "Icons over containers" off | Floating icons disappear at once; on again and they return. |
+| 6.6.3 | Icon options: change the icon size | Icons resize at once; the INI is saved. |
+| 6.6.5 | Turn QuickLoot's "Info bar and button" / "Role in the activate prompt" off | QuickLoot's info bar line and the "(Weapons)" prompt suffix disappear immediately. |
 | 6.6.6 | Set log detail to Warnings, then back to Trace | The log goes quiet, then detailed again, without a restart. |
 | 6.6.7 | Restart the game | Every change from above is still set. |
 
@@ -1299,15 +1008,13 @@ skin in MO2). Dova Stash must work the same with both.
 
 | # | Steps | Expected |
 |---|---|---|
-| 6.7.1 | Bind a container to Weapons, put spears, bows, then daggers in it | Its floating icon stays the Weapons category icon the whole time. The master shows SkyUI's "All" icon. |
+| 6.7.1 | Bind a container to Weapons, put spears, bows, then daggers in it | Its floating icon stays the Weapons category icon the whole time. The master shows the Dova Stash logo. |
 | 6.7.2 | Open the master (Skyrim Souls: game keeps running), drop three items in, keep the menu open | ~0.4 s after the last item, they leave the master for their containers; the open menu updates; one notification. |
-| 6.7.3 | Hotkey at a container -> Rename... -> type "Potions" | The activate prompt, the container menu title, QuickLoot's title and the lists all say "Potions". Rename to an empty name: the original name comes back. |
-| 6.7.4 | Put an Iron Sword by hand into a managed container that is not for weapons | Notification "Iron Sword now goes to <container>. K: undo". Hotkey at it (after the 5 s undo window) -> Learned items (1)... -> Forget Iron Sword removes it. |
+| 6.7.3 | Hotkey at a container -> Rename -> type "Potions" | The activate prompt, the card's title, QuickLoot's title and the manager's rail all say "Potions". Rename to an empty name: the original name comes back. |
+| 6.7.4 | Put an Iron Sword by hand into a managed container that is not for weapons | Notification "Iron Sword now goes to <container>. K: undo". After the 5 s undo window, its card's Learned list -> Forget on Iron Sword removes it. |
 | 6.7.5 | QuickLoot on a container holding items that belong elsewhere | Those items read "Iron Sword  >  Weapon Rack" in QuickLoot's list; items that belong there are unchanged. |
-| 6.7.6 | Open the panel (hotkey -> Advanced... -> Open panel...), press Esc | The window closes. It always opens centred and fully on screen, with Close at the top. Floating icons hide while it is open. |
-| 6.7.7 | QuickLoot on the master, then on a container bound to Weapons, Armor and Alchemy | The master shows "Master" bottom-right. The bound container shows three category icons (your SkyUI/I4 art) bottom-right in binding order, no text, clear of the weight readout; with more than 5 categories the rest show as "+N". The button reads "Stash". |
-| 6.7.8 | SKSE Menu Framework -> Dova Stash -> Settings -> Default keep rules: Add category > Potions (hover: *Id: alchemy.potions*) to Always keep, Save | Settings.json is written; Deposit now keeps potions in every home. Hotkey -> Advanced... -> Open panel... -> Keep rules shows them under "Default keep rules". |
-| 6.7.9 | Compare SKSE menu "This home" with hotkey -> Advanced... -> Open panel... | Same page, same tabs (Actions, Containers, Learned, Keep rules, Template). |
+| 6.7.7 | QuickLoot on the master, then on a container bound to Weapons, Armor and Alchemy | The master shows the Dova Stash logo bottom-right (no text). The bound container shows three category icons (your SkyUI/I4 art) bottom-right in binding order, no text, clear of the weight readout; with more than 5 categories the rest show as "+N". The button reads "Stash". |
+| 6.7.8 | Settings -> Keep rules (every home) -> Always keep -> Potions | Settings.json is written; Deposit now keeps potions in every home. Manage home -> Home -> Keep rules shows them as every home's rules. |
 
 
 ## 7. What to send back
@@ -1404,16 +1111,16 @@ pwsh -File tests\ingame\install.ps1 -Profile      # MO2 profile "Dova Stash Auto
 ```
 
 The profile (`profiles\Dova Stash AutoTest`) has the base game, the DLCs and Creation Club as installed, the
-Unofficial Patches (USSEP, USCCCP), SKSE, Address Library, SKSE Menu Framework, UIExtensions, QuickLoot IE (with
+Unofficial Patches (USSEP, USCCCP), SKSE, Address Library, Prisma UI (the menus), QuickLoot IE (with
 SkyUI, which its loot menu needs: without it QuickLoot IE stops the game at the main menu with a dialog; the mod
 folder `SkyUI`, else `SkyUI 6`), KID,
 Dova Stash and *Dova Stash AutoTest*, plus the home mods listed in `tests/ingame/profile/extra-mods.txt` (one
 `<MO2 mod folder>|<plugin.esp>` per line: the mod-added homes the plans in `4N_*`/`5N_*` test; `-ExtraMods <file>` names
 another list, e.g. `extra-mods-wynter.txt` for Wynter's Breezehome Redux, which rebuilds Breezehome and so gets a profile
 of its own); nothing else. `-TopMods <file>` (same format) enables another list *above* the base mods, just below the
-two Dova Stash mods, so its files win over SkyUI, UIExtensions and QuickLoot IE; its plugins load after the base
+two Dova Stash mods, so its files win over SkyUI and QuickLoot IE; its plugins load after the base
 plugins and before the home mods'. `tests/ingame/profile/top-mods-ui.txt` is the owner's UI stack (the Nordic UI
-skins and their UIExtensions, QuickLoot IE and ultrawide patches, I4, I5, DIII, the icon packs, OCF and its KID
+skins and their UIExtensions (its listmenu skin, which the Prisma page samples for colours), QuickLoot IE and ultrawide patches, I4, I5, DIII, the icon packs, OCF and its KID
 patches; the file says what is left out and why) and makes the profile *Dova Stash AutoTest - ui*:
 
 ```powershell
@@ -1429,7 +1136,7 @@ off, Papyrus logging on (`bEnableLogging`, `bEnableTrace`). Crash Logger SSE AE 
 when installed (`install.ps1` warns when it is missing): a crash then leaves a `crash-*.log` the runner copies
 into the run folder. The *Dova Stash AutoTest* mod holds the plans
 (`SKSE/Plugins/DovaStash/AutoTest/*.json`) and a `DovaStash.ini` of its own (`iLogLevel = 0`,
-`bAutoEnableTemplates = false`, `iMode = 1`), so a run never changes the player's INI. Run `install.ps1` again
+`bAutoEnableTemplates = false`), so a run never changes the player's INI. Run `install.ps1` again
 (with `-Profile`) after changing the plans or the profile files; `run.ps1` re-installs the plans by itself.
 
 ### 9.2 Running
@@ -1559,11 +1266,10 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
 - **Assert.** Checks read inventories (counts per item, also only tempered / renamed / stolen / worn copies),
   gold, the layout file (JSON pointer), exported templates and backups, the log since the test began (the HUD
   lines are in it as `Notify: ...`), `[error]` lines, the crafting session, the item count a crafting menu sees,
-  open menus, the entries of the open UIExtensions list or the last message box's buttons (`menuEntries`), the
-  panel's view of a template or an item (`panel`); "no item lost or gained" compares the player, every container of
+  open menus, the Prisma card and question (`prismaCard`, `prismaQuestion`), the
+  panel model's view of a template or an item (`panel`); "no item lost or gained" compares the player, every container of
   the cell, its mannequins and the weapons and shields within a rack trigger's bounds (what racks hold) with a
-  snapshot. Other loose items in the world are left out (NPCs take or eat them). Plan
-  `17_HotkeyLists` runs the hotkey menus with `iMode = 0`.
+  snapshot. Other loose items in the world are left out (NPCs take or eat them).
 - **Message boxes nobody answers.** A box the game or another mod shows by itself blocks every other menu (no
   container or crafting menu opens behind it). `_run.json` lists the ones to answer (`messageBoxes`: text to look
   for, button): the SkyUI build's *MCM-Unlocked.dll* warning and the Survival Mode question (No). Every box is
@@ -1577,8 +1283,7 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
   menu's own `ChooseItem` and `CraftButtonPress` callbacks (what its Scaleform calls when the player picks and
   crafts), so the menu checks its hooked
   counts, consumes through `PlayerCharacter::RemoveItem` and adds the result.
-- **Left-open menus.** A test that ends with a message box still open (Dova Stash's own hotkey menu in `iMode = 1`,
-  a template offer, a category question) fails with *left a message box open*: such a box blocks every container and
+- **Left-open menus.** A test that ends with a message box still open (a template offer, a category question) fails with *left a message box open*: such a box blocks every container and
   crafting menu of the tests and plans that follow, and `closeMenu` cannot close one (answer it with
   `answerMessageBox`, or avoid the hotkey when a check on the log or the layout file does). After failing that test
   the harness closes the box with its last button (*Cancel* / *No*), so the tests and plans after it do not fail too
@@ -1618,8 +1323,7 @@ lines use a version regex). A plan for a
 mod's version of a home names it: `"requires": ["WynterBreezehomeRedux.esp"]` makes its tests `skip` (*needs X*) in a
 load order without it, and `install.ps1` does not install it when the profile's `plugins.txt` does not enable it. An
 SKSE DLL counts too: plan 26 (`26_PrismaCards`, the Prisma UI cards) requires `PrismaUI.dll`, which an enabled mod of
-the profile must have in `SKSE\Plugins`; it runs in its own profile, `Dova Stash AutoTest - prisma`
-(`tests/ingame/profile/extra-mods-prisma.txt`), since plan 17's `iMode = 0` picks Prisma UI wherever it is installed. A
+the profile must have in `SKSE\Plugins`; every profile has it, as `install.ps1` enables Prisma UI with the base mods. A
 plan:
 
 ```json
@@ -1651,6 +1355,7 @@ plan:
 | `buyHome`, `enable` (the whole enable-parent chain; waits for the 3D attached to the cell), `require`, `ownCell` | what buying a home and its decorations does; skip when something is missing |
 | `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label`, `keep`, `settings` | the setup |
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
+| `quickKey` (`verb`: `Deposit`, `SortAll`, `OpenMaster`, `Sell`, `Restock`) | a quick key as the input hook sends it (DESIGN §11.1; the hook itself needs a real key press, TESTING §3.10b) |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
 | `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, or null = as in Settings; the Displays page's *Fill here*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
@@ -1661,7 +1366,7 @@ plan:
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
 | `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write), `clearContainer` | the plan's own home |
 | `console`, `snapshot`, `wait`, `waitIdle` | |
-| `prismaSend` (`message`: handled as if the Prisma UI page sent it, e.g. `{"t": "act", "a": "sellNow"}`; an `act` without `cell` gets the player's home), `prismaAnswer` (`button`: the pending question's button, as a click), `prismaClose` (Esc on the page: it closes, a pending question is dismissed) | the Prisma UI page (`iMode = 4`, plan 26) |
+| `prismaSend` (`message`: handled as if the Prisma UI page sent it, e.g. `{"t": "act", "a": "sellNow"}`; an `act` without `cell` gets the player's home), `prismaAnswer` (`button`: the pending question's button, as a click), `prismaClose` (Esc on the page: it closes, a pending question is dismissed) | the Prisma UI page (plan 26 and the ported plans) |
 
 | Checks (`check`; `within`: seconds to wait for it) | |
 |---|---|
@@ -1670,7 +1375,6 @@ plan:
 | `noErrors` (`except`) | no `[error]` line |
 | `layout`, `templateFile`, `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`), `layoutFile`, `files` | files |
 | `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
-| `menuEntries` (`contains` / `lacks` / `eq` / `order`: these entries in this order, others between allowed; `includes`: substrings that must appear in the entries, in this order; `body` / `bodyLacks`: the message box's text contains it / does not) | the open UIExtensions list, or the last message box's buttons |
 | `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |
@@ -1709,12 +1413,9 @@ so it comes before the Foyer's urn `0x75488`, DESIGN §6.7); 3.9g-WinterCove in 
 Soulgems container and arrows to the storage room's Weapons chest, conserved; plan 44's master is `0x23D65` and its
 storage cell entry has master `0x216D8`: 2.3b-WinterCove sends a homeless potion to `0x23D65` from the main hall,
 3.9c-WinterCove one to `0x23D65` from the storage room too, ahead of the room's own `0x216D8`); 3.10 (sell chest routing, quote, sale, never sold, buy back, changed
-meanwhile); 4.1, 4.4; a Creation Club home (Tundra Homestead). Hotkey menus and panel: `17_HotkeyLists` (`iMode = 0`:
-6.2.2-lists-order, 6.2.16-lists, 6.2.4-lists-everything, 6.2-lists-pages, Reset home... No and Yes),
-`18_HotkeyMessageBoxes` (`iMode = 1`: 6.2.4-mb-everything, the setup prompt's
-body with a backup, master and Advanced paging, Reset home... No and Yes, the container menu over two pages, a
-Categories group on page 2 and Back, Make master... No; 6.2-mb-display: a rack's *Categories...* box with *(nothing chosen:
-anything that fits)*, a toggle and Back), `05_Startup` (6.6.1, 6.6.1a, 6.6.1b), 3.7-useall (`14_VlindrelHall`, the Displays page's *Use all*),
+meanwhile); 4.1, 4.4; a Creation Club home (Tundra Homestead). The hotkey lists and message
+boxes (`17_HotkeyLists`, `18_HotkeyMessageBoxes`) tested menus retired on 2026-12-08; the Prisma cards are
+`26_PrismaCards`. Also `05_Startup` (6.6.1, 6.6.1a, 6.6.1b), 3.7-useall (`14_VlindrelHall`, the Displays page's *Use all*),
 6.2.5-lakeview-browse (`21_LakeviewManorBuilt`), 3.6c's panel status
 line (`10_Breezehome`), 6.2.5-bloodchill (Browse right after a container closed, `33_BloodchillManor`), and 3.7 in
 `41_Niflholm` / `42_TelJerdein` (no display fills in another cell). `24_HeljarchenHallShipped` and
@@ -1731,10 +1432,10 @@ Ebongrove, Hydda, Sicarius' Refuge, Black Fur Refuge, White Lighthouse, Mirele B
 home) and `6N_` Wynter's Breezehome Redux (its own profile). The mod homes need `tests/ingame/profile/extra-mods.txt`
 (§9.1).
 
-Manual: everything you look at or click in a menu (the UIExtensions lists, message boxes, the Menu Framework
-panel 5.1-5.8, the activate prompt, QuickLoot IE, floating icons: sections 5-6), the hotkey with menus open (1.7,
+Manual: everything you look at or click in a menu (the Prisma cards and manager, the activate prompt, QuickLoot
+IE, floating icons: section 6), a game without Prisma UI (section 5), the hotkey with menus open (1.7,
 2.5), how displays look (3.7 placement, nodes, bookshelves), favorited and quest items (2.2), items a script hands
-back (2.7), other home mods and the Menu Framework missing (3.6b, 5.0.3), Move mode at a forge (3.8; Breezehome has
+back (2.7), other home mods (3.6b), Move mode at a forge (3.8; Breezehome has
 none), the forge outside a built Lakeview Manor (3.9-lakeview; plans 21-23 cover the rest of the built Hearthfire
 homes), timed selling (3.10.9), and the Dova Stash Editor (section 8). Severin Manor's purchase (1.9, 1.9-owned) is
 automated in `15_SeverinManor`; the *1.9* manual entry in `05_Startup` is a leftover.
@@ -1819,7 +1520,5 @@ sack first (`20261202-113140`, plan 15: 8 of 8). Each new master is the layout's
 into Severin's or Pinegrove's new master.
 - Each run's crash log was written after `qqq`, in engine teardown, not during a test.
 
-The Menu Framework panel's drawn UI (5.1-5.8: tab switching, the yes/no buttons, *Only installed homes*, the set
-picker's rows) has no automated check: the automated panel checks drive the Controller, the panel's snapshot and the
-key capture, not the ImGui code. No manual pass of 5.1-5.8 with the current DLL is recorded yet; record one (date, DLL
-build, pass/fail per row) under §5 when it is done.
+The Prisma page's drawn UI is checked in a browser first (`tools/prisma-preview`, every card state) and in game by
+plan 26's card and question checks; how it looks and feels in game stays a manual pass.

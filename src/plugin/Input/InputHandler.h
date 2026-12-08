@@ -8,6 +8,15 @@
 // (inventory, dialogue, console, message boxes...), text input is active, or the player is not loaded.
 // Overlay menus that do neither (HUD, QuickLoot's LootMenu) do not block the hotkey.
 //
+// Quick keys (DESIGN §11.1): with [Input] iQuickModifier held (the hotkey by default), the keys iQuickDeposit,
+// iQuickSortAll, iQuickOpenMaster, iQuickRestock and iQuickSell run Controller::OnQuickKey in a set-up home, under the
+// same conditions as the hotkey; the letters C, D, L, H and S open the manager on that tab (Controller::OpenManager).
+// MenuControls' and PlayerControls' ProcessEvent are hooked (vtable) so such a press never reaches the game (K+1 does not
+// also use favorite 1); anywhere else the key is left alone. The keyboard hotkey acts on its release: held 0.6 s it
+// opens the manager instead, and a quick key pressed while it is held cancels it. Not on VR.
+//
+// Esc while the Prisma page is open is forwarded to it (Host::Escape): Prisma UI's focus menu keeps it from the page.
+//
 // TODO(M4): hold-to-highlight managed containers (effect shaders, DESIGN §10.2).
 // TODO(VR): sneak + activate on a container (vtable hook on activation, DESIGN §11) — VR has no
 //           keyboard and no crosshair event; needs a VR tester.

@@ -24,18 +24,19 @@ Design principles, in priority order:
    runtime safety checks (ownership, respawn), not by a whitelist.
 4. **Data-driven.** Categories, keep rules, and home layouts are plain JSON. No ESP edits are needed to
    support a new home or a new item category.
-5. **Minimal dependencies.** DLL-only. SKSE Menu Framework is a *soft* dependency: we use it when it is
-   present and fall back to native message boxes otherwise (which is also the VR path).
-6. **Borrow the player's UI; bring no art of our own.** Everything the player sees in game is drawn by
-   UI they already run: SkyUI, whatever HUD/menu skin they use (or none), their icon packs
-   (I4 + I5, THICC...), QuickLoot IE, and UIExtensions. They also supply its fonts and sounds. Dova Stash
-   ships no textures, icons, fonts or skinned menus. The black-and-white Nexus art is for the mod page
-   only, with one exception the user asked for: the Dova Stash logo above the hotkey's UIExtensions
-   lists (`Interface/DovaStash/logo.dds`, tinted with the skin's own list text colour; optional, §10.3).
-   Every integration is detected at runtime, and each surface falls back to the next available one.
-   See §10.3. **Being retired for menus** (the user's decision, 2026-12-04): the menus move to Prisma UI, a page
-   of our own in the brand's look (`docs/PRISMA-UI.md`); the player's own UI still draws the ContainerMenu,
-   QuickLoot IE's info bar and the activate prompt, and the stack below stays the fallback without Prisma UI.
+5. **Minimal dependencies.** DLL-only, plus Prisma UI, which draws every menu (VR included; the user's decision of
+   2026-12-08). Without it the plugin logs an error and shows *Dova Stash needs Prisma UI* when a game loads and on
+   a hotkey tap; quick keys, sorting, QuickLoot IE and the world icons still work. QuickLoot IE stays optional.
+6. **Menus are ours; everything else borrows the player's UI.** The menus are one Prisma UI page of our own in the
+   brand's look (`docs/PRISMA-UI.md`; the user's decisions of 2026-12-04 and 2026-12-08), whose colours and font
+   follow the player's UI skin (PRISMA-UI §3.3). Everything else the player sees in game is drawn by UI they already
+   run: SkyUI and its ContainerMenu, whatever HUD skin they use (or none), their icon packs (I4 + I5, THICC...) and
+   QuickLoot IE's info bar, with their fonts and sounds. QuickLoot IE and the world icon overlay show the player's
+   SkyUI icon art, never ours, with one exception the user asked for: the Dova Stash logo as the master container's
+   icon wherever a container icon shows (over it in the world, in QuickLoot's corner, on the manager's rail). Those
+   icons use a 64 px copy of the logo (`tools/logo.dds`, not shipped) with mips (`logo-icon.dds`, made by
+   `tools/logo_icon_dds.py`), drawn smoothed (`forceSmoothing`), since the 256 px logo aliases when Scaleform shrinks
+   it. Every integration but Prisma UI is detected at runtime and optional. See §10.3.
 
 ### Non-goals (v1)
 
@@ -55,7 +56,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 | Stash Organizer                                        | Dova Stash (Skyrim)                                                                 |
 |--------------------------------------------------------|-------------------------------------------------------------------------------------|
 | Point at container + VATS key → mark **master**        | Look at a container + **Dova Stash hotkey** (VR: the keyboard hotkey; an activation gesture is a candidate, §11) |
-| Master container menu: process / retrieve / settings   | **Hotkey menu**: UIExtensions lists (message boxes as the fallback and on VR); the full panel in SKSE Menu Framework |
+| Master container menu: process / retrieve / settings   | **Hotkey card** and the **manager** of the whole home, on Prisma UI (`docs/PRISMA-UI.md`) |
 | Secondary container → assign categories                | Same: any container in the cell can be bound to one or more categories             |
 | Items put in a container become its default destination | Same: **learned destinations**, recorded from `TESContainerChangedEvent`           |
 | Homeless items stay in master                          | Same                                                                                |
@@ -76,7 +77,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 | Topic         | Decision                                                                     |
 |---------------|------------------------------------------------------------------------------|
 | Storage model | Per-home in v1. The data model is designed so central storage can be added in v2 without migration pain |
-| UI            | SKSE Menu Framework (QTR-Modding v3 API) as the primary UI, with a native `MessageBox` fallback |
+| UI            | Prisma UI only, VR included (2026-12-08; `docs/PRISMA-UI.md`). The SKSE Menu Framework panel, UIExtensions lists and message boxes are retired |
 | Plugin file   | **DLL-only** for v1. An ESL-flagged ESP is added later only if central storage requires it |
 | Runtimes      | SE 1.5.97 + AE 1.6.x + VR, as one DLL via CommonLibSSE-NG                    |
 | Library       | `alandtse/CommonLibVR` branch `ng` (actively maintained CommonLibSSE-NG)     |
@@ -90,7 +91,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 1. Player enters Breezehome (or any home with a template).
 2. Dova Stash finds a matching template, applies it on entry and shows a one-time notification that says
    what to do: *"Dova Stash: Breezehome is set up (press [Hotkey])"* (the hotkey anywhere in the home opens
-   the master menu; where the master is never needs saying). Use template, Re-apply and the first visit word it
+   the home card; where the master is never needs saying). Use template, Re-apply and the first visit word it
    the same way, with one parenthetical for the hotkey (first visit only) and the containers unavailable for now,
    joined by *;*: *Dova Stash: Lakeview Manor is set up (press [Hotkey]; 3 containers unavailable for now)*.
    (In-game text says *setup* for what the files and this document call a layout, §10.3.)
@@ -103,24 +104,18 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 
 ### 4.2 Manual setup (no template)
 
-1. Look at a container and press the hotkey → the setup list, in this order: **Restore your last setup
-   (&lt;date&gt;)** when a copy exists (§6.6), **Make &lt;container&gt; the master** (no question asked), **Use
-   template "X"** (§9.1), **Add this area to &lt;home&gt;** (§6.7) and **Open panel...** (§10.1a), each when it
-   applies.
-2. The master's menu (the home menu, §10.3), in this order:
-   - **Deposit**: move eligible inventory items using the keep rules (then restock, §8.7)
-   - **Restock**: top the player up to the keep quotas marked *Restock* (only listed when one applies, §8.7)
-   - **Sort all**: redistribute everything in the master
-   - **Retrieve...** (by category, or everything)
-   - **Advanced...**: **Browse containers...**, **Use template** / **Re-apply template**,
-     **Save as template...** (§6.5), **Reset home...**, **Open panel...**
-   - **Sell now** / **Buy back** (with a sell chest, §8.8)
-   - **Rename &lt;master&gt;...**, **Restore original name** (after a rename)
-   - **Rename &lt;area&gt;...**, **Remove this area from &lt;home&gt;...** (in an added area, §6.7)
-3. Look at any other container and press the hotkey to open its menu: **Categories...**, **Open &lt;container&gt;**,
-   **Sell now** / **Buy back** (a sell chest), **Rename...** / **Restore original name**, **Learned items (N)...**,
-   **Clear categories...**, **Ignore**, **Make sell chest...** (§8.8), **Remove...**, **Make master...** and
-   **Open panel...** (§10.3; the four that change the setup ask first).
+The hotkey opens a card for what the player looks at (`docs/PRISMA-UI.md` §4.1); *Manage home* opens the manager of
+the whole home (§4.2 there).
+1. Look at a container in a home with no setup and press the hotkey → the setup card: **Restore last setup** when a
+   copy exists (§6.6), else the best template (**Use template**, §9.1); **Other ways** has the other templates,
+   **Make &lt;container&gt; the master** and **Add to &lt;home&gt;** next to a home (§6.7).
+2. The home card (the hotkey at nothing or at the master): **Deposit** (keep rules, then restock, §8.7), **Sort all**
+   (redistribute everything in the master), **Restock** (only when a quota restocks), **Sell** / **Buy back** (with a
+   sell chest, §8.8), **Retrieve** (by category, or everything), **Open &lt;master&gt;** and **Manage home**. Templates,
+   save as template (§6.5), areas, backups and reset are the manager's Home tab; *Change master* moves the master.
+3. Look at any other container and press the hotkey: its role (Sorted · Master · Sell · Off), its categories as
+   chips, **Open**, **Rename** and **Manage home**. *Master* is offered only while the home, or that container's
+   area, has no master; after that only *Change master* moves it. The ones that lose something ask first.
 4. Or skip binding entirely: just **put items into containers by hand**. Each placement teaches Dova Stash
    where that item belongs (learned destinations).
 
@@ -128,7 +123,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 
 - Come home and press the hotkey (from anywhere in the cell, or at the master) → **Deposit**.
 - Dump things into the master and close it → items with a known destination move automatically.
-- Need arrows? Look at the master → **Retrieve... → Ammo**. Or give the arrows a keep quota marked *Restock*
+- Need arrows? Press the hotkey → **Retrieve → Ammo**. Or give the arrows a keep quota marked *Restock*
   ("50 steel arrows"): every Deposit then tops you back up to 50 from storage (§8.7).
 
 ---
@@ -161,15 +156,14 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 │   │ Categories/, settings    │   │ Categories/*.json       │                │
 │   └──────────────────────────┘   └─────────────────────────┘                │
 │                                                                             │
-│  UI facade ──► MenuFrameworkUI (ImGui, if installed and not VR)             │
-│            └─► MessageBoxUI   (native fallback, VR)                         │
+│  UI facade ──► PrismaStashUI  (Prisma UI page; required, VR included)       │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Threading
 
 All inventory mutation and every layout edit run as SKSE tasks (`SKSE::GetTaskInterface()->AddTask`).
-Event sinks and ImGui callbacks only enqueue work. Sorting is batched: one task per operation.
+Event sinks and Prisma UI callbacks only enqueue work. Sorting is batched: one task per operation.
 Chunking very large inventories across frames is still planned (M5).
 
 **Two threads, not one.** On AE the task queue drains on engine worker threads, while the HUD and
@@ -179,13 +173,12 @@ live `Home`/`Layout` or settings:
 - `HomeRegistry` publishes an immutable copy of the current home (`DisplayHome`, an
   `std::atomic<std::shared_ptr>`) after every change. Display code reads only that copy.
 - `Settings` is an atomically swapped `shared_ptr<const Values>`; getters return copies.
-- The UIExtensions bridge keeps its one pending menu behind a mutex, and runs callbacks unlocked.
 - Craft from storage's hooks run on whatever thread the crafting menu uses, and its consumption moves items
   there (the one inventory mutation outside a task, as the engine's own menus do): they work from the storage
   session's own data and a copy of the home taken in a task, under a lock never held while calling into the
   game (§8.5, *Threads*).
 - Category data never changes after `kDataLoaded` and is shared freely. Template data is read only
-  from SKSE tasks (Controller, `HomeRegistry`, the panel's snapshot builder), never from the UI
+  from SKSE tasks (Controller, `HomeRegistry`, the manager's snapshot builder), never from the UI
   thread: saving a template rescans the list (`Store::ReloadTemplates`, which replaces it) and
   re-resolves the current home in the same task (§6.5).
 - Loading a game or starting a new one (kPreLoadGame / kNewGame, `main.cpp`) resets every per-session
@@ -198,7 +191,7 @@ live `Home`/`Layout` or settings:
 
 ## 6. Data model & files
 
-Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, UI mode).
+Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, menu size).
 All data paths are under `Data/SKSE/Plugins/DovaStash/`.
 
 ```
@@ -252,8 +245,8 @@ runtime via `TESDataHandler::LookupForm(localID, plugin)`.
 On entering an eligible cell:
 
 1. `Layouts/<cell>.json` exists → use it (the player's own setup always wins).
-   Without one, a copy of the player's layout outside Data (§6.6) is offered first: the setup prompt
-   starts with *Restore your last setup*, and no template is enabled automatically while it exists.
+   Without one, a copy of the player's layout outside Data (§6.6) is offered first: the setup card
+   leads with *Restore last setup*, and no template is enabled automatically while it exists.
    Without one either, a player layout that lists the cell in `cells` makes it part of that home (§6.7):
    that layout is used, and the cell's own templates are not offered.
 2. Otherwise, use every template in `Templates/**` whose `cell` matches:
@@ -263,26 +256,26 @@ On entering an eligible cell:
      `bAutoEnableTemplates`) only when the home has no eligible template someone made. Within each group,
      pick the highest `priority`, then the player's own saved templates (`Templates/User/`, §6.5) before
      the others, then the newest `version`, then the file path (`core::CompareTemplateRank`, the one
-     ranking: the hotkey's *Use template*, the setup prompt, the first-visit notice, auto-enable and the
-     panel all take `LayoutResolution::chosen` and its `alternatives`; the editor's template list sorts
+     ranking: the setup card's *Use template*, the first-visit notice, auto-enable and the
+     manager all take `LayoutResolution::chosen` and its `alternatives`; the editor's template list sorts
      with it too). The UI lists the alternatives. A template is offered when its `cell` matches, every
      plugin in `requires` is loaded and none in `conflicts` is (`conflicts` names the mods that rebuild the
      home, so its references no longer fit: the shipped Breezehome lists `WynterBreezehomeRedux.esp`; the log
-     says *template … not offered: … rebuilds this home (conflicts)*, the panel's *All templates*,
-     outside a home, *conflicts: …*); player exports follow the same rules. Before a template is enabled on its own, the
+     says *template … not offered: … rebuilds this home (conflicts)*, the template catalogue
+     (Settings › Templates), *conflicts: …*); player exports follow the same rules. Before a template is enabled on its own, the
      auto-enable guard (§9.1) checks that it fits the home as it is.
 3. Applying a template **copies** it into `Layouts/`, with a `"basedOn"` back-reference. Later edits
    never touch the template, and updating a template pack never clobbers player tweaks. A
-   "Re-apply template" action exists (under the hotkey menu's *Advanced...*, it says *Re-apply* for the
-   template the layout's `basedOn` names, *Use template* for any other).
+   "Reapply" action exists (the manager's Home tab › Templates: *Reapply* for the template the layout's
+   `basedOn` names, *Use* for any other).
    **A newer version of the template.** When the template whose source `basedOn` names now has a higher
    `version` (`core::FindBasedOnSource`, `core::TemplateUpdated`), the setup is offered the update: applying the
    new version over it (`core::ApplyTemplate` with the existing layout: learned items, keep rules, ignored
-   containers, explicit bindings and containers the player added stay). Core only so far: the panel's entry
+   containers, explicit bindings and containers the player added stay). Core only so far: the UI's entry
    (*&lt;template&gt; updated (1.0.2 -&gt; 1.0.3)* with **Update**) is still to be wired, and until then switching treats
    such a setup as one with changes of its own (`core::HasOwnChanges`). A whole-home template already takes its cell
    in when nothing of the player's is in it (§6.7).
-4. **Switching templates** (the Menu Framework panel, §10.1): an enabled home lists every eligible
+4. **Switching templates** (the manager's Home tab, `docs/PRISMA-UI.md` §4.2): an enabled home lists every eligible
    template in this order and switches to any of them. Switching is applying (`HomeRegistry::ApplyTemplate`,
    as *Use template*): unsaved changes are written, the layout file is copied to a timestamped `.bak` and the
    copy outside Data (§6.6) moves to its history with the save, so *Saved setups* can bring the old setup
@@ -294,9 +287,9 @@ On entering an eligible cell:
    or off a display, and the next Deposit or Sort all follows the new setup. When the layout has changes of
    the player's own that the switch replaces (`core::HasOwnChanges`: a custom setup, a layout whose
    `basedOn` template is gone or has another version now, or one that applying its own template again
-   would change, after the plugin's display step), the panel asks first; otherwise one click switches.
+   would change, after the plugin's display step), the manager asks first; otherwise one click switches.
    Debug log: *&lt;home&gt;: template switched from &lt;basedOn or "a custom setup"&gt; to &lt;source@version&gt;*.
-5. **Removing a template from a home** (the panel, §10.1): the player layout's `hiddenTemplates` lists template
+5. **Removing a template from a home** (the manager's Home tab, *Hide*): the player layout's `hiddenTemplates` lists template
    sources (case-insensitive) that this home never offers, chooses, auto-enables or applies
    (`core::ResolveLayout` puts them in `LayoutResolution::hidden`, ranked, whatever their requirements). The
    file stays on disk and other homes are unaffected. `core::HideTemplate` adds a source and clears `basedOn`
@@ -336,7 +329,7 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEEF", "label": "Mannequin", "set": "Skyrim.esm|0x00013961"},  // wears the Ebony set
     {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]}  // skill books, as many as fit
   ],
-  "fillDisplays": "UniquesOnly",       // optional: which displays fill here, over the player's setting (§8.4)
+  "fillDisplays": ["rack", "bookshelf"],  // optional: which kinds of display fill here, over the player's setting (§8.4)
   "keep": {
     "inherit": true,
     "rules": [
@@ -362,10 +355,10 @@ counts as a change of the player's own (switching templates, §6.2).
 written only when it has entries; a value that is not a list of names is an error and is kept verbatim, and
 nothing can be removed until it is fixed. A template carrying it gets a lint warning.
 
-`label` is the name the player sees for a container (the panel, menus); `"sell": true` makes it the sell
+`label` is the name the player sees for a container (the cards, the manager); `"sell": true` makes it the sell
 chest (§8.8; written only when true, inert on the master, an area master or an ignored container, an optional field of schema
 1 that an older DLL keeps as an unknown key); `note` (top level, containers,
-displays) is free text for people reading the file. Dova Stash never acts on a note; the panel shows a
+displays) is free text for people reading the file. Dova Stash never acts on a note; the manager shows a
 container's note under its name, so that is where a template says why it ignores a container.
 
 A display entry has one shape in layouts and templates (§8.4, *Displays in templates*): `ref`, then the
@@ -411,14 +404,10 @@ JSON keyed by character name and ID.
 ### 6.5 Saving a layout as a template
 
 A player layout can be turned into a template from the game, to bring the setup back after a reset or a
-lost `Layouts/` folder, or to share it. Every UI offers it, and all of them go through one code path
-(`Controller::ExportTemplate`):
-- the hotkey master menu (UIExtensions list and message boxes), under **Advanced...**: **Save as template…** asks for a name in
-  UIExtensions' text box, pre-filled with the home's name (without UIExtensions the home's name is used);
-- the panel's **Template** tab (*This home*): **Save as template**, with name, author and version fields (author
-  and version may stay empty) and **Save**; the form's line reads *Saves to
-  Data/SKSE/Plugins/DovaStash/Templates/User/&lt;name&gt;.json (under MO2: in overwrite). This home offers it right
-  away.*
+lost `Layouts/` folder, or to share it. The manager's Home tab › Templates has **Save as template**
+(`docs/PRISMA-UI.md` §4.2): Name, pre-filled with the home's name, with Author and Version folded under Details (both
+may stay empty) and **Include learned items**; it goes through one code path (`Controller::ExportTemplate`,
+`exportTemplate`). Settings › Templates opens the same form in a home.
 
 What is written:
 - `Data/SKSE/Plugins/DovaStash/Templates/User/<name>.json` (under MO2: the overwrite folder). The file
@@ -434,31 +423,28 @@ What is written:
   entry is added for a container the layout does not list). The items then go to the same containers for
   anyone who uses the template, which is what a personal backup wants. Skipped: items learned for the
   master or for an ignored container (the planner never uses those), and items some container already
-  binds explicitly (that binding already wins, §7). On by default everywhere: the hotkey's **Save as
-  template…** always keeps them (HUD: *saved as template "Whitepeak Tower" (incl. 12 learned items)*); the
-  panel has a checkbox, *Include where you put things by hand*, ticked, with a tooltip saying that
-  the items will go to the same containers for anyone using the template. Unticked, `learned` is dropped
+  binds explicitly (that binding already wins, §7). On by default (HUD: *saved as template "Whitepeak Tower"
+  (incl. 12 learned items)*): the form's **Include learned items** switch is on, with a tooltip saying that
+  the items will go to the same containers for anyone using the template. Off, `learned` is dropped
   (item-by-item habits, often hundreds of entries: personal for a shared template). Unparsed learned
   pairs are always dropped.
 - `requires` gets every plugin the template references (`core::ReferencedPlugins`: cell, master,
   containers and their forms, learned items kept as forms included, displays, keep forms; not the displays'
   items or sets, which are soft references, §8.4), so it passes the same lint as shipped templates (`ValidateTemplate`,
   which checks the same list, a container's explicit `forms` and the keep forms included, plus the category
-  check); warnings are shown in the panel and counted on the HUD.
+  check); warnings are counted on the HUD and logged.
 - `cell` is the home being edited; `author` defaults to the player character's name (else "Player");
   `version` defaults to 1.0.0.
-- A file of that name already there: the hotkey asks first (Yes/No naming the file, its version and the
-  version it becomes, and whether it belongs to another home); the panel asks the shared yellow question with
-  **Yes**/**No**: *Replace the template "&lt;name&gt;"? Templates/User/&lt;name&gt;.json (v1.0.0) is saved as v1.0.1; the
-  old file is backed up.* No writes nothing; changing the name withdraws the question.
+- A file of that name already there: the form asks first in the question window (the file, its version and the
+  version it becomes, and whether it belongs to another home). No writes nothing.
   Replacing copies the old file to a timestamped `.bak` first (as layouts, newest 5 kept), and an
   automatic version is the old file's version with the patch number raised (`core::NextPatchVersion`).
 
 Available at once: after writing, the templates are rescanned (`Store::ReloadTemplates`) and the home is
-resolved again (`HomeRegistry::RefreshTemplates`), so **Use template** / **Re-apply template** and the
-panel offer it without a restart. The player's own templates rank first among equal priorities (§6.2),
+resolved again (`HomeRegistry::RefreshTemplates`), so the setup card and the manager offer it without a
+restart. The player's own templates rank first among equal priorities (§6.2),
 so after a **Reset home**, **Use template** brings the saved setup back (learned items as item bindings,
-unless the panel's box was unticked).
+unless *Include learned items* was off).
 If the layout still names forms of a plugin that is no longer loaded (kept, §6.1), the template requires
 that plugin and is not offered in this game; the result says so. The player layout itself is not
 changed. HUD: *Dova Stash: saved as template "&lt;name&gt;"* (plus *incl. N learned items* and the warning
@@ -488,16 +474,14 @@ folder picked the same way) under `DovaStash/Backups/`.
   (`Home::backup`, one file check; again after a reset or a restore). If there is one:
   - a one-time HUD line per session (instead of the template notice): *Dova Stash: a saved setup for
     &lt;home&gt; can be restored (press &lt;key&gt;)*, and `bAutoEnableTemplates` does not enable a template;
-  - the setup prompt (hotkey at a container, or at nothing in such a home) starts with *Restore your last
-    setup (2026-10-12 14:03)*, in the UIExtensions list and the message boxes;
-  - the panel's setup page lists it as a button; on an enabled home the **Actions** tab has **Saved
-    setups**: *Restore last setup (date)...* and, in a tree, *Older copies (N)* with each history copy.
-    Both ask first (*Restore the setup saved &lt;date&gt;? This home's current setup is backed up first
-    (.bak); no items are moved.*). A broken layout file can be replaced the same way.
+  - the setup card (hotkey at a container, or at nothing in such a home) leads with **Restore last setup** (its
+    date on a second line);
+  - on an enabled home the manager's Home tab › Setup file has **Restore backup**, each copy by date; each asks
+    first (*&lt;date&gt; · replaces your setup*; the current setup is backed up first (.bak); no items are moved). A
+    broken layout file can be replaced the same way.
   - Only meaningful restores are offered: when the latest copy says the same as the home's setup as it is
-    now (`core::SameSetup`: what both serialize to, formatting and `cell` aside; unsaved edits count), the
-    panel shows *The latest copy (date) is this setup as it is now.* instead of the button, and the older
-    copies stay listed. Worked out when the panel refreshes or the home changes (`Store::HomeBackupMatches`,
+    now (`core::SameSetup`: what both serialize to, formatting and `cell` aside; unsaved edits count), it is not
+    offered, and the older copies stay listed. Worked out when the snapshot is rebuilt or the home changes (`Store::HomeBackupMatches`,
     one file read), never per frame. Without a setup, or with a broken file, every copy is offered: there is
     nothing to compare against.
 - **Restoring** (`Controller::RestoreBackup` → `HomeRegistry::RestoreBackup`). Only a file from
@@ -533,18 +517,17 @@ more cells of the same home:
 - **Area master** (`master`, optional): the catch-all of that area while the home's master is out of reach.
   There Deposit, Sort all and Fill now put what has no container in reach into it. Like the master it is an
   inbox: what goes into it is passed on when its menu closes and sorted on arrival, and homeless items stay in
-  it (Sort all leaves them there too). It is never learned into, never ignored and never a sell chest (*Ignore*
-  and *Make sell chest...* are never offered for any master; one marked `sell` in a file is never sold from).
-  The hotkey at it opens the home's menu. Example: `{"cell": "HearthFires.esm|0x00004849", "label": "Cellar",
+  it (Sort all leaves them there too). It is never learned into, never ignored and never a sell chest (*Off*
+  and *Sell* are never offered for any master; one marked `sell` in a file is never sold from).
+  The hotkey at it opens the home card. Example: `{"cell": "HearthFires.esm|0x00004849", "label": "Cellar",
   "master": "HearthFires.esm|0x0000BE8F"}`.
-  - *Make master of &lt;area&gt;...*: a container in an extra area offers it in place of *Make master...* (hotkey
-    menus and its panel row), naming the area the container is in, not the one the player stands in:
-    Heljarchen's Grounds chest seen from the Smelter yard reads *Make master of Grounds...*; in a message box it
-    is on page 2 (*More...*) when the container has categories. It asks *Make &lt;container&gt; the master of
+  - *Master of &lt;area&gt;* (`makeAreaMaster`): a container in an extra area offers it in place of *Master*,
+    naming the area the container is in, not the one the player stands in: Heljarchen's Grounds chest seen from
+    the Smelter yard is made master of Grounds. It asks *Make &lt;container&gt; the master of
     &lt;area&gt;? Any master the area had becomes an ordinary container. No items are moved.* (*Its categories and
     learned items are forgotten; any master ...* when it had any), sets that area's `cells[].master`, leaves the
     home's master alone and says *Dova Stash: &lt;container&gt; is now the master of &lt;area&gt;*. In the main
-    cell it stays *Make master...*.
+    cell it stays *Master*.
   - Shipped area masters: the Tundra cellar `0xF85`, the Myrwatch gallery `0xE5D`, Tel Jerdein's Foyer urn
     `0x75488` and Root Cellar chest `0x12708F`, one per Niflholm area (`0xE41EC`, `0x416F3`, `0xB6541`,
     `0x97CD8`, `0x1AA5A1`, `0x2483D9`), and Winter Cove's storage room chest `0x216D8` (its master is the
@@ -589,7 +572,7 @@ more cells of the same home:
 
 Templates' `cells` take effect once the template is applied (copied into the player layout), never by
 themselves. A cellar with its own setup stays its own home, and a home whose layout lists a cellar
-that has a setup of its own leaves that cellar out (panel: *&lt;area name&gt; has its own setup; Reset it there to
+that has a setup of its own leaves that cellar out (manager: *&lt;area name&gt; has its own setup; Reset it there to
 make it part of this home.*, with the `cells` entry's label, else the cell's name, never a form ref).
 **Taking in an untouched cell.** Applying a whole-home template takes in each listed cell whose own setup is an
 untouched template setup (`core::AbsorbableCells` / `IsUntouchedTemplateSetup`, `Template.h`): exactly a fresh
@@ -653,7 +636,7 @@ one cell can use a container of the home in:
   reads the `ItemMover` uses work on `InventoryChanges`, without 3D (`GetInventoryChanges` initialises a
   container never opened). A non-persistent reference of an unloaded cell is not in memory, or is about to be
   dropped with its cell: never touched. It counts as unavailable from there (a debug line, never a warning:
-  it is the normal state of a sack in another area; the panel shows it: *unavailable: only reachable in
+  it is the normal state of a sack in another area; the manager shows it: *only reachable in
   &lt;area&gt;*, the log *only reachable in &lt;area&gt; (not a persistent reference)*), so the planner falls back as for unbuilt furniture: the next
   container for the category, then the master, else the item stays where it is.
 - Exterior persistent references whose cell is not loaded sit in their worldspace's persistent cell: they are
@@ -691,23 +674,18 @@ containers of a multi-cell template that are `onlyReachableInTheirCell`.
 **Adding, naming and removing an area.** Walk from the home into the next cell (out of its door, into the next
 exterior cell) and press the hotkey: a cell that belongs to no home, has no setup of its own and is nobody
 else's is offered to the home just left (`HomeRegistry::OfferArea`; forgotten when a game is loaded). In a
-cell that is no home a message box asks *Dova Stash: add this area to Lakeview Manor?* (*Add this area to
-Lakeview Manor* / *Cancel*); in a cell that could be a home of its own the setup prompt adds *Add this area to
-Lakeview Manor* (UIExtensions list and message boxes); the panel shows the same button with a name box next
-to it.
-- *Naming it* (`ui::AddAreaNamed`): choosing *Add this area* opens the UIExtensions text box (the same as
-  *Rename* and *Save as template*), pre-filled with the cell's own name, so the player can type *Grounds* or
-  *Cellar*. The name becomes the entry's `label` (`core::SetHomeCellLabel`); cancelling, an empty text or the
-  cell's own name typed back adds the area without a label (the add is never lost; the cell's name shows). The
-  text box needs UIExtensions; without it the area is added at once, and the panel's box names it.
-- *Renaming later*: in an extra area the master menu (UIExtensions list) has *Rename Grounds...*; the panel's
-  **Areas** list has *Rename* per extra area (a box under the row; *Save* / Enter, empty brings the cell's own
+cell that is no home the hotkey opens the area card, *Add to Lakeview Manor*; in a cell that could be a home of
+its own the setup card's **Other ways** adds *Add to Lakeview Manor* (`docs/PRISMA-UI.md` §4.1).
+- *Naming it* (`addArea {label}`): the name field is pre-filled with the cell's own name, so the player can type
+  *Grounds* or *Cellar*. The name becomes the entry's `label` (`core::SetHomeCellLabel`); an empty text or the
+  cell's own name typed back adds the area without a label (the cell's name shows).
+- *Renaming later*: the manager's Home tab › **Areas** has *Rename* per extra area (a box under the row; *Save* / Enter, empty brings the cell's own
   name back: `Controller::RenameArea`, `HomeRegistry::RenameArea`). The main cell is named by the home. HUD:
   *Dova Stash: area renamed to "Grounds"*.
-- The label is what every surface shows for the area: the HUD lines, the panel's header (*in Grounds*), the
-  Areas list, the container rows (*In Grounds*), the remove prompt.
-- *Removing*: in an extra cell the master menu has *Remove this area from Lakeview Manor...* (asks first; its
-  containers stay in the layout, out of reach), and the panel's **Areas** list has *Remove* for each extra one.
+- The label is what every surface shows for the area: the HUD lines, the cards' meta line, the Areas list, the
+  manager's rail groups, the remove question.
+- *Removing*: the manager's **Areas** list has *Remove* for each extra one (asks first; its containers stay in the
+  layout, out of reach).
 
 HUD: *Dova Stash: Grounds is now part of Lakeview Manor* (*this area is now part of ...* when unnamed) /
 *Dova Stash: Grounds is no longer part of Lakeview Manor*. No items are moved by any of these. A home's name in
@@ -716,8 +694,7 @@ cell's (*Grounds is now part of Lakeview Manor (with cellar and grounds)*, *Tel 
 menu titles keep the cell's name.
 
 **Feedback.** The log names the home's areas and, per container, its area and whether the other areas reach it
-(debug, once per load of the home). The panel's header says *in Grounds* in an extra area; container rows in
-another area show it (*In Cellar*, and *(Cellar)* next to *available* when used from here).
+(debug, once per load of the home). The manager's rail groups containers by area.
 
 ### 6.8 Auto-drafts (the editor's "Draft all homes")
 
@@ -745,7 +722,7 @@ a bulk save never replaces anyone's work:
   writes it without the mark: from then on no bulk draft touches it.
 - **In game** an auto-draft loads like any template. It ranks below every template someone made for the home,
   whatever its priority or version (§6.2), so the hotkey, the first-visit notice and `bAutoEnableTemplates` use
-  it only in a home without one; the panel lists it after them with the word *(draft)* (§6.2 step 4).
+  it only in a home without one; the manager lists it after them as a draft (§6.2 step 4).
   Applying it gives a player layout without the mark (`ApplyTemplate`; `ExportAsTemplate` never writes it
   either).
 
@@ -866,8 +843,8 @@ download that drops into the same `Categories/` folder, not in the main archive.
 - **Inert without OCF.** Keywords are matched by EditorID string, and a keyword that no item carries
   simply never matches. It produces no error or warning. Every OCF category has `keywordsAny` made only of
   `OCF_*` keywords, so nothing matches without OCF. It still ships separately, because its
-  subcategories would otherwise turn leaves like `armor.jewelry` into branches in the panel's category
-  tree for everyone.
+  subcategories would otherwise turn leaves like `armor.jewelry` into branches in the category
+  pickers for everyone.
 - **Only new ids, never overrides.** A later file that reuses an id replaces the earlier definition (a
   warning, not an error, see §7.1 / `Category.h`), which would change behaviour for everyone. All ids sit
   below a default id or group, so wildcard bindings such as `armor.*` cover them:
@@ -904,15 +881,15 @@ download that drops into the same `Categories/` folder, not in the main archive.
 
 | Op             | Source → Target                       | Trigger                                                           |
 |----------------|---------------------------------------|-------------------------------------------------------------------|
-| **Deposit**    | Player → destinations (or master)     | Hotkey menu (home menu) and the panel's Actions tab               |
+| **Deposit**    | Player → destinations (or master)     | The home card (also on the master's card in the manager) and the quick key |
 | **Distribute** | Master (or an area master, §6.7) → destinations | The master's menu closes (`bDistributeOnMasterClose`), or about 0.4 s after an item is put into it (`bSortOnArrival`) |
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
-| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | Hotkey menu and panel; after every Deposit (`bRestockAfterDeposit`) |
-| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplays`, or the home's `fillDisplays`: all, uniques only, off); one display with *Fill now* in its menu |
+| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`) |
+| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplays`, or the home's `fillDisplays`: all, uniques only, off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
-| **Sell**       | Sell chest → gold for the player (§8.8) | *Sell now* (hotkey menus, panel) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
+| **Sell**       | Sell chest → gold for the player (§8.8) | *Sell* (the home card, a sell chest's card, the manager, the quick key) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
 
 ### 8.2 Moving items safely (`ItemMover`)
 
@@ -972,7 +949,7 @@ that applies decides, so a layout can override a global keep with `never`. The r
 
 - Quest, non-playable, worn and favorited stacks, and stacks that come back when stored (§8.2), are always kept
   (hard rules, whatever a keep block says; the
-  `equipped`, `favorited` and `quest` tokens stay valid but are redundant, so the panel offers no picker for
+  `equipped`, `favorited` and `quest` tokens stay valid but are redundant, so the keep pickers do not offer
   them).
 - Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats quotas.
 - Entries are the tokens `equipped`, `favorited` and `quest`, category patterns, or form refs
@@ -1000,41 +977,46 @@ Deposit and Sort all put gear and books on the displays the player uses, so the 
 it by hand. Dova Stash never takes anything off a display; the player takes things down as usual (or with *Take
 down* at a full item plaque).
 
-**Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplays`, Settings → *Put gear on displays*):
-**All displays** (2, the default), **Uniques only** (1: only the displays made for their own items, item plaques
-and display cases, `core::DisplayFillTakes`; racks, mannequins and bookshelves stay as the player dresses them,
-however much gear is stored; the Prisma UI labels it *Plaques & cases*) or **Off** (0). A home can choose its own: the setup's optional `"fillDisplays"`
-(`"All"`, `"UniquesOnly"`, `"Off"`, case-insensitive; the Displays page's *Fill here*, *As in Settings (...)*
-removes it), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
+**Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplayKinds`, Settings → Sorting → *Default
+display fill*): any set of display kinds, one switch each: **Weapon racks** (1; with shield plaques and dagger
+cases), **Mannequins** (2), **Item plaques** (4), **Display cases** (8), **Bookshelves** (16). The INI holds the sum:
+31 (all, the default), 0 (none), 12 (plaques and cases, the old *Uniques only*). A kind left out stays as the player
+dresses it, however much gear is stored (`core::DisplayFillTakes`). A home can choose its own: the setup's optional
+`"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`, or one kind, case-insensitive) or an array of kind
+names (`["rack", "bookshelf"]`; written as a name when the set has one). The manager's Displays tab → *Displays to fill*
+shows one switch per kind the home has, under **Use the default** (on: no key; a kind switched while it is on makes
+the home's own set, starting from Settings'), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
 player's own choice, like keep rules, and it never counts as a change of the player's that a template switch
-replaces. A value that is not one of the three is an error, kept verbatim, and the global setting applies. The
-older INI key `bFillDisplays` is read once: `false` becomes 0, and the next save drops it. Displays the mode
+replaces. A value that is neither a name nor a list of kinds is an error, kept verbatim, and the global setting
+applies. The older INI keys are read once when `iFillDisplayKinds` is missing: `iFillDisplays` (0 none, 1 plaques
+and cases, 2 all) and, before it, `bFillDisplays` (`false` is none). Displays the mode
 leaves out are not planned at all (they reserve nothing; plaques never took a rack's items anyway). *Fill now*
-on one says why (*only plaques and cases are filled in this home (Uniques only)*; *... in the settings*), and the
-Displays page greys it with that reason. The log's `Displays in <home>` line says *(uniques only)*.
+on one says why (*only plaques and cases are filled in this home (Uniques only)*; for another set *only racks and
+bookshelves are filled in this home*; *... in the settings*), and the display card shows that reason instead of Fill now. The
+log's `Displays in <home>` line names the kinds (*(only plaques and cases)*).
 
 **Turning them on.** A display is filled only when the layout lists it (and it is not `ignored`). The player
 aims the hotkey at a rack, a mannequin (or the activator in front of it), an item plaque, a display case or a
-bookshelf (or a book on it), or at a weapon sitting on a rack, and gets a small menu (`ui::DisplayMenu`):
-*Use this rack* (*... bookshelf*) adds the entry (nothing goes up until Deposit or Sort all). A mannequin no
+bookshelf (or a book on it), or at a weapon sitting on a rack, and gets the display card (`docs/PRISMA-UI.md` §4.1): turning **Auto-fill** on adds the entry (nothing goes up
+until Deposit or Sort all). A mannequin no
 Deposit can dress, a dead one or one that is not an actor, is refused (*can't use this mannequin (not active)*).
 A disabled mannequin with an enable parent (a Hearthfire build marker, or a marker the home's mod switches on, as
 Sicarius' Refuge's `EliNoKidsMarker`) is used ahead of time (*&lt;name&gt; is used now (not built yet)*) and filled
 once enabled; a disabled one with no enable parent, or one xEdit undeleted (enable parent the player, opposite
 state, or z below -29000), is refused: *can't use this mannequin (disabled)*. Once used:
-*Categories...* picks what a rack, mannequin or bookshelf takes, like a container's categories, offering only
+*Add category* picks what a rack, mannequin or bookshelf takes, like a container's categories, offering only
 the categories it can hold (*Categories on displays* below: a rack for any weapon All Weapons and each weapon
 category, a shield rack the shields, a dagger display the daggers; mannequins the armor they wear; bookshelves
-All Books and each book category); *Armor set... (Auto)* for a mannequin (see *Mannequins* below); *Fill now* while it is not full (`sort::FillDisplay`: what Deposit would move
+All Books and each book category); the armor set for a mannequin (see *Mannequins* below); *Fill now* while it is not full (`sort::FillDisplay`: what Deposit would move
 plus what is stored; it also retries a display that failed earlier in the session, see *Filling*; a case is
 full once it holds every item it is made for, a bookshelf once its script has no room left, a weapon rack once a
 weapon or shield is on it: its script's `PlayersDroppedWeapon`, or one within its trigger's bounds, not merely a
 disabled activator; marking a full display used says *&lt;name&gt; is used now (full)*, and White Lighthouse's rack
 `0x000286A6` ships holding a Staff of Paralysis); *Take down* on an item plaque in use and full (it activates the
-plaque for the player, which hands the item back, as taking it down by hand does); *Stop using this rack* marks the entry ignored (it stays, so re-applying a template
+plaque for the player, which hands the item back, as taking it down by hand does); turning Auto-fill off marks the entry ignored (it stays, so re-applying a template
 does not turn it back on). Templates list the displays that should look hand-placed from the start. A
-display case or bookshelf the layout uses for storage opens the container menu instead. The panel's *Displays* page
-(§10.1) lists every display of the home with its state and offers the same actions, plus *Use all racks* (or
+display case or bookshelf the layout uses for storage opens the container card instead. The manager's *Displays* tab
+(`docs/PRISMA-UI.md` §4.2) lists every display of the home with its state and offers the same actions, plus *Use all racks* (or
 mannequins, plaques...): the displays not in the setup yet are added, ones turned off stay off
 (`Controller::UseDisplays`).
 
@@ -1076,7 +1058,7 @@ the slot keywords of the game and OCF (`ArmorHelmet`, `ArmorJewelry`, `ClothingR
 pieces that are no shield, and rings and necklaces are no mannequin's. A predicate core can't see through
 (`forms`, `plugins`, other keywords) does not narrow: when in doubt, it fits. A pattern (`weapons.*`, `*`) fits
 when one of the categories it matches does. Pickers (`core::DisplayCategoryChoices`: per top-level group
-`<root>.*`, then each category below it) offer only what fits: the hotkey's and the panel's know the rack's type
+`<root>.*`, then each category below it) offer only what fits: the card's and the manager's know the rack's type
 and its crossbow node (`game::FitOf`); the editor knows the rack type, and offers crossbows on any weapon rack.
 A category that does not fit and is already in a layout or template (written by hand, or by an older version) is
 kept in the file and ignored: the display only ever takes what it holds (`RackTakes`, `MannequinTakes`,
@@ -1203,8 +1185,8 @@ order (one line per entry, fields lined up, like containers):
   (`DisplaySpot::refuses`, filled by the plugin from the script and the trigger's nodes, see the table).
 - A rack is taken while its activator is disabled; unbuilt racks (trigger disabled) are skipped.
 
-**Mannequins** (`core/ArmorSets.h`, unit-tested; `game::ArmorIndex`). Approachable by default: *Use this
-mannequin* is all it takes; more control is one menu entry away, and the full list of sets lives in the panel.
+**Mannequins** (`core/ArmorSets.h`, unit-tested; `game::ArmorIndex`). Approachable by default: turning
+Auto-fill on is all it takes; more control is on the mannequin card, which also searches every set in the load order.
 *Use* on a display whose 3D is loaded but that has no display script Dova Stash knows (and no fitting declared
 `kind`) refuses: *Dova Stash: can't use this mannequin (no mannequin script)*, or *Dova Stash: can't use this
 (no display script)*.
@@ -1224,28 +1206,21 @@ mannequin* is all it takes; more control is one menu entry away, and the full li
   player owns; the body piece first, then the rest, pieces of the body piece's armor type first. Preferred
   `items`, when any are here, are the only set; with `only`, the mannequin wears nothing but its `items`,
   filled like a chosen set as they arrive. **Auto groups only owned armor** (what is here, without the
-  tempering hint), so it can differ from the index for unusual mods. Decided and kept: the hotkey's set list
-  shows the sets the player owns (below); the panel's set picker (*Displays*, a mannequin's *Armor set*) shows every
-  set in the load order.
+  tempering hint), so it can differ from the index for unusual mods. Decided and kept: the mannequin card's set picker
+  opens on the sets the player owns (below), and shows every set in the load order on request.
   A rack or mannequin pinned with `only` whose items are all missing stays empty (it waits, as above).
-- *A chosen set* (`set`): *Armor set... (Auto)* in the display menu lists `Auto` and the sets the player
-  has (carried, not worn or favorited; stored in the home; or on this mannequin), most complete first: `[x] Ebony (4/4)` (slot
-  groups had / slot groups of the set). The UIExtensions list shows up to 100, then a last entry *More sets: Dova
-  Stash &gt; Displays* with the panel loaded, else *(N more sets)* (choosing it shows the list again). The message-box picker lists at
-  most 15 entries (3 pages): `Auto`, the current set, the complete sets, then the most complete others; when sets
-  were left out its body adds *More sets: Dova Stash &gt; Displays* with the panel loaded, else *(N more sets not
-  shown)*. Choosing one writes its id; `Auto` removes it. The mannequin then
+- *A chosen set* (`set`, `chooseSet`): the mannequin card's set picker lists `Auto` and the sets the player
+  has (carried, not worn or favorited; stored in the home; or on this mannequin), most complete first, with the
+  slot groups had out of the set's. Choosing one writes its id; `Auto` removes it. The mannequin then
   takes only pieces of that set (enchanted copies count as the armor they are made from), before the
   mannequins on Auto, and only on slots it leaves free: it fills up as the pieces arrive (*Fill now* stays
   offered while a piece could still go on). It never gets another set meanwhile, not even when the set's
   plugin is missing (the entry is kept). Nothing is taken off: a mannequin wearing armor of another set
   is left alone until the player takes it off (the HUD line says so when the set is chosen).
-- *Every set in the load order* (the panel's *Displays* page, a mannequin's *Armor set*, §10.1; it was the
-  *Armor sets* page): built once, lazily, on the main thread, the first time a chosen set or a picker needs it,
+- *Every set in the load order* (the set picker's every-set list, `ArmorSetsModel`): built once, lazily, on the main thread, the first time a chosen set or a picker needs it,
   from every playable ARMO a mannequin can wear (`TESDataHandler`; enchanted copies, ARMO with a template, are
-  left out); its size is logged once at debug. *Auto*, a search box (set, plugin or piece names), *Only sets
-  you have*, and a table (set, mod, pieces, slot groups you have; the sets the player has first, complete ones
-  first); clicking a set assigns it, also one the player does not have yet: it fills when the pieces arrive.
+  left out); its size is logged once at debug. The picker searches set, plugin and piece names, the sets the
+  player has first, complete ones first; choosing a set assigns it, also one the player does not have yet: it fills when the pieces arrive.
   The picker shows only for a mannequin in use (otherwise *Use it to choose its armor set.*); choosing a set for a
   mannequin turned off with *Stop using* is refused (*Dova Stash: &lt;name&gt; isn't used*).
 
@@ -1286,7 +1261,7 @@ log line when the result changes: `Materials at the workbench: craft from storag
 
 | `iCraftingSupply` | Result |
 |---|---|
-| `0` auto (default) | Off when another crafting-from-storage mod is loaded (the log and the Settings page name it: `Now off: Crafting Pulls Resources From Containers is loaded and already does this.`); else Craft from storage when the hooks are in; else Move (VR) |
+| `0` auto (default) | Off when another crafting-from-storage mod is loaded (the log and Settings › Crafting name it: `Now off: Crafting Pulls Resources From Containers is loaded and already does this.`); else Craft from storage when the hooks are in; else Move (VR) |
 | `1` off, `2` move | As chosen |
 | `3` craft from storage | As chosen, also next to another crafting mod; Move when the hooks are not available (VR), with a log line |
 
@@ -1504,10 +1479,9 @@ menu closes; outside the window the hotkey means what it always means (one clock
 `OnHotkey`). A learn in another home starts a new batch.
 
 **Category suggestion** (`[Sorting] iSuggestCategoryAfter`, 3; 0 = never). When that many learned items of
-one primary category point at the same container, Dova Stash asks once, in a native message box, after the
-container has closed and the undo window has passed (never while a menu is open, never during a sort):
-*Dova Stash: send all Books to End Table?* — **Yes** / **No**. The panel's container page shows the same
-question with the same two answers (*No, don't ask again*), so every surface agrees.
+one primary category point at the same container, Dova Stash asks once, in the Prisma question window (`ask`), after
+the container has closed and the undo window has passed (never while a menu is open, never during a sort):
+send all Books to End Table? **Yes** / **No**. A suggestion never shows on a card or the rail.
 - *What is suggested* (`core::SuggestCategory`, from the counts `DisplayHome::learnedCategories` also uses):
   the category with the most learned items that the container does not cover yet with any of its patterns,
   that the player has not declined for it, and that no other non-ignored container binds by its exact id. A
@@ -1523,14 +1497,14 @@ question with the same two answers (*No, don't ask again*), so every surface agr
   (plugin missing) stay. HUD: *Dova Stash: End Table now takes Other books*.
 - **No** (`core::DeclineSuggestion`): remembered in the layout as `"declined": {"<container>": ["books.skill"]}`
   (§6.3; optional, only written when there is any; malformed entries kept verbatim in `unparsedDeclined`), so
-  the pair is never asked again. Esc counts as No. The panel's container page lists the declined categories
+  the pair is never asked again. Esc counts as No. The manager's container detail lists the declined categories
   with *Ask again* (`core::ClearDeclined`). Remove and Make master drop the container's entry; `Reset home`
   drops the file. Templates never carry `declined` (`ExportAsTemplate` keeps it out of the export; the
   template lint and `esm_dump.py check` warn about it like `learned`).
 
-**Stale entries.** The panel's Learned tab marks entries the planner cannot use: the container is no longer
-used (not in the setup, ignored, or the master: yellow, with *Forget those (N)...* to drop them in one go,
-`Controller::ForgetStaleLearned`) or fails the safety checks right now (not loaded, not built yet: grey, kept;
+**Stale entries.** The manager's Learned tab marks entries the planner cannot use: the container is no longer
+used (not in the setup, ignored, or the master, with *Forget unused* to drop them in one go,
+`Controller::ForgetStaleLearned`) or fails the safety checks right now (not loaded, not built yet: kept;
 they work again when it is). A container out of reach from the player's area of a multi-cell home (§6.7) is
 not stale.
 
@@ -1550,15 +1524,14 @@ the home's containers. It reuses the quota model instead of a list of its own, s
 `ItemMover`, as every operation does.
 
 **Per rule.** A quota rule restocks when it has `"restock": true` (§8.3). Off when absent, so existing quotas
-keep meaning "at most N" and nothing starts moving after an update. A quota added in the panel's or the
-editor's keep-rule editor starts with *Restock* ticked (a new quota is usually something to carry); the
+keep meaning "at most N" and nothing starts moving after an update. A quota added in the manager's or the
+editor's keep-rule editor starts with *Restock* on (a new quota is usually something to carry); the
 checkbox is in the quota's row. Rules in the home's keep block and in the global defaults (Settings.json)
 both count, with the same layering as Deposit (the global ones only when the home's block inherits).
 
-**When.** *Restock* in the master's hotkey menu (UIExtensions list and message boxes, listed only when a
-quota in force restocks) and on the panel's *Actions* tab (greyed out with a hint otherwise). And after every
-Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; the Settings page has
-it): it only acts on quotas the player marked, so it moves nothing for anyone who did not ask. Not on entering
+**When.** *Restock* on the home card (shown only when a quota in force restocks) and the Restock quick key.
+And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
+Sorting has it): it only acts on quotas the player marked, so it moves nothing for anyone who did not ask. Not on entering
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
 option could come later).
 
@@ -1592,7 +1565,7 @@ stored ones, never the player's).
 
 **Feedback.** One HUD line: *Dova Stash: restocked 10 items*; after a Deposit it is appended: *Dova Stash:
 deposited 12 items into 3 containers, restocked 10*. Nothing to do: *Dova Stash: nothing to restock*; no
-restocking quota (panel button only): *Dova Stash: no keep quota restocks*. Log: one info line per run, and at
+restocking quota (the quick key only, since the card hides Restock): *Dova Stash: no keep quota restocks*. Log: one info line per run, and at
 debug one line per rule (`Restock: quota alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
 taking 7`) and one per stack taken.
 
@@ -1606,15 +1579,14 @@ other container, and nothing is sold before a trigger the player chose. Core: `c
 `SellConfirmed` / `BuyBack`.
 
 **The role.** `"sell": true` on a container entry (§6.3; `ContainerBinding::sell`, `Layout::IsSellChest`). Set from
-the container's hotkey menu (*Make sell chest...*, after a message box that says what it means; *Stop selling
-from it* turns it off), the panel's container page (the same two buttons, the first with an inline confirmation),
-a template, or the editor (*Sell chest* checkbox under the container's role). Inert on the master or an area master (a warning
+the container card's role (**Sell**, asking first what it means; another role turns it off), the manager's
+container detail (the same control), a template, or the editor (*Sell chest* checkbox under the container's role). Inert on the master or an area master (a warning
 when a file says so: *cells[i].master: an area master can't be the sell chest*) and on an ignored container; *Make master* and *Remove* drop it with the entry. A home may have
-several; *Sell now* from the master menu or the panel covers all of them, from a sell chest's own menu only that
+several; *Sell* from the home card or the manager covers all of them, from a sell chest's own card only that
 one. Marking a container that has no categories, fixed items or learned items yet also binds the junk category
 `misc.clutter` when the category set has it (HUD: *Dova Stash: Crate is now the sell chest (Clutter)*); no new
 taxonomy. Names in game: *sell chest*; the activate prompt (*Crate (Sell: Clutter)*), the Browse list and
-QuickLoot's info bar text say *Sell: ...*; the panel's table tags it *[Sell]*.
+QuickLoot's info bar text say *Sell: ...*; the cards and the manager's rail read *Sell chest*.
 
 **What reaches it.** The category engine, as for any container: its categories, fixed items, and learned items
 (a copy put there by hand sends every later copy of that same item, not other items of its family: variants of
@@ -1628,12 +1600,17 @@ or taken out by hand. The category question after a few learns (§8.6) is never 
 sell a whole category.
 
 **Triggers.**
-- **Sell now** (the default and only trigger out of the box): the sell chest's hotkey menu (*Sell now (862
-  gold)...*, shown when there is something to sell), the master menu (every sell chest of the home), and the
-  panel's *Actions > Sell chest*. The hotkey menus ask in a message box: *Sell 14 items for 862 gold?* with the
-  items that bring the most gold (*Iron Dagger x5, Silver Goblet x2 +6 more*) and what stays (*3 stay: 2 stolen,
-  1 quest item*); the panel shows the same above an inline *Yes*/*No*. *Yes* plans the sale again and sells only
-  if it is still the same number of items for the same gold; otherwise *the sell chest changed; sell again*.
+- **Sell now** (the default and only trigger out of the box): the sell chest's card (*Sell 14 items*, shown when
+  there is something to sell), the home card (every sell chest of the home), the manager's Home tab › Selling, and
+  the Sell quick key (§11.1, every sell chest). They ask first, in the question window: *Sell 14 items for 862 gold?* with the items that bring the most gold (*Iron
+  Dagger x5, Silver Goblet x2 +6 more*) and what stays (*3 stay: 2 stolen, 1 quest item*), and the buttons
+  **Sell**, **Look inside** and **Cancel** (focus on Cancel).
+  *Look inside* opens a sell chest that has something to sell (named, *Look inside Junk Barrel*, when there are
+  several; the next one each time) and asks again, with the total worked out anew, when the player closes it;
+  opening another container drops the question. *Sell* plans the sale again and sells only if it is still the
+  same number of items for the same gold; otherwise *the sell chest changed; sell again*. *Cancel* goes back to
+  the card it came from. `[Selling] bConfirmSell = false` (Settings › Selling › *Ask before selling*) skips the
+  question: Sell sells at once, and the last sale can still be bought back.
   Waits for an open container menu to close.
 - **Timed selling** (`[Selling] iAutoSellHours`, 0 = off by default, up to 168): what has been in a sell chest for
   that many game hours is sold by itself when the player comes home (`OnCellMaybeChanged`), closes a container in
@@ -1671,10 +1648,10 @@ thing to fetch and could itself be swept by Deposit rules), under `ItemMover::Su
 or taken for a returning item. HUD: *Dova Stash: sold 14 items for 862 gold*. Log: one info line per stack (*Sell
 chest: sold Iron Dagger [Skyrim.esm|0x0001397E] x5 for 40 gold (8 each) from Crate [...]*) and a summary.
 
-**Sale log and buy-back.** The panel's *Actions* tab lists the session's sales, newest first (the last 20: game
+**Sale log and buy-back.** The manager's Home tab › Selling › *Sales history* lists the session's sales, newest first (the last 20: game
 time, chests, items, gold, *(timed)*, *(bought back)*; each opens to its items). The last sale of the session can
 be **bought back** once, for the same gold, while the player is in that home and every chest it came from can be
-used: *Buy back (862 gold)...* in the sell chest's and the master's hotkey menus and in the panel, after a
+used: *Buy back* on the sell chest's and the home card and in the manager, after a
 confirmation. It takes the gold (the player must have it: *buying back takes 862 gold*) and puts the same items
 back into the chests they came from (`AddObjectToContainer`; plain copies, so nothing is lost by recreating them).
 Loading a game or starting a new one forgets the log, the buy-back and what timed selling saw.
@@ -1727,9 +1704,9 @@ another cell that is not loaded also need a persistent reference, §6.7):
 Templates bypass none of these checks. A template binding to a now-respawning container (because of a
 mod conflict) is disabled with a warning.
 
-A refusal has a short form for the HUD and the panel and a long one for the log (`game::Verdict`, `LogReason`):
+A refusal has a short form for the HUD and the manager and a long one for the log (`game::Verdict`, `LogReason`):
 *can't use Barrel (respawns, items would be lost)*, *owned by X*, *belongs to X*, *not in this home's cell*,
-*only reachable in X*, and the panel's *unavailable: not built yet*; the log says *this container restocks itself
+*only reachable in X*, and the manager's *not built yet*; the log says *this container restocks itself
 when the area resets (items would be lost)*, *container is disabled (not built yet?)* and so on.
 
 ### 9.1 Other home mods: homes that sort themselves, rebuilt homes
@@ -1764,7 +1741,7 @@ entries whose plugin is loaded apply (`core::SelfSortingHomes`); the log lists t
 - `name`, `note`: for the log and for people reading the file (the shipped entries say how the plugin name was
   verified).
 - A malformed entry is an error and skipped (a narrowed entry whose references are all bad never widens to the
-  whole plugin); errors show in the log and under *Diagnostics* on the panel's *About* page. If no list loads at
+  whole plugin); errors show in the log and under Settings › Troubleshooting › *Problems*. If no list loads at
   all, Clockwork and Legacy of the Dragonborn are still left alone (built in, with a warning).
 
 The shipped list (`SelfSorting/00_Default.json`): Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn,
@@ -1789,8 +1766,8 @@ replaces the references a template for that home names. Two guards keep a templa
   disabled any other way counts as there, **not built yet** (Hearthfire furniture and cellars start disabled
   until built; the build script enables them); a reference in another of the template's cells that is not
   loaded is not counted. Under **60%** there (`kTemplateFitPercent`), the template is offered instead: the
-  first-visit notice says *"&lt;name&gt; setup may not fit (press [Hotkey])"*, the setup prompt says *may not fit*, and the counts are logged once per session (info when it does
-  not fit, debug when it does). The player can still use it from the setup prompt. The guard waits for the cell
+  first-visit notice says *"&lt;name&gt; setup may not fit (press [Hotkey])"*, the setup card asks *May not fit this home* first, and the counts are logged once per session (info when it does
+  not fit, debug when it does). The player can still use it from the setup card. The guard waits for the cell
   to be attached (an interior cell comes back with `TESCellFullyLoadedEvent`). Nothing is moved or deleted
   either way. The shipped templates are all 100% there in an unmodded game.
 
@@ -1798,172 +1775,32 @@ replaces the references a template for that home names. Two guards keep a templa
 
 ## 10. UI
 
-> The menus are being rebuilt on Prisma UI (`docs/PRISMA-UI.md`, `UI/Prisma/`, `iMode = 4`). This section
-> describes the UIExtensions, message-box and Menu Framework paths, which stay the fallback.
+> Prisma UI only (the user's decision of 2026-12-08): every menu is one Prisma UI page, VR included, specified in
+> `docs/PRISMA-UI.md`. The UIExtensions lists and text box, the SKSE Menu Framework panel (*This home*, *Displays*,
+> *Settings*, *About*) and its vendored header, the native message-box menus, and the `[UI] iMode` (*Style*) and
+> `bCenterMenus` settings are retired; their specs are in git history (before 2026-12-08).
 
-### 10.1 Facade
+### 10.1 The menus
 
-```cpp
-class IStashUI {  // UI/IStashUI.h
-    virtual void OpenMasterMenu(Home&, RE::TESObjectREFR* master) = 0;        // master may be null
-    virtual void OpenContainerMenu(Home&, RE::TESObjectREFR* container) = 0;
-    virtual void OpenSetupPrompt(Home&, RE::TESObjectREFR* container) = 0;    // container may be null
-    virtual void OpenDisplayMenu(const DisplayMenu&);      // default: message boxes (§8.4)
-    virtual void OpenArmorSetMenu(const ArmorSetMenu&);    // default: message boxes
-    virtual void Notify(std::string_view msg, bool failed = false) = 0;
-    virtual void OnHomeChanged() {}                        // cell change, learned items
-    virtual void OnTemplatesChanged() {}                   // a template was saved
-    virtual bool IsActive() const { return false; }       // on screen: status goes to it
-};
-struct StashUIs { std::shared_ptr<IStashUI> world, editor; };  // CreateStashUIs()
-```
+`ui::PrismaStashUI` (`UI/Prisma/PrismaStashUI.h`) is what the Controller opens: the hotkey's card for what it found
+(container, home, setup, display, mannequin, area, part of a template, setup recovery), the manager on a tab (the
+long press and the letter chords, §11.1), Settings outside a home, toasts (`Notify`) and questions. The Controller
+decides which; the page's actions come back through the Controller, which re-validates the cell and the refs. The
+models (`PanelModel`'s `HomeSnapshot`, `DisplaysModel`, `ArmorSetsModel`, `UI/Panel/`) are plain data built on the
+main thread, which the page receives as JSON (`docs/PRISMA-UI.md` §3).
 
-`world` is what the hotkey opens in the world (ListUI, MessageBoxUI, or the panel when `iMode = 2`);
-`editor` is full editing (*Open panel...*): the Menu Framework panel when it is loaded (not VR), else message
-boxes. They may be the same object.
-
-- **ListUI:** UIExtensions list menus (`UI/ListUI.cpp`), the default world UI when UIExtensions is installed:
-  the setup list, the home menu and its *Advanced...* page, container and display menus (§4.2, §10.3). The
-  top-level menus (setup prompt, home, container, display, armor set) fall back to MessageBoxUI when the list
-  cannot be requested; a sub-list (*Advanced...*, *Retrieve...*, *Browse containers...*, *Categories...*,
-  *Learned items...*) says *Dova Stash: close the open menu first*; a list that never comes up says *Dova Stash:
-  the list menu did not open (see DovaStash.log)* (§10.3).
-
-- **MenuFrameworkUI:** chosen when `SKSEMenuFramework::IsInstalled()` returns true and the runtime is not VR. Uses
-  `AddWindow` for the contextual stash panel and `SetSection`/`AddSectionItem` for four pages in the
-  *Dova Stash* section, everyday ones first (the page map is also at the top of `UI/Panel/Strings.h`):
-  - *This home*: the stash window's page. Tabs **Actions** (Sort, Sell chest, a **Use or save a template**
-    button that opens the Template tab, Retrieve, Areas, Saved setups, Reset), **Containers** (the table and the
-    selected container's page; the container the player looks at is marked *(looking at it)*, below), **Learned**,
-    **Keep rules**, **Template** (*Templates*, then *Save as template*; the *Templates* header's tooltip says
-    which home). A home without a setup shows the setup page (make a master, *Templates*, saved setups, areas).
-    In a home the page is about that home only: no catalogue of other homes' templates. Outside a home: *You are not in a player
-    home (...)*, the *Templates* header with *Go into a player home to use a template there or save its setup.*,
-    then *All templates* open. (It absorbed the former *Templates* page.)
-  - *Displays*: below; a mannequin's *Armor set* is the search over every armor set in the load order (the
-    former *Armor sets* page, §8.4 *Mannequins*).
-  - *Settings*: every INI setting, then the default keep rules (§10.1a).
-  - *About*: *Dova Stash vX*, what it is, the hotkey, *Dova Stash Editor: installed at <path>* only when
-    `Tools/DovaStashEditor.exe` sits in the plugin's mod folder (found from the DLL's own path; a developer
-    build puts it there, the release zip has no editor yet, and then the line is left out), the license;
-    then **Diagnostics** (header tooltip: problems found loading the data files, also in the log): one line
-    per kind (*Categories*, *Templates*, *Settings.json (default keep rules)*, *Homes that sort themselves
-    (SelfSorting)*, *This home's setup (Breezehome)*), green *No problems.* or the counts with each problem
-    under it in red or yellow (the former *Diagnostics* page); then **For bug reports**, collapsed: runtime,
-    Menu Framework version, QuickLoot IE and UIExtensions availability, category and template counts, where
-    the data, the log and the setup copies are.
-  This is the rich editor: category trees, multi-select binding, keep-rule quotas, and template export (§6.5).
-  Every page follows one set of wording and layout conventions (labels, tooltips, buttons that ask first, one
-  help paragraph per page or tab, empty states, colours, section order from everyday actions to setup to
-  reset/remove), written at the top of `UI/Panel/Strings.h` and drawn with the shared helpers in
-  `UI/Panel/Widgets.h`.
-- **Header.** *This home* names the home and, for a setup made from a template, *Based on template: &lt;name&gt;
-  v&lt;version&gt;* (the file@version is its tooltip). Form references (cell, container, display) are tooltips, never
-  visible lines. Categories read by name (*Potions*, *All Weapons*, *Everything*), with the id as a tooltip
-  (*Id: weapons.\**).
-- **Status line.** What an action did shows at the top of the page, under the header (This home, the setup
-  page, Displays, Settings), without the HUD's *Dova Stash:* prefix. It belongs to the page whose action posted it
-  and to the home it was set in; other pages and another home's page show nothing. It is red only when the
-  Controller reports a failure (`Notify`'s `failed` flag), never guessed from its words. It is cleared when the
-  window opens (hotkey or the framework's menu). The header, status line and tabs stay in view and only the tab
-  body scrolls (the same below the Displays page's status line, and on Settings, where the settings below it
-  scroll). Settings shows *Settings not saved (see DovaStash.log)* in red when `DovaStash.ini` cannot be written. *Use* on a template after the player left
-  the home says *you are no longer in that home*. The setup page's
-  *Make &lt;container&gt; the master* uses the container the player looks at when the panel is opened from the
-  framework's menu; its older copies read *Restore the setup from &lt;date&gt;* (no "...", no question: there is no
-  setup to lose). Small row buttons have tooltips too (the setup page's *Make &lt;container&gt; the master*, a
-  learned row's *Forget* (it was *Remove*), an *Always*/*Never* keep row's, an *Other patterns* row's and a quota's
-  *Remove*, *Add quota*, an area row's *Rename* and *Remove...*, the category suggestion's *Yes*, *No, don't ask
-  again* and *Ask again*). The *Icon size* slider reads *32 px*. *Clear categories...* asks first. **Keep rules** add entries with two pickers, *Add category*
-  and *Add item* (the items the player carries, with a *Search* box), next to the text field (hint *or type a
-  selector*, tooltip *Adds what you type: a category id or Plugin.esm|0x000ABC. Enter adds it.*); there is no rule
-  picker, since worn, favorited and quest items are always kept (§8.3); typed text that is not a keep selector shows a yellow *Not a keep selector.* and is not added; the warning clears when the field is edited, on *Revert* and in another home.
-  The third list's header is *Quotas* (tooltip *Keeps up to N items of a category on you; Deposit takes the
-  rest.*). Entries read as the player's words: an item shows its name (its form ref in the tooltip), or
-  *&lt;ref&gt; (not loaded)* when its plugin is missing, and the rules show as *Equipped* / *Favorited* / *Quest items*.
-  The *Save as template* form withdraws its *Yes*/*No* question when the name is changed.
-  Press-to-bind (§11) shows a yellow *&lt;key&gt; is also &lt;control&gt;.* when the key has a gameplay control
-  or is the SKSE Menu Framework's own toggle key (*Gamepad LB is also Left Attack/Block and the SKSE Menu Framework
-  key.*); the key is bound anyway.
-- **The container in the crosshair** (*Containers* tab, so the panel works as an in-game editor). On each
-  snapshot rebuild the main thread reads the crosshair target (`events::CrosshairTarget()`, an atomic handle
-  the crosshair sink keeps) and, only when it changed, resolves it the way the hotkey does (a front stands for
-  its chest, a bookshelf's activator or book for the shelf; `game::ContainerBehind`, `game::BookshelfAt`), in
-  the player's cell, to a container (`HomeSnapshot::aimedRow`). A container not in the setup gets a row (*not
-  managed yet*), as the hotkey's focus does. The row's status ends in *(looking at it)*, e.g. *managed (looking at
-  it)* (tooltip: the container you are looking at); the table scrolls to it, and selects it when nothing is selected, once each time it changes.
-  While the window or the framework menu is open the game is paused, so it is what the player looked at when
-  they opened it.
-- **Templates** (switching, §6.2 step 4; removing, step 5; the header's tooltip says which home). On *This home*, the **Template** tab's
-  first section (then *Save as template*; the **Actions** tab only has a **Use or save a
-  template** button that opens the tab), and the setup page of a home without a setup. One row per eligible
-  template in `core::ResolveLayout`'s order (`HomeSnapshot::templates`): *name vN by author*, *(offered
-  first)* on the first, *(draft)* on an auto-draft (tooltip: drafted by the editor for many homes at once; a
-  template someone made always comes first), *(in use)* (green) on the one the layout's `basedOn` names, and a
-  small button, **Use** (**Re-apply** for the one in use) (tooltips say what each does), and with a setup
-  **Remove...**, which always asks (*Remove X from this home? It is no longer offered here; Add back undoes
-  it. No items are moved.*) and posts `Controller::SetTemplateHidden`; removed templates follow, dimmed,
-  *(removed)*, with **Add back**. On a home with a setup that has
-  changes of the player's own (`HomeSnapshot::ownChanges`, `core::HasOwnChanges` with the plugin's
-  `RecordDisplayItems` run quietly on the copy) the button reads **Use...** / **Re-apply...** and asks first,
-  inline (*Use the template "X"? It replaces your changes: the master, sell chest and categories come from it;
-  learned items, keep rules and ignored containers stay. Your setup is backed up first. No items are moved.*
-  **Yes**/**No**, the same question as the hotkey menus, §10.3); otherwise it switches at once. `ownChanges` is worked out on the main thread when the
-  snapshot is rebuilt: on a full refresh, or when the setup (as serialized) or the template list changed;
-  never per frame. **Use** posts `Controller::UseTemplate(cell, source)`, which takes only a template the
-  resolver found eligible for that cell and validates the cell like every action; the status line says
-  *Breezehome is set up*. *All templates* (only on *This home* outside a home, open; header tooltip: where
-  templates load from and when one is offered) has **Only installed homes** (ticked by default, session only like the Displays
-  filters; hides templates whose home cell or `requires` plugins are not loaded) and the columns Template
-  (*(draft)* on auto-drafts), Author, Home, Requires, Status, Issues; Status is red *missing: …* / *conflicts: …*,
-  else *ok*.
-- **Displays page** (`UI/Panel/DisplaysPage.cpp`, `DisplaysModel.cpp`; §8.4). Every display Dova Stash
-  recognises in the current home's loaded cells (the player's cell and the home's other attached cells), plus
-  the setup's display entries it cannot see from there (*not loaded*): name, kind, area (multi-cell homes),
-  *used* / *not used* / *ignored*, not built, what it takes (categories, a mannequin's set or *Auto*,
-  preferred items, what a plaque or case is made for) and what it holds (*full* / *empty*, a mannequin's or
-  case's items, a placed plaque's item). A display case the setup uses for storage is not listed. The display
-  the player looks at (the crosshair, else the one in view, as the hotkey finds it) is marked *(looking at it)*,
-  selected when nothing is selected, and scrolled into view once each time it changes. Filters
-  (kind, status, contents), a search box and a sort order. A selected row has the display menu's actions:
-  *Use* / *Stop using*, *Categories* (the hotkey picker's choices, `ui::DisplayCategoryChoices`, as
-  checkboxes), *Armor set* for a mannequin (the set picker, `UI/Panel/ArmorSetPicker.cpp`, on
-  `ArmorSetsModel`'s snapshot: *Auto*, a search over every armor set in the load order with *Only sets you have*,
-  a table of set, mod, pieces and pieces you have, the sets the player has first; a click assigns,
-  `ui::ChooseArmorSet`; it replaces the former *Armor sets* page, §8.4), *Fill now* (only in the player's area,
-  as filling is; greyed with the reason when the home's mode leaves that kind out); below the table, *Use all 12
-  racks...* per kind with displays not in the setup, after an inline confirmation. Above the filters (a home with a
-  setup), *Fill here*: *As in Settings (All displays)* / *All displays* / *Uniques only* / *Off* (the setup's
-  `fillDisplays`, `Controller::SetFillDisplays`: saved, nothing moved, HUD *only plaques and cases are filled
-  here*), with a dim line under it while the mode is *Uniques only* or *Off*. Filters that match nothing show *No display matches.*, and the set picker *No set
-  matches.*; a broken setup line is red. Every action is a Controller call on the main thread, as from the hotkey: nothing is
-  taken off a display. Same threading as the other pages: the snapshot is built on the main thread and the
-  page only reads it. Looking for displays runs the VM's script lookups over every reference, so cells are
-  scanned only when the home's loaded cells change or on *Refresh*; the rebuild every few seconds while the
-  page is shown re-reads the found displays' state (a plaque's placed flag from its script). Kinds are handled
-  generically (`core::DisplayKindName`, the picker's choices per kind), so a new display kind shows up with no
-  change to the page.
-- **MessageBoxUI:** native `RE::MessageBoxData` chains with pagination. It mirrors the lists: the same home
-  menu (with *Retrieve...*), *Advanced...* (*Browse containers...*, the template, *Save as template...*, *Reset
-  home...*, *Open panel...* only when the panel is loaded), and the container menu. Renaming needs UIExtensions'
-  text box: without UIExtensions neither *Rename...* nor *Restore original name* is offered (a name set from the
-  panel is restored there). It covers every
-  *essential* action (enable, restore a saved setup, bind categories, deposit, restock, retrieve, keep defaults,
-  save as template). Advanced editing on VR is done by editing JSON or by using a flat-screen session.
-
-Header: [QTR-Modding/SKSE-Menu-Framework-3-API](https://github.com/QTR-Modding/SKSE-Menu-Framework-3-API).
-It loads the framework dynamically, so it is a soft dependency. The header is LGPL-2.1 (compatible with
-our GPL-3.0-or-later, inherited from CommonLibSSE-NG).
+**Without Prisma UI.** `PrismaStashUI::Init` (at `kDataLoaded`) logs an error when Prisma UI is not installed or the
+view cannot be made, and the plugin shows *Dova Stash needs Prisma UI* (`ui::kNeedsPrismaUI`) when a game loads and
+on a hotkey tap; no card opens. Notices go to the HUD and the few questions to native message boxes. Quick keys,
+auto-sorting, Distribute, learning, QuickLoot IE (§10.3) and the world icons keep working.
 
 ### 10.1a Live settings
 
-The SKSE Menu Framework "Settings" page edits every INI key in place: hotkeys by pressing them (press-to-bind, §11 *Binding*),
-toggles, sliders, UI mode and log level. Sections, in order: Hotkey, Menus, Sorting, Learning, Crafting,
-Templates, Sell chest, QuickLoot IE, In the world, Log; then Default keep rules, and last, under *Reset*,
-*Reset settings to defaults...* (keeps the hotkeys and default keep rules). Each tooltip names its INI key. `Controller::ApplySettings` validates, applies and writes
-`DovaStash.ini` (SimpleIni, comments kept) on the main thread. Every consumer reads its setting
-when it needs it, so nothing needs a restart. A UI-mode change rebuilds the UIs: the old ones are kept
-alive for in-flight callbacks, and the Menu Framework panel is created only once.
+The manager's Settings tab (`docs/PRISMA-UI.md` §4.2; the hotkey outside a home opens it) edits every INI key in place:
+hotkeys by pressing them (key capture in the page, §11 *Binding*), switches, steppers, dropdowns and log level, then
+the default keep rules, and *Reset settings* (keeps the hotkeys). `Controller::ApplySettings` validates, applies and
+writes `DovaStash.ini` (SimpleIni, comments kept) on the main thread. Every consumer reads its setting when it needs
+it, so nothing needs a restart.
 
 ### 10.2 Container highlight (planned, not implemented)
 
@@ -1973,9 +1810,8 @@ cell, using distinct shaders for the master, bound, and ignored containers. The 
 
 ### 10.3 Inheriting the player's UI stack (v0.2)
 
-Principle 6 in practice. The Menu Framework panel (ImGui) cannot pick up a Scaleform skin, so it is
-limited to **settings and power-user editing**. Everything the player touches in-world goes through
-Scaleform UI they already own.
+Principle 6 in practice. The menus are our Prisma UI page, which takes the skin's colours and font (PRISMA-UI
+§3.3). Everything else the player touches in-world goes through Scaleform UI they already own.
 
 | Surface | Drawn by | Picks up from the player's setup | Fallback |
 |---|---|---|---|
@@ -1983,29 +1819,18 @@ Scaleform UI they already own.
 | Container contents summary, where the selected item goes, hotkey button | **QuickLoot IE** API: `PopulateInfoBar` (V20), `ModifyButtonBar` (V21; legacy `PopulateButtonBar` on V20). Plain text only | Whatever QuickLoot skin is installed, the game's button art | Activate prompt plus K hotkey |
 | Learning next to QuickLoot IE | Nothing to learn from a loot menu (it only takes). What it takes is a hand retrieval, not a script handing an item back: the container-changed sink checks `LootMenu` (§8.6) | — | Vanilla sink only |
 | Retrieving items | **The real `ContainerMenu`** of the bound container, opened by us. We never draw our own item lists | SkyUI 6 lists, I4/I5 item icons, sorting and search | Same (vanilla menu) |
-| In-world menus (master/container actions, assignment, retrieve, browse) | **UIExtensions** `UIListMenu`: plain top-down, scrollable, flat lists (group list → category list), each headed by the menu's name, with category/container icons and the Dova Stash logo where the menu allows it ("List menus" below). Opened from the DLL (see "Skin-agnostic contracts" below), so no ESP | Whatever replaces UIExtensions' `listmenu.swf` (any skin, or none); the player's SkyUI icon SWFs | Native `MessageBoxMenu` chain (themed by the menu skin) |
-| Confirmations, quick actions | Native `MessageBoxMenu` | Menu skin | — |
-| Feedback | `RE::DebugNotification` + vanilla UI sound descriptors (`UIMenuOK`, `ITMGenericUp`...) | HUD skin, sound replacers | — |
+| Menus: cards, the manager, questions, toasts | **Prisma UI**, our page (`docs/PRISMA-UI.md`) | The skin's colours and font (PRISMA-UI §3.3); the player's SkyUI icon SWFs, converted to SVG | None: without Prisma UI, *Dova Stash needs Prisma UI* (§10.1) |
+| Feedback | Toasts on the Prisma page; `RE::DebugNotification` without Prisma UI. Vanilla UI sound descriptors (`UIMenuOK`, `ITMGenericUp`...) | HUD skin, sound replacers | — |
 | Floating container icons (off by default) | Empty clips on the vanilla HUD movie: `loadMovie` the player's icon SWF, `gotoAndStop` the label. No art of ours | The player's SkyUI category/item icon SWFs (and packs replacing them) | Off on VR (activate prompt covers it) |
 | Text | `Interface/Translations/DovaStash_<LANG>.txt` (`$DOVA_*` keys) | Game language, translations | English |
 
 **Skin-agnostic contracts.** Dova Stash targets the *mod's* interface, never a particular skin:
-- UIExtensions: only what its own `UIListMenu.psc` drives. That is `UI.OpenCustomMenu("listmenu")`;
-  `_root.listMenu.LM_AddTreeEntries` / `LM_SetSortingEnabled` on `UIListMenu_LoadMenu`; the choice from
-  `UIListMenu_SelectItem` / `UIListMenu_CloseMenu`; at most 128 entries, so a longer list is paged (*More...*
-  last, *&lt; Back* first on the next page, `ListUI`). A skin that still works with
-  UIExtensions therefore works with us. Verified: the stock `listmenu.swf` and a replacement skin expose
-  the same names. The wheel menu is not used: lists are easier to read. The list extras (icons, in-place
-  toggles, logo; "List menus" below) go one step further, into the classes `listmenu.swf` is built from:
-  `ListMenu` (`_root.listMenu`: `itemList`, `onItemPressed`) and SkyUI's `ScrollingList` (`entryList`,
-  `UpdateList`, `getClipByIndex`, `doSetSelectedIndex`, `entryHeight`, each row's `textField`). The
-  stock SWF and Nordic UI's replacement have identical ActionScript (decompiled with JPEXS); a skin
-  without these names gets the plain-text lists, where choosing any entry closes the menu.
 - QuickLoot IE: only its public MIT API header.
-- No colours, fonts, sizes, HTML or skin-specific features in any text we hand to these menus.
+- No colours, fonts, sizes, HTML or skin-specific features in any text we hand to the activate prompt or
+  QuickLoot.
 
-**Wording.** Players never need the word *layout*: in-game text (HUD lines, hotkey lists, message boxes,
-the panel, INI comments) says *setup* ("Breezehome is set up", "Custom setup (not from a template)",
+**Wording.** Players never need the word *layout*: in-game text (HUD lines, the cards and the manager,
+INI comments) says *setup* ("Breezehome is set up", "Custom setup (not from a template)",
 "this home's setup file is broken (see DovaStash.log)", "Your setup is backed up"), and explicit `forms`
 are *fixed item bindings*. *Layout* stays in code, the JSON schema (`dovastash-layout-1`), file and
 folder names (`Layouts/`), the log, and the documentation for template authors. Every HUD hint at the log
@@ -2016,110 +1841,16 @@ first, up to 3 s (no container menu, the game not paused, activate controls on, 
 container is activated, and if nothing opens within 3 s it is activated again the console's way (`activate
 player`). Only 8 s after that does the HUD say *Dova Stash: &lt;name&gt; did not open*.
 
-**List menus.**
-- **The hotkey at nothing** first looks for a display in view within reach (`game::DisplayInView`, for the unnamed
-  mannequins the crosshair does not report) and opens its display menu; AutoTest's *aim at nothing* turns this off.
-- **The home's menu** (the hotkey at nothing, or at the master or an area master, §6.7), the same in both
-  hotkey UIs: *Deposit*, *Restock*, *Sort all*, *Retrieve...*, *Advanced...*, *Sell now* / *Buy back*, *Rename
-  &lt;master&gt;...* / *Restore original name*, *Rename &lt;area&gt;...* / *Remove this area from &lt;home&gt;...*.
-  *Advanced...* comes right after *Retrieve...*, so it stays on a message box's first page. In an area whose own
-  master is reachable the menu is titled plainly; it reads *&lt;home&gt; (master not here)* only when no master takes
-  the leftovers from there (both UIs). *Advanced...* exists only here and opens a list `-- Advanced --`, the same in
-  every configuration: *Browse containers...*, *Use / Re-apply template "X"*, *Save as template...*, *Reset
-  home...* (everyday first, the ones that ask last) and, only when the SKSE Menu Framework panel is loaded, *Open
-  panel...* (the panel's *This home* page). *Use template* asks only when the setup has changes
-  of the player's own (`core::HasOwnChanges`) or the template may not fit; the entry then ends *(may not fit)*
-  and the question adds *It may not fit this home.* The question is the panel's on every surface: *Use the
-  template "X"? It replaces your changes: the master, sell chest and categories come from it; learned items,
-  keep rules and ignored containers stay. Your setup is backed up first. No items are moved.* (*Re-apply...*
-  asks *Re-apply the template "X"? It undoes your changes to the master, sell chest and categories; learned
-  items, keep rules and ignored containers stay. Your setup is backed up first. No items are moved.*) Reset asks
-  *Reset X? Its setup is backed up (.bak). No items are moved.* A **No** to any hotkey question goes back to the
-  menu it came from (*Advanced...* for *Reset home...* and *Use template*, *Retrieve...* for *Retrieve N items?*, the container menu for its questions,
-  the learned list for *Forget...*, the home's menu for *Remove this area...*, *Advanced...* for *Save as
-  template...*'s *Replace the template?*, the menu it came from for *Sell now...* / *Buy back...* (the home's menu
-  or the sell chest's container menu)); cancelling the *Save as template* name box goes back to *Advanced...*.
-  **Yes** goes on as before. *Retrieve... &gt; Everything* asks first above 50 items (`kRetrieveAllAskAbove`):
-  *Retrieve N items? You may be over-encumbered. Deposit puts them back.* On the setup prompt, a template the guard
-  doubts (*may not fit*) asks the *Use template* question first; No goes back to the setup prompt. The learned
-  list's first entry reads *Forget 1 learned item...* for one learned item, *Forget all N learned items...*
-  otherwise, in both hotkey UIs.
-- **Browse containers** entries read the same in both UIs: *Chest - Weapons (12 items)*, or *Chest (1 item)*
-  when the role repeats the name. Each area master (§6.7) comes right after the home's master, as *&lt;container&gt; -
-  &lt;area&gt; master (N items)*. In message boxes, a list over 3 pages lists the masters first, then one
-  *&lt;group&gt; (N)...* line per area (a home over several areas) or per category root (*Other* for containers
-  without a category), each opening its containers; the UIExtensions list shows them all in one scroll.
-- **The setup prompt and the container list** end with *Open panel...* (the panel on that container), only
-  when the panel is loaded (never on VR). An unmanaged container reads *not managed yet* in the list and *Not
-  managed yet (...)* in a message box.
-- **The container menu**, the same in both hotkey UIs (built once, `ui::ContainerMenuEntries`): *Categories...*
-  (in the lists with a summary that fits one list line, which a skin cuts at its panel's edge after about 42
-  characters: three names, else two, else one, the rest counted, "Categories... (Ingredients, Potions +1)";
-  `ui::RoleSummaryFitting`, and the same for a display's *Categories...*),
-  *Open &lt;container&gt;*, *Sell now* / *Buy back* (sell chest), *Rename...* / *Restore original name*, *Learned
-  items (N)...*, *Clear categories...* (asks), *Ignore* / *Stop ignoring*, *Make sell chest...* (asks) / *Stop
-  selling from it*, *Remove...* (asks), *Make master...* (asks; *Make master of &lt;area&gt;...* in an extra area, §6.7), *Open panel...* (panel loaded). *Ignore* and *Make
-  sell chest...* are never offered for the master or an area master (the hotkey there opens the home's menu). Renaming needs
-  UIExtensions' text box, so the message boxes offer *Rename...* / *Restore original name* (and the home menu's
-  *Rename &lt;master&gt;...* and *Rename &lt;area&gt;...*) only with UIExtensions installed.
-- **Shared questions** (`UI/Labels.h`; the panel asks the same): *Make X the master? Its categories and learned
-  items are forgotten; the current master becomes an ordinary container. No items are moved.* (without the first
-  clause when the container has no categories or learned items); *Clear the categories of X? Its learned items
-  stay. No items are moved.*; *Forget N learned items for X? They go by category again. No items are moved.*
-  (*1 learned item* for one); *Remove X from Dova Stash? Its categories and learned items are forgotten. No items
-  are moved.* (the advice to Ignore instead is the panel's *Remove...* tooltip). *Reset settings to defaults...*
-  also ends with *No items are moved.*
-- **Message-box bodies** name the menu: the setup prompt *Dova Stash: set up &lt;home&gt;?* (plus *Template
-  available: &lt;name&gt; (by &lt;author&gt;)*, and *, may not fit*) whenever a setup entry is offered, *Dova
-  Stash: &lt;home&gt;* when only the area offer is shown; *Dova Stash: &lt;home&gt;: Advanced*, *Dova Stash:
-  Retrieve*, *Dova Stash: Retrieve: &lt;category&gt;*, *Dova Stash: Browse containers*; the category picker
-  *Dova Stash: &lt;container&gt;: Categories* and a group *Dova Stash: &lt;container&gt;: &lt;Group&gt;*; a display's
-  *Dova Stash: &lt;display&gt;: Categories* (second line *(nothing chosen: anything that fits)*) and a mannequin's
-  *Dova Stash: &lt;mannequin&gt;: Armor set*. Back from a group returns to the picker page it was chosen on. Every
-  message-box menu pages the same way: 5 options a page, then *More...*, *Back* (the previous page, or the menu it
-  came from on page 1) and *Cancel*; the last page holds up to 6, so a lone 6th option never gets a page of its own.
-- **A list that never comes up** (the SWF not loading in 4 s, `OpenCustomMenu` failing, another custom menu
-  staying open) shows *Dova Stash: the list menu did not open (see DovaStash.log)*. A second hotkey press while a
-  list is still opening does nothing (debug: *Hotkey: a list is already opening*), rather than open a message box
-  on top of it.
-- **Header.** Every list starts with a plain-ASCII header naming the menu: `-- Whitepeak Tower --`
-  (master menu and setup prompt), `-- Chest --`, `-- Chest: Categories --`, `-- Chest: Weapons --`,
-  `-- Chest: Learned items --`, `-- Advanced --`, `-- Retrieve --`, `-- Retrieve: Weapons --`, `-- Browse containers --`,
-  `-- Weapon Rack --`, `-- Weapon Rack: Categories --`, `-- Mannequin: Armor set --`. `UIListMenu` has no unselectable rows, so
-  choosing the header does nothing (the menu stays open). `< Back` follows it on sub-lists. The
-  message-box fallback names the menu in its body text instead.
-- **Icons.** Category entries show their category's icon left of the text (the same `icon` as the
-  container icons below, from the player's SkyUI icon SWFs): the category picker (groups, their
-  categories, "All ..."), the display picker, Retrieve ("Everything" gets SkyUI's "All"), Browse (each
-  container's own icon), and the container menu's `Categories...` (the container's icon). The master
-  menu's actions have none. Each visible row clip gets one child clip that `loadMovie`s the SWF and
-  `gotoAndStop`s the label, and the row's text moves right by one icon column (the same in every row of
-  that list). Row clips are pooled and reused while scrolling, so the list's own `UpdateList` is wrapped:
-  it draws the rows, then we re-dress them for the entry each now shows. Nothing runs per frame: only on
-  redraws, plus a short poll (16 ms, up to ~2 s) while an icon SWF loads.
-- **Toggles stay open.** Choosing a toggle (`[x]`/`[ ]`/`[+]`/`[~]` in the category and display
-  pickers) keeps the menu open: `onItemPressed` is wrapped so that a stay-open entry runs its toggle on the
-  main thread instead of closing the menu, and the new entry texts (marks, learned counts) and icons are
-  written onto the list's entry objects, which the list then redraws. Selection and scroll position stay
-  where they were, with no redraw of the menu itself. Every other entry goes to the SWF's own handler. When
-  the hooks are not available the list closes and reopens on the same entry instead.
-- **Logo.** The Dova Stash logo (`Interface/DovaStash/logo.dds`: white on transparent, from
-  `presskit/logo/`) sits centred above every Dova Stash list, about 2.4 rows high, tinted with the colour
-  the skin gives the list's text. Its space is reserved (an invisible square) before it loads, so the
-  menu is measured and centred with it. If the file is missing or would be off-screen (centring off),
-  the list shows without it.
-- **Centring** (`[UI] bCenterMenus`, on by default). The list and the rename box open in the middle of
-  the screen, whatever the skin's position. The skin's layout is not touched: we measure the menu's own
-  clip (`_root.listMenu` / `_root.textEntry`) and move the movie's `_root`. There is no visible jump.
-  `_root` is transparent while the menu is filled and laid out, and is shown once it is in place. It is
-  measured right away, then every ~16 ms until two measurements agree and its icons and logo have
-  loaded, for at most ~0.4 s. Every outcome shows the menu again (centred, not measurable, or the
-  setting turned off meanwhile).
+**The hotkey at nothing** first looks for a display in view within reach (`game::DisplayInView`, for the unnamed
+mannequins the crosshair does not report) and opens its card; AutoTest's *aim at nothing* turns this off.
 
 **Container icons are stable.** The icon says what a container is *for*, so it comes from the layout
 and never from its current contents (contents-based icons flipped with every deposit, per in-game
 feedback).
-- Master: SkyUI's "All" category icon.
+- Master: the Dova Stash logo (`icons::MasterIcon`, an image loaded as is, no frame label) wherever a container icon
+  shows: over it in the world, on the manager's rail, in QuickLoot's corner (the word "Master" there only with
+  `bQuickLootIcons` off).
+- Sell chest: SkyUI's "All" category icon alone, whatever it routes.
 - Bound: the first bound pattern's category icon ("*" gives "All").
 - Learned-only: the icon of the category most of its learned items belong to.
 - Ignored or unmanaged: no icon.
@@ -2127,7 +1858,10 @@ feedback).
 **Where the icons come from.** Every category has an optional `icon` field (§7.1): a SkyUI icon label,
 or `{label, source, color}`, falling back to the nearest ancestor category that has one. Labels that
 name SkyUI's stock icon SWFs are pointed at the SWFs the player's SkyUI is configured with
-(`Interface/skyui/config.txt`). Icon packs that replace those SWFs therefore apply automatically.
+(`Interface/skyui/config.txt`), and over those the choice made in game: SkyUI's MCM (or a mod using its API)
+saves it in `SKI_SettingsManager`'s `_overrideKeys`/`_overrideValues` on SkyUI's configuration quest
+(`SkyUI_SE.esp|0x80A`), which the plugin reads when a game loads, when the Journal Menu closes and when the inventory opens
+(`icons::Refresh`). Icon packs that replace those SWFs therefore apply automatically.
 
 The engine-independent I4 rule matcher (`core/Icons.h`, with tests) is kept in core, but the plugin no
 longer loads I4's rule files (0.2.2). Container icons are category icons, so per-item icons were never
@@ -2136,7 +1870,7 @@ needed. I4/I5 keep doing what they do in the inventory menus.
 **QuickLoot IE.** One icon per bound category, in binding order (at most 5, then "+N"), in the bottom-right
 corner where the info bar text would be. It is placed from `_root.lootMenu.infoBar` and
 `_root.lootMenu.weight`, which QuickLoot's own DLL drives, so every QuickLoot skin has them. The master
-shows the word "Master".
+shows the Dova Stash logo (the word "Master" with `bQuickLootIcons` off).
 
 **Overlay rules.**
 - Only shown inside an enabled home.
@@ -2149,8 +1883,6 @@ shows the word "Master".
 - **Build toolchain:** building the AS2 overlay SWF needs a toolchain in CI (e.g. MTASC + swfmill).
 - **SWF formats:** QuickLoot IE 3.x vs 4.0 API versions need checking; we require V20 and use V21
   extras when present. SkyUI 6 icon SWF labels and paths also need checking.
-- **UIExtensions:** behaviour on AE 1.6.1170 and VR needs checking; it is unmaintained, so the
-  MessageBox fallback must stay complete.
 
 ---
 
@@ -2158,22 +1890,57 @@ shows the word "Master".
 
 - **Flat:** one configurable hotkey (keyboard and gamepad), read via a `BSInputDeviceManager` event sink.
   The crosshair target comes from `SKSE::CrosshairRefEvent`.
-  - Tap on a container opens the contextual menu; on a display (rack, mannequin, item plaque, display case,
-    or a weapon on a rack) the display menu (§8.4).
-  - Tap on nothing in an enabled home opens the master menu (§4.2).
+  - Tap on a container opens its card; on a display (rack, mannequin, item plaque, display case, or a weapon on
+    a rack) the display card (§8.4).
+  - Tap on nothing in an enabled home opens the home card (§4.2); outside a home, Settings.
+  - Without Prisma UI a tap says *Dova Stash needs Prisma UI* (§10.1).
   - Holding to highlight containers is planned (§10.2).
-- **Binding:** the Settings page binds the hotkeys by press (`UI/Panel/KeyCapture`): a Menu Framework input
-  callback takes the next key or button and keeps it from the game and the page; the framework's own toggle
-  key is turned off during the wait. Esc and gamepad B are the framework's (close / back) and cannot be bound.
-  Keyboard keys and mouse buttons 3-8 bind the keyboard hotkey, controller buttons the gamepad one; *Clear*
-  turns the gamepad hotkey off. A key that also has a gameplay control is bound anyway, with a yellow
-  *E is also Activate.* under it. The clash is worked out from the game's controls for the current hotkeys,
-  so it also shows after a restart. The SKSE Menu Framework's own toggle keys are read from
-  `SKSEMenuFramework.ini` (`ToggleKey` / `ToggleKeyGamePad`; F1 / LB when unreadable; none when its mode is OFF):
-  binding one adds *the SKSE Menu Framework key* to the warning (*Gamepad LB is also Left Attack/Block and the
-  SKSE Menu Framework key.*, or *... is also the SKSE Menu Framework key.*).
+- **Quick keys (§11.1):** see below.
+- **Binding:** the Settings tab binds the hotkeys by press (the page's own key capture, `app.js` `KeyBind`):
+  keyboard keys and mouse buttons bind the keyboard hotkey, controller buttons the gamepad one; Off turns the
+  gamepad hotkey off. Esc and gamepad B close and go back, so they cannot be bound. A key that also has a gameplay
+  control is bound anyway, with a warning naming the control (*E is also Activate*). The clash is worked out on
+  the main thread from the game's controls for the current hotkeys (`UI/Panel/KeyCapture`), so it also shows after
+  a restart.
+
+### 11.1 Quick keys
+
+Verbs without a menu: hold the modifier (`[Input] iQuickModifier`; for Shift, Ctrl and Alt either side counts)
+and press a verb's key: `iQuickDeposit` 1, `iQuickSortAll` 2, `iQuickOpenMaster` 3, `iQuickRestock` 4,
+`iQuickSell` 5 (scan codes; -1 unbinds one, a modifier of -1 turns them all off). The home card numbers its verbs
+with these keys, so a chord does what the card's same number does (a verb bound off the number row shows no number;
+Buy back and Retrieve have none). Keyboard keys and mouse
+buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modifier itself, is unbound on load
+(the first verb keeps a shared key; the Settings tab moves a key to the verb it was just pressed for).
+
+- **The hotkey as modifier (default):** `iQuickModifier = -2` (`Settings::kHotkeyModifier`, *Modifier same as
+  hotkey* in Settings › Hotkey) is whatever `iHotkey` is, and follows a rebind; `Settings::QuickModifierKey`
+  resolves it (none while the hotkey is a mouse button). Turning the option off keeps the key it was until another
+  is bound.
+- **Tap, hold, chord:** the keyboard hotkey acts on its **release**, on what the crosshair was on at the press: a tap
+  does its job; held 0.6 s it opens the manager on Containers (`Controller::OpenManager`; outside a set-up home, what a
+  tap does); a quick key pressed while it is held does only that (the press arms it, the quick key disarms it). While
+  a card is open the press closes it. The gamepad hotkey acts on its press.
+- **Tab letters:** in a set-up home, the modifier with C, D, L, H or S opens the manager on Containers, Displays,
+  Learned, Home or Settings, the letter each tab underlines (in the manager the letter alone switches tabs). A verb
+  bound to one of those letters keeps it.
+
+- **Where:** only in a set-up home, under the hotkey's conditions (no menu open, not paused, no text entry). The
+  verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Open master (the
+  area's own master where the player stands in an area that has one), Restock (*no
+  keep quota restocks here* without one), Sell (every reachable sell chest, asking first unless `[Selling]
+  bConfirmSell` is off).
+- **The game never sees it there:** MenuControls' and PlayerControls' `ProcessEvent` are hooked (vtable), and
+  the key's events are blanked (no value, no held time) from its press until its release, so Shift+1 does not also
+  use favorite 1, and a key like E does not also activate. Outside a set-up home, or with a menu open, the key is
+  left alone. A held modifier is read from the same event batch (held keys send an event every frame), so a
+  modifier released while the game was in the background never sticks.
+- **Not on VR** (no keyboard).
+
+### 11.2 VR
+
 - **VR:** no keyboard. The candidate approach is "activate a container **while sneaking**" to open the
-  Dova Stash menu instead of the container (vtable hook on container activation), configurable. To be
+  Dova Stash card instead of the container (vtable hook on container activation), configurable. To be
   validated by a VR tester.
 
 ---
@@ -2198,8 +1965,8 @@ shows the word "Master".
 | **M1** | Hotkey + crosshair → MessageBox: mark master, Deposit (all to master), keep defaults, ItemMover with extra data | Enchanted, tempered and renamed items survive round-trips |
 | **M2** | Category engine + default categories; bind containers; Distribute on master close; Learn; Retrieve by category; JSON layouts | Full manual workflow in Breezehome |
 | **M3** | Templates: loader, resolution, apply/re-apply, export; vanilla home template pack                               | All 9 vanilla homes zero-touch |
-| **M4** | Menu Framework UI: panel, category tree, keep-rule editor, template catalogue (container highlight moved to planned, §10.2) | Feature parity plus the editor |
-| **M4b** | Borrowed-UI integration (§10.3), in order: QuickLoot IE; activate-prompt role + category `icon` + I4 rule matcher; Retrieve via real ContainerMenu; UIExtensions list menus; floating icons; translations; optional OCF-keyword category set | Every in-world surface themed by the player's own UI mods; nothing drawn with Dova Stash art |
+| **M4** | Menu Framework UI: panel, category tree, keep-rule editor, template catalogue (container highlight moved to planned, §10.2); replaced by Prisma UI, 2026-12-08 | Feature parity plus the editor |
+| **M4b** | Borrowed-UI integration (§10.3), in order: QuickLoot IE; activate-prompt role + category `icon` + I4 rule matcher; Retrieve via real ContainerMenu; UIExtensions list menus (retired 2026-12-08); floating icons; translations; optional OCF-keyword category set | Every in-world surface themed by the player's own UI mods; nothing drawn with Dova Stash art |
 | **M5** | Crafting supply pulls (any crafting station in an enabled home, §8.5: done), quotas, polish, Nexus release     | Release candidate |
 | **v2** | Central storage (ESL), cross-home access                                                                      | — |
 
@@ -2213,7 +1980,8 @@ DovaStash/
   CMakePresets.json            presets: release / debug; ENABLE_SKYRIM_SE, _AE, _VR = ON
   vcpkg.json                   spdlog, nlohmann-json (or glaze), simpleini
   extern/CommonLibSSE-NG/      git submodule → alandtse/CommonLibVR @ ng
-  extern/SKSEMenuFramework/    vendored API header (LGPL-2.1)
+  extern/PrismaUI/             vendored Prisma UI API header (the menus)
+  extern/QuickLootIE/          vendored QuickLoot IE API header (MIT)
   src/
     main.cpp                   SKSEPluginLoad, messaging listener
     Input/  Events/  Home/  Sort/  Categories/  Store/  UI/
@@ -2266,8 +2034,8 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
   The category picker shows where a container's learned items belong ("Books (1 learned)",
   `sort::LearnedByCategory`), though learning binds the exact item, never its category. A container with
   learned items only names those categories wherever its role is shown: activate prompt "End Table
-  (Books, learned)", QuickLoot's info bar and the list summaries "Books, Potions +1, learned" (most items
-  first; "1 learned item" when none has a category), and the panel's Categories column and category tree.
+  (Books, learned)", QuickLoot's info bar "Books, Potions +1, learned" (most items
+  first; "1 learned item" when none has a category), and the manager's rail and category picker.
   The categories are worked out when the home is published (`DisplayHome::learnedCategories`, each base
   form classified once per session), so per-frame code never looks up forms.
 - **Ignore vs Remove:** Ignore keeps the entry with `ignored: true`: the container gets nothing, teaches
@@ -2299,8 +2067,8 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 - **Scripted containers:** containers with attached Papyrus scripts (bookshelves, display cases...)
   are never added by Learn, and binding one shows the warning "This container runs a script and may
   reject or return items". Detection reads the VM's attached-script table for the reference's handle.
-  Bookshelves and display cases are displays instead (§8.4): the hotkey at one opens the display menu (the
-  container menu only while the layout uses it for storage), so a bookshelf gets only the books that fit.
+  Bookshelves and display cases are displays instead (§8.4): the hotkey at one opens the display card (the
+  container card only while the layout uses it for storage), so a bookshelf gets only the books that fit.
 - **Container ownership:** a container without its own owner inherits the cell's owner. A foreign
   cell owner rejects the container, except in a cell whose own location is a `LocTypePlayerHouse`
   (accepted by §9), where it is a warning.

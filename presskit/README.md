@@ -110,7 +110,7 @@ The transparent file is light artwork. Place it only on dark backgrounds.
 
 ## In-game reference screenshots
 
-Real captures (Nordic UI, QuickLoot IE, SKSE Menu Framework) to base future press kit art on.
+Real captures (Nordic UI, QuickLoot IE) to base future press kit art on.
 They aren't uploaded to Nexus as they are.
 
 | File | Shows |

@@ -9,7 +9,7 @@
 
 #include "Settings.h"
 #include "Sort/SortEngine.h"
-#include "UI/IStashUI.h"
+#include "UI/Prisma/PrismaStashUI.h"
 
 namespace dova
 {
@@ -18,15 +18,19 @@ namespace dova
 	public:
 		[[nodiscard]] static Controller& Get();
 
-		// kDataLoaded: data, UI choice.
+		// kDataLoaded: data, the Prisma UI view.
 		void Init();
-		// What the hotkey opens in the world (UIExtensions list / message boxes / panel, DESIGN §10.3).
-		[[nodiscard]] ui::IStashUI& UI();
-		// Full editor ("Advanced..."): the Menu Framework panel when loaded, else message boxes.
-		[[nodiscard]] ui::IStashUI& Editor();
+		// The in-game UI: Prisma UI's page (DESIGN §10.3).
+		[[nodiscard]] ui::PrismaStashUI& UI();
 
 		// --- triggers (main thread) ------------------------------------------------------------------
 		void OnHotkey(RE::RefHandle a_crosshairTarget);
+		// A quick key (modifier + key, Input/InputHandler.h) in a set-up home: the verb runs on the whole home, as its menu
+		// runs it (Sell asks first unless [Selling] bConfirmSell is off). Outside one the input hook leaves the key alone.
+		void OnQuickKey(Settings::QuickVerb a_verb);
+		// The hotkey held down (`a_tab` "containers") or a tab's letter chord (K+C, K+D, K+L, K+H, K+S): the manager on
+		// that tab in a set-up home; elsewhere the hotkey's own job (settings outside a home).
+		void OpenManager(std::string_view a_tab, RE::RefHandle a_crosshairTarget = 0);
 		// `a_source`: what queued it ("actor cell", "cell loaded", "load game"); one change sends up to three.
 		void OnCellMaybeChanged(std::string_view a_source);
 		void OnContainerMenuOpened(RE::FormID a_target);
@@ -52,7 +56,7 @@ namespace dova
 		// MakeMaster.
 		void MakeAreaMaster(RE::FormID a_cellId, const core::FormRef& a_container, const core::FormRef& a_area);
 		void UseTemplate(RE::FormID a_cellId);
-		// In a cell another home's template lists, with no setup anywhere (IStashUI::OpenPartOfPrompt): that template
+		// In a cell another home's template lists, with no setup anywhere (PrismaStashUI::OpenPartOfPrompt): that template
 		// set up from here for its main cell (HomeRegistry::ApplyTemplateToMainCell); this cell is then an area of it.
 		void UsePartOfTemplate(RE::FormID a_cellId);
 		void ResetHome(RE::FormID a_cellId);
@@ -66,10 +70,12 @@ namespace dova
 		// The sell chest (DESIGN §8.8). Marking one only changes the setup: nothing is sold. A container without
 		// categories or learned items gets the junk category (misc.clutter) when the category set has it.
 		void SetSellChest(RE::FormID a_cellId, const core::FormRef& a_container, bool a_sell);
-		// "Sell now": works out the sale (one sell chest, or every one of the home) and asks (message box: "Sell 14
-		// items for 862 gold?"); Yes sells exactly that (SellConfirmed), No runs `a_onNo` (the hotkey menu it came
-		// from; none from the panel). Waits for an open container menu to close.
-		void SellNow(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo = {});
+		// "Sell now": works out the sale (one sell chest, or every one of the home) and asks ("Sell 14 items for 862
+		// gold?": Sell, Look inside, Cancel); Sell sells exactly that (SellConfirmed), Cancel runs `a_onNo` (the hotkey
+		// menu it came from; none from the panel). Look inside opens a sell chest with something to sell (the
+		// `a_look`-th of them, so asking again after it steps to the next) and asks again when it closes, with the
+		// total worked out anew. [Selling] bConfirmSell off: sells at once. Waits for an open container menu to close.
+		void SellNow(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo = {}, std::size_t a_look = 0);
 		// Sells, if the sale is still the one the player confirmed (`a_items`, `a_gold`). The panel calls it after
 		// its own confirmation.
 		void SellConfirmed(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::int32_t a_items, std::int64_t a_gold);
@@ -103,21 +109,19 @@ namespace dova
 		// Which displays this home fills (its setup's `fillDisplays`, over [Sorting] iFillDisplays); nullopt = as the
 		// settings say. Nothing is moved or taken down.
 		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill);
-		// Shows a display's menu again (after its category picker).
-		void ReopenDisplayMenu(RE::FormID a_cellId, const core::FormRef& a_display);
 		// Opens the container's real ContainerMenu (SkyUI and the player's icon mods draw it), from
 		// anywhere in the home.
 		void Browse(RE::FormID a_cellId, const core::FormRef& a_container);
 		// Multi-cell homes (DESIGN §6.7). Adds the player's cell (`a_cellId`) to the home they just came from
 		// (HomeRegistry::OfferArea, checked again here); no items are moved. `a_label`: the name the player gave
-		// the area (ui::AddAreaNamed asks with the UIExtensions text box); empty keeps the cell's own name.
+		// the area (the area card asks for it); empty keeps the cell's own name.
 		void AddArea(RE::FormID a_cellId, std::string a_label = {});
 		// Names an extra area of the home ("Grounds"); empty brings the cell's own name back. Not the main cell.
 		void RenameArea(RE::FormID a_cellId, const core::FormRef& a_area, std::string a_label);
 		// Takes an extra cell out of the home's layout (its containers stay listed, out of reach); not the main cell.
 		void RemoveArea(RE::FormID a_cellId, const core::FormRef& a_area);
 
-		// --- editor actions (M4 panel; main thread, validate a_cellId like the actions above) ---------
+		// --- manager actions (main thread, validate a_cellId like the actions above) ---------
 		// Applies a specific eligible template for this cell (by TemplateCandidate::source).
 		void UseTemplate(RE::FormID a_cellId, std::string_view a_source);
 		// Removes a template from this home (`a_hidden`: no longer offered, chosen or applied here; the file stays) or
@@ -174,7 +178,7 @@ namespace dova
 			std::string              message;   // one line for the UI
 			std::vector<std::string> warnings;  // template lint (ValidateTemplate / categories), plugins not loaded
 		};
-		// "Save as template" (hotkey menus and the panel's Template tab share this): writes this home's
+		// "Save as template" (the manager's Home tab): writes this home's
 		// layout as a shareable template to Data/SKSE/Plugins/DovaStash/Templates/User/<stem>.json
 		// (core::ExportAsTemplate: learned destinations as item bindings or dropped, see learnedAsForms;
 		// requires = every referenced plugin). A file
@@ -184,12 +188,12 @@ namespace dova
 
 		[[nodiscard]] static std::string HotkeyName();
 
-		// Status line for the player: the editor while it is open, else the world UI. Main thread. `a_failed`: the
-		// action did not happen (the panel's status line shows it red).
+		// A line for the player: a toast on Prisma UI's page, the HUD without Prisma UI. Main thread. `a_failed`: the
+		// action did not happen (shown red). Logged as "Notify: <text>".
 		void Notify(std::string_view a_message, bool a_failed = false);
 
 		// Settings page (main thread): validates, applies and saves to the INI. Everything takes effect
-		// immediately; a UI mode change rebuilds the UIs. No restart needed.
+		// immediately. No restart needed.
 		void ApplySettings(Settings::Values a_values);
 
 	private:
@@ -204,9 +208,11 @@ namespace dova
 		// What may keep an activation from opening a menu, for the log ("paused no, activate controls on, ...").
 		[[nodiscard]] std::string ActivationState() const;
 
+		// Sell's Look inside: opens `a_open` (a sell chest) and asks SellNow's question again when it closes.
+		void LookInsideSellChest(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo, std::size_t a_next, const core::FormRef& a_open);
 		// The hotkey aimed at a display (game::DisplayAt): opens its menu and returns true.
 		bool OpenDisplayMenu(home::Home& a_home, RE::TESObjectREFR* a_target);
-		// The hotkey in a cell that is no home but can join the home the player came from: asks (message box).
+		// The hotkey in a cell that is no home but can join the home the player came from: the area card.
 		void OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer);
 		// Binding for `a_container`, created (as a plain managed container) if needed.
 		core::ContainerBinding* EnsureBinding(home::Home& a_home, const core::FormRef& a_container);
@@ -233,9 +239,9 @@ namespace dova
 		bool SaveLayout(home::Home& a_home);
 		// Scans the templates again, re-resolves the current home and tells the UIs (after an export).
 		void ReloadTemplates();
-		void EnsureUI();
+		// Without Prisma UI every menu is out of reach: says so on the HUD (kNeedsPrismaUI) and returns true.
+		bool NeedsPrismaUI();
 
-		ui::StashUIs _ui;
 		// Bumped by OnPreLoadGame: a RunWhenContainerMenuClosed retry chain started in the save being left
 		// (Distribute on master close, Browse, Fill now) stops instead of running in the next one.
 		std::uint64_t _loadSerial{ 0 };
@@ -288,6 +294,16 @@ namespace dova
 			std::string   category;
 		};
 		std::optional<PendingSuggestion> _suggestion;
+		// Sell's Look inside: the sell chest opened to look in (its FormID), and the question to ask again when it closes.
+		struct SellReview
+		{
+			RE::FormID                   cellId{ 0 };
+			std::optional<core::FormRef> chest;  // what SellNow was asked to sell (nullopt: every sell chest)
+			std::function<void()>        onNo;
+			std::size_t                  next{ 0 };
+			RE::FormID                   opened{ 0 };
+		};
+		std::optional<SellReview> _sellReview;
 		std::uint64_t                    _suggestionSerial{ 0 };
 		int                              _suggestionRetries{ 0 };  // AskSuggestion attempts for the pending question
 	};

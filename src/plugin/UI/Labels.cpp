@@ -1,141 +1,10 @@
 #include "UI/Labels.h"
 
-#include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Home/Store.h"
-#include "Home/TemplateDisplays.h"
-#include "Settings.h"
-#include "Sort/SellChest.h"
-#include "Sort/SortEngine.h"
-#include "UI/AreaPrompt.h"
 
 namespace dova::ui
 {
-	std::vector<std::pair<std::string, std::function<void()>>> SellEntries(const home::Home& a_home, const std::optional<core::FormRef>& a_chest,
-		const std::function<void()>& a_onBack)
-	{
-		std::vector<std::pair<std::string, std::function<void()>>> out;
-		const auto cellId = a_home.cellId;
-		if (const auto quote = sort::selling::QuoteSale(a_home, a_chest); !quote.Empty()) {
-			out.emplace_back(std::format(kSellNow, quote.gold), [cellId, a_chest, a_onBack]() { Controller::Get().SellNow(cellId, a_chest, a_onBack); });
-		}
-		if (const auto offer = sort::selling::BuyBackOffer(a_home)) {
-			out.emplace_back(std::format(kBuyBack, offer->gold), [cellId, a_onBack]() { Controller::Get().BuyBack(cellId, a_onBack); });
-		}
-		return out;
-	}
-
-	namespace
-	{
-		bool MayNotFit(home::Home& a_home)
-		{
-			const auto* fit = home::HomeRegistry::Get().BestTemplateFit(a_home);  // the auto-enable guard (DESIGN §9.1)
-			return fit && !fit->fits;
-		}
-	}
-
-	bool AskBeforeTemplate(home::Home& a_home)
-	{
-		if (MayNotFit(a_home)) {
-			return true;
-		}
-		if (!a_home.layout || a_home.layoutBroken) {
-			return false;
-		}
-		const auto templates = home::Store::Get().Templates();
-		return core::HasOwnChanges(*a_home.layout, core::FindBasedOn(*a_home.layout, templates), [](core::Layout& a_copy) { home::RecordDisplayItems(a_copy, false); });
-	}
-
-	std::string TemplateEntry(home::Home& a_home)
-	{
-		const auto* best = a_home.BestTemplate();
-		if (!best) {
-			return {};
-		}
-		const bool basedOn = a_home.layout && a_home.layout->basedOn && a_home.layout->basedOn->starts_with(best->source + "@");
-		auto       entry = std::format("{} template \"{}\"", basedOn ? "Re-apply" : "Use", best->layout.name);
-		if (MayNotFit(a_home)) {
-			entry += std::format(" ({})", kMayNotFit);
-		}
-		return entry;
-	}
-
-	std::string TemplateQuestion(home::Home& a_home)
-	{
-		const auto* best = a_home.BestTemplate();
-		const bool  basedOn = best && a_home.layout && a_home.layout->basedOn && a_home.layout->basedOn->starts_with(best->source + "@");
-		const auto  name = best ? best->layout.name : ""s;
-		auto        text = basedOn ? std::format(kConfirmReapplyTemplate, name) : std::format(kConfirmUseTemplate, name);
-		if (MayNotFit(a_home)) {
-			text += kMayNotFitNote;
-		}
-		return text;
-	}
-
-	std::string ForgetLearnedQuestion(std::size_t a_count, std::string_view a_name)
-	{
-		return std::format(kConfirmForgetAll, std::format("{} learned item{}", a_count, a_count == 1 ? "" : "s"), a_name);
-	}
-
-	std::string ForgetAllEntry(std::size_t a_count)
-	{
-		return a_count == 1 ? "Forget 1 learned item..."s : std::format("Forget all {} learned items...", a_count);
-	}
-
-	std::string BrowseEntryText(RE::TESObjectREFR* a_ref, std::string_view a_what)
-	{
-		std::int64_t items = 0;
-		if (a_ref) {
-			for (const auto& [object, data] : a_ref->GetInventory()) {
-				if (object && data.first > 0) {
-					items += data.first;
-				}
-			}
-		}
-		const auto name = game::RefName(a_ref);
-		const auto count = std::format("{} item{}", items, items == 1 ? "" : "s");
-		return a_what.empty() || core::IEquals(a_what, name) ? std::format("{} ({})", name, count) : std::format("{} - {} ({})", name, a_what, count);
-	}
-
-	std::vector<std::pair<core::FormRef, std::string>> AreaMasterRoles(const home::Home& a_home)
-	{
-		std::vector<std::pair<core::FormRef, std::string>> out;
-		if (!a_home.layout) {
-			return out;
-		}
-		const auto& cells = a_home.layout->cells;
-		for (const auto& m : core::AreaMasters(cells, a_home.layout->master)) {
-			const auto entry = std::ranges::find_if(cells, [&](const core::HomeCell& c) { return c.master && *c.master == m; });
-			std::string area;
-			if (entry != cells.end()) {
-				const auto it = std::ranges::find(a_home.areas, entry->cell, &home::Area::cell);
-				area = it != a_home.areas.end() ? it->name : entry->label;
-			}
-			out.emplace_back(m, area.empty() ? std::string("master") : std::format(kAreaMasterRole, area));
-		}
-		return out;
-	}
-
-	std::string MakeMasterQuestion(std::string_view a_name, bool a_forgetsSetup)
-	{
-		return a_forgetsSetup ? std::format(kConfirmMakeMasterForgets, a_name) : std::format(kConfirmMakeMaster, a_name);
-	}
-
-	std::string MakeAreaMasterQuestion(std::string_view a_name, std::string_view a_area, bool a_forgetsSetup)
-	{
-		return a_forgetsSetup ? std::format(kConfirmMakeAreaMasterForgets, a_name, a_area) : std::format(kConfirmMakeAreaMaster, a_name, a_area);
-	}
-
-	std::string SellChestQuestion(std::string_view a_name)
-	{
-		auto       text = std::format(kConfirmSellChest, a_name);
-		const auto hours = Settings::GetSingleton().GetSelling().autoSellHours;
-		if (hours > 0) {
-			text += std::format(kTimedSellNote, hours);
-		}
-		return text;
-	}
-
 	namespace
 	{
 		std::string Capitalize(std::string a_text)
@@ -145,12 +14,6 @@ namespace dova::ui
 			}
 			return a_text;
 		}
-	}
-
-	std::string RootOf(std::string_view a_id)
-	{
-		const auto dot = a_id.find('.');
-		return std::string(a_id.substr(0, dot));
 	}
 
 	std::string CategoryName(std::string_view a_id)
@@ -179,62 +42,6 @@ namespace dova::ui
 			a_pattern.remove_suffix(2);
 		}
 		return CategoryName(a_pattern);
-	}
-
-	std::vector<std::string> RootCategories()
-	{
-		std::vector<std::string> roots;
-		for (const auto& c : home::Store::Get().Categories().Categories()) {
-			auto root = RootOf(c.id);
-			if (std::ranges::find(roots, root) == roots.end()) {
-				roots.push_back(std::move(root));
-			}
-		}
-		return roots;
-	}
-
-	std::vector<std::string> ChildCategories(const std::string& a_root)
-	{
-		std::vector<std::string> out;
-		for (const auto& c : home::Store::Get().Categories().Categories()) {
-			if (c.id != a_root && RootOf(c.id) == a_root) {
-				out.push_back(c.id);
-			}
-		}
-		return out;
-	}
-
-	std::int32_t CountMatching(const std::map<std::string, std::int32_t>& a_counts, std::string_view a_pattern)
-	{
-		std::int32_t n = 0;
-		for (const auto& [id, count] : a_counts) {
-			if (!id.empty() && core::CategoryPatternMatches(a_pattern, id)) {
-				n += count;
-			}
-		}
-		return n;
-	}
-
-	std::string LearnedSuffix(const std::map<std::string, std::int32_t>& a_learned, std::string_view a_pattern)
-	{
-		const auto n = CountMatching(a_learned, a_pattern);
-		return n > 0 ? std::format(" ({} learned)", n) : std::string{};
-	}
-
-	std::map<std::string, std::int32_t> LearnedOf(RE::FormID a_cellId, const core::FormRef& a_container)
-	{
-		auto* home = home::HomeRegistry::Get().CurrentIf(a_cellId);
-		return home && home->layout ? sort::LearnedByCategory(*home->layout, a_container) : std::map<std::string, std::int32_t>{};
-	}
-
-	bool HasPattern(const core::ContainerBinding* a_binding, std::string_view a_pattern)
-	{
-		return a_binding && std::ranges::any_of(a_binding->categories, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
-	}
-
-	bool Covers(const core::ContainerBinding* a_binding, std::string_view a_id)
-	{
-		return a_binding && std::ranges::any_of(a_binding->categories, [&](const std::string& p) { return core::CategoryPatternMatches(p, a_id); });
 	}
 
 	ContainerRole DescribeContainer(RE::TESObjectREFR* a_ref)
@@ -314,20 +121,5 @@ namespace dova::ui
 		default:
 			return {};
 		}
-	}
-
-	std::size_t NamesFitting(const std::function<std::size_t(std::size_t)>& a_length, std::size_t a_maxChars)
-	{
-		for (std::size_t names = 3; names > 1; --names) {
-			if (a_length(names) <= a_maxChars) {
-				return names;
-			}
-		}
-		return 1;
-	}
-
-	std::string RoleSummaryFitting(const ContainerRole& a_role, std::size_t a_maxChars)
-	{
-		return RoleSummary(a_role, NamesFitting([&](std::size_t a_names) { return RoleSummary(a_role, a_names).size(); }, a_maxChars));
 	}
 }

@@ -83,59 +83,6 @@ namespace dova::ui
 		return true;
 	}
 
-	namespace
-	{
-		void ShowPaged(std::string a_body, std::shared_ptr<const std::vector<MenuOption>> a_options, std::function<void()> a_onBack, std::size_t a_page)
-		{
-			// 5 options a page; the last page takes up to 6, as 6 + Back + Cancel is still 8 buttons (no page for a
-			// lone 6th option).
-			const auto total = a_options->size();
-			std::vector<std::size_t> starts{ 0 };
-			while (total - starts.back() > kOptionsPerPage + 1) {
-				starts.push_back(starts.back() + kOptionsPerPage);
-			}
-			const auto pages = starts.size();
-			a_page = std::min(a_page, pages - 1);
-			const auto first = starts[a_page];
-			const auto last = a_page + 1 < pages ? starts[a_page + 1] : total;
-
-			std::vector<std::string>           labels;
-			std::vector<std::function<void()>> actions;
-			for (auto i = first; i < last; ++i) {
-				labels.push_back((*a_options)[i].label);
-				actions.push_back((*a_options)[i].action);
-			}
-			if (last < total) {
-				labels.emplace_back("More...");
-				actions.emplace_back([=]() { ShowPaged(a_body, a_options, a_onBack, a_page + 1); });
-			}
-			if (a_page > 0) {
-				labels.emplace_back("Back");
-				actions.emplace_back([=]() { ShowPaged(a_body, a_options, a_onBack, a_page - 1); });
-			} else if (a_onBack) {
-				labels.emplace_back("Back");
-				actions.emplace_back(a_onBack);
-			}
-			labels.emplace_back("Cancel");
-			actions.emplace_back(nullptr);
-
-			auto body = a_body;
-			if (pages > 1) {
-				body += std::format("\n(page {}/{})", a_page + 1, pages);
-			}
-			ShowMessageBox(body, labels, [actions = std::move(actions)](std::size_t a_index) {
-				if (a_index < actions.size() && actions[a_index]) {
-					actions[a_index]();
-				}
-			});
-		}
-	}
-
-	void ShowOptions(std::string a_body, std::vector<MenuOption> a_options, std::function<void()> a_onBack, std::size_t a_page)
-	{
-		ShowPaged(std::move(a_body), std::make_shared<const std::vector<MenuOption>>(std::move(a_options)), std::move(a_onBack), a_page);
-	}
-
 	void ShowNotification(std::string_view a_message)
 	{
 		if (a_message.empty()) {

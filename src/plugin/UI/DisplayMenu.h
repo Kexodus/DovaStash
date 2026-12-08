@@ -1,33 +1,28 @@
 #pragma once
 
-// The display menu (DESIGN §8.4): what the hotkey offers at a rack, mannequin, plaque, display case or bookshelf.
-// Shared by the list (ListUI) and message-box (IStashUI default) versions.
+// The display card (DESIGN §8.4): what the hotkey found at a rack, mannequin, plaque, display case or bookshelf, for
+// PrismaStashUI::OpenDisplayMenu.
 
-#include "UI/IStashUI.h"
+#include "Home/HomeRegistry.h"
 
 namespace dova::ui
 {
-	struct DisplayOption
+	// What the hotkey found when aimed at a display (DESIGN §8.4).
+	struct DisplayMenu
 	{
-		std::string           text;
-		std::function<void()> action;
-		core::IconRef         icon;  // lists only (ListUI); message boxes are text
+		RE::FormID               cellId{ 0 };
+		core::FormRef            ref;   // rack activator, plaque, mannequin actor or case
+		std::string              name;  // "Weapon Rack"
+		core::DisplayKind        kind{ core::DisplayKind::Rack };
+		core::DisplayFit         fit;  // what it holds (kind, rack type, crossbow node): its category picker
+		bool                     used{ false };  // the layout uses it (Deposit and Sort all fill it)
+		bool                     full{ false };  // it holds something now
+		std::vector<std::string> categories;     // racks, mannequins, bookshelves: what they take (empty: anything that fits)
 	};
-
-	// "Use this rack" when it is not used. When it is: "Categories... (Bows)" for racks, mannequins and
-	// bookshelves (`a_openCategories` shows the picker; its icon is the first chosen category's, else the
-	// weapons/armor/books one), "Armor set... (Auto)" for mannequins (UI/ArmorSetMenu.h), "Fill now" while it is
-	// empty (a mannequin with a chosen set: while it can take more of it), "Take down" for an item plaque that shows
-	// its item (activates it for the player: the item comes back), "Stop using this rack".
-	[[nodiscard]] std::vector<DisplayOption> DisplayMenuOptions(const DisplayMenu& a_menu, std::function<void()> a_openCategories);
 
 	// What a display's category picker offers, as patterns: the loaded categories it can take
 	// (core::DisplayCategoryChoices: a rack for any weapon "weapons.*" and each weapon category, a shield rack the
 	// shields, a dagger rack the daggers; mannequins the armor they wear; bookshelves the books). Empty for plaques
 	// and cases (made for their own items).
 	[[nodiscard]] std::vector<std::string> DisplayCategoryChoices(const core::DisplayFit& a_fit);
-	// The display's patterns in the current layout (empty if it has none or is not listed).
-	[[nodiscard]] std::vector<std::string> DisplayCategories(RE::FormID a_cellId, const core::FormRef& a_display);
-	// One picker line: "[x] Bows" (chosen), "[+] Bows" (covered by a wider choice), "[ ] Bows".
-	[[nodiscard]] std::string DisplayCategoryEntry(const std::vector<std::string>& a_patterns, const std::string& a_choice);
 }

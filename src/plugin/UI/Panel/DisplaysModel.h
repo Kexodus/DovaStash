@@ -65,6 +65,7 @@ namespace dova::ui::panel
 		bool                             only{ false };
 		std::string                      takesText;  // one line: categories, set, made for
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
+		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
 		std::string                      haystack;   // lowercase text the search box looks in
 	};
 

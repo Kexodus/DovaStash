@@ -1738,8 +1738,13 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             warnings.append(f"{k!r} belongs in player Layouts only, not in shipped templates")
     if "autoDraft" in doc and not isinstance(doc["autoDraft"], bool):
         errors.append("autoDraft must be true or false")
-    if "fillDisplays" in doc and not (isinstance(doc["fillDisplays"], str) and doc["fillDisplays"].lower() in FILL_DISPLAYS):
-        errors.append("fillDisplays must be \"All\", \"UniquesOnly\" or \"Off\"")
+    if "fillDisplays" in doc:
+        fill = doc["fillDisplays"]
+        kinds = ("rack", "mannequin", "item", "case", "bookshelf")
+        ok = (isinstance(fill, str) and (fill.lower() in FILL_DISPLAYS or fill.lower() in kinds)) or              (isinstance(fill, list) and all(isinstance(k, str) and k.lower() in kinds for k in fill))
+        if not ok:
+            errors.append("fillDisplays must be \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds "
+                          "(rack, mannequin, item, case, bookshelf)")
     requires = [r.lower() for r in doc.get("requires", [])]
     loaded = {p.name.lower() for p in lo.plugins}
     # 'conflicts' (DESIGN 6.2): plugins that rebuild the home; the template is not offered while one is loaded.

@@ -1,5 +1,8 @@
 #include "UI/Prisma/PrismaJson.h"
 
+#include "Home/Store.h"
+#include "Icons/IconService.h"
+#include "UI/Overlay.h"
 #include "UI/Panel/EditorInfo.h"
 #include "UI/Panel/KeyCapture.h"
 
@@ -213,6 +216,9 @@ namespace dova::ui::prisma
 		if (!a_home.keepNames.empty()) {
 			h["keepNames"] = a_home.keepNames;
 		}
+		if (!a_home.keepCategories.empty()) {
+			h["keepCategories"] = a_home.keepCategories;
+		}
 		auto& inventory = h["inventory"] = json::array();
 		for (const auto& entry : a_home.inventory) {
 			inventory.push_back({ { "name", entry.name }, { "ref", entry.refText } });
@@ -260,7 +266,13 @@ namespace dova::ui::prisma
 				{ "holds", row.holdsText },
 				{ "ignored", row.ignored },
 			};
+			if (overlay::IsMarked(row.ref)) {
+				r["marked"] = true;
+			}
 			PutIf(r, "takes", row.takesText);
+			if (!row.holdsNames.empty()) {
+				r["holdsNames"] = row.holdsNames;
+			}
 			PutIf(r, "categoriesText", row.categoriesText);
 			if (row.fit) {
 				r["fit"] = FitKey(*row.fit);
@@ -339,12 +351,10 @@ namespace dova::ui::prisma
 			{ "vr", a_global.isVR },
 			{ "quickLoot", a_global.quickLootReady },
 			{ "categoryCount", a_global.categoryCount },
-			{ "uiExtensions", a_global.uiExtensions },
 			{ "craftingMode", a_global.craftingMode },
 			{ "craftingWhy", a_global.craftingWhy },
 			{ "settings", SettingsJson(a_global.settings) },
 			{ "globalKeep", Keep(a_global.globalKeep) },
-			{ "framework", a_global.frameworkVersion },
 			{ "craftingFromStorage", a_global.craftingFromStorage },
 			{ "diagnostics", {
 				{ "categories", Diagnostics(a_global.categoryDiagnostics) },
@@ -354,7 +364,7 @@ namespace dova::ui::prisma
 			} },
 		};
 		PutIf(g, "editor", panel::EditorInstallPath());
-		// What else each hotkey does (the game's control, the Menu Framework key): bound anyway, the page says so.
+		// What else each hotkey does (the game's control): bound anyway, the page says so.
 		const auto& input = a_global.settings.input;
 		if (input.hotkey != Settings::kNoKey) {
 			PutIf(g, "hotkeyClash", panel::key_capture::Clash(panel::key_capture::Target::Keyboard, input.hotkey));
@@ -393,6 +403,39 @@ namespace dova::ui::prisma
 		return g;
 	}
 
+	json IconsJson()
+	{
+		// The icon each category shows on the overlay and in QuickLoot (IconService: its own, else its parent's, in the
+		// player's configured SWFs); "*" is SkyUI's All.
+		auto                                       svgs = json::array();
+		auto                                       of = json::object();
+		std::map<std::string, std::optional<std::size_t>> seen;  // source|label|colour -> index (nullopt: no SVG)
+		const auto add = [&](const std::string& a_key, const core::IconRef& a_icon) {
+			if (a_icon.Empty()) {
+				return;
+			}
+			const auto id = std::format("{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u);
+			auto       it = seen.find(id);
+			if (it == seen.end()) {
+				std::optional<std::size_t> index;
+				if (auto svg = icons::Svg(a_icon)) {
+					index = svgs.size();
+					svgs.push_back(std::move(*svg));
+				}
+				it = seen.emplace(id, index).first;
+			}
+			if (it->second) {
+				of[a_key] = *it->second;
+			}
+		};
+		add("*", icons::ForPattern("*"));
+		for (const auto& category : home::Store::Get().Categories().Categories()) {
+			add(category.id, icons::ForCategory(category.id));
+		}
+		logger::debug("Prisma UI: {} category icons as SVG ({} of {} categories)", svgs.size(), of.size(), home::Store::Get().Categories().Size() + 1);
+		return { { "svgs", std::move(svgs) }, { "of", std::move(of) } };
+	}
+
 	namespace
 	{
 		// One table for both directions, so a setting the page shows is one it can change.
@@ -402,6 +445,12 @@ namespace dova::ui::prisma
 			f("general", "logLevel", v.general.logLevel);
 			f("input", "hotkey", v.input.hotkey);
 			f("input", "gamepadHotkey", v.input.gamepadHotkey);
+			f("input", "quickModifier", v.input.quickModifier);
+			f("input", "quickDeposit", v.input.quickDeposit);
+			f("input", "quickSortAll", v.input.quickSortAll);
+			f("input", "quickOpenMaster", v.input.quickOpenMaster);
+			f("input", "quickRestock", v.input.quickRestock);
+			f("input", "quickSell", v.input.quickSell);
 			f("templates", "autoEnable", v.templates.autoEnable);
 			f("sorting", "distributeOnMasterClose", v.sorting.distributeOnMasterClose);
 			f("sorting", "sortOnArrival", v.sorting.sortOnArrival);
@@ -414,8 +463,9 @@ namespace dova::ui::prisma
 			f("sorting", "craftingSupplyGear", v.sorting.craftingSupplyGear);
 			f("selling", "pricePercent", v.selling.pricePercent);
 			f("selling", "autoSellHours", v.selling.autoSellHours);
-			f("ui", "mode", v.ui.mode);
-			f("ui", "centerMenus", v.ui.centerMenus);
+			f("selling", "confirm", v.selling.confirm);
+			f("ui", "scale", v.ui.scale);
+			f("ui", "matchGameUI", v.ui.matchGameUI);
 			f("integrations", "quickLoot", v.integrations.quickLoot);
 			f("integrations", "quickLootItemTags", v.integrations.quickLootItemTags);
 			f("integrations", "quickLootIcons", v.integrations.quickLootIcons);

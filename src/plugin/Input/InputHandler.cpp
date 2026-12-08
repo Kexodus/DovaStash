@@ -3,6 +3,7 @@
 #include "Controller.h"
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
+#include "Home/HomeRegistry.h"
 #include "Settings.h"
 #include "UI/Prisma/PrismaHost.h"
 
@@ -12,19 +13,6 @@ namespace dova::input
 	{
 		using Control = RE::BSEventNotifyControl;
 		using Pad = RE::BSWin32GamepadDevice::Key;
-
-		// Keys the open page navigates with (app.js keydown, Prisma's gamepad events): Enter, Num Enter, Space, Tab,
-		// the arrows; d-pad and A.
-		bool IsMenuKey(std::int32_t a_code)
-		{
-			switch (a_code) {
-			case 0x1C: case 0x9C: case 0x39: case 0x0F: case 0xC8: case 0xD0: case 0xCB: case 0xCD:
-			case 266: case 267: case 268: case 269: case 276:
-				return true;
-			default:
-				return false;
-			}
-		}
 
 		std::optional<std::int32_t> GamepadCode(std::uint32_t a_idCode)
 		{
@@ -90,6 +78,48 @@ namespace dova::input
 			return true;
 		}
 
+		bool SameModifier(std::int32_t a_bound, std::int32_t a_code)
+		{
+			// Shift, Ctrl and Alt: either side.
+			const auto side = [](std::int32_t a_key) {
+				switch (a_key) {
+				case 0x36: return 0x2A;  // Right Shift
+				case 0x9D: return 0x1D;  // Right Ctrl
+				case 0xB8: return 0x38;  // Right Alt
+				default: return a_key;
+				}
+			};
+			return side(a_bound) == side(a_code);
+		}
+
+		bool InSetUpHome()
+		{
+			const auto display = home::HomeRegistry::Get().Display();
+			return display && display->layout.has_value();
+		}
+
+		bool g_quickKeysOn = false;  // the quick-key hook is in (not VR, installed)
+
+		// The keyboard hotkey acts on its release (DESIGN §11.1): a tap does its job, holding it kLongPressSecs opens the
+		// manager, and a quick key pressed while it is held (it is also the modifier by default) does only that. Set from
+		// its press to its release (or the long press), with what the crosshair was on at the press.
+		std::optional<RE::RefHandle> g_heldHotkey;
+		constexpr float              kLongPressSecs = 0.6f;
+		constexpr std::int32_t       kEscapeKey = 0x01;
+
+		// The manager's tabs by their underlined letter: K+C Containers, K+D Displays, K+L Learned, K+H Home, K+S Settings.
+		std::optional<std::string_view> QuickTabOf(std::int32_t a_code)
+		{
+			switch (a_code) {
+			case 0x2E: return "containers"sv;
+			case 0x20: return "displays"sv;
+			case 0x26: return "learned"sv;
+			case 0x23: return "home"sv;
+			case 0x1F: return "settings"sv;
+			default: return std::nullopt;
+			}
+		}
+
 		class InputSink final : public RE::BSTEventSink<RE::InputEvent*>
 		{
 		public:
@@ -104,28 +134,54 @@ namespace dova::input
 						continue;
 					}
 					const auto* button = event->AsButtonEvent();
-					if (!button || !button->IsDown()) {
+					const auto  code = button ? ToSKSEKeyCode(event->GetDevice(), button->GetIDCode()) : std::nullopt;
+					if (!code) {
 						continue;
 					}
-					const auto code = ToSKSEKeyCode(event->GetDevice(), button->GetIDCode());
-					if (!code || (*code != input.hotkey && *code != input.gamepadHotkey)) {
+					if (*code == kEscapeKey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard && button->IsDown() && ui::prisma::Host::Get().IsOpen()) {
+						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
+						continue;
+					}
+					if (g_heldHotkey && *code == input.hotkey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard && button->IsHeld() &&
+						button->HeldDuration() >= kLongPressSecs) {
+						// Held down: the manager, on the tab it was left on (outside a set-up home, what a tap does).
+						const auto target = *g_heldHotkey;
+						g_heldHotkey.reset();
+						if (GameplayAcceptsHotkey()) {
+							logger::debug("Hotkey held {:.1f} s: manager", button->HeldDuration());
+							SKSE::GetTaskInterface()->AddTask([target]() { Controller::Get().OpenManager({}, target); });
+						}
+						break;
+					}
+					if (g_heldHotkey && *code == input.hotkey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard && button->IsUp()) {
+						// Let go without a quick key: the hotkey's own job, on what was aimed at when it went down.
+						const auto target = *g_heldHotkey;
+						g_heldHotkey.reset();
+						if (!GameplayAcceptsHotkey()) {
+							logger::debug("Hotkey ignored (menu open / paused / text input)");
+							break;
+						}
+						SKSE::GetTaskInterface()->AddTask([target]() { Controller::Get().OnHotkey(target); });
+						break;
+					}
+					if (!button->IsDown() || (*code != input.hotkey && *code != input.gamepadHotkey)) {
 						continue;
 					}
 					if (ui::prisma::Host::Get().IsOpen()) {
-						// A menu key bound as the hotkey (Enter, Space, Tab, arrows; d-pad, A) keeps its menu job while
-						// the page is open: Esc or B closes it.
-						if (IsMenuKey(*code)) {
-							continue;
-						}
-						// The hotkey closes the card it opened (the page also maps it, should Prisma keep the key).
-						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Close(); });
-						break;
+						// Esc (gamepad B) closes menus; the hotkey starts quick-key chords and long presses, so it does
+						// nothing of its own while the page is open (a menu key bound as the hotkey keeps its menu job).
+						continue;
 					}
 					if (!GameplayAcceptsHotkey()) {
 						logger::debug("Hotkey ignored (menu open / paused / text input)");
 						break;
 					}
 					const auto target = events::CrosshairTarget();
+					if (*code == input.hotkey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+						g_heldHotkey = target;  // a tap acts on release; held, the manager; unless a quick key comes first
+						break;
+					}
+					g_heldHotkey.reset();
 					SKSE::GetTaskInterface()->AddTask([target]() { Controller::Get().OnHotkey(target); });
 					break;
 				}
@@ -134,6 +190,109 @@ namespace dova::input
 		};
 
 		InputSink g_inputSink;
+
+		// --- quick keys -----------------------------------------------------------------------------------
+		// The game's own controls (MenuControls: favorites 1-8, quick save...; PlayerControls: activate, movement...)
+		// are input sinks registered before ours, so a quick key is taken out before they run: their ProcessEvent is
+		// hooked, and the key's events are blanked (no value, no held time: not down, held or up to anyone after).
+
+		void Blank(RE::ButtonEvent* a_button)
+		{
+			a_button->GetRuntimeData().value = 0.0f;
+			a_button->GetRuntimeData().heldDownSecs = 0.0f;
+		}
+
+		// Keys whose press was a quick key: their held and up events are blanked too, until the key is let go.
+		std::vector<std::int32_t> g_taken;
+
+		void TakeQuickKeys(RE::InputEvent* const* a_events)
+		{
+			if (!a_events || !*a_events) {
+				return;
+			}
+			const auto input = Settings::GetSingleton().GetInput();
+			const auto modifierKey = Settings::QuickModifierKey(input);
+			bool       modifier = false;  // held keys send an event every frame, so a held modifier is in this batch
+			for (auto* event = *a_events; event; event = event->next) {
+				if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || event->GetDevice() != RE::INPUT_DEVICE::kKeyboard) {
+					continue;
+				}
+				const auto* button = event->AsButtonEvent();
+				if (button && button->IsPressed() && modifierKey != Settings::kNoKey &&
+					SameModifier(modifierKey, static_cast<std::int32_t>(button->GetIDCode()))) {
+					modifier = true;
+				}
+			}
+			for (auto* event = *a_events; event; event = event->next) {
+				if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
+					continue;
+				}
+				auto*      button = event->AsButtonEvent();
+				const auto code = button ? ToSKSEKeyCode(event->GetDevice(), button->GetIDCode()) : std::nullopt;
+				if (!code) {
+					continue;
+				}
+				if (const auto taken = std::ranges::find(g_taken, *code); taken != g_taken.end()) {
+					if (!button->IsPressed()) {
+						g_taken.erase(taken);  // let go: the next press is the game's again
+					}
+					Blank(button);
+					continue;
+				}
+				if (!modifier || !button->IsDown()) {
+					continue;
+				}
+				const auto verb = Settings::QuickVerbOf(input, *code);
+				const auto tab = verb ? std::nullopt : QuickTabOf(*code);  // a verb bound to the letter wins
+				if ((!verb && !tab) || !GameplayAcceptsHotkey() || !InSetUpHome()) {
+					continue;  // outside a set-up home (or in a menu) the key is the game's: Shift+1 uses favorite 1
+				}
+				g_taken.push_back(*code);
+				g_heldHotkey.reset();  // the hotkey held as the modifier: a quick key, so its release opens nothing
+				Blank(button);
+				logger::debug("Quick key {} + {}", KeyName(modifierKey), KeyName(*code));
+				if (verb) {
+					SKSE::GetTaskInterface()->AddTask([verb = *verb]() { Controller::Get().OnQuickKey(verb); });
+				} else {
+					SKSE::GetTaskInterface()->AddTask([tab = *tab]() { Controller::Get().OpenManager(tab); });
+				}
+			}
+		}
+
+		template <class T>
+		struct ProcessEventHook
+		{
+			using Fn = Control (*)(T*, RE::InputEvent* const*, RE::BSTEventSource<RE::InputEvent*>*);
+			static inline Fn original{ nullptr };
+
+			static Control Thunk(T* a_this, RE::InputEvent* const* a_events, RE::BSTEventSource<RE::InputEvent*>* a_source)
+			{
+				TakeQuickKeys(a_events);  // whichever of the two runs first blanks the key; the second finds nothing
+				return original(a_this, a_events, a_source);
+			}
+
+			static void Install(REL::VariantID a_vtable, std::string_view a_name)
+			{
+				REL::Relocation<std::uintptr_t> vtable{ a_vtable };
+				original = reinterpret_cast<Fn>(vtable.write_vfunc(0x1, &Thunk));
+				logger::debug("Input: quick keys hooked into {}::ProcessEvent", a_name);
+			}
+		};
+
+		void InstallQuickKeys()
+		{
+			if (REL::Module::IsVR()) {
+				logger::info("Input: no quick keys on VR (no keyboard)");
+				return;
+			}
+			try {
+				ProcessEventHook<RE::MenuControls>::Install(RE::VTABLE_MenuControls[0], "MenuControls");
+				ProcessEventHook<RE::PlayerControls>::Install(RE::VTABLE_PlayerControls[0], "PlayerControls");
+				g_quickKeysOn = true;
+			} catch (const std::exception& e) {
+				logger::warn("Input: quick keys not installed ({})", e.what());
+			}
+		}
 	}
 
 	std::optional<std::int32_t> ToSKSEKeyCode(RE::INPUT_DEVICE a_device, std::uint32_t a_idCode)
@@ -215,6 +374,7 @@ namespace dova::input
 			manager->AddEventSink(&g_inputSink);
 			logger::info("Input: hotkey sink registered (key {}, gamepad {})", Settings::GetSingleton().GetInput().hotkey,
 				Settings::GetSingleton().GetInput().gamepadHotkey);
+			InstallQuickKeys();
 		} else {
 			logger::error("Input: BSInputDeviceManager unavailable");
 		}

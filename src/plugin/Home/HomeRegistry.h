@@ -84,8 +84,9 @@ namespace dova::home
 		std::string                 name;
 		std::optional<core::Layout> layout;
 		std::vector<RE::FormID>     areaCells;  // every loaded cell of the home (Home::areas), the player's included
-		std::unordered_map<RE::FormID, RE::FormID> fronts;    // activator -> container it opens
-		std::unordered_map<RE::FormID, RE::FormID> frontOf;   // container -> one activator that opens it
+		std::unordered_map<RE::FormID, RE::FormID>              fronts;    // activator -> container it opens
+		std::unordered_map<RE::FormID, RE::FormID>              frontOf;   // container -> one activator that opens it
+		std::unordered_map<RE::FormID, std::vector<RE::FormID>> frontsOf;  // container -> all activators that open it
 		// Per container: the primary categories of the items learned for it with their counts, most items
 		// first (ties in id order; items in no category are left out). Worked out when published, so
 		// display code never looks up or classifies forms.
@@ -114,7 +115,7 @@ namespace dova::home
 	[[nodiscard]] core::TemplateFit CheckTemplateFit(const core::Layout& a_template, RE::TESObjectCELL* a_cell);
 
 	// Concurrency: the live Home/Layout below is read and written only from SKSE tasks (Controller,
-	// ListUI callbacks, sort operations). That relies on the AE task queue running one task at a time;
+	// Prisma UI acts, sort operations). That relies on the AE task queue running one task at a time;
 	// the logs show no overlap, but it is an assumption, not a guarantee. Code on the UI thread uses
 	// Display() only.
 	class HomeRegistry

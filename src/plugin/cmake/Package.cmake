@@ -7,7 +7,7 @@
 #     SKSE/Plugins/DovaStash.ini.default  the shipped defaults; the plugin copies it to DovaStash.ini when that file
 #                                         is missing (Settings::Load), so an update never overwrites the player's INI
 #     SKSE/Plugins/DovaStash/             dist/Data/SKSE/Plugins/DovaStash (categories, templates)
-#     Interface/                          dist/Data/Interface (the list menu logo)
+#     Interface/                          dist/Data/Interface (the master's icon, logo-icon.dds)
 #     PrismaUI/views/DovaStash/           dist/Data/PrismaUI (the Prisma UI page)
 #   <OUT_DIR>/DovaStash-<VERSION>.zip     that folder's contents, zipped: SKSE/ and Interface/ at the top, with
 #                                         no wrapping folder, so the zip maps onto Data/ (extracted by hand too)

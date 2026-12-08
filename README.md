@@ -4,7 +4,7 @@ Auto-sorting loot storage for **any** Skyrim player home: vanilla, Creation Club
 Point at a chest, press a key, and your haul goes where it belongs. Per-home **templates** mean popular
 homes work with zero setup.
 
-An SKSE plugin built on CommonLibSSE-NG with Address Library. One DLL covers SE 1.5.97, AE 1.6.x and VR (experimental: message boxes, keyboard hotkey).
+An SKSE plugin built on CommonLibSSE-NG with Address Library. One DLL covers SE 1.5.97, AE 1.6.x and VR (experimental: keyboard hotkey).
 No ESP is needed.
 
 > Status: **1.0.0**, the first release on Nexus Mods. Unit tests and an unattended in-game suite cover sorting,
@@ -19,8 +19,8 @@ No ESP is needed.
 - **Fills your displays:** turn a weapon rack, mannequin, bookshelf or item plaque (dragon priest masks, claws,
   Elder Scrolls) on with the hotkey, pick the weapon, armor or book categories it takes, and Deposit puts your
   best matching gear and books on it, as if placed by hand. A bookshelf gets as many books as it holds, never
-  more. Works in any home. *Uniques only* (in Settings, or per home on the Displays page) fills just the plaques
-  and cases made for one item and leaves the racks and mannequins to you.
+  more. Works in any home. Pick which kinds fill (weapon racks, mannequins, item plaques, display cases,
+  bookshelves) in Settings, or per home on the Displays page: all of them, any mix, or none.
 - **Dresses your mannequins:** each wears your best matching armor set, or one you pick from a searchable
   index of every set in your load order, modded sets included.
 - **Restocks you:** mark a keep quota *Restock* ("10 health potions", "50 steel arrows") and every Deposit
@@ -30,8 +30,11 @@ No ESP is needed.
   craft from what the home's containers hold, without moving anything when you sit down (no lag with big
   stores); each craft takes only what you lack. Enchanters bring your soul gems. Modded recipes work too.
 - **A sell chest for your junk:** make any container the sell chest (Clutter goes there); nothing is sold until
-  you choose *Sell now* and confirm the total, at a merchant's price; *Buy back* undoes the last sale; stolen,
+  you choose *Sell now* and confirm the total (or *Look inside* first), at a merchant's price; *Buy back* undoes the last sale; stolen,
   improved, quest, worn or favorited items, soul gems you filled yourself, potions you made and what your keep rules keep never sell.
+- **Quick keys:** in a home you set up, hold the hotkey: K+1 deposits, K+2 sorts everything, K+3 opens the master,
+  K+4 restocks and K+5 sells, with no menu, the same numbers as the home's card (a tap of K still opens
+  it). The modifier is the hotkey by default; another key, or each verb's key, can be set or turned off in Settings › Hotkey.
 - **Homes over several cells:** add the cellar or the grounds outside to a home (walk out of it, press the
   hotkey: *Add this area*, give it a name), so the forge outside crafts from what is stored inside and Deposit
   works in every area. The multi-cell homes (Hearthfire, Tundra Homestead, Myrwatch) ship as one template each,
@@ -44,27 +47,28 @@ No ESP is needed.
   Sicarius' Refuge, Niflholm, Tel Jerdein, Antennaria, Winter Cove, and Unique Vampire Dens' Lost Hall and Secret
   Cellar). Most also fill the home's racks, mannequins and bookshelves, down to an exact weapon or armor set (a
   missing mod's items are skipped, the rest works); turn on any others with K. Save your own from inside the game
-  (hotkey menu → Advanced... → Save as template...), learned items included, to share it or to get the setup back
+  (hotkey → Manage home → Home → Templates → Save as template), learned items included, to share it or to get the setup back
   after a reset.
 - **Setups backed up outside Data:** every change to a home's setup is also copied to
   `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups`, which MO2's overwrite cleanup never
   touches. Enter a home whose setup is gone and the hotkey offers *Restore your last setup*.
 - **Never lose an item:** it preserves tempering, enchantments, names and stolen flags, and never touches
   quest, equipped or favorited items, or script tokens.
-- **Looks like your game, not like a mod:** in-world menus are UIExtensions lists, chests show their role
-  in the activate prompt, QuickLoot IE shows what a chest holds and where the selected item goes, and
-  icons above containers and in the lists use your own SkyUI/I4 icons. Any skin works; the only Dova Stash
-  art in game is the small logo above the hotkey lists.
-- **In-game panel:** the SKSE Menu Framework panel for full editing, four pages: This home, Displays, Settings, About; native message boxes as the fallback and on VR.
+- **One in-game interface:** the hotkey opens a card for what you look at, and *Manage home* opens a manager of the
+  whole home (containers, displays, learned items, templates, settings), on Prisma UI. Its colours and font follow
+  your UI skin.
+- **Looks like your game, not like a mod:** chests show their role in the activate prompt, QuickLoot IE shows
+  what a chest holds and where the selected item goes, and icons above containers use your own SkyUI/I4 icons.
+  Any skin works.
 
 ## Install and use
-- **Requires** SKSE and Address Library for SKSE Plugins (VR: SKSEVR and VR Address Library). Optional: SKSE Menu
-  Framework (settings page and panel), UIExtensions (in-world lists), QuickLoot IE.
+- **Requires** SKSE, Address Library for SKSE Plugins (VR: SKSEVR and VR Address Library) and Prisma UI (every
+  menu; without it Dova Stash says so and still sorts with quick keys). Optional: QuickLoot IE.
 - Install with your mod manager and launch through SKSE. There is no ESP, so it takes no load order slot.
 - Walk into a home with a template and it is set up. Anywhere else, look at the chest nearest the door, press **K** and make
   it the master. Then press **K** and choose **Deposit**.
 - Controller: no button by default; bind one under Settings > Hotkey > Gamepad.
-- Settings: SKSE Menu Framework > Dova Stash > Settings, or `Data/SKSE/Plugins/DovaStash.ini`. Every change
+- Settings: the manager's Settings tab (press **K** outside a home), or `Data/SKSE/Plugins/DovaStash.ini`. Every change
   applies without a restart. The zip ships `DovaStash.ini.default`; Dova Stash creates `DovaStash.ini` from it on
   the first start. Coming from a 0.2.x pre-release from GitHub: those kept `DovaStash.ini` in the mod folder, so if your mod
   manager replaces the folder your settings go back to the defaults once (set the hotkey again). From now on,
@@ -99,5 +103,4 @@ editor. Build it with `cmake --preset editor && cmake --build --preset editor-re
 executable; see [docs/EDITOR.md](docs/EDITOR.md) (§9: how to try it).
 
 ## License
-GPL-3.0-or-later (see [LICENSE](LICENSE)), as required by CommonLibSSE-NG. The vendored SKSE Menu
-Framework API header is LGPL-2.1.
+GPL-3.0-or-later (see [LICENSE](LICENSE)), as required by CommonLibSSE-NG.
