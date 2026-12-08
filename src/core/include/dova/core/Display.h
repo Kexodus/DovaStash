@@ -90,6 +90,31 @@ namespace dova::core
 	// than `markers` when they are known. Never negative.
 	[[nodiscard]] std::int32_t BookshelfRoom(const BookshelfState& a_state);
 
+	// Vanilla display cases (DESIGN §8.4): a glass lid, a DOOR (DisplayCaseLgAngled01, DisplayCaseSmAngled01, and home
+	// mods' copies), over the rack slots inside it (WeaponRackActivateSCRIPT activators, filled as racks). The case
+	// only groups its slots: each slot keeps its own layout entry, keyed by its own ref.
+	// - A lid: a DOOR whose model file name or EditorID contains "DisplayCase" (case-insensitive; only the file
+	//   name counts, not its folder).
+	// - A slot is in a case when its position lies in the lid's object bounds (OBND, in the lid's frame, turned by
+	//   its Z angle; cases stand upright) grown by kCaseMargin. Vanilla places the slot on the lid's own origin;
+	//   the margin stays well under the 28 units between Whitepeak Tower's back-to-back dagger cases and the 48
+	//   between Hjerim's stacked ones.
+	// - A slot inside a case follows the Display cases fill switch, not Weapon racks (FillKindOf).
+	struct CaseBounds
+	{
+		float min[3]{};  // OBND boundMin
+		float max[3]{};  // OBND boundMax
+	};
+	inline constexpr float kCaseMargin = 8.0f;
+	[[nodiscard]] bool IsDisplayCaseName(std::string_view a_modelOrEditorId);
+	// `a_offset`: the slot's position minus the lid's; `a_angleZ`: the lid's Z angle in radians (clockwise from above).
+	[[nodiscard]] bool InCaseBounds(const float (&a_offset)[3], float a_angleZ, const CaseBounds& a_bounds, float a_margin = kCaseMargin) noexcept;
+	// The kind whose fill switch governs a display: a rack slot inside a display case is a case.
+	[[nodiscard]] constexpr DisplayKind FillKindOf(DisplayKind a_kind, bool a_inCase) noexcept
+	{
+		return a_inCase && a_kind == DisplayKind::Rack ? DisplayKind::Case : a_kind;
+	}
+
 	struct DisplaySpot
 	{
 		FormRef                  ref;

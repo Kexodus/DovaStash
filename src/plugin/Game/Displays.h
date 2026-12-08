@@ -44,7 +44,23 @@ namespace dova::game
 		std::vector<RE::TESBoundObject*> items;         // Item/Case: what it is made for; Rack/Mannequin: preferred
 		std::optional<bool>              placed;        // Item: the script's placed flag (nullopt = unknown)
 		std::string                      script;        // the script that makes it a display (logs)
+		RE::FormID                       caseRef{ 0 };  // Rack: the display case lid (a DOOR) it sits inside; 0 on a wall
 	};
+
+	// Vanilla display cases (DESIGN §8.4, core::IsDisplayCaseName): a glass lid, a DOOR, over rack slots. The lid is
+	// no display itself: its slots are racks (filled as racks, each keyed by its own ref) that name it in `caseRef`
+	// and follow the Display cases fill switch (FillKindOf). A slot is in a lid when its position lies in the
+	// lid's object bounds (core::InCaseBounds); a lid's model file name or EditorID contains "DisplayCase", or, for
+	// a slot with a case's own signs (RackType 4 or 5, a trigger node WRDisplayCase01), any DOOR holding it.
+	// FindDisplays works it out once for the whole cell; InspectDisplay leaves it 0 (DisplayAt and
+	// DeclaredDisplay fill it in).
+	[[nodiscard]] bool       IsDisplayCaseLid(RE::TESObjectREFR* a_ref);
+	[[nodiscard]] RE::FormID CaseOf(const FoundDisplay& a_rack);  // scans the rack's cell for its lid
+	// The kind whose fill switch governs this display: a slot inside a display case goes by Display cases.
+	[[nodiscard]] inline core::DisplayKind FillKindOf(const FoundDisplay& a_display)
+	{
+		return core::FillKindOf(a_display.kind, a_display.caseRef != 0);
+	}
 
 	// Every display in `a_cell` recognised from its scripts.
 	[[nodiscard]] std::vector<FoundDisplay> FindDisplays(RE::TESObjectCELL* a_cell);
@@ -52,8 +68,9 @@ namespace dova::game
 	[[nodiscard]] std::optional<FoundDisplay> InspectDisplay(RE::TESObjectREFR* a_ref);
 	// The display the player aims at with the hotkey: the display itself, a mannequin through the activator
 	// in front of it, a rack through the weapon sitting on it (a full rack's activator is disabled, so
-	// the crosshair finds the weapon), a bookshelf through the activator in front of it or a book on it.
-	// nullopt when it is none of these.
+	// the crosshair finds the weapon), a bookshelf through the activator in front of it or a book on it, a
+	// display case's slot through its glass lid (the first slot that is not full, else the first). A rack
+	// found knows its case (`caseRef`). nullopt when it is none of these.
 	[[nodiscard]] std::optional<FoundDisplay> DisplayAt(RE::TESObjectREFR* a_ref);
 	// The display the player looks at when the crosshair reports nothing: an unnamed mannequin (Whitepeak
 	// Tower's, home mods' copies of the vanilla one) shows no activation prompt, so SKSE's crosshair event
@@ -76,6 +93,10 @@ namespace dova::game
 	[[nodiscard]] bool DisplayFull(const FoundDisplay& a_display);
 	// What a mannequin, a case or a bookshelf holds (a bookshelf: the books in its container).
 	[[nodiscard]] std::vector<RE::TESBoundObject*> DisplayHolds(const FoundDisplay& a_display);
+	// The weapon or shield on a rack whose activator is disabled (its script's PlayersDroppedWeapon, else one inside
+	// its trigger's bounds), for the Displays page; null when the rack is empty or that can't be told. Not part of
+	// DisplayHolds, which the planner reads (a rack's weapon counts as shown through LooseGear).
+	[[nodiscard]] RE::TESBoundObject* RackHolds(const FoundDisplay& a_rack);
 
 	// A bookshelf as its script holds it: MaxBooksAllowed, CurrentBookAmount, its PlacedBookNN slots, the
 	// markers linked to it (counted like the script's CountMaxBooks) and the books in its container.

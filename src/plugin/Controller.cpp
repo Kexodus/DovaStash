@@ -599,8 +599,11 @@ namespace dova
 		ui::DisplayMenu menu;
 		menu.cellId = a_home.cellId;
 		menu.ref = *display;
-		menu.name = DisplayName(ref, found->kind);
+		// A slot of a display case goes by the case: the player aimed at its glass lid (DisplayAt).
+		auto* lid = found->caseRef ? RE::TESForm::LookupByID<RE::TESObjectREFR>(found->caseRef) : nullptr;
+		menu.name = lid ? DisplayName(lid, core::DisplayKind::Case) : DisplayName(ref, found->kind);
 		menu.kind = found->kind;
+		menu.inCase = lid != nullptr;
 		menu.fit = game::FitOf(*found);
 		menu.used = binding && !binding->ignored;
 		menu.full = game::DisplayFullFor(*found, binding);  // a mannequin with a chosen set: while it can take more
@@ -1924,13 +1927,8 @@ namespace dova
 			Notify("Dova Stash: mannequin is not available here", true);
 			return;
 		}
-		RunWhenContainerMenuClosed([target = RE::NiPointer<RE::TESObjectREFR>(ref), player]() {
-			Later(std::chrono::milliseconds(150), [target, player]() {
-				if (target && player) {
-					target->ActivateRef(player, 0, nullptr, 0, false);
-				}
-			});
-		});
+		// The page closes first: a bare activation 150 ms later was dropped while it was still closing (nothing opened).
+		ActivateWatched(ref, player);
 	}
 
 	void Controller::SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill)
@@ -2009,6 +2007,13 @@ namespace dova
 		if (!ref || !player) {
 			return;
 		}
+		ActivateWatched(ref, player);
+	}
+
+	// Opens a ref's ContainerMenu by activating it as the player (a container, or a mannequin's inventory): waits for the
+	// game to settle, retries the console's way, and says so when nothing opened. Shared by Open and Dress by hand.
+	void Controller::ActivateWatched(RE::TESObjectREFR* ref, RE::PlayerCharacter* player)
+	{
 		// Default activation of a container by the player opens its ContainerMenu, exactly as if the player had
 		// walked up to it. An activation while a ContainerMenu is still closing is dropped by the game, so it waits
 		// for the last close to settle first (BrowseSettled, up to 3 s). Activated on the main thread (a task); if no

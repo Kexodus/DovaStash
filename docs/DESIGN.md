@@ -873,6 +873,71 @@ download that drops into the same `Categories/` folder, not in the main archive.
   that vanilla-keyword items classify identically with and without the file, and that exact parent
   bindings still catch refined items.
 
+### 7.3 Custom categories: advanced filter (designed 2026-12-08; the user settled the open questions)
+
+The user's ask: "If the item is a book AND its name contains 'Journal' THEN it goes into this container",
+built in the category picker, shown only there behind **Advanced**, "easy to use but very customizable".
+
+**Shape: a filter is a category of the player's own.** The builder does not add a second routing system beside
+categories. It writes a category to the player's filter file, loaded after the shipped category files, with the
+same schema:
+
+```
+Data/SKSE/Plugins/DovaStash/Filters.json                          written by the mod, beside Layouts/ (MO2: Overwrite)
+Documents/My Games/<edition>/SKSE/DovaStash/Backups/Filters.json  the latest copy, as for layouts (§6.6)
+```
+
+If `Filters.json` is missing or broken, the backup is offered, as a broken layout's is. A binding to a filter that
+no longer loads is kept in the layout and skipped, like any unresolvable reference: nothing moves. The container then binds that category like any other. So everything
+that knows categories gets it for free:
+- the planner (§7, §8);
+- Retrieve and its counts;
+- keep rules;
+- other homes' pickers;
+- templates (an exported template names the id; the category travels in the template's own `categories`
+  block, §6).
+
+A filter made in one home is offered in every home.
+
+**Matcher additions (core, §7.1):**
+- `nameContains` / `nameNone`: case-insensitive substrings of the item's display name (`ItemInfo::name`).
+  Scalar or list; a list is OR, like every other list.
+- `any: [ {match}, {match} ]`: alternatives, so a group can be OR across different fields. A category matches when
+  its `match` matches, or any entry of `any` does.
+
+Example:
+
+```jsonc
+{ "id": "user.journals", "name": "Journals", "parent": "books", "priority": 150,
+  "match": { "formTypes": "BOOK", "nameContains": ["journal", "diary"] } }
+```
+
+**Names.** The name is the base form's name. A copy the player renamed (`ItemInfo::customized`) keeps its own
+name, and the rule reads that name. Tests cover both.
+
+**Where it ranks.** A user category's id is `user.<slug>`. It shows under the group of its first type
+(Books › Journals) and gets priority 150, so it beats the shipped category the same item also matches
+(`books` 100). An explicit item binding (§7 step 1) always wins. A learned destination (step 2) wins unless the
+filter has **Beats learned** on, a switch in the builder that is off by default (the user's choice): then the
+planner checks that filter before learned destinations (`"overLearned": true` in the file).
+
+**The builder (Prisma, the category picker only):**
+- **Advanced** sits at the foot of the picker and expands in place (PRISMA-UI §2).
+- It holds a name field ("Journals") and one or more groups of condition rows.
+- Each row is three controls: field (dropdown: Type, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type),
+  operator (dropdown: is / is not for the enum fields; contains / doesn't contain for Name), and value
+  (dropdown for enums, text for Name and Keyword).
+- Each group has one **All / Any** dropdown. **+ Condition** adds a row; × removes one.
+- A live line shows what the filter takes in this home ("12 items") and the first few names.
+- **Save** creates the category and binds it to this container. An existing user category opens in the builder from
+  its chip, with **Delete** (asks; containers that bind it lose the binding, nothing moves).
+- Keyboard and gamepad work as in every picker. No helper text.
+
+**Not in v1:** value ranges (weight, gold), regexes, per-home filters.
+
+Settled by the user (2026-12-08): filters are reusable in every home, saved in a sensible place (above); a filter
+beats learned destinations only when its own **Beats learned** switch is on.
+
 ---
 
 ## 8. Sort engine
@@ -978,10 +1043,13 @@ it by hand. Dova Stash never takes anything off a display; the player takes thin
 down* at a full item plaque).
 
 **Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplayKinds`, Settings → Sorting → *Default
-display fill*): any set of display kinds, one switch each: **Weapon racks** (1; with shield plaques and dagger
-cases), **Mannequins** (2), **Item plaques** (4), **Display cases** (8), **Bookshelves** (16). The INI holds the sum:
-31 (all, the default), 0 (none), 12 (plaques and cases, the old *Uniques only*). A kind left out stays as the player
-dresses it, however much gear is stored (`core::DisplayFillTakes`). A home can choose its own: the setup's optional
+display fill*): any set of display kinds, one switch each: **Weapon racks** (1; with shield plaques), **Mannequins**
+(2), **Item plaques** (4), **Display cases** (8; scripted cases and the rack slots inside glass display cases, below),
+**Bookshelves** (16). The INI holds the sum: 31 (all, the default), 0 (none), 12 (plaques and cases, the old *Uniques
+only*, which now fills the glass cases' slots too). A kind left out stays as the player dresses it, however much gear
+is stored (`core::DisplayFillTakes`). A rack slot inside a glass display case goes by **Display cases**, not **Weapon
+racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill now*): the player sees it listed as a
+display case, so that switch governs it. A home can choose its own: the setup's optional
 `"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`, or one kind, case-insensitive) or an array of kind
 names (`["rack", "bookshelf"]`; written as a name when the set has one). The manager's Displays tab → *Displays to fill*
 shows one switch per kind the home has, under **Use the default** (on: no key; a kind switched while it is on makes
@@ -1030,6 +1098,22 @@ only a rack's own bookkeeping is written, see the table), in any home, with or w
 | `item` | A reference whose script holds playable items in its properties (or a form list of them) and a "placed" flag: the `ClawToPlace` display script that home mods copy for masks, claws, Elder Scrolls, books, artifacts. Or, without a flag, the Creation Club's display plaques (`defaultDisplayUniqueItemScript`, `defaultDisplayItemInListScript`, and copies): a `DisplayItem` function and a `LinkedMarkerKeyword` whose linked marker the item is shown on; one counts as filled while a copy of one of its items lies within 32 units of that marker (the script's own check), and a plaque made for a list is skipped while the player carries another item of the list (it would show that one). The fish plaques (a gift menu) are not displays | Bringing the item to the player and activating the plaque for the player, so the home's own script takes it and shows the model |
 | `case` | A container whose script holds playable items in its properties and handles `OnItemAdded` | Moving the items in; its script shows them |
 | `bookshelf` | A container running `PlayerBookShelfContainerScript` (vanilla and Hearthfire homes, Creation Club homes), or a home mod's copy of it: a script with `MaxBooksAllowed`, `CurrentBookAmount`, `PlacedBook01` and an `UpdateBooks` function (the Unofficial Patch's and Skyrim Souls' versions keep all of these). Checked before `case` (its `PlacedBookNN` slots hold books too). The player reaches it through the activator in front of it (`PlayerBookShelfClickTrigger`, linked with `BookShelfContainer`, which only activates the shelf) or a book standing on it (`game::BookshelfAt`). How the vanilla script works: on its first cell load it counts the markers linked to it with `BookShelfBook01`, `02`... up to the first missing (`MaxBooksAllowed`: 18 in Breezehome's living room, 11 in Hearthfire's alchemy laboratories). `OnItemAdded` (from the player's menu or a script alike) accepts a book while `CurrentBookAmount + count <= MaxBooksAllowed` and writes it into the first empty `PlacedBookNN` slot; anything else, and a book over the limit, goes back to the player with a message. The books only appear on their markers in `UpdateBooks` (each slot's copy is deleted and a plain copy placed at its marker with `PlaceAtMe`), which the script runs from `OnActivate` once its menu closes, with its `BookShelfTrigger01Ref`... triggers in `IgnoreBooks` meanwhile: in `WaitForBooks` a trigger removes a book from the shelf's container when its copy leaves the shelf (the player took it; the container's copy is destroyed, the player keeps the placed one) | Never more books than its room (`core::BookshelfRoom`: the smallest of `MaxBooksAllowed - CurrentBookAmount`, its empty slots among the first `MaxBooksAllowed`, and `MaxBooksAllowed` minus the books inside; never more than its markers; 0 until its cell first loaded), read again just before: moving the books into its container one by one, as the player puts them in, so its `OnItemAdded` writes each into a slot; Dova Stash checks the slots for each book (3 s). Then what the script does when its menu closes, without the menu or its messages (`game::RefreshBookshelf`): its triggers go to `IgnoreBooks`, the script's own `UpdateBooks` places the books on the markers, and 250 ms after it returned the triggers go back to `WaitForBooks` (while `UpdateBooks` has not returned they stay in `IgnoreBooks`: a book taken then stays counted, never one destroyed because its copy was replaced). A shelf whose script is busy (`PlacingBooks`, the Unofficial Patch's `PickingUp`) or has no `UpdateBooks`, or whose triggers can't all be told to ignore books, keeps the books in their slots; they show the next time the player opens it. 2.5 s after the shelf's `UpdateBooks`, Dova Stash counts the shelf again: a book whose copy fell off its marker (its trigger then takes it out of the container) goes back where it came from and its loose copy is removed. A book the script hands back (it found no room after all) goes from the player back to where it came from; one it does not take within 3 s stays in the shelf's container, listed in its menu; in all three cases Deposit and Sort all leave that shelf alone for the session (*Fill now* tries again) |
+
+**Glass display cases** (`game::FoundDisplay::caseRef`, `core::InCaseBounds`). The vanilla display cases
+(`DisplayCaseLgAngled01`, `DisplayCaseSmAngled01`, and home mods' copies) are a glass lid, a DOOR, over one or more
+rack slots: `WeaponRackActivateSCRIPT` activators, the large case's a `RackType` 5 rack, the small case's a dagger
+display. The slots are racks in every way that fills them (what they take, their pivots, their layout entry, keyed by
+the slot's own ref, so saves and templates keep working); the lid only groups them. A slot is in a lid when its
+position lies in the lid's object bounds (OBND, in the lid's frame, turned by its Z angle, scaled with it), grown by 8
+units (`core::kCaseMargin`). A lid is a DOOR whose model file name or EditorID contains "DisplayCase"; with a case's
+own signs (`RackType` 4 or 5, a trigger node `WRDisplayCase01`) any DOOR holding the slot counts. Vanilla puts the slot
+on the lid's own origin: in Whitepeak Tower every one of its 13 cases (6 large, 7 small) holds exactly its one slot at
+offset 0, and none of its 64 wall racks lies in a case (the nearest is 99 units out; its back-to-back dagger cases
+stand 28 units apart, Hjerim's stacked ones 48). `game::FindDisplays` works it out once per scan (it collects the
+cell's doors in the same pass); `game::DisplayAt` and `DeclaredDisplay` look it up for one rack (`game::CaseOf`). The
+hotkey at a lid opens its slot's display card (the first that is not full), named after the case; the manager lists
+the case once under *Display cases* with its slots' cards inside it (`docs/PRISMA-UI.md` §4.2); *Mark in the world*
+on a slot floats its icon over the lid. A slot follows the **Display cases** fill switch (above).
 
 Furniture and harvestables (chopping blocks list firewood and axes) are never displays. A container the
 layout uses for storage is not a case or a bookshelf (templates keep bookshelves in `containers` as `ignored`, so
@@ -1850,7 +1934,15 @@ feedback).
 - Master: the Dova Stash logo (`icons::MasterIcon`, an image loaded as is, no frame label) wherever a container icon
   shows: over it in the world, on the manager's rail, in QuickLoot's corner (the word "Master" there only with
   `bQuickLootIcons` off).
-- Sell chest: SkyUI's "All" category icon alone, whatever it routes.
+- Sell chest: SkyUI's "All" category icon alone, whatever it routes. **Planned (the user's idea, 2026-12-08):
+  composed icons.** An icon may carry a *badge*: a second icon drawn at half size in its bottom-right corner, both
+  taken from the player's own stack, so whatever icon set they mix, the result matches it. The first use is the sell
+  chest: the "All" icon with the gold icon as its badge. The gold icon comes from the player's I4 rule for `Gold001`
+  (`Skyrim.esm|0x0000000F`) when one assigns an icon, else the item icon SWF's `misc_gold` frame.
+  - `core::IconRef` gains `badgeSource` / `badgeLabel` / `badgeColor`; empty means no badge.
+  - The overlay and QuickLoot place a sibling clip at 50 % scale on the icon's bottom-right.
+  - The Prisma page gets one SVG with the badge nested at (50 %, 50 %, 50 %).
+  - Either half missing: the icon shows without it.
 - Bound: the first bound pattern's category icon ("*" gives "All").
 - Learned-only: the icon of the category most of its learned items belong to.
 - Ignored or unmanaged: no icon.

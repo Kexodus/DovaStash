@@ -1,5 +1,7 @@
 #include "UI/Prisma/PrismaTheme.h"
 
+#include <dova/core/FontTag.h>
+#include <dova/core/FormRef.h>
 #include <dova/core/SkinTheme.h>
 #include <dova/core/SwfFont.h>
 
@@ -11,6 +13,8 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 
+#include <algorithm>
+#include <array>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -234,6 +238,80 @@ namespace dova::ui::prisma
 			return out;
 		}
 
+		// Verbs on the page that the game also has, and the Game Setting holding the game's word for each. An
+		// interaction-icon mod (Oblivion Interaction Icons) rewrites these into a font tag around one glyph; the page
+		// then shows that glyph before its own word. Verbs with no game counterpart (Deposit, Sort all) stay words.
+		struct VerbSetting
+		{
+			const char* verb;
+			const char* setting;
+		};
+		constexpr std::array<VerbSetting, 4> kVerbSettings{ {
+			{ "open", "sOpen" },
+			{ "takeAll", "sTakeAll" },
+			{ "take", "sTake" },
+			{ "activate", "sActivate" },
+		} };
+
+		// `{ "font": <base64 TTF>, "icons": { verb: { "glyph", "color" } } }`, or empty when no verb string is an icon
+		// or the icon font cannot be found in the fontlibs.
+		nlohmann::json BuildVerbIcons(const core::FontConfig& a_cfg, const std::vector<core::SwfFontData>& a_fonts)
+		{
+			auto* settings = RE::GameSettingCollection::GetSingleton();
+			if (!settings) {
+				return {};
+			}
+			std::vector<std::pair<const char*, core::FontTagIcon>> found;
+			for (const auto& [verb, name] : kVerbSettings) {
+				const auto* setting = settings->GetSetting(name);
+				if (!setting || setting->GetType() != RE::Setting::Type::kString) {
+					continue;
+				}
+				const char* text = setting->GetString();
+				if (auto icon = text ? core::ParseFontTagIcon(text) : std::nullopt) {
+					found.emplace_back(verb, std::move(*icon));
+				}
+			}
+			if (found.empty()) {
+				return {};
+			}
+
+			// One icon font: the face of the first icon (an interaction-icon mod uses one font throughout).
+			const auto& face = found.front().second.face;
+			core::FontMapping mapping;
+			if (const auto* mapped = a_cfg.FindMapping(face)) {
+				mapping = *mapped;
+			} else {
+				mapping.fontName = face;
+			}
+			const auto* source = core::MatchSwfFont(a_fonts, mapping);
+			if (!source) {
+				logger::info("Prisma UI theme: verb icons use font '{}', not found in the fontlibs; verbs stay words", face);
+				return {};
+			}
+			auto compiled = core::BuildTrueTypeFont(*source, "DovaVerbs", 400, false);
+			if (!compiled) {
+				logger::info("Prisma UI theme: verb icon font '{}' has no usable glyphs; verbs stay words", source->name);
+				return {};
+			}
+
+			nlohmann::json icons = nlohmann::json::object();
+			for (const auto& [verb, icon] : found) {
+				const bool sameFace = core::IEquals(icon.face, face);
+				const bool hasGlyph = std::ranges::any_of(source->glyphs,
+					[&](const core::SwfGlyph& a_glyph) { return a_glyph.codepoint == icon.codepoint && !a_glyph.contours.empty(); });
+				if (!sameFace || !hasGlyph) {
+					continue;
+				}
+				icons[verb] = { { "glyph", icon.glyph }, { "color", icon.color } };
+			}
+			if (icons.empty()) {
+				return {};
+			}
+			logger::info("Prisma UI theme: {} verb icon(s) from font '{}'", icons.size(), source->name);
+			return { { "font", core::Base64Encode(compiled->ttf) }, { "icons", std::move(icons) } };
+		}
+
 		struct CachedTheme
 		{
 			std::mutex     lock;
@@ -319,53 +397,58 @@ namespace dova::ui::prisma
 					break;
 				}
 			}
+			if (!fontConfigText) {
+				logger::info("Prisma UI theme: Interface/fontconfig.txt not found; keeping bundled Jost");
+				return data;
+			}
 
-			if (fontConfigText) {
-				const auto cfg = core::ParseFontConfig(*fontConfigText);
-				const auto resolved = core::ResolvePrimaryFonts(cfg);
-				if (resolved.regular) {
-					std::vector<core::SwfFontData> allFonts;
-					for (const auto& lib : cfg.fontLibs) {
-						if (const auto body = LoadSwfBody(lib)) {
-							auto parsed = core::ParseSwfFonts(*body);
-							for (auto& f : parsed) {
-								allFonts.push_back(std::move(f));
-							}
-						}
-					}
-
-					if (const auto* regSrc = core::MatchSwfFont(allFonts, *resolved.regular)) {
-						if (const auto compiledReg = core::BuildTrueTypeFont(*regSrc, "DovaSkin", 400)) {
-							nlohmann::json fontJson{
-								{ "name", compiledReg->sourceName },
-								{ "scale", compiledReg->recommendedScale },
-								{ "regular", core::Base64Encode(compiledReg->ttf) },
-							};
-
-							std::string mediumNote;
-							if (resolved.mediumDistinct && resolved.medium) {
-								if (const auto* medSrc = core::MatchSwfFont(allFonts, *resolved.medium)) {
-									if (const auto compiledMed = core::BuildTrueTypeFont(*medSrc, "DovaSkin", 500)) {
-										fontJson["medium"] = core::Base64Encode(compiledMed->ttf);
-										mediumNote = std::format(" + '{}' ({} glyphs)", compiledMed->sourceName, compiledMed->glyphCount);
-									}
-								}
-							}
-
-							data["font"] = std::move(fontJson);
-							logger::info("Prisma UI theme: extracted font '{}' ({} glyphs, scale {:.2f}){} from {}", compiledReg->sourceName,
-								compiledReg->glyphCount, compiledReg->recommendedScale, mediumNote, fontConfigPath);
-						} else {
-							logger::info("Prisma UI theme: matched font '{}' in {} lacks Latin coverage; keeping bundled Jost",
-								regSrc->name, fontConfigPath);
-						}
-					} else {
-						logger::info("Prisma UI theme: font '{}' from {} not found in fontlibs; keeping bundled Jost",
-							resolved.regular->fontName, fontConfigPath);
+			const auto                     cfg = core::ParseFontConfig(*fontConfigText);
+			std::vector<core::SwfFontData> allFonts;
+			for (const auto& lib : cfg.fontLibs) {
+				if (const auto body = LoadSwfBody(lib)) {
+					auto parsed = core::ParseSwfFonts(*body);
+					for (auto& f : parsed) {
+						allFonts.push_back(std::move(f));
 					}
 				}
-			} else {
-				logger::info("Prisma UI theme: Interface/fontconfig.txt not found; keeping bundled Jost");
+			}
+
+			const auto resolved = core::ResolvePrimaryFonts(cfg);
+			if (resolved.regular) {
+				if (const auto* regSrc = core::MatchSwfFont(allFonts, *resolved.regular)) {
+					if (const auto compiledReg = core::BuildTrueTypeFont(*regSrc, "DovaSkin", 400)) {
+						nlohmann::json fontJson{
+							{ "name", compiledReg->sourceName },
+							{ "scale", compiledReg->recommendedScale },
+							{ "regular", core::Base64Encode(compiledReg->ttf) },
+						};
+
+						std::string mediumNote;
+						if (resolved.mediumDistinct && resolved.medium) {
+							if (const auto* medSrc = core::MatchSwfFont(allFonts, *resolved.medium)) {
+								if (const auto compiledMed = core::BuildTrueTypeFont(*medSrc, "DovaSkin", 500)) {
+									fontJson["medium"] = core::Base64Encode(compiledMed->ttf);
+									mediumNote = std::format(" + '{}' ({} glyphs)", compiledMed->sourceName, compiledMed->glyphCount);
+								}
+							}
+						}
+
+						data["font"] = std::move(fontJson);
+						logger::info("Prisma UI theme: extracted font '{}' ({} glyphs, scale {:.2f}){} from {}", compiledReg->sourceName,
+							compiledReg->glyphCount, compiledReg->recommendedScale, mediumNote, fontConfigPath);
+					} else {
+						logger::info("Prisma UI theme: matched font '{}' in {} lacks Latin coverage; keeping bundled Jost",
+							regSrc->name, fontConfigPath);
+					}
+				} else {
+					logger::info("Prisma UI theme: font '{}' from {} not found in fontlibs; keeping bundled Jost",
+						resolved.regular->fontName, fontConfigPath);
+				}
+			}
+
+			// ---- 3. Verb icons from the game's own verb strings (PRISMA-UI §3.3) ------------------------------
+			if (auto verbs = BuildVerbIcons(cfg, allFonts); !verbs.empty()) {
+				data["verbs"] = std::move(verbs);
 			}
 
 			return data;

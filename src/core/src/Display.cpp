@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -517,6 +518,27 @@ namespace dova::core
 			}
 		}
 		return std::max(0, std::min({ a_state.capacity - a_state.counted, empty, cap - a_state.inside }));
+	}
+
+	bool IsDisplayCaseName(std::string_view a_modelOrEditorId)
+	{
+		const auto slash = a_modelOrEditorId.find_last_of("\\/");
+		const auto file = slash == std::string_view::npos ? a_modelOrEditorId : a_modelOrEditorId.substr(slash + 1);
+		return ToLower(file).find("displaycase") != std::string::npos;
+	}
+
+	bool InCaseBounds(const float (&a_offset)[3], float a_angleZ, const CaseBounds& a_bounds, float a_margin) noexcept
+	{
+		// Into the lid's frame: the inverse of its Z turn (the game turns clockwise seen from above).
+		const float c = std::cos(a_angleZ);
+		const float s = std::sin(a_angleZ);
+		const float local[3]{ a_offset[0] * c - a_offset[1] * s, a_offset[0] * s + a_offset[1] * c, a_offset[2] };
+		for (int i = 0; i < 3; ++i) {
+			if (local[i] < a_bounds.min[i] - a_margin || local[i] > a_bounds.max[i] + a_margin) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	std::vector<DisplayAssignment> PlanDisplays(std::span<const DisplaySpot> a_spots, std::span<const DisplayStock> a_stocks, const std::set<FormRef>& a_shown)

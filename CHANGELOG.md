@@ -43,6 +43,13 @@
   panel, the message-box menus and the *Style* setting (`[UI] iMode`, with `bCenterMenus`) are gone. Without Prisma
   UI, Dova Stash logs an error and says "Dova Stash needs Prisma UI" when a game loads and on a hotkey tap; quick
   keys, sorting, QuickLoot IE and the icons over containers still work.
+- The category picker checks like a normal tree: with a group checked, every category in it shows checked, and
+  unchecking one keeps the rest (the *Only* rows are gone). Checking the last unchecked category of a group checks
+  the group.
+- The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
+  *Close*.
+- With an interaction-icon mod such as Oblivion Interaction Icons, *Open*, *Retrieve*, *Take down* and *Dress by hand*
+  carry the same icon the game shows for Open, Take All, Take and Activate, in its colour (with *Match game UI skin and font* on).
 - Hover any setting, role or mode for a short explanation of what it does. Settings › About lists the author and
   credits.
 - Displays: the rail groups displays by kind (weapon racks, mannequins, item plaques, display cases, bookshelves) under
@@ -53,8 +60,8 @@
   list says what each container takes now under its own heading, and every choice asks first.
 - The master's icon is the Dova Stash logo everywhere (over it in the world, on the manager's rail); a
   sell chest's is SkyUI's "All" icon (the logo icon is a sharp 64 px copy, smoothed). The logo above the windows and
-  on the rail's master row is a vector (`img/logo.svg`, `img/logo-small.svg`), sharp at every menu size (the
-  1024 px PNG looked blurry scaled down). Keep rules naming an item show its category's icon. A sorted container with no
+  on the rail's master row is the press kit's transparent logo rendered near the size it shows at (192 and 48 px), so
+  it stays sharp (the 1024 px PNG looked low-res scaled down). Keep rules naming an item show its category's icon. A sorted container with no
   categories says *No categories* on the rail.
 - Hold the hotkey to open the manager. With the hotkey held, C, D, L, H and S open its Containers, Displays, Learned,
   Home and Settings tabs (each tab underlines its letter; in the manager the letter alone switches). The home card's
@@ -71,6 +78,24 @@
   Settings section, the Home part open and a card's open lists are kept across opens and saves
   (`SKSE/DovaStash/PrismaView.json`). Pickers and questions still start closed.
 - QuickLoot shows the master's Dova Stash logo in its corner instead of the word "Master".
+- Pickers and lists open in place, under what opened them: Retrieve keeps Deposit, Sort all and Sell on the card, Add
+  category opens under the chips, a mannequin's set and categories under its dressing mode, *Displays to fill*, Holds,
+  Wears and keep rule pickers under their rows. The rail and the rest of the card stay.
+- Every list and pane opens where you left it scrolled (manager tabs, each Settings section, the cards), and the mouse
+  wheel scrolls three times as far.
+- Displays: a weapon rack or mannequin row shows what is on it as pills with their category icons, instead of
+  "Mannequin 3"; a bookshelf row counts its books.
+- Displays: glass display cases are listed as display cases, one row per case with its weapon slots inside, instead
+  of anonymous weapon racks; the *Display cases* switch fills them, and the hotkey at the glass opens the case.
+- A mannequin's *Stash armor* reads *Return to stash*.
+- Every text in these menus follows the game-font size match and *Size* alike: secondary text, *Manage home*, key
+  hints and prompts no longer shrink with a small-drawing game font, and nothing is smaller than 15 px at 100 %.
+- A container that isn't set up shows *Off* as its role, and the card's first focus is the chosen role (it was on
+  Sorted, which looked chosen).
+- Fixed: *Dress by hand* did nothing (the mannequin was activated while the menu was still closing); it now waits and
+  retries like *Open*.
+- Settings: each section opens under its own heading with every setting listed; the icon options, the template
+  catalogue, Problems and About are no longer folded away, each under a heading of its own.
 - Clear categories, Remove from setup, turning a container Off, Forget, an area's Remove, Reset setup and Reset settings
   ask in a confirmation window first, saying what goes and what stays.
 - Icons over containers with *Only in line of sight* on show for containers opened through an activator (a potion

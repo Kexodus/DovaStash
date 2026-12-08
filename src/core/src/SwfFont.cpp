@@ -1083,9 +1083,10 @@ namespace dova::core
 		return nullptr;
 	}
 
-	std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName, std::uint16_t a_weightClass)
+	std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName, std::uint16_t a_weightClass,
+		bool a_requireLatin)
 	{
-		if (!a_font.CoversBasicLatin()) {
+		if (a_requireLatin && !a_font.CoversBasicLatin()) {
 			return std::nullopt;
 		}
 

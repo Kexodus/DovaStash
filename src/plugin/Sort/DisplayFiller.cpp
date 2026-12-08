@@ -928,8 +928,8 @@ namespace dova::display
 		const auto planned = [&](const game::FoundDisplay& d) { return !a_only || d.ref == *a_only; };
 		auto       found = UsedDisplays(layout, game::FindDisplays(a_cell));
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
-			if (!core::DisplayFillTakes(mode, d.kind)) {
-				return true;  // Uniques only: not a display made for its own items
+			if (!core::DisplayFillTakes(mode, game::FillKindOf(d))) {
+				return true;  // a kind left out (a rack slot inside a display case goes by Display cases)
 			}
 			// Multi-cell homes (DESIGN §6.7): displays need their 3D and their cell's scripts, so only the ones in
 			// the player's cell are filled (a layout entry with `kind` elsewhere in the home waits for its cell).

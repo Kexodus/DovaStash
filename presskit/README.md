@@ -103,6 +103,7 @@ hard black box. `frame()` in `render.py` sets this up; any page renders as a car
 | [`logo/dovastash-logo-1024.png`](logo/dovastash-logo-1024.png) | Emblem on black |
 | [`logo/dovastash-logo-512.png`](logo/dovastash-logo-512.png), [`logo/dovastash-logo-256.png`](logo/dovastash-logo-256.png) | Avatar / icon sizes (256 has heavier strokes) |
 | [`logo/dovastash-logo-transparent.png`](logo/dovastash-logo-transparent.png) | White emblem, transparent background |
+| [`logo/dovastash-logo-transparent-192.png`](logo/dovastash-logo-transparent-192.png), [`logo/icon/dovastash-icon-transparent-48.png`](logo/icon/dovastash-icon-transparent-48.png) | The same, at the sizes the Prisma UI menus show it (copied to `dist/Data/PrismaUI/views/DovaStash/img/logo.png` and `logo-small.png`) |
 
 The transparent file is light artwork. Place it only on dark backgrounds.
 

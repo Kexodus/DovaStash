@@ -108,6 +108,10 @@ def jobs():
         ("logo.html", {"size": 512}, 512, 512, "logo/dovastash-logo-512.png", False),
         ("logo.html", {"size": 256}, 256, 256, "logo/dovastash-logo-256.png", False),
         ("logo.html", {"size": 1024, "bg": "transparent"}, 1024, 1024, "logo/dovastash-logo-transparent.png", True),
+        # The Prisma UI menus' logo (dist/Data/PrismaUI/views/DovaStash/img/): drawn near the size it shows at, so the
+        # game's renderer never shrinks a 1024 px image (it has no mipmaps and looked low-res).
+        ("logo.html", {"size": 192, "bg": "transparent"}, 192, 192, "logo/dovastash-logo-transparent-192.png", True),
+        ("logo.html", {"size": 48, "bg": "transparent"}, 48, 48, "logo/icon/dovastash-icon-transparent-48.png", True),
         # Icon sizes for the editor exe (packed into editor/res/DovaStashEditor.ico by tools/make_ico.py).
         ("logo.html", {"size": 128}, 128, 128, "logo/icon/dovastash-icon-128.png", False),
         ("logo.html", {"size": 64}, 64, 64, "logo/icon/dovastash-icon-64.png", False),

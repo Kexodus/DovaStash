@@ -157,6 +157,9 @@ namespace dova::ui
 			{ "categories", a_menu.categories },
 			{ "fit", prisma::FitKey(a_menu.fit) },
 		};
+		if (a_menu.inCase) {
+			ctx["inCase"] = true;
+		}
 		auto& choices = ctx["choices"] = Json::array();
 		for (const auto& pattern : DisplayCategoryChoices(a_menu.fit)) {
 			choices.push_back({ { "pattern", pattern }, { "label", PatternLabel(pattern) } });

@@ -526,6 +526,8 @@ namespace dova::sort
 		const auto  found = game::DisplayAt(ref);
 		const auto* binding = a_home.layout->FindDisplay(a_display);
 		const auto  kind = found ? std::optional{ found->kind } : binding ? binding->kind : std::nullopt;
+		// A rack slot inside a display case goes by the Display cases switch (DisplayAt knows its case).
+		const auto  fillKind = found ? std::optional{ game::FillKindOf(*found) } : kind;
 		const auto  name = game::DisplayName(ref, kind);
 		const auto  mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
 		const auto  where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
@@ -539,7 +541,7 @@ namespace dova::sort
 			result.failed = true;
 			return result;
 		}
-		if (kind && !core::DisplayFillTakes(mode, *kind)) {
+		if (fillKind && !core::DisplayFillTakes(mode, *fillKind)) {
 			result.message = mode == core::DisplayFill::UniquesOnly ? std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where) :
 			                                                         std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
 			result.failed = true;

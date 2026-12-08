@@ -40,7 +40,9 @@ These rules come before anything else in this document.
    options, a filter or a setting with three or more choices, is one dropdown (`Dropdown`: "Kind  All", the list opens
    under it, the page's own since Ultralight draws no `<select>` popup), never a row of buttons. Buttons are for verbs,
    and for the two controls whose choice is the action itself on a card (a container's role, a mannequin's dressing).
-   - A container's role is one segmented control: Sorted · Master · Sell · Off.
+   - A container's role is one segmented control: Sorted · Master · Sell · Off. A container not in the setup reads
+     Off (it sorts nothing), and Sorted or Sell sets it up. A segmented control's first focus is the chosen option,
+     never another one (a focus ring reads as a selection).
    - Its categories are chips you remove with ×, and one **+** adds more.
    - A display in use is a switch.
    - Counts are plain numbers.
@@ -49,13 +51,17 @@ These rules come before anything else in this document.
    and open disclosure, the template catalogue, the Home part and sales list, and a card's open lists (Learned,
    Routing, Saved outfits, per container) are kept in `store.prefs` (`usePref`), saved to
    `SKSE/DovaStash/PrismaView.json` 400 ms after the last change; a value back at its default is dropped. Sub-tasks
-   (pickers, forms, questions, solo panels) always start closed.
+   (pickers, forms, questions, solo panels) always start closed. Each scrolling pane (the manager's rail and detail
+   per tab, Settings per section, a card's body per kind) opens where it was scrolled (`scroll.<where>.<pane>`, restored
+   once its content is there, up to 1.5 s). The wheel scrolls three times Ultralight's step, at least 90 px a notch.
 5. **One component per thing, everywhere.** The container card the hotkey opens is the same component as the
    manager's detail pane. Learn it once.
 6. **Keyboard, mouse and gamepad are equal.**
    - Every card works with arrows, Enter and Esc.
    - Number keys run the verbs (Retrieve has none).
-   - Esc (gamepad B) is the one key that closes menus. The Dova Stash hotkey starts quick-key chords and long presses
+   - Esc (gamepad B) is the one key that closes menus; with the mouse, the **X** in the window's head does the same
+     (the hotkey card's top right corner, the manager's head; a card inside the manager has none, and first focus
+     never lands on it). The Dova Stash hotkey starts quick-key chords and long presses
      (DESIGN §11.1), so while the page is open it does nothing of its own; a hotkey on a menu key (Enter, Space, Tab, an
      arrow; d-pad, A) keeps that key's menu job.
    - Esc closes what is open inside the window first (a picker, a form, a question, an open fold), then the whole
@@ -131,7 +137,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `t` | Payload | When |
 |---|---|---|
 | `init` | `hotkey {code, name}`, `gamepad`, `version`, `scale`, `layout` (where the windows were left), `prefs` (what they showed, §2) | DOM ready |
-| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}` (§3.3) | DOM ready and when `bMatchGameUI` changes |
+| `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}`, `verbs {font, icons}?` (§3.3) | DOM ready and when `bMatchGameUI` changes |
 | `home` | HomeSnapshot (§4) | serial changed |
 | `displays` | DisplaysSnapshot | serial changed |
 | `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
@@ -207,7 +213,21 @@ page to the player's installed UI reskin and font mod at runtime (no per-mod pat
   tag in the listed `fontlib` SWFs, and compiles its quadratic Bezier glyph outlines, metrics, and kerning directly into
   a static TrueType `.ttf` delivered via `@font-face` data URI with `"Jost", sans-serif` as per-glyph fallback. Gentle
   cap-height normalization (`--font-scale`, clamped to `0.85..1.18`) keeps 36 px controls balanced across condensed and
-  wide typefaces. Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling.
+  wide typefaces. Every `font-size` in `style.css` is a rem times `--font-scale` (secondary text included, so a
+  small-drawing game font never shrinks *Manage home* or a key hint alone), and none is under `0.9375rem`.
+- **Verb icons (`core::ParseFontTagIcon`, `BuildVerbIcons` in `PrismaTheme.cpp`):** an interaction-icon mod
+  (Oblivion Interaction Icons) rewrites the game's verb Game Settings into a font tag around one glyph
+  (`sOpen` = `<font face='$Iconographia' color='#E5C7AA'>X</font>`). The plugin reads `sOpen`, `sTakeAll`, `sTake`
+  and `sActivate`; each that holds such a tag gives its verb an icon. The tag's face resolves through the same
+  fontconfig (`map "$Iconographia"` → the `Iconographia` font in a `fontlib`), compiles as `DovaVerbs` (no Latin
+  coverage needed) and ships as `verbs {font, icons {open, takeAll, take, activate: {glyph, color}}}`. The page puts
+  the glyph before the verb it matches: *Open* (container, master, *Open master*) → `open`, *Retrieve* → `takeAll`,
+  *Take down* → `take`, *Dress by hand* → `activate`, in the tag's colour (the button's text colour on a filled
+  button). Verbs the game has no word for (*Deposit*, *Sort all*, *Rename*) stay words, as does every verb when no
+  string is a tag, the font is missing, or the glyph is not in it. The source mod is never named: any font tag around
+  a single glyph counts.
+
+Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost styling, plain verbs included.
 
 ## 4. Screens
 
@@ -238,25 +258,22 @@ End Table                                  Upstairs
   an Off container with nothing to route: it stays Off until the first category (Back keeps it Off). **Remove from
   setup** shows on the card only for a container set Off; otherwise it is the manager's, whose detail reads *Not set
   up* beside the name of a container without a role.
-- **Add category** opens the category picker with the card to itself: **Done** at the end of the title row, then a
-  search field and the category tree. The tree opens folded, groups only, each opened by its chevron (by mouse) or
+- **Add category** opens the category picker under the chips, the rest of the card staying where it is (the user's
+  rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the trigger reads **Done**,
+  then a search field and the category tree. The tree opens folded, groups only, each opened by its chevron (by mouse) or
   Right / Left on the group's row (none opens on its own; opening one folds the others that aren't above it), and a search
   shows what matches and the groups above it as plain labels (not every child of a matching group) (a chosen group that covers a match shows as its checked
   option, so it can be unchecked in place). **Everything** comes last, after the groups; once chosen it is the
   picker's one row (every other would be *Included*), and unchecking it brings the tree back with the search cleared. A chosen
-  group is one checked row whose chevron opens **Only** rows, one per category in it ("Only Bows"): Only puts that
-  category in, then takes the group out, so the container never has none on the way (a category saved inside it on
-  its own stays);
-  unchecking the group unfolds it. A search with
-  one result that nothing chosen covers shows that row alone, without the groups above it; a chosen group whose own name
-  matches stays its checkbox, with each covered match an Only row under it ("armor": Armor, "Only Heavy armor ·
-  replaces Armor"), and a chosen group shown only because it covers the
-  matches can't be unchecked there (that would take the whole group off for a narrower search): each covered match is
-  its narrowing, in the search, "Only Bows · replaces Weapons" and "Only Crossbows · replaces Weapons"; the search
-  stays and focus goes to the checked result. Narrowing replaces the group only: a category saved inside it on its
-  own (Swords under Weapons) stays saved, so it never asks (the display picker the same). Search results line up with the search field, without chevron slots. Toggling a row keeps focus on it. Chosen categories are checked; a group holding
-  chosen categories shows a mark and can still be chosen whole; the ones a wider choice covers are plain text marked
-  *Included*, not a choice, even when saved too (to narrow, use the wider one's Only rows; a saved one comes back checked). The picker shows no stock counts (those are Retrieve's), and the chips hide while
+  tree checks like any tri-state tree: everything inside a checked group shows checked. Unchecking one category inside
+  it puts the group's other categories in (down the path to it, for a deeper one), then takes the group out, so the
+  container never has none on the way; the category and anything saved inside it go too. Checking the last unchecked
+  category of a group puts the group in and its categories out. A search with
+  one result that nothing chosen covers shows that row alone, without the groups above it; a chosen group shown only
+  because it holds the matches is a label marked *· chosen* (unchecking it there would take the whole group off for a
+  narrower search), and its matches under it are checked, each unchecked in place as above. The display picker keeps
+  its **Only** rows (a display's choices are not a full tree: "Only Skill books" narrows Books). Search results line up with the search field, without chevron slots. Toggling a row keeps focus on it. Chosen categories are checked; a group holding
+  chosen categories shows a mark and can still be chosen whole; the ones a wider choice covers show checked. The picker shows no stock counts (those are Retrieve's), and the chips hide while
   it is open. On the closed card a chip a wider one covers (Skill books under Books) is not shown, and Add category hides when
   every choice is chosen or covered (Everything, All books): that chip's name opens the picker and its × clears it.
   A chip's name is text; only its × removes it, and focus moves to the next × or Add category. Only "*" and a
@@ -306,8 +323,8 @@ Retrieve                                        412 ›
   reads **Sell 14 items** (that chest's count, "Sell now" when there is none to show).
 - **Retrieve** sits under the other verbs and has no number key, so a stray digit never starts taking things out.
   It opens a list of categories with right-aligned counts, folded like the category picker, with a
-  search when there are many. The open list has the card to itself: the other verbs and the trigger's total hide
-  until it closes; a search with one result shows just that row, without the groups above it. A group's row is one fold button, its chevron inside (Right / Left fold it too); it never takes
+  search when there are many. The open list expands under the Retrieve row; Deposit, Sort all, Sell and the card's foot stay,
+  and only the trigger's total hides while it is open; a search with one result shows just that row, without the groups above it. A group's row is one fold button, its chevron inside (Right / Left fold it too); it never takes
   anything and carries the count only while folded; its
   first row, **All <group>**, takes the whole group, and any other row takes that category. A search lists a matching
   group as its one **All <group>** row and the groups above a match as plain labels. Each opening starts folded, and
@@ -380,7 +397,7 @@ Wears   Ebony Cuirass, Ebony Boots          (3 or more: one "Wears · 4 pieces �
 Outfit mode, worn pieces not the saved ones:
 Saved outfit   Daedric Armor, Daedric Boots   (3 or more: "Saved outfit · 4 pieces ›", folding back on Esc)
 Wears   Ebony Cuirass   [Remember outfit]   (3 or more: Remember outfit under the Wears row)
-Redress   Dress by hand   Stash armor   Manage home
+Redress   Dress by hand   Return to stash   Manage home
 ```
 
 The chosen set names its segment, and that segment opens the set picker again. While it is open nothing else on the
@@ -394,7 +411,7 @@ set's segment has the most room, so its name breaks between words at the 22rem m
 category** opens the category picker (its exit reads **Back** until a category is picked) and applies with the
 first category picked; Esc keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
-outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. Redress, Dress by hand and Stash armor show only when they
+outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. Redress, Dress by hand and Return to stash show only when they
 can run (the reason shows instead). The set picker shows a set's plugin only where two sets share a name or the
 search matched part of the plugin's name, and a set found by one of its pieces names that piece beside it ("Elven · Shield", the set's name left off the piece).
 The chosen set is underlined (not filled like a hovered row). Sets no piece of which is owned come in with **Include unowned sets**, a switch under the picker. Counts of held
@@ -412,7 +429,14 @@ field pre-filled; "Use Lakeview Manor").
 
 The manager opens from the home, container, and display cards. It uses a centred panel with a list and a detail
 pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
-- **Left rail:** containers grouped by area, or displays grouped by kind. Filtering selects the first visible row
+- **Left rail:** containers grouped by area, or displays grouped by kind. A weapon rack, glass display case or
+  mannequin row that holds something lists it as pills, each with its category's icon (`holdsCategories`, the player's
+  icons, §3.2), up to two lines, in place of its numbered name (the name is the row's tip); a bookshelf row counts its
+  books. A glass display case (a lid over rack slots, DESIGN §8.4: rows with `caseRef`, `caseName`) is one row under
+  *Display cases*, named after the case ("Display Case", numbered like other duplicates; `displayEntries`), its pills
+  every slot's; selecting it shows one display card per slot in the detail (titled with the case's name, "· slot n"
+  when it has more than one), each with its own Auto-fill, categories, Holds and Mark in the world. A slot the hotkey's
+  card names selects its case. Filtering selects the first visible row
   when the current selection is hidden (a search finds a container by its categories and what they cover:
   "ingredients" finds the one on Alchemy, and its row says so on a line of its own: "Ingredients via Alchemy" (through the
   routes the card shows, so Alchemy over Potions reads "Potions via Alchemy"), in place of its
@@ -428,8 +452,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 - **Centre:** the selected thing's card (the same component as §4.1). The master's card there carries the home
   card's verbs (Deposit, Sort all, Restock, Retrieve, Sell); Deposit stays its one white fill. A container's Open
   is a plain button there: the routing controls lead. Retrieve open there
-  has the detail to itself. A one-task state (a picker, a form, Rename, Retrieve, any question) hides the rail, the
-  display bar, the top tabs and the manager's Back and Close until it closes: its own Done, Back or Cancel is the one
+  has the detail to itself. A one-task state (a form, Rename, any question) hides the rail, the
+  display bar, the top tabs and the manager's Back and X until it closes; a picker, Retrieve, a list (Holds, Wears)
+  or *Displays to fill* opens in place instead, under its row, with the rail and the rest of the card kept: its own Done, Back or Cancel is the one
   exit, and Esc returns focus to what opened it. **Manage home** focuses the selected row, and Back from the
   manager returns to the card with **Manage home** focused (Esc closes the menu). Settings opened on its own (outside a home's manager) is
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
@@ -456,14 +481,16 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   **Displays to fill** row over the rail and the detail (not during a search: then a display it leaves out says why, "Home
   auto-fill off", over its switch), its summary the resolved choice ("Default · All", "Racks · Bookshelves", "3 kinds", "None"; counted over
   the kinds the home has; unused displays are the rail's to show). Open, it is a task of its own: "Displays to fill" with
-  **Back**, the tabs and Close hidden, Back and Esc returning to the row. It holds **Use the default · Settings ›
+  **Back**, the tabs and the X hidden, Back and Esc returning to the row. It holds **Use the default · Settings ›
   Sorting** (a switch: on, the home follows Settings › Sorting › *Default display fill*) over one switch per kind of
   display the home has (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves): all, any mix, or none.
   Switching a kind while the default is on starts the home's own set from Settings' set. Use n more covers only the
   kinds the home fills. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
-  or more a **Kind** dropdown under the search filters it, beside Show: All, **Uniques** (item plaques and display cases,
-  made for one item each; only beside another kind), then each kind the home has, each with its count. **Mark in the world** (a switch at the end of
+  or more a **Kind** dropdown under the search filters it, beside Show: All, **Uniques** (item plaques and scripted display
+  cases, made for one item each; only beside another kind), then each kind the home has, each with its count (a glass
+  case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
+  the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of
   a display's detail, in the manager; not on VR) floats the display's icon over it (`markDisplay`, `overlay::SetMarked`:
   its first category's icon, else its kind's) at full size, through walls, with no range or icon limit and whether or
   not container icons are on, until it is turned off or the game quits; its rail row says "Marked". A search that finds a held item names it on the rail ("Ebony Boots"), or counts
@@ -527,17 +554,19 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Open master, Restock and Sell, each with Off; the verbs hide while the
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
   **Size**, 70–150 % in steps of 5, `[UI] iMenuScale`: the page multiplies its root font size by it, so every rem
-  scales, live, and `init` carries it so the first frame has it), QuickLoot, World (line of sight, range, icon count and size under **Icon options ·
-  17 m**, shown while the icons are on, which opens them as a pane of their own with **Back**, the tabs, Close and the section rail hidden; their steppers
-  name what they change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules · every home,
+  scales, live, and `init` carries it so the first frame has it), QuickLoot, World (the activate prompt, then the heading *Icons over containers*
+  with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
+  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules · every home,
   Templates (Set up homes from templates; in a home, **Save <home> as template ›**, which opens the Home tab's save form
-  with the Templates part open; the catalogue folded under **Catalogue · 2 installed**, then a **Show** dropdown (Installed,
-  All), with the section to itself while open; "No templates" when none are installed) and Troubleshooting (log level, reset, Problems, and
-  **About** with the version inside, the current cell, then the author and repo, the license and one credit line
-  each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). An open Problems or About has the section to itself (Problems' count shows while folded); Reset settings
-  asks with the pane to itself ("Every setting but the hotkey"), and a keep picker hides the section rail.
+  with the Templates part open; then the heading *Catalogue* with a **Show** dropdown (Installed,
+  All) and the list; "No templates" when none are installed) and Troubleshooting (log level, reset, then the headings
+  *Problems* (with its count; "None found") and *About*: the version, the current cell, then the author and repo, the license and one credit line
+  each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). Every section opens under its own heading with all its settings listed: nothing in
+  Settings hides behind a disclosure (the user's rule, 2026-12-08: "Its just 3 more options"), and a group inside a
+  section (Quick keys, Default display fill, Icons over containers, Catalogue, Problems, About) gets a heading too. Reset settings
+  asks with the pane to itself ("Every setting but the hotkey"); a keep picker opens under its row.
   The rail beside the pane picks the one section shown; Right on a section opens it and goes into its pane.
-  Leaving Troubleshooting folds Problems and About. A change applies and saves at once (`applySettings`). A control that does nothing now is
+  A change applies and saves at once (`applySettings`). A control that does nothing now is
   left out, not dimmed: the QuickLoot options without QuickLoot IE (a note says so), its tags and icons with the
   info bar off, the icon range and size with icons off, the suggestion count with learning off, gear for crafting
   with crafting off. A Default or Auto choice says what it

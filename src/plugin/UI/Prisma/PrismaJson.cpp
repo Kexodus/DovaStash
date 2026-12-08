@@ -272,12 +272,20 @@ namespace dova::ui::prisma
 			PutIf(r, "takes", row.takesText);
 			if (!row.holdsNames.empty()) {
 				r["holdsNames"] = row.holdsNames;
+				if (std::ranges::any_of(row.holdsCategories, [](const std::string& c) { return !c.empty(); })) {
+					r["holdsCategories"] = row.holdsCategories;
+				}
 			}
 			PutIf(r, "categoriesText", row.categoriesText);
 			if (row.fit) {
 				r["fit"] = FitKey(*row.fit);
 			}
 			PutIf(r, "area", row.area);
+			if (row.caseRef) {
+				// A slot of a display case: the page lists the case (its lid), with this slot inside it.
+				r["caseRef"] = row.caseRef->ToString();
+				r["caseName"] = row.caseName;
+			}
 			if (row.mannequin) {
 				r["mannequin"] = true;
 				if (row.set) {
@@ -301,7 +309,7 @@ namespace dova::ui::prisma
 				unlisted.push_back(ref.ToString());
 			}
 			kinds.push_back({ { "kind", std::string(core::DisplayKindName(kind.kind)) }, { "name", kind.name }, { "plural", kind.plural },
-				{ "total", kind.total }, { "unlisted", std::move(unlisted) }, { "ignored", kind.ignored } });
+				{ "total", kind.total }, { "unlisted", std::move(unlisted) }, { "unlistedCount", kind.unlisted }, { "ignored", kind.ignored } });
 		}
 
 		auto& choices = d["choices"] = json::object();

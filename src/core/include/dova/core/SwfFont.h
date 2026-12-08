@@ -135,9 +135,9 @@ namespace dova::core
 
 	// Compiles a parsed SWF font into a spec-valid static TrueType (.ttf) binary.
 	// `a_familyName` is written into the TTF `name` table (e.g. "DovaSkin"). Returns nullopt if the font has no
-	// usable glyphs or fails basic Latin coverage.
+	// usable glyphs or, with `a_requireLatin` (text fonts), fails basic Latin coverage; icon fonts pass false.
 	[[nodiscard]] std::optional<CompiledFont> BuildTrueTypeFont(const SwfFontData& a_font, std::string_view a_familyName,
-		std::uint16_t a_weightClass = 400);
+		std::uint16_t a_weightClass = 400, bool a_requireLatin = true);
 
 	// Standard RFC 4648 base64 encoder (used to ship compiled TTF binaries in JSON/data URIs).
 	[[nodiscard]] std::string Base64Encode(std::span<const std::uint8_t> a_bytes);

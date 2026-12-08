@@ -32,10 +32,10 @@ namespace dova::ui::panel
 		core::DisplayKind kind{ core::DisplayKind::Rack };
 		std::string       name;    // "Rack", "Plaque"
 		std::string       plural;  // "racks", "plaques"
-		std::size_t       total{ 0 };
-		std::size_t       unlisted{ 0 };  // not in the setup: what "Use all" turns on
+		std::size_t       total{ 0 };  // displays: a display case once, however many slots
+		std::size_t       unlisted{ 0 };  // not in the setup: what "Use all" turns on (a display case once, however many slots)
 		std::size_t       ignored{ 0 };   // in the setup but turned off: "Use all" leaves them off
-		std::vector<core::FormRef> unlistedRefs;
+		std::vector<core::FormRef> unlistedRefs;  // every one, slots of a case each
 	};
 
 	struct DisplayRow
@@ -46,6 +46,11 @@ namespace dova::ui::panel
 		std::optional<core::DisplayKind> kind;  // nullopt: a layout entry without `kind` that is not loaded here
 		std::optional<core::DisplayFit>  fit;   // what it holds (its category picker); nullopt with `kind`
 		std::string                      kindName;
+		// A rack slot inside a vanilla display case (game::FoundDisplay::caseRef): the case's glass lid and its name. The
+		// page lists the case under Display cases, its slots inside it; the slot keeps its own entry (keyed by `ref`) and
+		// fills as a rack, under the Display cases switch. `name` is the case's (unless labelled) and `kindName` "Display case".
+		std::optional<core::FormRef>     caseRef;
+		std::string                      caseName;
 		std::string                      area;  // multi-cell homes: its area ("" otherwise, or unknown)
 		bool                             here{ false };    // in the player's cell: Fill now works
 		bool                             loaded{ false };  // found in a loaded cell of the home
@@ -66,6 +71,7 @@ namespace dova::ui::panel
 		std::string                      takesText;  // one line: categories, set, made for
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
+		std::vector<std::string>         holdsCategories;  // each held item's category id ("" when none), beside holdsNames: the rail's pills
 		std::string                      haystack;   // lowercase text the search box looks in
 	};
 

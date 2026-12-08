@@ -5,6 +5,8 @@
 #include "Events/EventSinks.h"
 #include "Game/ArmorIndex.h"
 #include "Game/FormUtil.h"
+#include "Game/ItemAdapter.h"
+#include "Home/Store.h"
 #include "Settings.h"
 #include "UI/DisplayMenu.h"
 #include "UI/Labels.h"
@@ -233,6 +235,12 @@ namespace dova::ui::panel
 			row.refText = a_ref.ToString();
 			row.kind = a_found ? std::optional(a_found->kind) : a_binding ? a_binding->kind : std::nullopt;
 			row.kindName = row.kind ? KindName(*row.kind) : std::string{};
+			auto* lid = a_found && a_found->caseRef ? RE::TESForm::LookupByID<RE::TESObjectREFR>(a_found->caseRef) : nullptr;
+			if (lid) {
+				row.caseRef = game::ToFormRef(lid);
+				row.caseName = game::DisplayName(lid, core::DisplayKind::Case);
+				row.kindName = KindName(core::DisplayKind::Case);
+			}
 			if (a_found) {
 				auto it = _fits.find(a_found->ref);
 				if (it == _fits.end()) {
@@ -250,7 +258,10 @@ namespace dova::ui::panel
 					row.area = area->name;
 				}
 			}
-			row.name = a_binding && !a_binding->label.empty() ? a_binding->label : a_object ? game::DisplayName(a_object, row.kind) : std::string{};
+			row.name = a_binding && !a_binding->label.empty() ? a_binding->label :
+			           row.caseRef                            ? row.caseName :
+			           a_object                               ? game::DisplayName(a_object, row.kind) :
+			                                                    std::string{};
 			if (row.name.empty()) {
 				row.name = row.refText;
 			}
@@ -328,16 +339,28 @@ namespace dova::ui::panel
 			if (state) {
 				row.full = game::DisplayFullFor(*state, a_binding);
 				std::vector<std::string> holds;
-				for (const auto* item : game::DisplayHolds(*state)) {
+				std::vector<std::string> categories;
+				const auto&              engine = home::Store::Get().Categories();
+				auto held = game::DisplayHolds(*state);
+				if (state->kind == core::DisplayKind::Rack && row.full) {
+					if (auto* weapon = game::RackHolds(*state)) {
+						held.push_back(weapon);
+					}
+				}
+				for (auto* item : held) {
 					if (auto name = ObjectName(item); !name.empty()) {
 						holds.push_back(std::move(name));
+						core::ItemInfo info;
+						auto           category = item && game::FillBaseInfo(info, item) ? engine.Classify(info) : std::nullopt;
+						categories.push_back(category.value_or(""));
 					}
 				}
 				if (!holds.empty()) {
 					row.holdsText = Names(holds);
 					row.holdsNames = holds;
+					row.holdsCategories = std::move(categories);
 				} else if (row.full) {
-					// A placed plaque shows its one item; a rack's weapon is not looked up.
+					// A placed plaque shows its one item; a full rack whose weapon is not found says full.
 					row.holdsText = row.kind == core::DisplayKind::Item && row.madeFor.size() == 1 ? row.madeFor.front() : std::string(text::kDispFull);
 				} else {
 					row.holdsText = text::kDispEmpty;
@@ -345,7 +368,7 @@ namespace dova::ui::panel
 				row.empty = holds.empty() && !row.full;
 			}
 
-			row.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}", row.name, row.kindName, row.area, row.takesText, row.holdsText, row.refText));
+			row.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}", row.name, row.kindName, row.area, row.takesText, row.holdsText, row.refText, row.caseName));
 			for (const auto& m : row.madeFor) {
 				row.haystack += '\n' + core::ToLower(m);
 			}
@@ -421,16 +444,24 @@ namespace dova::ui::panel
 			}
 		}
 
+		// A display case's slots count as one display case: the page lists the case, and its switch fills them.
 		std::map<core::DisplayKind, DisplayKindInfo> kinds;
+		std::set<core::FormRef>                      cases;
+		std::set<core::FormRef>                      unlistedCases;
 		for (const auto& row : snap->rows) {
 			if (!row.kind) {
 				continue;
 			}
-			auto& info = kinds[*row.kind];
-			info.kind = *row.kind;
-			++info.total;
+			const auto kind = core::FillKindOf(*row.kind, row.caseRef.has_value());
+			auto&      info = kinds[kind];
+			info.kind = kind;
+			if (!row.caseRef || cases.insert(*row.caseRef).second) {
+				++info.total;
+			}
 			if (!row.listed && row.loaded) {
-				++info.unlisted;
+				if (!row.caseRef || unlistedCases.insert(*row.caseRef).second) {
+					++info.unlisted;
+				}
 				info.unlistedRefs.push_back(row.ref);
 			}
 			if (row.ignored) {

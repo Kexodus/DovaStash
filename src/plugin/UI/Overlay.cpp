@@ -36,7 +36,7 @@ namespace dova::ui::overlay
 		struct Mark
 		{
 			core::IconRef icon;
-			core::FormRef anchor;  // the display, or a rack's trigger (a full rack's activator is disabled)
+			core::FormRef anchor;  // the display, a rack's trigger (a full rack's activator is disabled), or a case slot's lid
 		};
 		std::mutex                       g_marksLock;
 		std::map<core::FormRef, Mark>    g_marks;
@@ -713,9 +713,12 @@ namespace dova::ui::overlay
 				break;
 			}
 		}
-		if (found->kind == core::DisplayKind::Rack && found->trigger) {
-			if (auto* trigger = RE::TESForm::LookupByID<RE::TESObjectREFR>(found->trigger)) {
-				mark.anchor = game::ToFormRef(trigger).value_or(a_display);
+		if (found->kind == core::DisplayKind::Rack) {
+			// A slot of a display case: over the case's glass lid, the thing the player sees.
+			auto* lid = RE::TESForm::LookupByID<RE::TESObjectREFR>(game::CaseOf(*found));
+			auto* trigger = found->trigger ? RE::TESForm::LookupByID<RE::TESObjectREFR>(found->trigger) : nullptr;
+			if (auto* anchor = lid ? lid : trigger) {
+				mark.anchor = game::ToFormRef(anchor).value_or(a_display);
 			}
 		}
 		logger::debug("Overlay: marked {} ({})", a_display.ToString(), mark.icon.label);

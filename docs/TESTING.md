@@ -999,7 +999,7 @@ your normal skin.
 | 6.6.1a | Bind the gamepad hotkey to LB, then turn it Off; start a binding and press Esc | LB shows "Gamepad LB" and `iGamepadHotkey = 274`; Off sets -1; Esc cancels the binding and nothing is bound. |
 | 6.6.1b | Bind the keyboard hotkey to E | E is bound, with a warning that E is also Activate. Bind K again. |
 | 6.6.2 | Turn "Icons over containers" off | Floating icons disappear at once; on again and they return. |
-| 6.6.3 | Icon options: change the icon size | Icons resize at once; the INI is saved. |
+| 6.6.3 | Settings › World, under *Icons over containers*: change the icon size | Icons resize at once; the INI is saved. |
 | 6.6.5 | Turn QuickLoot's "Info bar and button" / "Role in the activate prompt" off | QuickLoot's info bar line and the "(Weapons)" prompt suffix disappear immediately. |
 | 6.6.6 | Set log detail to Warnings, then back to Trace | The log goes quiet, then detailed again, without a restart. |
 | 6.6.7 | Restart the game | Every change from above is still set. |

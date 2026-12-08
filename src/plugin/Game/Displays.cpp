@@ -467,10 +467,29 @@ namespace dova::game
 	std::optional<FoundDisplay> DisplayAt(RE::TESObjectREFR* a_ref)
 	{
 		if (auto d = InspectDisplay(a_ref)) {
+			if (d->kind == core::DisplayKind::Rack) {
+				d->caseRef = CaseOf(*d);
+			}
 			return d;
 		}
 		if (auto* shelf = BookshelfAt(a_ref); shelf && shelf != a_ref) {
 			return InspectDisplay(shelf);
+		}
+		// A display case's glass lid: the slot inside it that takes something, else its first.
+		if (IsDisplayCaseLid(a_ref)) {
+			std::optional<FoundDisplay> first;
+			for (auto& d : FindDisplays(a_ref->GetParentCell())) {
+				if (d.caseRef != a_ref->GetFormID()) {
+					continue;
+				}
+				if (!DisplayFull(d)) {
+					return d;
+				}
+				if (!first) {
+					first = std::move(d);
+				}
+			}
+			return first;
 		}
 		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
 		auto*       cell = a_ref ? a_ref->GetParentCell() : nullptr;
@@ -596,6 +615,7 @@ namespace dova::game
 					return std::nullopt;
 				}
 				d.trigger = trigger->GetFormID();
+				d.caseRef = CaseOf(d);
 				return d;
 			}
 		case core::DisplayKind::Mannequin:
@@ -654,19 +674,135 @@ namespace dova::game
 		return best;
 	}
 
+	namespace
+	{
+		bool IsDoorRef(RE::TESObjectREFR* a_ref)
+		{
+			const auto* base = a_ref && !a_ref->IsDeleted() ? a_ref->GetBaseObject() : nullptr;
+			return base && base->Is(RE::FormType::Door);
+		}
+
+		// Its model's file name or its EditorID says display case (core::IsDisplayCaseName). EditorIDs of doors are
+		// only kept with an EditorID-caching plugin; the model path always is.
+		bool NamedLikeCase(const RE::TESBoundObject* a_base)
+		{
+			const auto* model = a_base ? a_base->As<RE::TESModel>() : nullptr;
+			const char* path = model ? model->GetModel() : nullptr;
+			const char* edid = a_base ? a_base->GetFormEditorID() : nullptr;
+			return (path && core::IsDisplayCaseName(path)) || (edid && core::IsDisplayCaseName(edid));
+		}
+
+		// The slot's position lies in the lid's object bounds (scaled with the lid, turned with it).
+		bool LidHolds(RE::TESObjectREFR* a_lid, RE::TESObjectREFR* a_slot)
+		{
+			const auto* base = a_lid ? a_lid->GetBaseObject() : nullptr;
+			if (!base || !a_slot) {
+				return false;
+			}
+			const auto&      b = base->boundData;
+			const float      scale = a_lid->GetScale();
+			const core::CaseBounds bounds{ { b.boundMin.x * scale, b.boundMin.y * scale, b.boundMin.z * scale },
+				{ b.boundMax.x * scale, b.boundMax.y * scale, b.boundMax.z * scale } };
+			const auto  lid = a_lid->GetPosition();
+			const auto  at = a_slot->GetPosition();
+			const float offset[3]{ at.x - lid.x, at.y - lid.y, at.z - lid.z };
+			return core::InCaseBounds(offset, a_lid->GetAngleZ(), bounds);
+		}
+
+		// What only a case's slot has: the dagger display's and the large display case's RackType, or the large
+		// case's trigger node (needs the trigger's 3D).
+		bool CaseSigns(const FoundDisplay& a_rack)
+		{
+			if (a_rack.rack == core::RackType::Dagger || a_rack.rack == core::RackType::LargeCase) {
+				return true;
+			}
+			auto* trigger = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.trigger);
+			auto* root = trigger ? trigger->Get3D() : nullptr;
+			return root && root->GetObjectByName(RE::BSFixedString("WRDisplayCase01"));
+		}
+
+		// The lid among `a_doors` the rack sits in (the nearest, should two hold it), else 0.
+		RE::FormID LidOf(const FoundDisplay& a_rack, const std::vector<RE::TESObjectREFR*>& a_doors)
+		{
+			auto* slot = a_rack.kind == core::DisplayKind::Rack ? RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.ref) : nullptr;
+			if (!slot || a_doors.empty()) {
+				return 0;
+			}
+			std::optional<bool> signs;
+			RE::TESObjectREFR*  best = nullptr;
+			float               bestDistance = std::numeric_limits<float>::max();
+			for (auto* door : a_doors) {
+				if (!LidHolds(door, slot)) {
+					continue;
+				}
+				if (!NamedLikeCase(door->GetBaseObject())) {
+					if (!signs) {
+						signs = CaseSigns(a_rack);
+					}
+					if (!*signs) {
+						continue;
+					}
+				}
+				if (const float distance = door->GetPosition().GetDistance(slot->GetPosition()); distance < bestDistance) {
+					bestDistance = distance;
+					best = door;
+				}
+			}
+			if (best) {
+				logger::trace("Display: {} is in the display case {}", Describe(slot), Describe(best));
+			}
+			return best ? best->GetFormID() : 0;
+		}
+
+		std::vector<RE::TESObjectREFR*> DoorsIn(RE::TESObjectCELL* a_cell)
+		{
+			std::vector<RE::TESObjectREFR*> out;
+			if (a_cell) {
+				a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+					if (IsDoorRef(a_ref)) {
+						out.push_back(a_ref);
+					}
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+			}
+			return out;
+		}
+	}
+
+	bool IsDisplayCaseLid(RE::TESObjectREFR* a_ref)
+	{
+		return IsDoorRef(a_ref) && NamedLikeCase(a_ref->GetBaseObject());
+	}
+
+	RE::FormID CaseOf(const FoundDisplay& a_rack)
+	{
+		if (a_rack.kind != core::DisplayKind::Rack) {
+			return 0;
+		}
+		auto* slot = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.ref);
+		return slot ? LidOf(a_rack, DoorsIn(slot->GetParentCell())) : 0;
+	}
+
 	std::vector<FoundDisplay> FindDisplays(RE::TESObjectCELL* a_cell)
 	{
 		std::vector<FoundDisplay> out;
 		if (!a_cell) {
 			return out;
 		}
+		std::vector<RE::TESObjectREFR*> doors;  // display case lids among them: which racks are a case's slots
 		a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+			if (IsDoorRef(a_ref)) {
+				doors.push_back(a_ref);
+			}
 			if (auto d = InspectDisplay(a_ref)) {
 				logger::trace("Display: {} is a {} ({})", Describe(a_ref), core::DisplayKindName(d->kind), d->script);
 				out.push_back(std::move(*d));
 			}
 			return RE::BSContainer::ForEachResult::kContinue;
 		});
+		for (auto& d : out) {
+			d.caseRef = LidOf(d, doors);
+		}
 		std::ranges::sort(out, {}, &FoundDisplay::ref);
 		return out;
 	}
@@ -699,13 +835,15 @@ namespace dova::game
 		// (PlayersDroppedWeapon), else one in the cell within its trigger's bounds (where the pivot nodes are). A
 		// mod can disable the activator of an empty rack (an enable parent, a quest); that rack still takes one.
 		// Without the trigger's 3D the disabled activator decides (when in doubt, nothing goes on it).
-		bool RackHoldsItem(const FoundDisplay& a_rack, RE::TESObjectREFR* a_activator)
+		// The weapon or shield itself (null when none); `a_unknown` is set when the trigger has no 3D to tell.
+		RE::TESObjectREFR* RackHeld(const FoundDisplay& a_rack, RE::TESObjectREFR* a_activator, bool& a_unknown)
 		{
 			auto* trigger = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.trigger);
 			auto* root = trigger ? trigger->Get3D() : nullptr;
 			auto* cell = trigger ? trigger->GetParentCell() : nullptr;
-			if (!root || !cell) {
-				return true;
+			a_unknown = !root || !cell;
+			if (a_unknown) {
+				return nullptr;
 			}
 			const bool  bounded = root->worldBound.radius > 1.0f;
 			const auto  center = bounded ? root->worldBound.center : root->world.translate;
@@ -733,9 +871,18 @@ namespace dova::game
 					return RE::BSContainer::ForEachResult::kContinue;
 				});
 			}
+			return held;
+		}
+
+		bool RackHoldsItem(const FoundDisplay& a_rack, RE::TESObjectREFR* a_activator)
+		{
+			bool       unknown = false;
+			auto*      held = RackHeld(a_rack, a_activator, unknown);
+			if (unknown) {
+				return true;
+			}
 			if (held) {
-				logger::debug("{}: holds {} ({:.0f} from its trigger's centre, within {:.0f})", Describe(a_activator), Describe(held),
-					held->GetPosition().GetDistance(center), radius);
+				logger::debug("{}: holds {}", Describe(a_activator), Describe(held));
 			} else {
 				logger::debug("{}: activator disabled but nothing on the rack; it takes one", Describe(a_activator));
 			}
@@ -786,6 +933,17 @@ namespace dova::game
 			}
 		}
 		return out;
+	}
+
+	RE::TESBoundObject* RackHolds(const FoundDisplay& a_rack)
+	{
+		auto* activator = a_rack.kind == core::DisplayKind::Rack ? RE::TESForm::LookupByID<RE::TESObjectREFR>(a_rack.ref) : nullptr;
+		if (!activator || !activator->IsDisabled()) {
+			return nullptr;  // an enabled activator: the rack is empty
+		}
+		bool  unknown = false;
+		auto* held = RackHeld(a_rack, activator, unknown);
+		return held ? held->GetBaseObject() : nullptr;
 	}
 
 	core::BookshelfState BookshelfStateOf(const FoundDisplay& a_shelf)
