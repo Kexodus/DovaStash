@@ -449,7 +449,8 @@ namespace dova::ui::prisma
 			if (a_icon.Empty()) {
 				return;
 			}
-			const auto id = std::format("{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u);
+			const auto id = std::format("{}|{}|{}|{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u,
+				core::ToLower(a_icon.badgeSource), a_icon.badgeLabel, a_icon.badgeColor ? *a_icon.badgeColor : 0x1000000u);
 			auto       it = seen.find(id);
 			if (it == seen.end()) {
 				std::optional<std::size_t> index;
@@ -464,6 +465,7 @@ namespace dova::ui::prisma
 			}
 		};
 		add("*", icons::ForPattern("*"));
+		add("@sell", icons::SellIcon());  // the sell chest's mark (not a category id: those never start with '@')
 		for (const auto& category : home::Store::Get().Categories().Categories()) {
 			add(category.id, icons::ForCategory(category.id));
 		}

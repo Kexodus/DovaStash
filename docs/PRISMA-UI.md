@@ -65,7 +65,7 @@ These rules come before anything else in this document.
      (DESIGN §11.1), so while the page is open it does nothing of its own; a hotkey on a menu key (Enter, Space, Tab, an
      arrow; d-pad, A) keeps that key's menu job.
    - Esc closes what is open inside the window first (a picker, a form, a question, an open fold), then the whole
-     menu, from the manager too: the on-screen **Back** is the way back to the card. Gamepad B goes back one step.
+     menu, from the manager too. Gamepad B goes back one step (from the manager, to the card it opened from).
      In game the plugin forwards Esc (`{t: "escape"}`; Prisma UI's focus menu keeps the key from the page), and the
      page ignores its own Esc key there; a browser preview uses the key.
    - Hover help: any control with `data-tip` (Toggle, Seg option, Row, Btn, KeyBind, Fold take a `tip`) shows it in one
@@ -195,7 +195,9 @@ of ours:
   centred in the same slot. The rest of the dot rules hold for marks: a row whose mark equals its group's leaves it
   to the group, and a display's picker shows marks only when they differ.
 - **Names:** a rail mark stands without its category's name, so hovering one shows the name ("Light Armor"); the
-  master's mark is the Dova Stash logo ("Master") and a sell chest's SkyUI's "All" icon ("Sell chest"). Marks beside
+  master's mark is the Dova Stash logo ("Master") and a sell chest's SkyUI's "All" icon with the gold icon as its
+  badge, half size in its bottom-right corner (`icons::SellIcon`, `@sell` in the `icons` message, composed by
+  `core::ComposeBadgeSvg`; "Sell chest"). Marks beside
   their name (chips, pickers, lists) show none. A keep rule naming an item shows the icon of its category (the plugin
   classifies it: home `keepCategories`).
 
@@ -411,10 +413,14 @@ picker kept behind it: "Clears routing: Heavy armor · Use Elven · Cancel" (or 
 that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
 outfit"), and the first category picked after Outfit or Set asks when it would clear a saved outfit or the set
 ("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
-category** opens the category picker (its exit reads **Back** until a category is picked) and applies with the
+category** opens the category picker (its exit reads **Back** until a category is picked, then **Done**) and applies with the
 first category picked; Esc keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
-outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. Redress, Dress by hand and Return to stash show only when they
+outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, with the card to itself ("Takes off its 4
+armor pieces and puts them in your containers · Return to stash · Cancel"). The dressing mode lights the mode whose
+picker is open (Set while the set picker is, By category while its categories wait for a first pick), so any other
+choice closes that picker; choosing the mode in force only closes what is open (Outfit again never re-saves the
+outfit). Redress, Dress by hand and Return to stash show only when they
 can run (the reason shows instead). The set picker shows a set's plugin only where two sets share a name or the
 search matched part of the plugin's name, and a set found by one of its pieces names that piece beside it ("Elven · Shield", the set's name left off the piece).
 The chosen set is underlined (not filled like a hovered row). Sets no piece of which is owned come in with **Include unowned sets**, a switch under the picker. Counts of held
@@ -433,8 +439,9 @@ field pre-filled; "Use Lakeview Manor").
 The manager opens from the home, container, and display cards. It uses a centred panel with a list and a detail
 pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 - **Left rail:** containers grouped by area, or displays grouped by kind. A weapon rack, glass display case or
-  mannequin row that holds something lists it as pills, each with its inventory icon (`holdsIcons`, else its category's,
-  `holdsCategories`; the player's icons, §3.2), up to two lines, in place of its numbered name (the name is the row's tip); a bookshelf row counts its
+  mannequin row that holds something lists it as pills under the display's name ("Right Weapon Rack 1": a rack holding a shield and two
+  weapons names itself first), each pill with its inventory icon (`holdsIcons`, else its category's, `holdsCategories`;
+  the player's icons, §3.2), up to two lines; a bookshelf row counts its
   books. A glass display case (a lid over rack slots, DESIGN §8.4: rows with `caseRef`, `caseName`) is one row under
   *Display cases*, named after the case ("Display Case", numbered like other duplicates; `displayEntries`), its pills
   every slot's; selecting it shows one display card per slot in the detail (titled with the case's name, "· slot n"
@@ -456,10 +463,10 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   card's verbs (Deposit, Sort all, Restock, Retrieve, Sell); Deposit stays its one white fill. A container's Open
   is a plain button there: the routing controls lead. Retrieve open there
   has the detail to itself. A one-task state (a form, Rename, any question) hides the rail, the
-  display bar, the top tabs and the manager's Back and X until it closes; a picker, Retrieve, a list (Holds, Wears)
+  display bar, the top tabs and the manager's X until it closes; a picker, Retrieve, a list (Holds, Wears)
   or *Displays to fill* opens in place instead, under its row, with the rail and the rest of the card kept: its own Done, Back or Cancel is the one
-  exit, and Esc returns focus to what opened it. **Manage home** focuses the selected row, and Back from the
-  manager returns to the card with **Manage home** focused (Esc closes the menu). Settings opened on its own (outside a home's manager) is
+  exit, and Esc returns focus to what opened it. **Manage home** focuses the selected row; the manager's head has no Back (the user's ask): gamepad B
+  returns to the card with **Manage home** focused, Esc and the X close the menu. Settings opened on its own (outside a home's manager) is
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
   hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The detail adds what the card leaves out:
   **Learned** is a folded row with its count ("Learned · 12 items ›"), opening what it learned and **Forget**;
@@ -582,7 +589,8 @@ puts one back, both ways; Settings › Menus › Windows puts them all back. A c
 picker may lift it for room, sizing it keeps that resting place, and closing the picker brings it back down. Moving or sizing a window leaves an open question open.
 
 Each tab is a list and the same card. The SMF panel's explanations are not carried over. Every window fades in
-and out with the Dova Stash logo centred above it: one easing curve; 120 ms for hover and state, 180 ms for fades
+and out as one, the Dova Stash logo leading its head, top left, before the title (none above the window, so no
+screen room is spent on it; a card inside the manager has none): one easing curve; 120 ms for hover and state, 180 ms for fades
 and exits, 280 ms for a window's rise. Hover is a surface step; the white border is keyboard and gamepad focus
 only (a mouse click leaves none).
 

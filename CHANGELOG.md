@@ -50,6 +50,13 @@
   and every button with a key is framed.
 - The hotkey card and the manager have an X in the corner to close them (Esc still works); it replaces the manager's
   *Close*.
+- The sell chest's icon is the *All* icon with your gold icon in its corner, over the chest and in the manager.
+- The Dova Stash logo sits in each window's top-left corner instead of floating above it, so the windows have more
+  room. The manager has no *Back* button (gamepad B still returns to the card; Esc and the X close it).
+- The Displays list names each rack, mannequin and case again, with what it holds under the name.
+- Mannequins: *Return to stash* asks before undressing. Switching between *By category*, *Set* and *Outfit* closes
+  the open list every time (from the set list, *By category* did nothing), and picking *Outfit* again no longer
+  saves the outfit over.
 - The mannequin card lists every worn piece with the icon your inventory shows for it (cuirass, boots, gauntlets,
   helmet), and in Set mode names the chosen set on its own *Armor set* row; the mode buttons always read *By category*,
   *Set*, *Outfit*. Display rows in the manager show the same icons on what racks, cases and mannequins hold.

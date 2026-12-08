@@ -1934,14 +1934,15 @@ feedback).
 - Master: the Dova Stash logo (`icons::MasterIcon`, an image loaded as is, no frame label) wherever a container icon
   shows: over it in the world, on the manager's rail, in QuickLoot's corner (the word "Master" there only with
   `bQuickLootIcons` off).
-- Sell chest: SkyUI's "All" category icon alone, whatever it routes. **Planned (the user's idea, 2026-12-08):
-  composed icons.** An icon may carry a *badge*: a second icon drawn at half size in its bottom-right corner, both
+- Sell chest: SkyUI's "All" category icon with the gold icon as its badge, whatever it routes. **Composed icons**
+  (the user's idea, 2026-12-08): an icon may carry a *badge*: a second icon drawn at half size in its bottom-right corner, both
   taken from the player's own stack, so whatever icon set they mix, the result matches it. The first use is the sell
-  chest: the "All" icon with the gold icon as its badge. The gold icon comes from the player's I4 rule for `Gold001`
-  (`Skyrim.esm|0x0000000F`) when one assigns an icon, else the item icon SWF's `misc_gold` frame.
+  chest: the "All" icon with the gold icon as its badge. The gold icon is the item icon SWF's `misc_gold` frame in SkyUI's gold colour
+  (`icons::SellIcon`; the plugin loads no I4 rules, so an I4 rule for `Gold001` does not change it).
   - `core::IconRef` gains `badgeSource` / `badgeLabel` / `badgeColor`; empty means no badge.
-  - The overlay and QuickLoot place a sibling clip at 50 % scale on the icon's bottom-right.
-  - The Prisma page gets one SVG with the badge nested at (50 %, 50 %, 50 %).
+  - The overlay places a sibling clip (`b0`..`b4`) at 50 % scale on the icon's bottom-right. QuickLoot shows no icon
+    row for a sell chest (its info bar says *Sell*), so it has no badge to draw.
+  - The Prisma page gets one SVG with the badge nested at (50 %, 50 %, 50 %) (`core::ComposeBadgeSvg`).
   - Either half missing: the icon shows without it.
 - Bound: the first bound pattern's category icon ("*" gives "All").
 - Learned-only: the icon of the category most of its learned items belong to.

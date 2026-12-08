@@ -73,4 +73,9 @@ namespace dova::core
 		explicit SwfMovie(std::shared_ptr<const Impl> a_impl) : _impl(std::move(a_impl)) {}
 		std::shared_ptr<const Impl> _impl;
 	};
+
+	// A composed icon (DESIGN §10.3): `a_badge` drawn at half size in the bottom-right quarter of `a_base`'s viewBox, both
+	// SVGs as FrameSvg makes them. The badge's ids are prefixed, so its gradients and clips never resolve to the base's.
+	// nullopt when either is not a whole <svg> document.
+	[[nodiscard]] std::optional<std::string> ComposeBadgeSvg(std::string_view a_base, std::string_view a_badge);
 }

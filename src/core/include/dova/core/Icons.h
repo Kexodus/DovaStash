@@ -63,8 +63,15 @@ namespace dova::core
 		std::string                  source;  // SWF path relative to Data/Interface, e.g. "skyui/icons_item_psychosteve.swf"
 		std::string                  label;   // root-timeline frame label in that SWF
 		std::optional<std::uint32_t> color;   // 0xRRGGBB, nullopt = SWF default
+		// A badge (DESIGN §10.3): a second icon drawn at half size in this one's bottom-right corner (the sell chest's
+		// gold). Empty label: none.
+		std::string                  badgeSource;
+		std::string                  badgeLabel;
+		std::optional<std::uint32_t> badgeColor;
 
-		[[nodiscard]] bool Empty() const noexcept { return label.empty(); }
+		[[nodiscard]] bool    Empty() const noexcept { return label.empty(); }
+		[[nodiscard]] bool    HasBadge() const noexcept { return !badgeLabel.empty(); }
+		[[nodiscard]] IconRef Badge() const { return { badgeSource, badgeLabel, badgeColor }; }
 		bool               operator==(const IconRef&) const = default;
 	};
 

@@ -32,6 +32,11 @@ namespace dova::icons
 	// bound to.
 	[[nodiscard]] core::IconRef ForPattern(std::string_view a_pattern);
 
+	// The sell chest's icon: SkyUI's "All" category icon with the gold icon as its badge (DESIGN §10.3), both from the
+	// SWFs the player's SkyUI is configured with; the gold is SkyUI's own (`misc_gold`, its colour unless item colours
+	// are off).
+	[[nodiscard]] core::IconRef SellIcon();
+
 	// The icon the player's inventory shows for an item (SkyUI's own pick, core::SkyUIDefaultIcon: a cuirass, boots, a
 	// sword), from the item SWF their SkyUI is configured with, uncoloured when they turned item colours off. I4 rules
 	// are not applied.
@@ -59,7 +64,8 @@ namespace dova::icons
 
 	// The icon as SVG, for the Prisma page (docs/PRISMA-UI.md §3.2): the frame `label` of the SWF the icon names (loose
 	// or in an archive, so a mod that replaces the SWF wins as it does in SkyUI), converted by core::SwfMovie and drawn
-	// in the icon's colour. nullopt when the SWF or the label is missing or the frame is not plain vector art (bitmaps):
+	// in the icon's colour; a badge is drawn into its bottom-right quarter (core::ComposeBadgeSvg), and left off when it
+	// has no SVG. nullopt when the SWF or the label is missing or the frame is not plain vector art (bitmaps):
 	// the page shows its dot then. Cached per (source, label, colour); each failure is logged once, at debug.
 	[[nodiscard]] std::optional<std::string> Svg(const core::IconRef& a_icon);
 }

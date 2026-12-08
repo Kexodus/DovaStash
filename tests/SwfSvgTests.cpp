@@ -689,3 +689,20 @@ TEST_CASE("Local icon SWFs convert", "[.swf-local]")
 		log << ok << " converted, " << failed << " failed\n";
 	}
 }
+
+TEST_CASE("ComposeBadgeSvg nests the badge in the bottom-right quarter, its ids kept apart", "[swfsvg]")
+{
+	const std::string base = R"x(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill-rule="evenodd"><defs><linearGradient id="g0"/></defs><path d="M0 0" fill="url(#g0)"/></svg>)x";
+	const std::string badge = R"x(<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 0 64 64" width="64" height="64" fill-rule="evenodd"><defs><linearGradient id="g0"/></defs><path d="M1 1" fill="url(#g0)"/></svg>)x";
+	const auto out = dova::core::ComposeBadgeSvg(base, badge);
+	REQUIRE(out);
+	CHECK(out->starts_with(R"x(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128")x"));
+	CHECK(out->ends_with("</svg></svg>"));
+	CHECK(out->find(R"x(<svg viewBox="-4 0 64 64" fill-rule="evenodd" x="64" y="64" width="64" height="64">)x") != std::string::npos);
+	CHECK(out->find(R"x(id="badge-g0")x") != std::string::npos);
+	CHECK(out->find(R"x(fill="url(#badge-g0)")x") != std::string::npos);
+	CHECK(out->find(R"x(<path d="M0 0" fill="url(#g0)"/>)x") != std::string::npos);  // the base keeps its own
+
+	CHECK_FALSE(dova::core::ComposeBadgeSvg("<g/>", badge));
+	CHECK_FALSE(dova::core::ComposeBadgeSvg(base, "<svg"));
+}

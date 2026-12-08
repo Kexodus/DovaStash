@@ -233,9 +233,12 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .item.on { background: var(--bg3); color: var(--accent); }
 .item:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
 .item .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A rack or mannequin row lists what is on it as pills, wrapping to two lines at most; what doesn't fit is cut. */
-.item.has-pills { height: auto; min-height: var(--control); padding-block: 0.375rem; }
-.item .name.pills { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; white-space: normal; max-height: 4.25rem; overflow: hidden; }
+/* A rack or mannequin row names the display, then lists what is on it as pills under the name, wrapping to two lines
+   at most; what doesn't fit is cut. */
+.item.has-pills { height: auto; min-height: var(--control); padding-block: 0.5rem; }
+.item .name.stack { display: flex; flex-direction: column; gap: 0.375rem; white-space: normal; }
+.item .name.stack > .row-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .pills { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; max-height: 4.25rem; overflow: hidden; }
 .pill { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0 0.5rem; height: 1.875rem; border: 1px solid var(--line);
 	border-radius: var(--r); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill .icon-slot, .pill .dot { flex: none; }
@@ -269,7 +272,7 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
    drags a frame by its head and sizes it by the corner grip; the page pins it with inline left/top then. */
 .win { position: fixed; z-index: 1; }
 .win.card-win { right: 7vw; top: 50%; transform: translateY(-50%); }
-.win.manager-win { left: 50%; top: calc(50% + 2.75rem); transform: translate(-50%, -50%); }
+.win.manager-win { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .win.ask-win { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; }
 .win.leaving { pointer-events: none; }
 .card-head, .manager-head, .ask .text { cursor: move; }
@@ -283,8 +286,12 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .win.moving, .win.sizing { transition: none; }
 .scrim { z-index: 2; }
 
-/* The Dova Stash logo stands over the window it belongs to, centred, never inside it, and moves with it. */
-.brand { position: absolute; left: 50%; bottom: calc(100% + 0.75rem); transform: translateX(-50%); height: 4.5rem; width: auto; pointer-events: none; opacity: 0.92; }
+/* The Dova Stash logo leads the window's head, top left, before its title: no room is spent above the window. A card
+   inside the manager has none (the manager's head has it). */
+.brand { height: 2.25rem; width: auto; flex: none; pointer-events: none; opacity: 0.92; }
+.title-row > .brand { align-self: center; margin-right: -0.25rem; }
+.manager-head > .brand { height: 2rem; margin-right: 0.25rem; }
+.manager .card .brand { display: none; }
 
 /* ---- Motion ------------------------------------------------------------------------------------------------- */
 
@@ -294,7 +301,6 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .stage.out { opacity: 0; pointer-events: none; transition: opacity 180ms ease-in; }
 .stage.in .win > .card, .stage.in .win > .manager { animation: rise 280ms var(--ease); }
 .stage.in .win > .ask { animation: rise-small 280ms var(--ease); }
-.stage.in .win > .brand { animation: brand-in 280ms var(--ease); }
 .stage.in .scrim { animation: fade-in 180ms var(--ease); }
 .scrim.leaving { opacity: 0; transition: opacity 180ms ease-in; animation: fade-out 180ms ease-in; }
 .win.leaving > .ask { animation: sink 180ms ease-in forwards; }
@@ -311,7 +317,6 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 @keyframes rise { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: none; } }
 @keyframes rise-small { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
 @keyframes sink { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(0.375rem); } }
-@keyframes brand-in { from { opacity: 0; transform: translate(-50%, 0.5rem); } to { opacity: 0.92; transform: translateX(-50%); } }
 @keyframes reveal { from { opacity: 0; transform: translateY(-0.25rem); } to { opacity: 1; transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(-0.75rem); } to { opacity: 1; transform: none; } }
 

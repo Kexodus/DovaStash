@@ -391,6 +391,17 @@ namespace dova::icons
 		return ForCategory(a_pattern);
 	}
 
+	core::IconRef SellIcon()
+	{
+		auto       icon = WithPlayerSources(core::IconRef{ std::string(core::kSkyUICategoryIcons), "inv_all", std::nullopt });
+		const auto gold = WithPlayerSources(core::IconRef{ std::string(core::kSkyUIItemIcons), "misc_gold",
+			Get()->noColor ? std::nullopt : std::optional<std::uint32_t>(0xCCCC33) });  // SkyUI's gold (InventoryIconSetter)
+		icon.badgeSource = gold.source;
+		icon.badgeLabel = gold.label;
+		icon.badgeColor = gold.color;
+		return icon;
+	}
+
 	core::IconRef ForItem(const core::ItemInfo& a_item)
 	{
 		auto icon = core::SkyUIDefaultIcon(a_item);
@@ -404,6 +415,19 @@ namespace dova::icons
 	{
 		if (a_icon.Empty() || a_icon.source.empty()) {
 			return std::nullopt;
+		}
+		if (a_icon.HasBadge()) {
+			auto plain = a_icon;
+			plain.badgeSource.clear();
+			plain.badgeLabel.clear();
+			plain.badgeColor.reset();
+			auto base = Svg(plain);
+			if (const auto badge = base ? Svg(a_icon.Badge()) : std::nullopt) {
+				if (auto both = core::ComposeBadgeSvg(*base, *badge)) {
+					return both;
+				}
+			}
+			return base;
 		}
 		auto&            cache = Svgs();
 		std::scoped_lock guard(cache.lock);
@@ -455,7 +479,7 @@ namespace dova::icons
 			return row;
 		}
 		if (a_layout.IsSellChest(*ref)) {
-			row.icons.push_back(ForPattern("*"));  // the sell chest: SkyUI's "All" icon alone
+			row.icons.push_back(SellIcon());  // the sell chest: SkyUI's "All" icon, gold in its corner
 			return row;
 		}
 		for (const auto& pattern : binding->categories) {
@@ -493,8 +517,8 @@ namespace dova::icons
 			return {};
 		}
 		if (a_layout.IsSellChest(*ref)) {
-			// The sell chest takes anything it is given to sell: SkyUI's "All" category icon, whatever it routes.
-			return WithPlayerSources(core::IconRef{ std::string(core::kSkyUICategoryIcons), "inv_all", std::nullopt });
+			// The sell chest takes anything it is given to sell: SkyUI's "All" category icon, whatever it routes, with gold.
+			return SellIcon();
 		}
 		// 1. The first bound pattern (the binding's main purpose).
 		for (const auto& pattern : binding->categories) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <map>
@@ -1399,5 +1400,91 @@ namespace dova::core
 		svg += renderer.Body();
 		svg += "</svg>";
 		return svg;
+	}
+	namespace
+	{
+		// The value of the root tag's attribute `a_name` (`a_tag` is "<svg ..." up to its '>'), or "".
+		std::string_view RootAttr(std::string_view a_tag, std::string_view a_name)
+		{
+			const auto key = std::format(" {}=\"", a_name);
+			auto       at = a_tag.find(key);
+			if (at == std::string_view::npos) {
+				return {};
+			}
+			at += key.size();
+			const auto end = a_tag.find('"', at);
+			return end == std::string_view::npos ? std::string_view{} : a_tag.substr(at, end - at);
+		}
+
+		void EraseAttr(std::string& a_tag, std::string_view a_name)
+		{
+			const auto key = std::format(" {}=\"", a_name);
+			const auto at = a_tag.find(key);
+			if (at == std::string::npos) {
+				return;
+			}
+			const auto end = a_tag.find('"', at + key.size());
+			a_tag.erase(at, end == std::string::npos ? std::string::npos : end + 1 - at);
+		}
+
+		void ReplaceAll(std::string& a_text, std::string_view a_from, std::string_view a_to)
+		{
+			for (auto at = a_text.find(a_from); at != std::string::npos; at = a_text.find(a_from, at + a_to.size())) {
+				a_text.replace(at, a_from.size(), a_to);
+			}
+		}
+	}
+
+	std::optional<std::string> ComposeBadgeSvg(std::string_view a_base, std::string_view a_badge)
+	{
+		if (!a_base.starts_with("<svg") || !a_badge.starts_with("<svg")) {
+			return std::nullopt;
+		}
+		const auto baseOpen = a_base.find('>');
+		const auto baseClose = a_base.rfind("</svg>");
+		const auto badgeOpen = a_badge.find('>');
+		const auto badgeClose = a_badge.rfind("</svg>");
+		if (baseOpen == std::string_view::npos || baseClose == std::string_view::npos || baseClose < baseOpen ||
+			badgeOpen == std::string_view::npos || badgeClose == std::string_view::npos || badgeClose < badgeOpen) {
+			return std::nullopt;
+		}
+		// The base's viewBox (FrameSvg always writes one; a stage of 128 x 128 otherwise).
+		std::array<double, 4> box{ 0.0, 0.0, 128.0, 128.0 };
+		{
+			const auto  text = std::string(RootAttr(a_base.substr(0, baseOpen), "viewBox"));
+			std::size_t at = 0;
+			std::array<double, 4> read{};
+			std::size_t           count = 0;
+			while (count < 4 && at < text.size()) {
+				while (at < text.size() && (text[at] == ' ' || text[at] == ',')) {
+					++at;
+				}
+				const char* first = text.data() + at;
+				double      value = 0.0;
+				const auto [next, error] = std::from_chars(first, text.data() + text.size(), value);
+				if (error != std::errc{}) {
+					break;
+				}
+				read[count++] = value;
+				at = static_cast<std::size_t>(next - text.data());
+			}
+			if (count == 4 && read[2] > 0.0 && read[3] > 0.0) {
+				box = read;
+			}
+		}
+		std::string tag(a_badge.substr(0, badgeOpen));
+		for (const auto name : { "xmlns", "width", "height", "x", "y" }) {
+			EraseAttr(tag, name);
+		}
+		tag += std::format(" x=\"{:g}\" y=\"{:g}\" width=\"{:g}\" height=\"{:g}\">", box[0] + box[2] / 2.0, box[1] + box[3] / 2.0, box[2] / 2.0, box[3] / 2.0);
+		std::string body(a_badge.substr(badgeOpen + 1, badgeClose - badgeOpen - 1));
+		ReplaceAll(body, "id=\"", "id=\"badge-");
+		ReplaceAll(body, "url(#", "url(#badge-");
+		std::string out(a_base.substr(0, baseClose));
+		out += tag;
+		out += body;
+		out += "</svg>";
+		out += a_base.substr(baseClose);
+		return out;
 	}
 }

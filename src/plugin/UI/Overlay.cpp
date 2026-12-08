@@ -59,11 +59,12 @@ namespace dova::ui::overlay
 		};
 
 		// One HUD clip per shown container ("s0".."sN" under kRootName), reused across frames. Inside it:
-		// "i0".."i4" (one icon each) and "more" (the "+N" text).
+		// "i0".."i4" (one icon each), "b0".."b4" (an icon's badge, IconRef::HasBadge) and "more" (the "+N" text).
 		struct Slot
 		{
 			RE::FormID             formID{ 0 };
 			std::vector<IconState> icons;
+			std::vector<IconState> badges;
 		};
 
 		struct State
@@ -500,10 +501,24 @@ namespace dova::ui::overlay
 		{
 			const auto& icons = a_target.row.icons;
 			a_slot.icons.resize(std::max(a_slot.icons.size(), icons.size()));
+			a_slot.badges.resize(a_slot.icons.size());
 			std::vector<RE::GFxValue> clips(a_slot.icons.size());
+			std::vector<RE::GFxValue> badges(a_slot.icons.size());
+			std::vector<bool>         badged(a_slot.icons.size(), false);
 			bool                      ready = true;
 			for (std::size_t k = 0; k < a_slot.icons.size(); ++k) {
 				const bool used = k < icons.size();
+				const bool badge = used && icons[k].HasBadge();
+				// The badge clip sits above every icon (depth 100 + k), in the icon's bottom-right corner.
+				if (GetChild(a_slotClip, std::format("b{}", k), static_cast<std::int32_t>(100 + k), badges[k], badge)) {
+					if (badge) {
+						// A badge that fails to load is left off; the icon shows without it.
+						badged[k] = PrepareIcon(a_movie, a_slot.badges[k], badges[k], icons[k].Badge());
+						ready = badged[k] && ready;
+					} else {
+						SetVisible(badges[k], false);
+					}
+				}
 				if (!GetChild(a_slotClip, std::format("i{}", k), static_cast<std::int32_t>(k), clips[k], used)) {
 					ready = ready && !used;
 					continue;
@@ -543,6 +558,9 @@ namespace dova::ui::overlay
 				const auto&  st = a_slot.icons[k];
 				if (st.baseWidth <= 0.0 || st.baseHeight <= 0.0) {
 					SetVisible(clips[k], false);  // no such label in that SWF: skip it, show the rest
+					if (badged[k]) {
+						SetVisible(badges[k], false);
+					}
 					continue;
 				}
 				const double scale = 100.0 * a_size / std::max(st.baseWidth, st.baseHeight);
@@ -552,6 +570,21 @@ namespace dova::ui::overlay
 				info.SetPosition(cursor + (a_size - w) / 2.0, -h);  // icons sit on the row's baseline
 				info.SetVisible(true);
 				clips[k].SetDisplayInfo(info);
+				if (badged[k]) {
+					// Half the icon's size, its bottom-right corner on the icon cell's.
+					const auto& bs = a_slot.badges[k];
+					if (bs.baseWidth > 0.0 && bs.baseHeight > 0.0) {
+						const double bscale = 100.0 * (a_size / 2.0) / std::max(bs.baseWidth, bs.baseHeight);
+						const double bw = bs.baseWidth * bscale / 100.0, bh = bs.baseHeight * bscale / 100.0;
+						RE::GFxValue::DisplayInfo binfo;
+						binfo.SetScale(bscale, bscale);
+						binfo.SetPosition(cursor + a_size - bw, -bh);
+						binfo.SetVisible(true);
+						badges[k].SetDisplayInfo(binfo);
+					} else {
+						SetVisible(badges[k], false);
+					}
+				}
 				cursor += a_size + gap;
 			}
 			if (hasMore) {
