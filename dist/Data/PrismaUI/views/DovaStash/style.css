@@ -686,7 +686,6 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .quota-row .icon-slot > .dot { margin: 0.5rem; }
 .line.quota-edit { flex-wrap: wrap; gap: 0.5rem; padding: 0.25rem 0 0.5rem; }
 .seg[aria-label="Dressing mode"] button { flex: 1 1 0; min-width: 0; height: auto; min-height: var(--control); padding: 0.25rem 0.375rem; line-height: 1.2; overflow-wrap: break-word; }
-.seg[aria-label="Dressing mode"] button:nth-child(2) { flex-grow: 1.5; }
 .seg[aria-label="Dressing mode"] button.on { padding-top: calc(0.25rem + 2px); }
 .rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
 .rail .search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem - 1px); }
@@ -746,7 +745,7 @@ body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="
 .detail > .list { max-width: 40rem; }  /* the Learned list ends on the detail's keyline, Forget beside its name */
 .tree-row > .opt.only.in-tree { padding-left: 0.25rem; }
 .tree-row.bare > .opt { padding-left: 0.75rem; }
-.seg[aria-label="Container role"] button:nth-child(3) { flex-grow: 1.35; }
+.seg[aria-label="Container role"] button[data-value="sell"] { min-width: max-content; white-space: nowrap; }  /* equal widths; Sell chest takes its word's room when four share a narrow card */
 .opt.via .chevron { flex: none; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover):not(:focus) { background: transparent; border-color: transparent; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:hover:not(:focus) { border-color: transparent; }
@@ -790,3 +789,27 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .filter-count { position: absolute; right: calc(var(--control) + 0.75rem); top: 50%; transform: translateY(-50%); color: var(--muted); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; }
 .filter-builder .search-box input { padding-right: calc(var(--control) + 7.5rem); }
 .filter-field .chevron, .filter-op .chevron, .filter-match .chevron { color: var(--dim); }
+
+/* ---- Polish pass (2026-12-08): alignment and stray marks ---------------------------------------------------------- */
+/* A picker's exit: in its search field beside the funnel (PickerExit), else its list's last row (PickerFoot). */
+.picker > .btn.opt-foot.picker-exit { flex: none; height: var(--control); }
+.picker > .btn.opt-foot.picker-exit:hover, .picker > .btn.opt-foot.picker-exit:focus { color: var(--text); }
+/* A key binding keeps its Off's room while it has none, so every key field in a section lines up. */
+.keybind .off-slot { visibility: hidden; pointer-events: none; }
+/* The settings pane's headings and About end on the rows' right keyline, not past it. */
+.settings > .section, .settings > .about, .settings > .diagnostics { max-width: 40rem; }
+/* A learned item's container and why it can't take it: one line while it fits. */
+.learned-list .dest { flex-direction: row; flex-wrap: wrap; column-gap: 0.375rem; align-items: baseline; }
+.learned-list .dest > .reason::before { content: "· "; color: var(--muted); }
+/* The Change master list's column heads on the rows' own keylines. */
+.change-list .list-head { padding-inline: 0; }
+/* The builder's foot line on the rows' columns: + under the fields, All / Any under the operators, the rest under the
+   values; the + lines up with the field words. */
+.filter-rows > .filter-add-cell { display: flex; }
+.filter-rows > .filter-add-cell > .btn { margin-left: -0.375rem; }
+.filter-rows > .filter-match { min-width: 0; }
+.filter-rows > .filter-foot { grid-column: 3 / -1; padding: 0; margin-left: 0.25rem; }
+/* A form's verbs (Save as template, Cancel) start on its text's keyline, as a question's answers do. */
+.save-template > .save-verbs > .btn:first-child { margin-left: calc(-1 * var(--pad)); }
+/* Dressing mode: equal thirds; By category takes its words' room on a narrow card, so it never breaks over two lines. */
+.seg[aria-label="Dressing mode"] button[data-value="auto"] { min-width: max-content; white-space: nowrap; }

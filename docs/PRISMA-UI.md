@@ -327,9 +327,11 @@ End Table                                  Upstairs
 - **Add category**, a + after the chips (the user's rule, 2026-12-08: less text, more icons; its name is its tooltip and
   screen-reader label, as for every chip row's add trigger: Add category, Add always-keep rule, Add never-keep rule, Add
   quota), opens the category picker under the chips, the rest of the card staying where it is (the user's
-  rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the trigger becomes **Done**, a
-  check (**Back**, a ×, while nothing is saved yet),
-  then a search field and the category tree. The tree opens folded, groups only, each opened by its chevron (by mouse) or
+  rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the chips and the + give way
+  to a search field and the category tree. The picker's exit, **Done** (a check; **Back**, a ×, while nothing is saved
+  yet), is an icon at the search field's right end, after the funnel, never a mark on a line of its own (the polish pass,
+  2026-12-08); a picker without a search field (a display's choices, Everything alone) ends its list with it as a row,
+  its icon and word, as the fill menu ends its list. The tree opens folded, groups only, each opened by its chevron (by mouse) or
   Right / Left on the group's row (none opens on its own; opening one folds the others that aren't above it), and a search
   shows what matches and the groups above it as plain labels (not every child of a matching group) (a chosen group that covers a match shows as its checked
   option, so it can be unchecked in place). **Everything** comes last, after the groups; once chosen it is the
@@ -356,7 +358,8 @@ End Table                                  Upstairs
   `previewFilter`), the lit funnel goes back to the tree. Under it the rows, each a phrase: field and operator as quiet
   dropdown words (Type, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type; is / is not, contains / excludes for
   Name), the value in its box (a dropdown, or text for Name, Keyword and Plugin, where commas list several), a minus to
-  take the row out. One line under them: + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
+  take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the
+  operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
   switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
   verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon; off without
   a name and one filled row): it saves, binds a new filter to this container and closes the picker. A new filter starts
@@ -447,7 +450,7 @@ With a saved setup of the player's own the card leads with **Restore last setup*
 §6.2, "Restore your last setup"), and every template is under Other ways. Otherwise the best template leads: it reads
 **Use template** when it carries the home's own name, otherwise **Use <name>**, with its author's name on a second
 line unless it is one of ours (Dova Stash).
-**Other ways** opens the other templates for the home, each named ("Use Breezehome"; credited by author; the first
+**Other ways** (a chevron in its icon slot, so its word lines up with the verb above) opens the other templates for the home, each named ("Use Breezehome"; credited by author; the first
 nine keyed; the best one keeps its "May not fit" question), as one aligned list with "Make Chest the master" and, next to a home, **Add to <home>** (opening the area's name with Add
 to <home> and Cancel, the card to itself; the field shows at once when joining is the only way), with the card to themselves and **Back** in the title row. With no
 template to use they show at once. A broken setup file shows "Setup file broken", **Restore <latest date>** and
@@ -467,7 +470,9 @@ Fill now                                Manage home
 ```
 
 **Holds** lists what the display holds like a mannequin's Wears: a heading, then one row per item with the icon the
-player's inventory shows for it (`holdsIcons`, §3.2), one item the same as several, unfolded (only a bookshelf's three or more titles fold, below).
+player's inventory shows for it (`holdsIcons`, §3.2), one item the same as several, unfolded (only a bookshelf's three or more titles fold, below, and stay folded while
+its picker is open). The kind shows beside the title only when the name doesn't already say it, spaces aside ("Book
+Shelf 2" shows no "Bookshelf").
 A rack, mannequin or bookshelf without categories says what it takes before the +: "Any weapon", "Any armor",
 "Any book". Fill now shows only when it can fill (the reason shows instead). When the home's fill mode leaves the display out
 ("Home auto-fill off"; "Home auto-fill off for weapon racks" when the home's set leaves that kind out), the card shows that, what it holds, Take down and Manage home; Auto-fill and its
@@ -595,7 +600,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   container's area, has none). It shows right after a container is made the master from its card, also in the home card's title row,
   focused, and in the master's title row, only when another container could take over. It replaces the rail and the
   detail with one list, headed "Choose the new master" with "Now <master>" beside it, of the other containers in
-  reach under two column headings, **Container** and **Takes now** (what each routes today: "Weapons", "Clothing,
+  reach under two column headings on the rows' own keylines, **Container** and **Takes now** (what each routes today: "Weapons", "Clothing,
   Jewelry", "5 categories", "Nothing yet"; two of one name add their area, else a number), with the container's own
   warning or note under it ("Respawns: what you store here can disappear."). Back and Esc return to the card that
   opened it; focus on the first. Picking one always asks, with that choice alone: "<it> becomes the master: everything
@@ -683,20 +688,24 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   *Default display fill*). Every `Settings::Values` field the SMF panel had except the learn undo window (the
   feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
-  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, each with Off; the verbs hide while the
+  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, each with Off; every key field keeps
+  Off's room while it has none, so the fields line up in one column; the verbs hide while the
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
-  **Size**, 85–190 % in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
+  **Size**, 85–190% in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it), QuickLoot, World (the activate prompt, then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
-  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules · every home,
+  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's),
   Templates (Set up homes from templates; in a home, **Save <home> as template ›**, which opens the Home tab's save form
-  with the Templates part open; then the heading *Catalogue* with a **Show** dropdown (Installed,
-  All) and the list; "No templates" when none are installed) and Troubleshooting (log level, reset, then the headings
+  with the Templates part open; then the heading *Catalogue* with a **Show** row, its dropdown at the right as
+  Materials' (Installed, All), and the list; "No templates" when none are installed) and Troubleshooting (**Log**, a
+  dropdown of the seven levels, reset, then the headings
   *Problems* (with its count; "None found") and *About*: the version, the current cell, then the author and repo, the license and one credit line
-  each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). Every section opens under its own heading with all its settings listed: nothing in
+  each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). Every section lists all its settings under the rail's
+  name for it (the pane doesn't repeat that name as a heading): nothing in
   Settings hides behind a disclosure (the user's rule, 2026-12-08: "Its just 3 more options"), and a group inside a
-  section (Quick keys, Default display fill, Icons over containers, Catalogue, Problems, About) gets a heading too. Reset settings
+  section (Quick keys, Default display fill, Icons over containers, Catalogue, Problems, About) gets a heading, its rule
+  ending on the rows' right keyline. Reset settings
   asks with the pane to itself ("Every setting but the hotkey"); a keep picker opens under its row.
   The rail beside the pane picks the one section shown; Right on a section opens it and goes into its pane.
   A change applies and saves at once (`applySettings`). A control that does nothing now is
