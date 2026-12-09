@@ -53,11 +53,14 @@ input::placeholder { color: var(--muted); }
 
 /* ---- Card ------------------------------------------------------------------------------------------------- */
 
+/* A fixed width, not sized to content, so the window keeps its size from card to card and as a picker opens. 27rem
+   holds a container's foot (Open, Rename, Manage home) on one line, which takes 25.75rem in the Nordic theme; the
+   mannequin (.wide) takes 34rem for its three verbs on one line (33rem). A width the player saved (--w) wins. */
 .card {
-	position: relative; width: var(--w, 33rem); max-width: 86vw; max-height: var(--maxh, 86vh); display: flex; flex-direction: column;
+	position: relative; width: var(--w, 27rem); max-width: 86vw; max-height: var(--maxh, 86vh); display: flex; flex-direction: column;
 	background: var(--bg); border: 1px solid var(--line); border-radius: var(--r);
 }
-.card.wide { width: var(--w, 40rem); }
+.card.wide { width: var(--w, 34rem); }
 .card-head { padding: var(--inset) var(--inset) 1.25rem; flex: none; }
 .card-body { padding: 0 var(--inset) var(--inset); min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 1rem; }
 .card-body > * { flex-shrink: 0; }
@@ -314,7 +317,6 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 
 @media (max-aspect-ratio: 3/2) {
 	.win.card-win { right: 3vw; }
-	.win > .card.wide { width: var(--w, 36rem); }
 }
 
 @media (max-aspect-ratio: 5/4) {

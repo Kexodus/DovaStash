@@ -295,8 +295,11 @@ Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost st
 
 ### 4.1 Context card (the hotkey)
 
-A vertically centred column on the right, 480 px wide at 1600×900. The mannequin card has room for the longer
-actions. The cards leave the crosshair and the thing the player looks at visible. Their parts, top to bottom:
+A vertically centred column on the right, 27 rem wide (346 px at 1600×900, 415 px at 1920×1080, Size 100): room for
+a container's foot (Open, Rename, Manage home) on one line, no more now that every verb is a row. One fixed width,
+not sized to content, so the window keeps its size from card to card and as a picker opens. The mannequin card is
+34 rem, for its three verbs on one line. A width the player saved by resizing (§4.2 Windows) wins over both; the
+minimum is 22 rem. The cards leave the crosshair and the thing the player looks at visible. Their parts, top to bottom:
 - the title, the thing's own name in the Jost heading;
 - one muted line of identity (area · role);
 - the state controls;
