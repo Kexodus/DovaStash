@@ -332,7 +332,7 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEEF", "label": "Mannequin", "set": "Skyrim.esm|0x00013961"},  // wears the Ebony set
     {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]}  // skill books, as many as fit
   ],
-  "fillDisplays": ["rack", "bookshelf"],  // optional: which kinds of display fill here, over the player's setting (§8.4)
+  "fillDisplays": ["rack", "bookshelf"],  // optional: which kinds of display fill here ("All", "UniquesOnly", "Off" or kinds), over the player's setting (§8.4)
   "keep": {
     "inherit": true,
     "rules": [
@@ -1007,7 +1007,7 @@ design above:
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
 | **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`) |
-| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplays`, or the home's `fillDisplays`: all, uniques only, off); one display with *Fill now* on its card |
+| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplayKinds`, or the home's `fillDisplays`: a set of kinds, Uniques only (every unique display, set up or not), off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
 | **Sell**       | Sell chest → gold for the player (§8.8) | *Sell* (the home card, a sell chest's card, the manager, the quick key) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
@@ -1112,27 +1112,64 @@ it by hand. Dova Stash never takes anything off a display; the player takes thin
 down* at a full item plaque).
 
 **Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplayKinds`, Settings → Sorting → *Default
-display fill*): any set of display kinds, one switch each: **Weapon racks** (1; with shield plaques), **Mannequins**
-(2), **Item plaques** (4), **Display cases** (8; scripted cases and the rack slots inside glass display cases, below),
-**Bookshelves** (16). The INI holds the sum: 31 (all, the default), 0 (none), 12 (plaques and cases, the old *Uniques
-only*, which now fills the glass cases' slots too). A kind left out stays as the player dresses it, however much gear
-is stored (`core::DisplayFillTakes`). A rack slot inside a glass display case goes by **Display cases**, not **Weapon
-racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill now*): the player sees it listed as a
-display case, so that switch governs it. A home can choose its own: the setup's optional
-`"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`, or one kind, case-insensitive) or an array of kind
-names (`["rack", "bookshelf"]`; written as a name when the set has one). The manager's Displays tab → *Displays to fill*
-is a checklist with one box per kind the home has, under **Use the default** (on: no key; a kind ticked while it is on makes
-the home's own set, starting from Settings'), over the global one (`Layout::FillDisplays`). Templates may set it; applying one keeps the
-player's own choice, like keep rules, and it never counts as a change of the player's that a template switch
-replaces. A value that is neither a name nor a list of kinds is an error, kept verbatim, and the global setting
-applies. The older INI keys are read once when `iFillDisplayKinds` is missing: `iFillDisplays` (0 none, 1 plaques
-and cases, 2 all) and, before it, `bFillDisplays` (`false` is none). Displays the mode
-leaves out are not planned at all (they reserve nothing; plaques never took a rack's items anyway). *Fill now*
-on one says why (*only plaques and cases are filled in this home (Uniques only)*; for another set *only racks and
-bookshelves are filled in this home*; *... in the settings*), and the display card shows that reason instead of Fill now. The
-log's `Displays in <home>` line names the kinds (*(only plaques and cases)*).
+display fill*): **Uniques only**, or a set of display kinds, one switch each: **Weapon racks** (1; with shield
+plaques), **Mannequins** (2), **Item plaques** (4), **Display cases** (8; scripted cases and the rack slots inside glass
+display cases, below), **Bookshelves** (16). The INI holds the sum: 31 (all, the default), 0 (none), 12 (the plaques and
+cases in use); a set of kinds fills the displays in use of those kinds. A kind left out stays as the player dresses
+it, however much gear is stored (`core::DisplayFillTakes`). A rack slot inside a glass display case goes by **Display
+cases**, not **Weapon racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill now*): the player
+sees it listed as a display case, so that switch governs it.
 
-**Turning them on.** A display is filled only when the layout lists it (and it is not `ignored`). The player
+**Uniques only** (32, `DisplayFill::UniquesOnly`; the switch above the kinds' switches, which step aside while it is on)
+automates every display bound to specific items and leaves the rest to the player: a player who dresses the racks,
+mannequins and bookshelves by hand, and lets Dova Stash learn the containers, still gets every mask, claw, Elder Scroll
+and artifact put up. A display is **unique** (`core::IsUniqueDisplay`, `core::ExpectedItems`, unit-tested) when it is an
+item plaque or a scripted display case (the kinds filled with what they expect) whose own script properties name 1 to 32
+items (`core::kUniqueItemsMax`; more is a sorting chest or a collection, not a showcase). What a display expects is read
+from the reference itself (`game::FindDisplays`, *Finding them*): the values of every property of every script bound to
+it, inherited ones too, form lists opened (with the forms scripts added to them in game) and arrays of forms read, each
+form resolved through the load order, so an item of another mod counts as a vanilla one and a property pointing at a
+plugin that is not loaded (None) adds nothing. Only playable, named items count (`core::IsExpectedItem`: weapons,
+armor, ammo, potions and food, ingredients, books, scrolls, soul gems, misc items; never a key, a torch or a leveled
+list). No script, property, EditorID or display name decides whether a display is unique; script names only say how
+it is filled. Racks (glass cases' slots and shield plaques too), mannequins and bookshelves never are unique: what their
+scripts hold is state (the weapon on a rack, a shelf's books) or what they refuse (the Unofficial Patch's Forsworn
+staves), and they take whatever fits. The log has `Display: <ref> (item, <script>) expects <item> [<FormRef>], ...
+(unique)` once per scan (debug).
+
+Under Uniques only, in any home with a setup (a template or none), a unique display is **in use** without being in the
+setup (`core::DisplayInUse`, `core::DisplayAutoUsed`): Deposit and Sort all plan it from the cell scan they make anyway
+(`display::Prepare`; no extra look at the cell, one display at a time as always, so a first visit to a home of 50
+plaques is one ordinary fill) and fill it with its item from the player or the stash, by form identity, with every
+rule a listed one has: a plaque made for a list is skipped while the player carries another item of the list, a full one
+(placed by hand) is left as it is, an item plaque only gets a plain copy. Nothing is written to the setup for it (the
+log says `Displays: <n> unique displays not in the setup used (Uniques only)`), so turning Uniques only off leaves the
+setup as the player made it. Its card and the Displays tab show it used (the ring's tooltip *Used (Uniques only)*);
+turning Auto-fill off on it writes an `ignored` entry, so it stays off; *Use n more* leaves such displays out. A rack,
+mannequin or bookshelf the setup lists stays listed but is not filled (its card says *Home auto-fill: uniques only*).
+The kind bits are kept beside the 32 in the INI (Settings' switches come back as they were when Uniques only is turned
+off) and do not count meanwhile.
+
+A home can choose its own: the setup's optional `"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`,
+or one kind, case-insensitive) or an array of kind names (`["rack", "bookshelf"]`; written as a name when the set has
+one; Uniques only is written `"UniquesOnly"` alone). In 1.0.0 the name `"UniquesOnly"` meant the item plaques and
+display cases in use; it now means Uniques only (the player chose it by that name, and every unique the setup listed
+still fills), and the old set, should a setup want it, is `["item", "case"]`. The manager's Displays tab → *Displays to
+fill* is a checklist: **Use the default** (on: no key; a box ticked while it is on makes the home's own choice, starting
+from Settings'), **Uniques only**, then one box per kind the home has (hidden while Uniques only is ticked; unticking
+it goes back to the home's kinds, else Settings', else all), over the global one (`Layout::FillDisplays`). Templates
+may set it; applying one keeps the player's own choice, like keep rules, and it never counts as a change of the
+player's that a template switch replaces. A value that is neither a name nor a list of kinds is an error, kept
+verbatim, and the global setting applies. The older INI keys are read once when `iFillDisplayKinds` is missing:
+`iFillDisplays` (0 none, 1 Uniques only, now 32, 2 all) and, before it, `bFillDisplays` (`false` is none). An older DLL
+reads `iFillDisplayKinds` of 32 or more as out of range and uses all. Displays the mode leaves out are not planned at
+all (they reserve nothing; plaques never took a rack's items anyway). *Fill now* on one says why (*only uniques are
+filled in this home (Uniques only)*; for a set *only racks and bookshelves are filled in this home*; *... in the
+settings*), and the display card shows that reason instead of Fill now. The log's `Displays in <home>` line names the
+mode (*(uniques only)*, *(only plaques and cases)*).
+
+**Turning them on.** A display is filled only when the layout lists it (and it is not `ignored`), or, under Uniques
+only, when it is unique and the layout does not list it as ignored (above). The player
 aims the hotkey at a rack, a mannequin (or the activator in front of it), an item plaque, a display case or a
 bookshelf (or a book on it), or at a weapon sitting on a rack, and gets the display card (`docs/PRISMA-UI.md` §4.1): turning **Auto-fill** on adds the entry (nothing goes up
 until Deposit or Sort all). A mannequin no
@@ -1164,8 +1201,8 @@ only a rack's own bookkeeping is written, see the table), in any home, with or w
 |---|---|---|
 | `rack` | An activator running `WeaponRackActivateSCRIPT`: weapon racks, wall plaques, dagger displays, coat-of-arms racks (the middle one takes a shield; the three are one display, *Shield plaques* below), and home mods' copies of them. `RackType` (1 any weapon, 2 shield, 3 or `Patch14COARacks` no dagger or bow, 4 daggers only, 5 the Unofficial Patch's large display case: any weapon) says what it takes. Crossbows carry `WeapTypeBow`; they only go on racks whose trigger has the Unofficial Patch's `CrossbowPivot01` node, and never on coat-of-arms racks. What the Unofficial Patch's script turns away is never put up: the Forsworn staves (its `USKPForswornStavesList`) on a rack whose trigger has `BogusPivot` (known before the drop, `game::RackFitOf`), and a long staff (one with the node `Staff3rdPerson:0` or `3rdPersonStaff04:1`) in a display case (trigger node `WRDisplayCase01`): that shows only once the dropped staff has its 3D, so it goes into the player's inventory, as the script hands it back, and that rack is not offered it again this session | What the script does with the equipped weapon, except where the copy is dropped: the script drops it in the open in front of the player; Dova Stash drops the very copy on the rack's pivot node (the drop's location, from the player or a container alike) and puts it exactly there in the same task (`game::MoveToNodeDirect`, whatever the drop did), before a frame is drawn, so it never exists anywhere near the player. Then, as the script does, it is made keyframed once its 3D is loaded and moved onto the node of the trigger the script picks with Papyrus' own `MoveToNode`, the call the script makes. The node goes by the weapon's first `WeapType*` keyword in the script's order (`SwordPivot01`, `WarAxePivot01`, `MacePivot01`, `GreatSwordPivot01`, `BattleAxePivot01`, `WarhammerPivot01`, `BowPivot01`, `StaffPivot01`, `DaggerPivot01`; `ShieldPivot01` for `ArmorShield`; `core::RackPivot`), and with the Unofficial Patch's script also by the item itself once its 3D is loaded (`game::RackNode`): crossbows on `CrossbowPivot01` (the Dwarven crossbow on `CrossbowPivot02`); staves on `StaffPivotCorruption`, `StaffPivotSanguine`, `StaffPivotFalmer`, `StaffPivotForsworn`, `StaffPivot01`/`02`/`03` by form and mesh node (on coat-of-arms racks `StaffPivotFalmer` or `StaffPivot01`); Ysgramor's, dwarven, daedric and dragonbone shields on their own `ShieldPivot*` nodes. A node the trigger lacks falls back to the plain one. If the VM has not run the move within 2 s, it is done directly (`game::MoveToNodeDirect`): CommonLib's `TESObjectREFR::MoveToNode` is not used, as its `NiMatrix3::ToEulerAnglesXYZ` goes through a `NiFastATan2` whose sign is wrong whenever |y| <= |x| (and its gimbal-lock branches are wrong too), which hung a mace sideways on a wall rack. Then, a tick later (the script's own short wait, so the trigger events of the move are past), the script's bookkeeping (`game::DisableRack`, `game::RecordRackItem`): the activator is disabled, the weapon is recorded in the script (`PlayersDroppedWeapon`; the Unofficial Patch's `PlacedItemInit`), and the trigger is put in its `WaitingForReference` state. A disabled activator is how the game knows the rack holds something; the player picks the weapon up by activating it, and the trigger then re-enables the activator. In the vanilla game the trigger disables the activator itself when the weapon enters it; the Unofficial Patch's trigger never does (its activator script disables itself, and it leaves an empty rack's trigger in a state that ignores items leaving), which is why waiting for the trigger is not enough. A dynamic weapon in the rack is pushed out by its collision, so it is held from the start: keyframed the moment it has 3D (right after the drop if it already has it, else in a task right after its `TESObjectLoadedEvent`), before the physics can move it. Unlike with the script, it is never seen on the way and can't be taken on the way: from the drop until the bookkeeping is done its 3D is hidden (culled, also whenever it loads) and activating it does nothing (a hook on `TESBoundObject::Activate` of weapons and armor refuses that one reference; nothing about it is saved, so a game saved meanwhile has a plain item on the rack), then it is shown and can be taken, so it appears on the rack (`game::HideDropped`/`ShowDropped`; collision and trigger events are untouched). The log has `Display: <item> for <rack> dropped on its <node> (<n> units from you)`, and a warning if it lies more than 5 units off the node after the drop. Every way out shows it again: placed, taken back (its count in the player's inventory is checked; an error names where it lies if the pick-up failed), the player leaving |
 | `mannequin` | An actor running `MannequinActivatorSCRIPT`, or a `ManakinRace` actor whose own script defines `OnItemAdded` (a home mod's copy under another name; inherited empty events do not count). Many have no name (Whitepeak Tower's, home mods' copies of the vanilla one), so the game shows no prompt and SKSE's crosshair event names nothing: with nothing in the crosshair the hotkey takes the display the camera's line of sight passes through, within about 3.5 m of the player (`game::DisplayInView`), before falling back to the master menu; menus call an unnamed one "Mannequin" | Moving armor into its inventory; its script equips it |
-| `item` | A reference whose script holds playable items in its properties (or a form list of them) and a "placed" flag: the `ClawToPlace` display script that home mods copy for masks, claws, Elder Scrolls, books, artifacts. Or, without a flag, the Creation Club's display plaques (`defaultDisplayUniqueItemScript`, `defaultDisplayItemInListScript`, and copies): a `DisplayItem` function and a `LinkedMarkerKeyword` whose linked marker the item is shown on; one counts as filled while a copy of one of its items lies within 32 units of that marker (the script's own check), and a plaque made for a list is skipped while the player carries another item of the list (it would show that one). The fish plaques (a gift menu) are not displays | Bringing the item to the player and activating the plaque for the player, so the home's own script takes it and shows the model |
-| `case` | A container whose script holds playable items in its properties and handles `OnItemAdded` | Moving the items in; its script shows them |
+| `item` | A reference whose script holds playable items in its properties (read by form, never by name: any property, inherited ones too; form lists, with what scripts added to them in game, and arrays of forms opened; see *Which displays fill*) and a "placed" flag: the `ClawToPlace` display script that home mods copy for masks, claws, Elder Scrolls, books, artifacts (a reference carrying two such scripts, a home mod's and a patch's, expects what both name; its other scripts add nothing). Or, without a flag, the Creation Club's display plaques (`defaultDisplayUniqueItemScript`, `defaultDisplayItemInListScript`, and copies): a `DisplayItem` function and a `LinkedMarkerKeyword` whose linked marker the item is shown on; one counts as filled while a copy of one of its items lies within 32 units of that marker (the script's own check), and a plaque made for a list is skipped while the player carries another item of the list (it would show that one). The fish plaques (a gift menu) are not displays | Bringing the item to the player and activating the plaque for the player, so the home's own script takes it and shows the model |
+| `case` | A container whose script holds playable items in its properties (read as for `item`) and handles `OnItemAdded` (the same script: a container's other scripts, trackers and quests, hold items of their own) | Moving the items in; its script shows them |
 | `bookshelf` | A container running `PlayerBookShelfContainerScript` (vanilla and Hearthfire homes, Creation Club homes), or a home mod's copy of it: a script with `MaxBooksAllowed`, `CurrentBookAmount`, `PlacedBook01` and an `UpdateBooks` function (the Unofficial Patch's and Skyrim Souls' versions keep all of these). Checked before `case` (its `PlacedBookNN` slots hold books too). The player reaches it through the activator in front of it (`PlayerBookShelfClickTrigger`, linked with `BookShelfContainer`, which only activates the shelf) or a book standing on it (`game::BookshelfAt`). How the vanilla script works: on its first cell load it counts the markers linked to it with `BookShelfBook01`, `02`... up to the first missing (`MaxBooksAllowed`: 18 in Breezehome's living room, 11 in Hearthfire's alchemy laboratories). `OnItemAdded` (from the player's menu or a script alike) accepts a book while `CurrentBookAmount + count <= MaxBooksAllowed` and writes it into the first empty `PlacedBookNN` slot; anything else, and a book over the limit, goes back to the player with a message. The books only appear on their markers in `UpdateBooks` (each slot's copy is deleted and a plain copy placed at its marker with `PlaceAtMe`), which the script runs from `OnActivate` once its menu closes, with its `BookShelfTrigger01Ref`... triggers in `IgnoreBooks` meanwhile: in `WaitForBooks` a trigger removes a book from the shelf's container when its copy leaves the shelf (the player took it; the container's copy is destroyed, the player keeps the placed one) | Never more books than its room (`core::BookshelfRoom`: the smallest of `MaxBooksAllowed - CurrentBookAmount`, its empty slots among the first `MaxBooksAllowed`, and `MaxBooksAllowed` minus the books inside; never more than its markers; 0 until its cell first loaded), read again just before: moving the books into its container one by one, as the player puts them in, so its `OnItemAdded` writes each into a slot; Dova Stash checks the slots for each book (3 s). Then what the script does when its menu closes, without the menu or its messages (`game::RefreshBookshelf`): its triggers go to `IgnoreBooks`, the script's own `UpdateBooks` places the books on the markers, and 250 ms after it returned the triggers go back to `WaitForBooks` (while `UpdateBooks` has not returned they stay in `IgnoreBooks`: a book taken then stays counted, never one destroyed because its copy was replaced). A shelf whose script is busy (`PlacingBooks`, the Unofficial Patch's `PickingUp`) or has no `UpdateBooks`, or whose triggers can't all be told to ignore books, keeps the books in their slots; they show the next time the player opens it. 2.5 s after the shelf's `UpdateBooks`, Dova Stash counts the shelf again: a book whose copy fell off its marker (its trigger then takes it out of the container) goes back where it came from and its loose copy is removed. A book the script hands back (it found no room after all) goes from the player back to where it came from; one it does not take within 3 s stays in the shelf's container, listed in its menu; in all three cases Deposit and Sort all leave that shelf alone for the session (*Fill now* tries again) |
 
 **Glass display cases** (`game::FoundDisplay::caseRef`, `core::InCaseBounds`). The vanilla display cases

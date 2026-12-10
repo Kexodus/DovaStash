@@ -536,23 +536,32 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    *... wears Ebony once you take its armor off*; Deposit puts nothing on it; take the Daedric pieces off by
    hand, Deposit: the Ebony pieces you have go on.
 9. Settings → Sorting → *Default display fill*: every kind switched off, Deposit: no `Displays in` line, everything
-   is stored. The INI has `iFillDisplayKinds = 0`. An INI with only `iFillDisplays = 1` loads as plaques and cases
-   (log *iFillDisplays=1 (older INI) -> iFillDisplayKinds=12*); one with only `bFillDisplays = false` loads as none.
+   is stored. The INI has `iFillDisplayKinds = 0`. An INI with only `iFillDisplays = 1` loads as Uniques only
+   (log *iFillDisplays=1 (older INI) -> iFillDisplayKinds=32*); one with only `bFillDisplays = false` loads as none.
    9c. **A set of kinds.** Displays tab → *Displays to fill* (its checklist): **Use the default** ticked, every kind the home has ticked.
    Untick **Mannequins**: Use the default unticks, the setup has `"fillDisplays"` without `"mannequin"` (an
    array, or `"UniquesOnly"`/`"All"` when the set has that name), Deposit leaves the mannequins as they are and
    their card reads *Home auto-fill off for mannequins*. Ticking **Use the default** again removes the key.
-9a. **Uniques only.** Settings → **Uniques only**. In a home with a used empty rack, a used empty mannequin and an
-   empty item plaque in use (Whitepeak Tower; or Breezehome with a plaque turned on), carry a sword, an armor set
-   and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home> (uniques only): ...`);
-   the sword and the armor are stored, the rack and mannequin stay empty. Displays page: the rack's **Fill now**
-   is greyed (*Only plaques and cases are filled here.*); the hotkey's *Fill now* on it says *only plaques and
-   cases are filled in the settings (Uniques only)*. Automated in plan 47 (*3.7-whitepeak-uniques*).
-9b. **Per home.** Settings → **All displays**. Displays page → *Fill here* → **Uniques only**: HUD *only plaques and
-   cases are filled here*, the setup file has `"fillDisplays": "UniquesOnly"`, and Deposit fills only plaques here,
-   while another home still fills its racks. *Fill here* → *As in Settings (All displays)* removes the key. Apply
-   (*Re-apply*) the home's template: the choice stays, and *Use* does not ask about it. Automated in plan 47
-   (*3.7-whitepeak-uniques-home*: the setup file, Fill now refused, Re-apply, As in Settings).
+9a. **Uniques only.** Settings → Sorting → *Default display fill* → **Uniques only** (the kinds' switches step aside;
+   the INI has `iFillDisplayKinds` = 32 + the kinds, which come back when it is turned off). In a home with a used empty
+   rack, a used empty mannequin and an empty item plaque (Whitepeak Tower; or Breezehome with a plaque turned on), carry
+   a sword, an armor set and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home>
+   (uniques only): ...`); the sword and the armor are stored, the rack and mannequin stay empty. The rack's card reads
+   *Home auto-fill: uniques only*; the hotkey's *Fill now* on it says *only uniques are filled in the settings (Uniques
+   only)*. Automated in plan 47 (*3.7-whitepeak-uniques*).
+   9a2. **Without the setup.** In a home set up by hand with no displays (a master only, no template), under Uniques
+   only: the Displays tab shows every item plaque and scripted case used (ring tooltip *Used (Uniques only)*), *Use n
+   more* leaves them out, and the racks unused. Turn one plaque's Auto-fill off: the setup gets an `ignored` entry for
+   it. Carry that plaque's item, another empty plaque's item, the item of a plaque already holding its own, and a sword.
+   Deposit: the empty plaque takes its item (log `Displays: n unique displays not in the setup used (Uniques only)`),
+   the one turned off and the full one get nothing, the sword is stored, and the setup still lists no display but the
+   ignored one. The log's `Display: ... expects ... (unique)` lines name each plaque's item by FormRef (debug).
+   Automated in plan 47 (*3.7-whitepeak-uniques-auto*).
+9b. **Per home.** Settings → **Uniques only** off, all kinds on. Displays tab → *Displays to fill* → **Uniques only**:
+   HUD *every unique here is filled, nothing else*, the setup file has `"fillDisplays": "UniquesOnly"`, the kinds' boxes
+   step aside, and Deposit fills only uniques here, while another home still fills its racks. **Use the default** removes
+   the key. Apply (*Re-apply*) the home's template: the choice stays, and *Use* does not ask about it. Automated in plan
+   47 (*3.7-whitepeak-uniques-home*: the setup file, Fill now refused, Re-apply, Use the default).
 10. If a rack ever does not take a weapon, the log has `<rack> did not take <item>` and the HUD says the item
    is in your inventory; Deposit and Sort all skip that rack for the session, *Fill now* tries it again. Send
    the log. Leave the home while racks are still filling: the weapon not up yet is in your inventory, and
@@ -1365,7 +1374,7 @@ plan:
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
 | `quickKey` (`verb`: `Deposit`, `SortAll`, `OpenMaster`, `Sell`, `Restock`) | a quick key as the input hook sends it (DESIGN §11.1; the hook itself needs a real key press, TESTING §3.10b) |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
-| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, or null = as in Settings; the Displays page's *Fill here*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
+| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, a kind or a list of kinds, or null = as in Settings; the Displays tab's *Displays to fill*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
 | `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
 | `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `choose` (`entry`: its text or start, or `index`; -1 = Esc), `acceptSuggestion`, `declineSuggestion` | by hand |

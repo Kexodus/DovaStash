@@ -70,6 +70,6 @@ TEST_CASE("A slot inside a case fills with the Display cases switch", "[display]
 	CHECK(FillKindOf(DisplayKind::Rack, true) == DisplayKind::Case);
 	CHECK(FillKindOf(DisplayKind::Rack, false) == DisplayKind::Rack);
 	CHECK(FillKindOf(DisplayKind::Mannequin, true) == DisplayKind::Mannequin);
-	CHECK(DisplayFillTakes(DisplayFillOf(DisplayKind::Case), FillKindOf(DisplayKind::Rack, true)));
-	CHECK_FALSE(DisplayFillTakes(DisplayFillOf(DisplayKind::Rack), FillKindOf(DisplayKind::Rack, true)));
+	CHECK(DisplayFillTakes(DisplayFillOf(DisplayKind::Case), FillKindOf(DisplayKind::Rack, true), false));
+	CHECK_FALSE(DisplayFillTakes(DisplayFillOf(DisplayKind::Rack), FillKindOf(DisplayKind::Rack, true), false));
 }

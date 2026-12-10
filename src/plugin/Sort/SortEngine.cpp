@@ -573,7 +573,7 @@ namespace dova::sort
 		// A rack slot inside a display case goes by the Display cases switch (DisplayAt knows its case).
 		const auto  fillKind = found ? std::optional{ game::FillKindOf(*found) } : kind;
 		const auto  name = slots.empty() ? game::DisplayName(ref, kind) : game::PlaqueName(slots, &*a_home.layout);
-		const auto  mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto  mode = core::DisplayFillMode(a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
 		const auto  where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
 		if (mode == core::DisplayFill::Off) {
 			result.message = std::format("Dova Stash: putting gear on displays is off {}", where);
@@ -585,9 +585,11 @@ namespace dova::sort
 			result.failed = true;
 			return result;
 		}
-		if (fillKind && !core::DisplayFillTakes(mode, *fillKind)) {
-			result.message = mode == core::DisplayFill::UniquesOnly ? std::format("Dova Stash: only plaques and cases are filled {} (Uniques only)", where) :
-			                                                         std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
+		// A display declared by `kind` alone is unique by its entry's items (as display::Prepare judges it).
+		const bool unique = found ? found->unique : binding && binding->kind && core::IsUniqueDisplay(*binding->kind, binding->items.size());
+		if (fillKind && !core::DisplayFillTakes(mode, *fillKind, unique)) {
+			result.message = core::IsUniquesOnly(mode) ? std::format("Dova Stash: only uniques are filled {} (Uniques only)", where) :
+			                                              std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
 			result.failed = true;
 			return result;
 		}

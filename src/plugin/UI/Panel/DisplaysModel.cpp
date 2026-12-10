@@ -271,7 +271,14 @@ namespace dova::ui::panel
 			}
 			row.listed = a_binding != nullptr;
 			row.ignored = a_binding && a_binding->ignored;
-			row.used = row.listed && !row.ignored;
+			// Bound to its own items (core::IsUniqueDisplay): from its scripts, or for an entry not loaded here (or declared
+			// by `kind`) from the entry's items. Uniques only uses it without an entry (core::DisplayInUse).
+			row.unique = a_found && a_found->script != "layout" ? a_found->unique :
+			             a_binding && row.kind                  ? core::IsUniqueDisplay(*row.kind, a_binding->items.size()) :
+			                                                      false;
+			const auto fill = layout ? layout->FillDisplays(snap->globalFill) : snap->globalFill;
+			row.used = core::DisplayInUse(fill, row.unique, row.listed, row.ignored);
+			row.autoUsed = core::DisplayAutoUsed(fill, row.unique, row.listed);
 			row.mannequin = row.kind == core::DisplayKind::Mannequin;
 
 			// What it is made for (plaques, cases) or prefers (racks, mannequins): the entry's items win, as
@@ -569,7 +576,7 @@ namespace dova::ui::panel
 			if (!row.caseRef || cases.insert(*row.caseRef).second) {
 				++info.total;
 			}
-			if (!row.listed && row.loaded) {
+			if (!row.listed && !row.autoUsed && row.loaded) {  // Use all leaves out what Uniques only uses already
 				if (!row.caseRef || unlistedCases.insert(*row.caseRef).second) {
 					++info.unlisted;
 				}

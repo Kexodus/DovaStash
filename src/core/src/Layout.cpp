@@ -588,7 +588,9 @@ namespace dova::core
 					layout.basedOn = std::move(s);
 				}
 			} else if (key == "fillDisplays") {
-				// A name ("All", "UniquesOnly", "Off") or an array of display kinds (["rack", "bookshelf"]).
+				// A name ("All", "UniquesOnly", "Off") or an array of display kinds (["rack", "bookshelf"]). "UniquesOnly" is
+				// DisplayFill::UniquesOnly (every item-bound display, used automatically); in 1.0.0 it meant item plaques and
+				// display cases in use, now written ["item", "case"].
 				std::optional<DisplayFill> fill;
 				if (value.is_string()) {
 					fill = ParseDisplayFill(value.get<std::string>());
@@ -883,7 +885,7 @@ namespace dova::core
 			} else {
 				ojson kinds = ojson::array();
 				for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
-					if (DisplayFillTakes(*a_layout.fillDisplays, kind)) {
+					if (DisplayFillHasKind(*a_layout.fillDisplays, kind)) {
 						kinds.push_back(DisplayKindName(kind));
 					}
 				}

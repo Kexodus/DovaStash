@@ -221,8 +221,8 @@ namespace dova
 			values.sorting.craftingSupply = static_cast<std::int32_t>(core::crafting::SupplySetting::Off);
 			logger::info("Settings: bCraftingSupply=false (older INI) -> iCraftingSupply=1 (off)");
 		}
-		// Before iFillDisplayKinds (one bit per kind) there was iFillDisplays (0 off, 1 plaques and cases, 2 all),
-		// and before that bFillDisplays (on by default): their choices still hold.
+		// Before iFillDisplayKinds (one bit per kind) there was iFillDisplays (0 off, 1 uniques only, 2 all), and before
+		// that bFillDisplays (on by default): their choices still hold (1 is today's Uniques only, 32).
 		if (!ini.GetValue("Sorting", "iFillDisplayKinds")) {
 			if (const auto* legacy = ini.GetValue("Sorting", "iFillDisplays")) {
 				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(static_cast<int>(ini.GetLongValue("Sorting", "iFillDisplays", 2))));

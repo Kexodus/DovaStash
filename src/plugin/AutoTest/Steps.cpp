@@ -1227,7 +1227,7 @@ namespace dova::autotest
 				a_v.sorting.learnUndoSeconds = i();
 			} else if (a_key == "iFillDisplayKinds") {
 				a_v.sorting.fillDisplays = i();
-			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 plaques and cases, 2 all
+			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 uniques only (now 32), 2 all
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(i()));
 			} else if (a_key == "bFillDisplays") {  // older plans: true = all, false = off
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(b() ? core::DisplayFill::All : core::DisplayFill::Off);

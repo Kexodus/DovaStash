@@ -83,7 +83,7 @@ Containers that only appear later, such as Hearthfire furniture you haven't buil
 
 [size=4][b]Displays[/b][/size]
 
-Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, and plaques made for one item (dragon priest masks, claws, Elder Scrolls), and books on bookshelves (as many as each holds), but only on the displays that are turned on: by the player with the hotkey, or by your template. List the ones that should look hand-placed from the start:
+Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, and plaques made for one item (dragon priest masks, claws, Elder Scrolls), and books on bookshelves (as many as each holds), but only on the displays that are turned on: by the player with the hotkey, or by your template (with the player's [b]Uniques only[/b], every plaque and display case made for its own items fills without being turned on, and nothing else). List the ones that should look hand-placed from the start:
 
 [code]"displays": [
   {"ref": "MyHome.esp|0x00000D10", "label": "Bow rack",   "categories": ["weapons.bows"]},

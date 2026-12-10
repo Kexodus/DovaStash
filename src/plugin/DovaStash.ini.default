@@ -67,10 +67,14 @@ iSuggestCategoryAfter = 3
 ; to End Table. K: undo"). 0 = no undo.
 iLearnUndoSeconds = 5
 
-; Which kinds of display Deposit and Sort all fill with your gear, as if you had placed it by hand. Add up the
-; kinds you want: 1 = weapon racks (and shield plaques, dagger cases), 2 = mannequins, 4 = item plaques (made for one
-; item: dragon priest masks, claws...), 8 = display cases, 16 = bookshelves. 31 = all, 0 = none, 12 = plaques and
-; cases only. The kinds left out stay as you dress them.
+; Which displays Deposit and Sort all fill with your gear, as if you had placed it by hand. Add up the kinds of
+; the displays you use that you want filled: 1 = weapon racks (and shield plaques, dagger cases), 2 = mannequins,
+; 4 = item plaques (made for one item: dragon priest masks, claws...), 8 = display cases, 16 = bookshelves.
+; 31 = all, 0 = none, 12 = plaques and cases you use.
+; Or add 32 for Uniques only: every display made for its own items (item plaques, display cases that show certain
+; items), in any home, filled whether you set it up or not (one you turned off stays off), and nothing else; the
+; kinds added beside it come back when you turn it off. 32 = Uniques only. An older iFillDisplays = 1 reads as 32.
+; The displays left out stay as you dress them.
 ; Turn a display on with the hotkey (look at a weapon rack, mannequin, bookshelf or plaque and choose "Use this
 ; rack"), and pick what it takes under "Categories...", like a container; templates can turn some on
 ; too. Racks get your best weapons and shields (one of each), mannequins a matching armor set (or the

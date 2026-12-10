@@ -662,7 +662,10 @@ namespace dova
 		menu.kind = found->kind;
 		menu.inCase = lid != nullptr;
 		menu.fit = game::FitOf(*found);
-		menu.used = binding && !binding->ignored;
+		menu.unique = found->unique;
+		// In use: its entry, or Uniques only for a unique one the setup does not list (core::DisplayInUse).
+		menu.used = core::DisplayInUse(a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, binding != nullptr,
+			binding && binding->ignored);
 		menu.full = game::DisplayFullFor(*found, binding);  // a mannequin with a chosen set: while it can take more
 		if (binding) {
 			menu.categories = binding->categories;
@@ -1878,6 +1881,14 @@ namespace dova
 			} else {
 				it->ignored = false;
 			}
+		} else if (it == displays.end() && found &&
+				   core::DisplayAutoUsed(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, false)) {
+			// Uniques only used it without an entry: listed as ignored now, so it stays off (core::DisplayInUse).
+			core::DisplayBinding binding;
+			binding.ref = a_display;
+			binding.label = name;
+			binding.ignored = true;
+			displays.push_back(std::move(binding));
 		} else {
 			if (it == displays.end() || it->ignored) {
 				logger::debug("Display {} in {}: not in use, nothing to turn off ({})", game::Describe(ref), home->name, it == displays.end() ? "no entry" : "ignored");
@@ -2229,17 +2240,22 @@ namespace dova
 		if (before == a_fill) {
 			return;
 		}
-		home->layout->fillDisplays = a_fill;
+		// Uniques only is stored by itself: the kinds kept beside it are Settings' (the file writes its name alone).
+		home->layout->fillDisplays = a_fill ? std::optional{ core::DisplayFillMode(*a_fill) } : std::nullopt;
+		if (home->layout->fillDisplays == before) {
+			return;
+		}
 		if (!SaveLayout(*home)) {
 			home->layout->fillDisplays = before;
 			Notify("Dova Stash: not saved (see DovaStash.log)", true);
 			return;
 		}
-		const auto mode = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto mode = core::DisplayFillMode(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
 		logger::debug("Displays: {} fills {}{}", home->name, display::FillKindsText(mode), a_fill ? "" : " (as the settings say)");
-		Notify(mode == core::DisplayFill::All      ? "Dova Stash: every display here is filled"s :
-		       mode == core::DisplayFill::Off      ? "Dova Stash: no displays are filled here"s :
-		                                             std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
+		Notify(mode == core::DisplayFill::All         ? "Dova Stash: every display here is filled"s :
+		       mode == core::DisplayFill::Off         ? "Dova Stash: no displays are filled here"s :
+		       mode == core::DisplayFill::UniquesOnly ? "Dova Stash: every unique here is filled, nothing else"s :
+		                                                std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
 	}
 
 	void Controller::UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays)

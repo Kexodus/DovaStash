@@ -160,6 +160,9 @@ namespace dova::ui
 		if (a_menu.inCase) {
 			ctx["inCase"] = true;
 		}
+		if (a_menu.unique) {
+			ctx["unique"] = true;
+		}
 		if (a_menu.plaque) {
 			ctx["plaque"] = true;
 		}

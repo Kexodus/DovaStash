@@ -600,7 +600,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   count is a plain line ("Items 3"). The rails mark the row the
   player looks at ("· looking at"), and the detail's meta leaves out an area the rail heads it with. Every display row
   ends in its status ring (full: Used; empty: Unused; struck through, amber when not built: Can't fill, in use but not
-  fillable from here), its tooltip naming it ("Can't fill: Not built yet"); the words beside it say only what the ring
+  fillable from here), its tooltip naming it ("Can't fill: Not built yet"; "Used (Uniques only)" for a unique that Uniques
+  only uses without a setup entry, the row's `auto`); the words beside it say only what the ring
   can't ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter (All, Used, Unused, Can't fill, each with
   its count; the three don't overlap, so they add up to All) is there whenever the tab lists displays, and applies to
   the search's matches. Search fields carry a magnifying glass
@@ -629,19 +630,26 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 - **Displays tab:** what applies to the whole home (Displays to fill, Use n more of a kind, Look again) is one compact
   **Displays to fill** control in a thin bar over the rail and the detail, not a full-width fold (the user's ask: the
   open fold took seven tall rows of the manager's width). Not during a search: then a display it leaves out says why,
-  "Home auto-fill off", over its switch. The control reads "Displays to fill" and the kinds the home fills as their kind
-  icons, "Default" before them while it follows Settings, "None" for none (counted over the kinds the home has; its
+  "Home auto-fill off" (or "Home auto-fill: uniques only"), over its switch. The control reads "Displays to fill" and the
+  kinds the home fills as their kind icons (Uniques only: the uniques gem alone), "Default" before them while it follows
+  Settings, "None" for none (counted over the kinds the home has; its
   name and tooltip give the summary in words: "Default · All", "Racks · Bookshelves", "3 kinds"; unused displays are
   the rail's to show). It opens a checklist under it, over the rail, in the Kind filter's look (a box, the kind's icon,
   its name): **Use the default** (on, the home follows Settings › Sorting › *Default display fill*, which its tooltip
-  names; the path left the row, which ran past a Nordic UI list's width in game), a rule, then one box per kind of display the home has (Weapon racks, Mannequins, Item plaques, Display cases,
-  Bookshelves): all, any mix, or none. Ticking a kind while the default is on starts the home's own set from Settings'
-  set (`setFillDisplays {fill}`; the default's box sends `{fill: null}` or Settings' set). Its foot, under a rule, has
+  names; the path left the row, which ran past a Nordic UI list's width in game), a rule, **Uniques only** (the gem;
+  its tooltip says what it does: every display made for its own items filled, set up or not; one turned off on its card
+  stays off; racks, mannequins and bookshelves as the player dresses them), then one box per kind of display the home
+  has (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves): all, any mix, or none. While Uniques only is
+  ticked the kinds' boxes and Use n more step aside (one choice, no dead boxes; it uses the uniques already); unticking
+  it goes back to the home's kinds, else Settings', else all. Ticking a kind or Uniques only while the default is on
+  starts the home's own choice from Settings' (`setFillDisplays {fill}`, 32 for Uniques only, which the plugin stores
+  alone; the default's box sends `{fill: null}` or Settings' value). Its foot, under a rule, has
   Use n more of each kind the home fills (`useDisplays`) and **Look again** (`refresh {what: displays, rescan}`). It
   stays open while choosing; Esc or a click away closes it, Esc with focus back on the control. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
-  or more a **Kind** filter (an icon button in the search field, beside Status) filters it: All, **Uniques** (item plaques and scripted display
-  cases, made for one item each; only beside another kind), then each kind the home has, each with its count (a glass
+  or more a **Kind** filter (an icon button in the search field, beside Status) filters it: All, **Uniques** (the rows the plugin marks
+  `unique`, by the same rule Uniques only fills: an item plaque or a scripted display case whose script properties name
+  the items it expects, `core::IsUniqueDisplay`; the page never guesses it from the kind; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
   the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of
   a display's detail, in the manager; not on VR) floats the display's icon over it (`markDisplay`, `overlay::SetMarked`:
@@ -705,7 +713,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Sales history and its sales start folded each time Selling opens. A broken setup file opens the Setup file
   row as "Setup file broken" with the backups and Reset setup; the heading and the other choice hide while one asks. In Settings, Problems and About fold on Esc first.
 - **Settings tab:** the window heading reads *Dova Stash* there (*Settings* when Settings opened on its own) (the settings are every home's; Sorting's row is
-  *Default display fill*). Every `Settings::Values` field the SMF panel had except the learn undo window (the
+  *Default display fill*: **Uniques only**, a switch with the uniques' tooltip, over one switch per kind, which step aside
+  while it is on and come back as they were: one row added, no "Custom" state to track, and the same shape as the
+  home's checklist). Every `Settings::Values` field the SMF panel had except the learn undo window (the
   feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
   **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, each with Off; every key field keeps

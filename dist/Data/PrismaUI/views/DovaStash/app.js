@@ -1727,7 +1727,7 @@ function displayOf(ctx) {
 		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
 		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames, holdsCategories: row?.holdsCategories, holdsIcons: row?.holdsIcons,
 		available: row?.available ?? true, madeFor: row?.madeFor ?? [], here: row?.here ?? true, loaded: row?.loaded ?? true,
-		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase,
+		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase, unique: row ? !!row.unique : !!ctx.unique, auto: !!row?.auto,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
 		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
@@ -1779,9 +1779,16 @@ const FILL_KINDS = [
 		tip: "Deposit and Sort all put your books on the bookshelves you use, one of each. Off: shelves stay as you fill them." },
 ];
 const FILL_ALL = 31;
-const fillTakes = (mask, kind) => !!(mask & (FILL_KINDS.find((k) => k.kind === kind)?.bit ?? 0));
-// The set in a few words: "All", "None", "Racks · Bookshelves", "3 kinds"; `kinds` limits it to the kinds a home has.
+// Uniques only (core::DisplayFill::UniquesOnly): every display bound to its own items (a row's `unique`, from the forms
+// its script properties name: an item plaque, a display case that shows certain items), set up or not, and nothing else.
+// The kind bits beside it are kept, so the switches come back as they were when it is turned off; they don't count.
+const FILL_UNIQUES = 32;
+const UNIQUES_TIP = "On: only displays made for their own items are filled (item plaques, display cases that show certain items), in every home, set up or not; turn one off on its card to keep it off. Racks, mannequins and bookshelves stay as you dress them.";
+// Whether the mode fills a display of this kind (`unique`: made for its own items, for Uniques only).
+const fillTakes = (mask, kind, unique) => (mask & FILL_UNIQUES ? !!unique : !!(mask & (FILL_KINDS.find((k) => k.kind === kind)?.bit ?? 0)));
+// The set in a few words: "All", "None", "Uniques", "Racks · Bookshelves", "3 kinds"; `kinds` limits it to the kinds a home has.
 function fillText(mask, kinds) {
+	if (mask & FILL_UNIQUES) return "Uniques";
 	const shown = FILL_KINDS.filter((k) => !kinds || kinds.includes(k.kind));
 	const on = shown.filter((k) => mask & k.bit);
 	if (!on.length) return "None";
@@ -1793,6 +1800,7 @@ function fillText(mask, kinds) {
 function fillBlocked(d) {
 	const ds = store.displays;
 	const mode = ds ? (ds.homeFill ?? ds.globalFill) : FILL_ALL;
+	if (mode & FILL_UNIQUES) return d.unique ? null : "Home auto-fill: uniques only";
 	if (!mode) return "Home auto-fill off";
 	// A rack slot inside a display case goes by the Display cases switch.
 	const kind = d.inCase ? "case" : d.kind;
@@ -2168,16 +2176,20 @@ function FillMenu({ displays }) {
 	const mode = asSettings ? displays.globalFill : displays.homeFill;
 	// The kinds this home has: only those get a box (and count in the summary).
 	const homeKinds = FILL_KINDS.filter((k) => displays.kinds.some((h) => h.kind === k.kind));
-	const filled = homeKinds.filter((k) => mode & k.bit);
-	const more = displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
+	// Uniques only: one box over the kinds; while it is ticked the kinds' boxes and Use n more step aside (it uses them).
+	const uniques = !!(mode & FILL_UNIQUES);
+	const filled = uniques ? [] : homeKinds.filter((k) => mode & k.bit);
+	const more = uniques ? [] : displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
 	const summary = (asSettings ? "Default · " : "") + fillText(mode, homeKinds.map((k) => k.kind));
-	const now = (filled.length ? filled.map((k) => k.label).join(", ") : "none") + (asSettings ? " (the default)" : "");
+	const now = (uniques ? "uniques only" : filled.length ? filled.map((k) => k.label).join(", ") : "none") + (asSettings ? " (the default)" : "");
 	const flip = (bit, on) => act("setFillDisplays", { fill: on ? (mode | bit) : (mode & ~bit) });
+	// Off: back to the kinds (this home's, else the default's, else all).
+	const flipUniques = () => act("setFillDisplays", { fill: uniques ? (mode & FILL_ALL) || (displays.globalFill & FILL_ALL) || FILL_ALL : FILL_UNIQUES | (mode & FILL_ALL) });
 	const box = (on) => html`<span class=${"box" + (on ? " on" : "")} aria-hidden="true"></span>`;
 	return html`<div class="fill-menu">
 		<button ref=${trigger} class="dropdown-trigger fill-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${`Displays to fill: ${summary}`}
 			data-tip=${`${TIPS.displaysToFill} Now: ${now}.`} onClick=${() => setOpen(!open)}>
-			<span>Displays to fill</span><span class="fill-now">${asSettings ? html`<span class="muted">Default</span>` : null}${filled.length
+			<span>Displays to fill</span><span class="fill-now">${asSettings ? html`<span class="muted">Default</span>` : null}${uniques ? html`<${KindIcon} kind="uniques" />` : filled.length
 				? filled.map((k) => html`<${KindIcon} key=${k.kind} kind=${k.kind} />`) : html`<span class="muted">None</span>`}</span>
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list fill-list" ref=${list}>
@@ -2187,7 +2199,9 @@ function FillMenu({ displays }) {
 					onClick=${() => act("setFillDisplays", { fill: asSettings ? displays.globalFill : null })}>
 					${box(asSettings)}<span class="kind-tile blank" aria-hidden="true"></span><span class="grow">Use the default</span></button>
 				<div class="list-rule" aria-hidden="true"></div>
-				${homeKinds.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
+				<button role="option" aria-selected=${uniques} class=${uniques ? "on" : ""} data-tip=${UNIQUES_TIP} onClick=${flipUniques}>
+					${box(uniques)}<${KindIcon} kind="uniques" /><span class="grow">Uniques only</span></button>
+				${uniques ? null : homeKinds.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
 					onClick=${() => flip(k.bit, !(mode & k.bit))}>${box(mode & k.bit)}<${KindIcon} kind=${k.kind} /><span class="grow">${k.label}</span></button>`)}</div>
 			<div class="list-rule" aria-hidden="true"></div>
 			${more.map((k) => html`<${UseAll} key=${k.kind} kind=${k} onUse=${() => focusAfterRender(again)} />`)}
@@ -2222,16 +2236,17 @@ function DisplaysTab() {
 	const stateOf = (row) => (!row.used ? "unused" : !row.full && whyNot(row) ? "problem" : "used");
 	const ringOf = (row) => {
 		const state = stateOf(row);
-		return state === "problem" ? { icon: "blocked", tip: `Can't fill: ${whyNot(row)}` } : state === "used" ? { icon: "used", tip: "Used" } : { icon: "unused", tip: "Unused" };
+		return state === "problem" ? { icon: "blocked", tip: `Can't fill: ${whyNot(row)}` } : state === "used" ? { icon: "used", tip: row.auto ? "Used (Uniques only)" : "Used" } : { icon: "unused", tip: "Unused" };
 	};
 	const nameOf = (row) => displayName(row, entries);
 	const textHit = (row) => !q || [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
-	// The kinds this home has, in fill order; Uniques (plaques and scripted cases, made for one item each) only beside another kind.
+	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what Uniques only
+	// fills) only beside another kind.
 	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
-	const unique = (row) => row.kind === "item" || (row.kind === "case" && !row.isCase);
+	const unique = (row) => !!row.unique;
 	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
 	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Item plaques and scripted display cases: displays made for one item each" }] : []),
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Displays made for their own items: item plaques, display cases that show certain items. Uniques only fills every one." }] : []),
 		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
 	// The choices that apply here (a kind the home no longer has drops out); none is All, several show any of them.
 	const kindNow = kindFilter.filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
@@ -2264,7 +2279,7 @@ function DisplaysTab() {
 	const selKind = [...groups].find(([, items]) => items.some((it) => it.ref === sel))?.[0];
 	const isOpen = (kind) => !folding || (folds[kind] ?? kind === selKind);
 	const row = entries.find((r) => r.ref === sel);
-	const ctxOf = (r, label) => ({ ref: r.ref, name: label, label, used: r.used, full: r.full, categories: r.categories, displayKind: r.kind, inCase: !!r.caseRef, match: heldMatch(r, q), barHidden: !!q });
+	const ctxOf = (r, label) => ({ ref: r.ref, name: label, label, used: r.used, full: r.full, categories: r.categories, displayKind: r.kind, inCase: !!r.caseRef, unique: !!r.unique, match: heldMatch(r, q), barHidden: !!q });
 	const ctx = row && !row.isCase ? ctxOf(row, nameOf(row)) : null;
 	// A display case: one card per slot (its own auto-fill, categories and holds), under the case's name.
 	const slotCards = row?.isCase ? row.slots.map((slot, i) => html`<${DisplayCard} key=${slot.ref} inManager=${true}
@@ -3052,7 +3067,9 @@ function SettingsTab() {
 		${tog("Restock after Deposit", "sorting", "restockAfterDeposit", TIPS.restockAfterDeposit)}
 		${tog("Restock on leaving", "sorting", "restockOnLeave", TIPS.restockOnLeave)}
 		${head("Default display fill")}
-		${FILL_KINDS.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${fillTakes(v.sorting.fillDisplays, k.kind)} tip=${k.tip}
+		<${Toggle} label="Uniques only" on=${!!(v.sorting.fillDisplays & FILL_UNIQUES)} tip=${UNIQUES_TIP}
+			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | FILL_UNIQUES) : (v.sorting.fillDisplays & ~FILL_UNIQUES))} />
+		${v.sorting.fillDisplays & FILL_UNIQUES ? null : FILL_KINDS.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${fillTakes(v.sorting.fillDisplays, k.kind)} tip=${k.tip}
 			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | k.bit) : (v.sorting.fillDisplays & ~k.bit))} />`)}
 		` : null}
 		${active === "Learning" ? html`		${tog("Learn where you put things", "sorting", "learn", TIPS.learn)}

@@ -62,11 +62,15 @@
 				used: true, full: true, empty: false, categories: [], holds: "Ebony Cuirass, Ebony Boots, Ebony Gauntlets, Ebony Helmet", fit: "mannequin:0:1",
 				holdsNames: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"], holdsIcons: [0, 3, 2, 1],
 				mannequin: true, set: "Skyrim.esm|0x00013961", setName: "Ebony" },
+			// Item plaques and scripted cases are `unique` (made for their own items): Uniques only uses them without the setup.
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
-				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"] },
+				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"], unique: true },
+			// A unique not in the setup: unused, until Uniques only uses it (`auto`).
+			{ ref: "Skyrim.esm|0x000B000B", name: "Elder Scroll Display", kind: "case", kindName: "Display case", here: true, loaded: true, available: true, listed: false,
+				used: false, full: false, empty: true, categories: [], holds: "", madeFor: ["Elder Scroll (Dragon)", "Elder Scroll (Sun)", "Elder Scroll (Blood)"], unique: true },
 			// In use but can't be filled: not built yet (a Hearthfire room's plaque).
 			{ ref: "Skyrim.esm|0x000B0009", name: "Auriel's Bow Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: false, listed: true,
-				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Auriel's Bow"] },
+				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Auriel's Bow"], unique: true },
 			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
 				holdsNames: ["The Lusty Argonian Maid, v1", "Biography of Barenziah", "A Dance in Fire", "The Book of the Dragonborn", "The Talos Mistake", "Night Falls on Sentinel", "The Black Arrow"], fit: "bookshelf:0:1" },
@@ -99,7 +103,8 @@
 		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 4, unlisted: ["Skyrim.esm|0x000B0002", "Skyrim.esm|0x00102924", "Skyrim.esm|0x00102929", "Skyrim.esm|0x00102925"],
 			unlistedCount: 2, ignored: 0 },
 			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 1, unlisted: [], ignored: 0 },
-			{ kind: "case", name: "Display case", plural: "display cases", total: 2, unlisted: ["Skyrim.esm|0x000B0008"], unlistedCount: 1, ignored: 0 }],
+			{ kind: "item", name: "Plaque", plural: "plaques", total: 2, unlisted: [], unlistedCount: 0, ignored: 0 },
+			{ kind: "case", name: "Display case", plural: "display cases", total: 3, unlisted: ["Skyrim.esm|0x000B0008", "Skyrim.esm|0x000B000B"], unlistedCount: 2, ignored: 0 }],
 		choices: {
 			"rack:1:1": [{ pattern: "weapons.*", label: "All Weapons" }, { pattern: "weapons.swords", label: "Swords" }, { pattern: "weapons.daggers", label: "Daggers" },
 				{ pattern: "weapons.maces", label: "Maces" }, { pattern: "weapons.bows", label: "Bows" }],
@@ -177,6 +182,20 @@
 	const drow = (ref) => displays.rows.find((r) => r.ref === ref);
 	const say = (text, failed = false) => deliver({ t: "toast", text, failed });
 
+	// As DisplaysModel: Uniques only (32) uses every unique display the setup does not list (`auto`), and Use all leaves them out.
+	const syncUniques = () => {
+		const uniques = !!((displays.homeFill ?? displays.globalFill) & 32);
+		for (const x of displays.rows) {
+			if (x.unique && !x.listed) Object.assign(x, { used: uniques, auto: uniques });
+		}
+		for (const k of displays.kinds) {
+			k.unlisted = displays.rows.filter((x) => !x.listed && !x.auto && !x.caseRef && x.kind === k.kind && !x.plaque).map((x) => x.ref)
+				.concat(k.kind === "case" ? displays.rows.filter((x) => x.caseRef && !x.listed).map((x) => x.ref) : [])
+				.concat(k.kind === "rack" ? displays.rows.filter((x) => x.plaque && !x.listed).flatMap((x) => x.slots) : []);
+			k.unlistedCount = displays.rows.filter((x) => !x.listed && !x.auto && (k.kind === "case" ? x.kind === "case" || x.caseRef : x.kind === k.kind && !x.caseRef)).length;
+		}
+	};
+
 	// The fake plugin: enough of the Controller to see the cards react.
 	window.dovaSend = (text) => {
 		const m = JSON.parse(text);
@@ -236,7 +255,7 @@
 		case "forgetLearned": r.learned = 0; delete r.learnedText; break;
 		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
 		case "op": say(m.op === "Deposit" ? "Deposited 34 items" : m.op === "SortAll" ? "Sorted 12 items" : `Retrieved ${m.pattern}`); break;
-		case "setDisplayUsed": d.used = m.on; d.listed = true; break;
+		case "setDisplayUsed": d.used = m.on; d.listed = true; d.ignored = !m.on; delete d.auto; syncUniques(); break;
 		case "fillDisplay":
 			if (d.plaque) { Object.assign(d, { full: true, holds: "Iron Greatsword, Iron Shield, Steel Sword", holdsNames: ["Iron Greatsword", "Iron Shield", "Steel Sword"],
 				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put up Steel Sword"); break; }
@@ -245,11 +264,12 @@
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
 		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = d.holdsNames ?? (d.holds ?? "").split(", ").filter(Boolean); break;
-		case "setFillDisplays": displays.homeFill = m.fill ?? null; break;
+		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill & 32 ? 32 : m.fill; syncUniques(); break;
 		case "clearMode": d.only = false; break;
 		case "applySettings": {
 			for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv);
 			deliver({ t: "global", data: global });
+			if (m.settings?.sorting && "fillDisplays" in m.settings.sorting) { displays.globalFill = m.settings.sorting.fillDisplays; syncUniques(); push(); }
 			if (m.settings?.ui && "matchGameUI" in m.settings.ui) {
 				deliver({ t: "theme", data: m.settings.ui.matchGameUI ? activeThemeData : { enabled: false } });
 			}

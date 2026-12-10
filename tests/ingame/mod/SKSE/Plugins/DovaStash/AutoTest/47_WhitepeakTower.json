@@ -357,7 +357,7 @@
         },
         {
           "check": "notify",
-          "contains": "only plaques and cases are filled in the settings (Uniques only)",
+          "contains": "only uniques are filled in the settings (Uniques only)",
           "within": 5
         },
         {
@@ -387,7 +387,7 @@
         },
         {
           "check": "notify",
-          "contains": "only plaques and cases are filled here",
+          "contains": "every unique here is filled, nothing else",
           "within": 5
         },
         {
@@ -396,7 +396,7 @@
         },
         {
           "check": "notify",
-          "contains": "only plaques and cases are filled in this home (Uniques only)",
+          "contains": "only uniques are filled in this home (Uniques only)",
           "within": 5
         },
         {
@@ -425,6 +425,183 @@
           "pointer": "/fillDisplays",
           "absent": true,
           "within": 5
+        },
+        {
+          "check": "noErrors"
+        }
+      ]
+    },
+    {
+      "id": "3.7-whitepeak-uniques-auto",
+      "title": "Uniques only in a setup of the player's with no displays (no template): Deposit puts a plaque's item up without the plaque being in the setup (nothing written for it); a plaque turned off stays off; a plaque already holding its item is left as it is; racks are left alone",
+      "steps": [
+        {
+          "do": "settings",
+          "set": {
+            "iFillDisplayKinds": 32
+          }
+        },
+        {
+          "do": "writeLayout",
+          "text": "{\"$schema\": \"dovastash-layout-1\", \"name\": \"Whitepeak Tower\", \"author\": \"Player\", \"version\": \"1.0.0\", \"cell\": \"Whitepeak Tower.esp|0x0001E33D\", \"master\": \"Whitepeak Tower.esp|0x0007C659\"}",
+          "why": "a setup made by hand: a master, no displays, no template"
+        },
+        {
+          "do": "enter",
+          "coc": "WhiterunBanneredMare"
+        },
+        {
+          "do": "enter"
+        },
+        {
+          "check": "layout",
+          "pointer": "/master",
+          "eq": "Whitepeak Tower.esp|0x0007C659"
+        },
+        {
+          "check": "layout",
+          "pointer": "/displays",
+          "absent": true
+        },
+        {
+          "do": "displayUse",
+          "ref": "Whitepeak Tower.esp|0x00208F71",
+          "on": false
+        },
+        {
+          "check": "notify",
+          "contains": "won't be filled anymore",
+          "within": 5
+        },
+        {
+          "check": "layout",
+          "pointer": "/displays",
+          "contains": {
+            "ref": "Whitepeak Tower.esp|0x00208F71",
+            "ignored": true
+          },
+          "within": 5
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x002067CA",
+          "item": "Skyrim.esm|0x00061CC9",
+          "holds": true
+        },
+        {
+          "do": "clearInventory"
+        },
+        {
+          "do": "additem",
+          "item": "Dawnguard.esm|0x0000284D",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Dawnguard.esm|0x0000A89E",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x00061CC9",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x00012EB7",
+          "count": 1
+        },
+        {
+          "do": "snapshot",
+          "name": "uniquesAuto"
+        },
+        {
+          "do": "op",
+          "op": "Deposit"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "waitIdle",
+          "timeout": 300
+        },
+        {
+          "check": "log",
+          "regex": "Displays: \\d+ unique displays? not in the setup used \\(Uniques only\\)",
+          "within": 10
+        },
+        {
+          "check": "log",
+          "regex": "Displays in Whitepeak Tower \\(uniques only\\): ",
+          "within": 10
+        },
+        {
+          "check": "log",
+          "regex": "Display: .* on .*0x00208F83\\] \\(item\\)",
+          "within": 10
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x00208F83",
+          "item": "Dawnguard.esm|0x0000284D",
+          "holds": true,
+          "within": 10
+        },
+        {
+          "check": "count",
+          "item": "Dawnguard.esm|0x0000284D",
+          "eq": 0
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display plan: .*0x00208F71"
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x00208F71",
+          "item": "Dawnguard.esm|0x0000A89E",
+          "holds": false
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display plan: .*0x002067CA"
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x002067CA",
+          "item": "Skyrim.esm|0x00061CC9",
+          "holds": true
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display plan: .*\\((rack|mannequin|bookshelf)\\)"
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x00012EB7",
+          "eq": 0
+        },
+        {
+          "check": "layout",
+          "pointer": "/displays",
+          "lacks": {
+            "ref": "Whitepeak Tower.esp|0x00208F83"
+          }
+        },
+        {
+          "check": "conserved",
+          "snapshot": "uniquesAuto"
+        },
+        {
+          "do": "settings",
+          "set": {
+            "iFillDisplayKinds": 31
+          }
         },
         {
           "check": "noErrors"

@@ -12,6 +12,11 @@
 //   by the activator's own script with the Unofficial Patch (whose trigger only re-enables it when the
 //   weapon is taken). DisableRack and RecordRackItem do that bookkeeping for a weapon Dova Stash placed.
 // - Mannequin: an actor running MannequinActivatorSCRIPT, which equips the armor added to its inventory.
+// What a display expects is read from the reference itself: the values of every property of every script bound to it
+// (inherited ones too), each form resolved through the load order (an item of another mod counts as a vanilla one),
+// form lists opened (also forms scripts added to them in game), arrays of forms read; a property pointing at a plugin
+// that is not loaded is None and adds nothing. Only playable, named items count (core::IsExpectedItem: no keys,
+// torches, leveled lists). Script names only say how a display is filled (its kind), never which items it expects.
 // - Item: a reference whose script holds playable items in its properties (or a form list of them) and
 //   a "placed" flag (bool or int, named isPlaced, placed...): the plaques home mods copy from the
 //   "ClawToPlace" display script, for masks, claws, Elder Scrolls, books and artifacts. Activating one
@@ -46,6 +51,10 @@ namespace dova::game
 		std::string                      script;        // the script that makes it a display (logs)
 		RE::FormID                       caseRef{ 0 };  // Rack: the display case lid (a DOOR) it sits inside; 0 on a wall
 		RE::FormID                       plaqueRef{ 0 };  // Rack: the shield plaque it is a slot of (its key slot); 0 alone
+		// Bound to specific items (core::IsUniqueDisplay): an item plaque or a scripted case whose script properties name
+		// the items it expects (`items`, read by form, never by script or property name). Uniques only uses and fills
+		// every such display, in the setup or not.
+		bool                             unique{ false };
 	};
 
 	// Vanilla display cases (DESIGN §8.4, core::IsDisplayCaseName): a glass lid, a DOOR, over rack slots. The lid is

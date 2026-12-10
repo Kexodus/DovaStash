@@ -20,7 +20,9 @@ No ESP is needed.
   Elder Scrolls) on with the hotkey, pick the weapon, armor or book categories it takes, and Deposit puts your
   best matching gear and books on it, as if placed by hand. A bookshelf gets as many books as it holds, never
   more. Works in any home. Pick which kinds fill (weapon racks, mannequins, item plaques, display cases,
-  bookshelves) in Settings, or per home on the Displays page: all of them, any mix, or none.
+  bookshelves) in Settings, or per home on the Displays page: all of them, any mix, or none. Or **Uniques only**:
+  every plaque and display case made for its own items is filled in any home without turning it on, and you dress
+  the racks, mannequins and shelves yourself.
 - **Dresses your mannequins:** each wears your best matching armor set, or one you pick from a searchable
   index of every set in your load order, modded sets included.
 - **Restocks you:** mark a keep quota *Restock* ("10 health potions", "50 steel arrows") and every Deposit

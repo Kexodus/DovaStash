@@ -301,6 +301,12 @@ namespace dova::ui::prisma
 			if (overlay::IsMarked(row.ref)) {
 				r["marked"] = true;
 			}
+			if (row.unique) {
+				r["unique"] = true;  // the Kind filter's Uniques, and what Uniques only fills
+			}
+			if (row.autoUsed) {
+				r["auto"] = true;  // used by Uniques only, not in the setup
+			}
 			PutIf(r, "takes", row.takesText);
 			if (!row.holdsNames.empty()) {
 				r["holdsNames"] = row.holdsNames;

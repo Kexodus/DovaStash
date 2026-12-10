@@ -875,6 +875,9 @@ namespace dova::display
 						}
 					}
 				}
+				if (it == a_found.end()) {
+					d->unique = core::IsUniqueDisplay(d->kind, d->items.size());  // declared by `kind`: its entry's items are all it says
+				}
 				out.push_back(std::move(*d));
 			}
 			return out;
@@ -883,12 +886,15 @@ namespace dova::display
 
 	std::string FillKindsText(core::DisplayFill a_fill)
 	{
+		if (core::IsUniquesOnly(a_fill)) {
+			return "uniques";
+		}
 		std::vector<std::string_view> names;
 		static constexpr std::array<std::pair<core::DisplayKind, std::string_view>, 5> kKinds{ { { core::DisplayKind::Rack, "racks" },
 			{ core::DisplayKind::Mannequin, "mannequins" }, { core::DisplayKind::Item, "plaques" }, { core::DisplayKind::Case, "cases" },
 			{ core::DisplayKind::Bookshelf, "bookshelves" } } };
 		for (const auto& [kind, name] : kKinds) {
-			if (core::DisplayFillTakes(a_fill, kind)) {
+			if (core::DisplayFillHasKind(a_fill, kind)) {
 				names.push_back(name);
 			}
 		}
@@ -920,19 +926,21 @@ namespace dova::display
 		if (!a_home.layout || !a_cell) {
 			return out;
 		}
-		// Which displays fill (DESIGN §8.4): the home's own mode, else the global one. Uniques only: item plaques
-		// and cases; the racks, mannequins and bookshelves are left as the player dresses them.
+		// Which displays fill (DESIGN §8.4): the home's own mode, else the global one. A set of kinds: the displays in use
+		// of those kinds. Uniques only: every display bound to its own items (game::FoundDisplay::unique), in the setup or
+		// not, unless the setup turned it off; racks, mannequins and bookshelves are left as the player dresses them.
 		// Explicit mannequin actions (`a_force`) always run regardless of global/home fill mode.
-		const auto mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto mode = core::DisplayFillMode(a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
 		if (mode == core::DisplayFill::Off) {
 			return out;
 		}
+		const bool uniques = core::IsUniquesOnly(mode);
 		if (Busy()) {
 			logger::info("Displays: still putting items up from the last sort; skipped this time");
 			return out;
 		}
 		const auto& layout = *a_home.layout;
-		if (std::ranges::none_of(layout.displays, [](const core::DisplayBinding& b) { return !b.ignored; })) {
+		if (!uniques && std::ranges::none_of(layout.displays, [](const core::DisplayBinding& b) { return !b.ignored; })) {
 			return out;  // no display turned on: nothing to look for
 		}
 		// "Fill now" (a_only) fills that one display, but the others still reserve what they are made for and
@@ -940,6 +948,22 @@ namespace dova::display
 		const auto planned = [&](const game::FoundDisplay& d) { return a_only.empty() || std::ranges::find(a_only, d.ref) != a_only.end(); };
 		const auto inCell = game::FindDisplays(a_cell);
 		auto       found = UsedDisplays(layout, inCell);
+		if (uniques) {
+			// Uniques only: every unique display of the cell the setup does not list is used too (core::DisplayInUse; a listed
+			// one goes by its entry, so Auto-fill off stays off). Read from the scan above: no extra look at the cell.
+			std::size_t added = 0;
+			for (const auto& d : inCell) {
+				const auto ref = d.unique ? RefOf(d.ref) : std::nullopt;
+				if (ref && core::DisplayAutoUsed(mode, d.unique, layout.FindDisplay(*ref) != nullptr) &&
+					std::ranges::find(found, d.ref, &game::FoundDisplay::ref) == found.end()) {
+					found.push_back(d);
+					++added;
+				}
+			}
+			if (added) {
+				logger::debug("Displays: {} unique display{} not in the setup used (Uniques only)", added, added == 1 ? "" : "s");
+			}
+		}
 		// A shield plaque's slots the layout does not list follow its used one (game::PlaqueBinding): a template that
 		// lists only the shield rack, a setup from before plaques were one display.
 		std::map<RE::FormID, const core::DisplayBinding*> follows;
@@ -964,8 +988,8 @@ namespace dova::display
 			return it != follows.end() ? it->second : nullptr;
 		};
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
-			if (!core::DisplayFillTakes(mode, game::FillKindOf(d))) {
-				return true;  // a kind left out (a rack slot inside a display case goes by Display cases)
+			if (!core::DisplayFillTakes(mode, game::FillKindOf(d), d.unique)) {
+				return true;  // a kind left out (a rack slot inside a display case goes by Display cases), or no unique
 			}
 			// Multi-cell homes (DESIGN §6.7): displays need their 3D and their cell's scripts, so only the ones in
 			// the player's cell are filled (a layout entry with `kind` elsewhere in the home waits for its cell).
@@ -1080,7 +1104,8 @@ namespace dova::display
 		for (const auto& [kind, n] : counts) {
 			summary += std::format("{}{} {} ({} empty)", summary.empty() ? "" : ", ", n.first, core::DisplayKindName(kind), n.second);
 		}
-		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name, mode == core::DisplayFill::All ? ""s : " (only " + FillKindsText(mode) + ")",
+		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name,
+			mode == core::DisplayFill::All ? ""s : uniques ? " (uniques only)"s : " (only " + FillKindsText(mode) + ")",
 			summary.empty() ? "none usable" : summary, out.plan.size(), out.plan.size() == 1 ? "" : "s");
 		for (const auto& a : out.plan) {
 			const auto& stock = out.stocks[a.stock];

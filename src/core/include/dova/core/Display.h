@@ -115,6 +115,34 @@ namespace dova::core
 		return a_inCase && a_kind == DisplayKind::Rack ? DisplayKind::Case : a_kind;
 	}
 
+	// Uniques (DESIGN §8.4, "Which displays fill"): a display bound to specific items. Decided from the display reference
+	// itself: the plugin reads the values of every property of every script bound to it (game::FindDisplays: inherited
+	// properties too, form lists and arrays opened, a form from a plugin not loaded is None and so absent) and hands
+	// core each form they hold, resolved through the load order. No script, property, EditorID or display name decides
+	// whether a display is unique; the names only say how to fill it (the display's kind).
+	struct BoundForm
+	{
+		FormRef  form;
+		ItemType type{ ItemType::Other };  // Other: no item (a keyword, a marker, a leveled list, a spell, a reference...)
+		bool     playable{ false };         // not flagged non-playable
+		bool     named{ false };            // has a name the player sees (an inventory item has one)
+	};
+	// An item a display can expect: a playable, named weapon, armor, ammo, potion or food, ingredient, book, scroll, soul
+	// gem or misc item. Never a key or a torch (a door's key or a sconce's torch in a script is no display's item) nor a
+	// leveled list.
+	[[nodiscard]] bool IsExpectedItem(const BoundForm& a_form) noexcept;
+	// The items among `a_forms` (IsExpectedItem), each once, in order.
+	[[nodiscard]] std::vector<FormRef> ExpectedItems(std::span<const BoundForm> a_forms);
+	// More expected items than this is a sorting chest or a collection, not a showcase: not unique (still filled when the
+	// setup uses it and its kind fills).
+	inline constexpr std::size_t kUniqueItemsMax = 32;
+	// Unique: an item plaque or a scripted display case (the kinds filled with what they expect: Item, Case) expecting 1 to
+	// kUniqueItemsMax items. Racks, mannequins and bookshelves never are: what their scripts hold is state (the weapon on a
+	// rack, a shelf's PlacedBookNN) or what they refuse (the Unofficial Patch's Forsworn staves), and they take whatever
+	// fits. A rack slot inside a glass display case is a rack.
+	[[nodiscard]] bool IsUniqueDisplay(DisplayKind a_kind, std::size_t a_expected) noexcept;
+	[[nodiscard]] bool IsUniqueDisplay(DisplayKind a_kind, std::span<const BoundForm> a_forms);
+
 	// Shield plaques (DESIGN §8.4): the vanilla coat-of-arms plaque is one display made of up to three rack slots, a
 	// shield rack (RackType 2, WeaponRackCOAMid*) between two weapon racks (RackType 3 or Patch14COARacks,
 	// WeaponRackCOALeft*/Right*). Nothing in the data links them (no linked ref, no enable parent, no shared script

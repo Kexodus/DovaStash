@@ -124,9 +124,11 @@ namespace dova
 			std::int32_t suggestCategoryAfter{ 3 };
 			// DESIGN §8.6: for this many seconds after a learn, the hotkey takes it back. 0 = no undo.
 			std::int32_t learnUndoSeconds{ 5 };
-			// DESIGN §8.4: which kinds of display Deposit, Sort all and Fill now fill (core::DisplayFill), one bit per
-			// kind: 1 racks, 2 mannequins, 4 item plaques, 8 display cases, 16 bookshelves (31 = all, 0 = none).
-			// A home's own "fillDisplays" overrides it (core::Layout::FillDisplays).
+			// DESIGN §8.4: which displays Deposit, Sort all and Fill now fill (core::DisplayFill), one bit per kind of the
+			// displays in use: 1 racks, 2 mannequins, 4 item plaques, 8 display cases, 16 bookshelves (31 = all, 0 = none);
+			// + 32 = Uniques only: every display bound to its own items, in the setup or not, and nothing else (the kind
+			// bits beside it are kept for when it is turned off). A home's own "fillDisplays" overrides it
+			// (core::Layout::FillDisplays).
 			std::int32_t fillDisplays{ 31 };
 
 			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return core::DisplayFillBits(fillDisplays); }

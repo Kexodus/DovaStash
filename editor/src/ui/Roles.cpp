@@ -1651,8 +1651,8 @@ namespace dova::editor::ui
 				}
 				w::EndCombo();
 			}
-			w::Tip("Which displays Deposit fills in this home. Uniques only: just the plaques and cases made for one item; racks, "
-			       "mannequins and bookshelves stay as the player dresses them. A player's own choice in game wins");
+			w::Tip("Which displays Deposit fills in this home. Uniques only: every plaque and case made for its own items, listed "
+			       "here or not; racks, mannequins and bookshelves stay as the player dresses them. A player's own choice in game wins");
 		}
 
 		w::SectionHead("Keep rules");

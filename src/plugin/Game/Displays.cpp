@@ -122,39 +122,86 @@ namespace dova::game
 			return form;
 		}
 
-		bool IsDisplayItem(RE::TESForm* a_form)
+		// A form a script property holds, as core judges it (core::BoundForm): its FormRef through the load order (an item
+		// of another mod counts the same as a vanilla one), its item type, whether it is playable and named. A leveled
+		// list is no item (core::ItemType::Other). nullopt: no FormRef (a form created in game).
+		std::optional<core::BoundForm> BoundFormOf(RE::TESForm* a_form)
 		{
-			auto* object = a_form ? a_form->As<RE::TESBoundObject>() : nullptr;
-			if (!object || object->Is(RE::FormType::KeyMaster) || object->Is(RE::FormType::Light)) {
-				return false;
+			auto ref = a_form ? ToFormRef(a_form) : std::nullopt;
+			if (!ref) {
+				return std::nullopt;
 			}
-			core::ItemInfo info;
-			return FillBaseInfo(info, object) && info.playable && !info.name.empty();
+			core::BoundForm out;
+			out.form = std::move(*ref);
+			auto* object = a_form->As<RE::TESBoundObject>();
+			if (object && !a_form->Is(RE::FormType::LeveledItem)) {
+				core::ItemInfo info;
+				if (FillBaseInfo(info, object)) {
+					out.type = info.type;
+					out.playable = info.playable;
+					out.named = !info.name.empty();
+				}
+			}
+			return out;
 		}
 
-		void AddItems(RE::TESForm* a_form, std::vector<RE::TESBoundObject*>& a_out)
+		// Adds `a_form` to `a_out` (once), opening form lists: their own entries and the ones scripts added in game
+		// (AddForm: how a home mod's script supports another mod's items), lists in lists up to a few levels.
+		void AddForm(RE::TESForm* a_form, std::vector<RE::TESForm*>& a_out, int a_depth = 0)
 		{
 			if (!a_form) {
-				return;
+				return;  // None: also a property pointing at a plugin that is not loaded
 			}
 			if (auto* list = a_form->As<RE::BGSListForm>()) {
+				if (a_depth >= 4) {
+					return;
+				}
 				for (auto* member : list->forms) {
-					if (IsDisplayItem(member) && std::ranges::find(a_out, member) == a_out.end()) {
-						a_out.push_back(member->As<RE::TESBoundObject>());
+					AddForm(member, a_out, a_depth + 1);
+				}
+				if (list->scriptAddedTempForms) {
+					for (const auto id : *list->scriptAddedTempForms) {
+						AddForm(RE::TESForm::LookupByID(id), a_out, a_depth + 1);
 					}
 				}
 				return;
 			}
-			if (IsDisplayItem(a_form) && std::ranges::find(a_out, a_form) == a_out.end()) {
-				a_out.push_back(a_form->As<RE::TESBoundObject>());
+			if (std::ranges::find(a_out, a_form) == a_out.end()) {
+				a_out.push_back(a_form);
 			}
 		}
 
+		// Every form a script's variables hold: an object (a form, a form list), or an array of them.
+		std::vector<RE::TESForm*> FormsOf(const std::vector<Var>& a_vars)
+		{
+			std::vector<RE::TESForm*> out;
+			for (const auto& v : a_vars) {
+				if (!v.value) {
+					continue;
+				}
+				if (v.value->IsObject()) {
+					AddForm(FormOf(v.value), out);
+				} else if (v.value->IsObjectArray()) {
+					if (const auto array = v.value->GetArray()) {
+						for (const auto& element : *array) {
+							if (element.IsObject()) {
+								AddForm(FormOf(&element), out);
+							}
+						}
+					}
+				}
+			}
+			return out;
+		}
+
+		// The items a script expects (core::IsExpectedItem): what its properties hold, judged by the forms alone.
 		std::vector<RE::TESBoundObject*> ItemsOf(const std::vector<Var>& a_vars)
 		{
 			std::vector<RE::TESBoundObject*> out;
-			for (const auto& v : a_vars) {
-				AddItems(FormOf(v.value), out);
+			for (auto* form : FormsOf(a_vars)) {
+				if (const auto bound = BoundFormOf(form); bound && core::IsExpectedItem(*bound)) {
+					out.push_back(form->As<RE::TESBoundObject>());
+				}
 			}
 			return out;
 		}
@@ -427,6 +474,13 @@ namespace dova::game
 		if (base->Is(RE::FormType::Furniture) || base->Is(RE::FormType::Flora) || base->Is(RE::FormType::Tree)) {
 			return std::nullopt;
 		}
+		// An item plaque: every script of the reference that is a plaque's (a placed flag, or the Creation Club's DisplayItem
+		// and linked marker) adds the items its properties hold, so a ref carrying two such scripts (a home mod's and a
+		// patch's) expects what both name. Scripts that are no plaque's add nothing (a quest's or a tracker's properties
+		// hold items of their own, and activating the ref for one of those would do something else). The first plaque
+		// script says how it is filled.
+		std::optional<FoundDisplay> plaque;
+		RE::TESObjectREFR*          marker = nullptr;
 		for (const auto& script : BoundScripts(a_ref)) {
 			const auto name = ScriptName(script);
 			if (actor) {
@@ -444,24 +498,39 @@ namespace dova::game
 			}
 			const auto vars = Variables(script);
 			auto       items = ItemsOf(vars);
-			if (items.empty()) {
-				continue;
-			}
 			if (container) {
-				if (HandlesEvent(script, "OnItemAdded")) {
-					return FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Case, core::RackType::Any, 0, std::move(items), std::nullopt, name };
+				if (!items.empty() && HandlesEvent(script, "OnItemAdded")) {
+					FoundDisplay d{ a_ref->GetFormID(), core::DisplayKind::Case, core::RackType::Any, 0, std::move(items), std::nullopt, name };
+					d.unique = core::IsUniqueDisplay(d.kind, d.items.size());
+					return d;
 				}
 				continue;
 			}
-			if (const auto placed = PlacedFlag(vars)) {
-				return FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Item, core::RackType::Any, 0, std::move(items), placed, name };
+			// How it is filled comes from its script (a placed flag, or DisplayItem and a linked marker); what it expects,
+			// from the forms its properties hold.
+			const auto placed = PlacedFlag(vars);
+			auto*      linked = placed ? nullptr : DisplayMarker(a_ref, script, vars);
+			if (!placed && !linked) {
+				continue;
 			}
-			if (auto* marker = DisplayMarker(a_ref, script, vars)) {
-				const bool shown = ShownAt(marker, items);
-				return FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Item, core::RackType::Any, 0, std::move(items), shown, name };
+			if (!plaque) {
+				plaque = FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Item, core::RackType::Any, 0, {}, placed, name };
+				marker = linked;
+			}
+			for (auto* item : items) {
+				if (std::ranges::find(plaque->items, item) == plaque->items.end()) {
+					plaque->items.push_back(item);
+				}
 			}
 		}
-		return std::nullopt;
+		if (!plaque || plaque->items.empty()) {
+			return std::nullopt;
+		}
+		if (marker) {
+			plaque->placed = ShownAt(marker, plaque->items);
+		}
+		plaque->unique = core::IsUniqueDisplay(plaque->kind, plaque->items.size());
+		return plaque;
 	}
 
 	std::optional<FoundDisplay> DisplayAt(RE::TESObjectREFR* a_ref)
@@ -827,6 +896,15 @@ namespace dova::game
 			}
 			if (auto d = InspectDisplay(a_ref)) {
 				logger::trace("Display: {} is a {} ({})", Describe(a_ref), core::DisplayKindName(d->kind), d->script);
+				if (!d->items.empty()) {
+					std::string expects;
+					for (auto* form : d->items) {
+						const auto ref = ToFormRef(form);
+						expects += std::format("{}{} [{}]", expects.empty() ? "" : ", ", Describe(form), ref ? ref->ToString() : "?"s);
+					}
+					logger::debug("Display: {} ({}, {}) expects {}{}", Describe(a_ref), core::DisplayKindName(d->kind), d->script, expects,
+						d->unique ? " (unique)" : d->items.size() > core::kUniqueItemsMax ? " (too many items to be unique)" : "");
+				}
 				out.push_back(std::move(*d));
 			}
 			return RE::BSContainer::ForEachResult::kContinue;

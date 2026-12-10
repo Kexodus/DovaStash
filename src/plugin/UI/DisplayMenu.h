@@ -18,7 +18,8 @@ namespace dova::ui
 		bool                     plaque{ false };  // a shield plaque: `ref` is its key slot, and the card stands for all its slots
 		core::DisplayFit         fit;  // what it holds (kind, rack type, crossbow node): its category picker
 		std::vector<core::DisplayFit> fits;  // a plaque: each slot's (its picker offers what one of them takes)
-		bool                     used{ false };  // the layout uses it (Deposit and Sort all fill it)
+		bool                     used{ false };  // in use (core::DisplayInUse): the layout uses it, or Uniques only does
+		bool                     unique{ false };  // bound to its own items (game::FoundDisplay::unique)
 		bool                     full{ false };  // it holds something now
 		std::vector<std::string> categories;     // racks, mannequins, bookshelves: what they take (empty: anything that fits)
 	};

@@ -386,11 +386,12 @@ namespace dova::core
 
 	std::string_view DisplayFillName(DisplayFill a_fill) noexcept
 	{
+		if (IsUniquesOnly(a_fill)) {
+			return "UniquesOnly";
+		}
 		switch (a_fill) {
 		case DisplayFill::Off:
 			return "Off";
-		case DisplayFill::UniquesOnly:
-			return "UniquesOnly";
 		case DisplayFill::All:
 			return "All";
 		default:
@@ -411,9 +412,69 @@ namespace dova::core
 		return std::nullopt;
 	}
 
-	bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_kind) noexcept
+	bool DisplayFillHasKind(DisplayFill a_fill, DisplayKind a_kind) noexcept
 	{
-		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(DisplayFillOf(a_kind))) != 0;
+		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(DisplayFillOf(a_kind)) & kDisplayFillKinds) != 0;
+	}
+
+	bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique) noexcept
+	{
+		return IsUniquesOnly(a_fill) ? a_unique : DisplayFillHasKind(a_fill, a_fillKind);
+	}
+
+	bool DisplayInUse(DisplayFill a_fill, bool a_unique, bool a_listed, bool a_ignored) noexcept
+	{
+		if (a_listed) {
+			return !a_ignored;
+		}
+		return IsUniquesOnly(a_fill) && a_unique;
+	}
+
+	bool DisplayAutoUsed(DisplayFill a_fill, bool a_unique, bool a_listed) noexcept
+	{
+		return !a_listed && IsUniquesOnly(a_fill) && a_unique;
+	}
+
+	bool IsExpectedItem(const BoundForm& a_form) noexcept
+	{
+		if (!a_form.playable || !a_form.named) {
+			return false;
+		}
+		switch (a_form.type) {
+		case ItemType::Weapon:
+		case ItemType::Armor:
+		case ItemType::Ammo:
+		case ItemType::Alchemy:
+		case ItemType::Ingredient:
+		case ItemType::Book:
+		case ItemType::Scroll:
+		case ItemType::SoulGem:
+		case ItemType::Misc:
+			return true;
+		default:
+			return false;  // keys and torches (a door's key, a sconce's torch), leveled lists, anything else
+		}
+	}
+
+	std::vector<FormRef> ExpectedItems(std::span<const BoundForm> a_forms)
+	{
+		std::vector<FormRef> out;
+		for (const auto& f : a_forms) {
+			if (IsExpectedItem(f) && std::ranges::find(out, f.form) == out.end()) {
+				out.push_back(f.form);
+			}
+		}
+		return out;
+	}
+
+	bool IsUniqueDisplay(DisplayKind a_kind, std::size_t a_expected) noexcept
+	{
+		return (a_kind == DisplayKind::Item || a_kind == DisplayKind::Case) && a_expected > 0 && a_expected <= kUniqueItemsMax;
+	}
+
+	bool IsUniqueDisplay(DisplayKind a_kind, std::span<const BoundForm> a_forms)
+	{
+		return IsUniqueDisplay(a_kind, ExpectedItems(a_forms).size());
 	}
 
 	std::string_view RackPivot(const ItemInfo& a_item)

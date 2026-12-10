@@ -1458,6 +1458,8 @@ CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
                "displays", "fillDisplays", "keep", "categories", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+# "fillDisplays" names (DESIGN 8.4); a kind name or a list of kinds also does. "UniquesOnly" is every display made for its own
+# items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).
 FILL_DISPLAYS = {"all", "uniquesonly", "off"}
 PLAYER_ONLY_KEYS = ("learned", "declined", "basedOn", "hiddenTemplates")
 KEEP_KEYS = {"inherit", "always", "never", "quotas", "rules"}

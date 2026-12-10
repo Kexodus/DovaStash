@@ -65,7 +65,9 @@ namespace dova::ui::panel
 		bool                             loaded{ false };  // found in a loaded cell of the home
 		bool                             available{ false };  // built (racks: the trigger has 3D)
 		bool                             listed{ false };  // has a layout entry
-		bool                             used{ false };    // listed and not ignored
+		bool                             used{ false };    // in use (core::DisplayInUse): listed and not ignored, or Uniques only's
+		bool                             unique{ false };  // bound to its own items (core::IsUniqueDisplay): the Uniques filter, Uniques only
+		bool                             autoUsed{ false };  // used by Uniques only without a setup entry
 		bool                             ignored{ false };
 		bool                             full{ false };   // nothing more goes on it (Fill now is not offered)
 		bool                             empty{ false };  // holds nothing
