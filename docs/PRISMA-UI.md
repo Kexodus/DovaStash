@@ -900,13 +900,16 @@ key typed costs no plugin round trip. It holds:
   Restock (Quick keys), Restock after Deposit, Restock on leaving and the keep quotas that restock; every home's keep rules;
   the template catalogue.
 
-A result ranks by its name (whole, its start, a word's start, anywhere), then what else it is found by, then its tooltip
-(at a word's start only, so "res" does not find every tooltip that says "press"); every word typed must be in it.
+As Google completes a name, a word typed matches at a word's start: in the name first (whole, its start, a word's
+start), then what else it is found by, then the tooltip (there only from four letters typed: a tooltip is prose, so "res"
+finds Restock and Reset settings, not every tooltip that says "resized"). Every word typed must match. What is found only
+inside a word ("res" in Ores) is listed only when nothing matches at a word's start.
 
 **In the manager.** A search icon ends the tab row (*Search everything*). It, or the search chord while any menu is
 open, turns the row's free end into the search field with focus in it; the tabs stay, each with its count of matches.
 Typing works as Google's search box: the best completion shows after the caret in grey (Tab or Right takes it), and up
-to six completions open under the field, the typed part muted, each with where it lives (*Settings · Sorting*);
+to six completions open under the field, the typed part muted, each with where it lives: its tab, or for a setting the
+line the spotlight gives it (*Sorting*, *Hotkey · Quick keys*) beside the Settings gear;
 arrows move, Enter goes to the highlighted one (the first without one). Everything that is not a match dims, still
 usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
 what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Switching tabs keeps the query. Going to a result opens its tab, selects

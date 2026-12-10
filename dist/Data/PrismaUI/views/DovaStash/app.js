@@ -581,8 +581,9 @@ function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
 const UI_ICONS = {
 	// A magnifying glass: the lens and its handle.
 	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
-	// A setting, in search results (PRISMA-UI §4.5): three sliders, each with its knob.
-	settings: html`<path d="M5 9 H27 M5 16 H27 M5 23 H27" /><path class="fill" d="M10 6 H14 V12 H10 Z M18 13 H22 V19 H18 Z M8 20 H12 V26 H8 Z" />`,
+	// Settings (a setting in search results, PRISMA-UI §4.5; "as in Settings"): a gear, eight teeth round a hole. The
+	// sliders are `tune`, the player's own filter, and nothing else.
+	settings: html`<path d="M13.5 6.8 L14.3 3.6 L17.7 3.6 L18.5 6.8 L20.8 7.8 L23.5 6 L26 8.5 L24.2 11.2 L25.2 13.5 L28.4 14.3 L28.4 17.7 L25.2 18.5 L24.2 20.8 L26 23.5 L23.5 26 L20.8 24.2 L18.5 25.2 L17.7 28.4 L14.3 28.4 L13.5 25.2 L11.3 24.2 L8.5 26 L6 23.5 L7.8 20.8 L6.8 18.5 L3.6 17.7 L3.6 14.3 L6.8 13.5 L7.8 11.2 L6 8.5 L8.5 6 L11.2 7.8 Z" /><circle cx="16" cy="16" r="4" />`,
 	// Kind: four different shapes in a grid, one per kind.
 	kind: html`<path d="M6 6 H14 V14 H6 Z" /><circle cx="22" cy="10" r="4" /><path d="M10 18 L14.5 26 H5.5 Z" /><path d="M22 18 L26 22 L22 26 L18 22 Z" />`,
 	// A display's state (the Displays rail and its Status filter, displayState): one ring, its inside says how full.
@@ -3406,7 +3407,7 @@ function searchIndex() {
 		keepEntries(home.keep, "This home", { tab: "home", part: "keep" }, SEARCH_GROUPS.home, add);
 	}
 	// Settings: every home's, so they are found outside a home too.
-	for (const name of SECTIONS) add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "sec:" + name, label: name, sub: "Settings", nav: { tab: "settings", section: name }, ui: "settings", boost: 2 });
+	for (const name of SECTIONS) add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "sec:" + name, label: name, sub: "Section", nav: { tab: "settings", section: name }, ui: "settings", boost: 2 });
 	for (const [section, label, tip, heading, shown] of SETTING_ROWS) {
 		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: `s:${section}:${label}`.toLowerCase(), label: shown ?? label, sub: [section, heading].filter(Boolean).join(" · "), tip,
 			terms: [heading], nav: { tab: "settings", section, row: label }, ui: "settings", boost: 3 });
@@ -3440,13 +3441,26 @@ function atWordStart(text, q) {
 	return false;
 }
 
-// How well an entry answers the query: its name first (whole, its start, a word's start, anywhere), then what else it is
-// found by, then its tip alone. 0: not a match (every word typed must be in it somewhere; in the tip, at a word's start,
-// so "res" finds Restock's tip but not every tip that says "press").
+// How a word typed meets an entry: 2 at a word's start in its name or what else it is found by, or (four letters or more:
+// a tip is prose) in its tip; 1 inside a word of its name or terms ("res" in Ores); 0 not at all.
+function wordHit(e, w) {
+	if (atWordStart(e.lower, w) || e.termsLower.some((t) => atWordStart(t, w)) || (w.length >= 4 && atWordStart(e.tipLower, w))) return 2;
+	return e.hay.includes(w) ? 1 : 0;
+}
+
+// How well an entry answers the query, as Google completes a name: its name first (whole, its start, a word's start), then
+// what else it is found by, then its tip. 0: not a match (every word typed must be in it). Under 10: found only inside a
+// word, which searchResults keeps only when nothing better matches.
 function searchScore(e, q, words) {
-	if (!words.every((w) => e.hay.includes(w) || atWordStart(e.tipLower, w))) return 0;
-	const s = e.lower === q ? 120 : e.lower.startsWith(q) ? 100 : atWordStart(e.lower, q) ? 85 : e.lower.includes(q) ? 70
-		: e.termsLower.some((t) => t.startsWith(q) || atWordStart(t, q)) ? 50 : e.hay.includes(q) ? 40 : words.every((w) => e.hay.includes(w)) ? 30 : 10;
+	let weak = false;
+	for (const w of words) {
+		const h = wordHit(e, w);
+		if (!h) return 0;
+		if (h === 1) weak = true;
+	}
+	if (weak) return 1 + Math.min(e.boost ?? 0, 8);
+	const s = e.lower === q ? 120 : e.lower.startsWith(q) ? 100 : atWordStart(e.lower, q) ? 85 : words.every((w) => atWordStart(e.lower, w)) ? 70
+		: e.termsLower.some((t) => atWordStart(t, q)) ? 50 : words.every((w) => atWordStart(e.lower, w) || e.termsLower.some((t) => atWordStart(t, w))) ? 40 : 20;
 	return s + (e.boost ?? 0);
 }
 
@@ -3461,6 +3475,8 @@ function searchResults(query) {
 	const words = q.split(/\s+/);
 	const scored = [];
 	for (const e of index) { const s = searchScore(e, q, words); if (s > 0) scored.push({ e, s }); }
+	// What is found only inside a word ("res" in Ores) shows only when nothing is found at a word's start.
+	if (scored.some((x) => x.s >= 10)) for (let i = scored.length - 1; i >= 0; i--) if (scored[i].s < 10) scored.splice(i, 1);
 	scored.sort((a, b) => b.s - a.s || a.e.label.length - b.e.label.length || a.e.label.localeCompare(b.e.label));
 	const list = scored.map((x) => x.e);
 	const keys = new Set(), tabs = {}, sections = new Set(), parts = new Set();
@@ -3533,9 +3549,10 @@ function completion(label, r) {
 	return hi(label, r, true);
 }
 
-// Where a result lives in the manager ("Containers", "Settings · Sorting").
+// Where a result lives in the manager: its tab ("Containers"), or for one of Settings' the line the spotlight shows under
+// its Settings heading ("Hotkey · Quick keys"), so both read the same; the gear says it is a setting.
 function whereOf(e) {
-	return e.tab === "settings" ? `Settings · ${e.nav.section}` : TABS.find((t) => t.id === e.tab)?.label ?? "";
+	return e.tab === "settings" ? e.sub : TABS.find((t) => t.id === e.tab)?.label ?? "";
 }
 
 // A result's mark: the master's logo, a category's icon (or dot), a display kind's icon, else one of ours.
