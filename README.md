@@ -27,7 +27,7 @@ No ESP is needed.
   the racks, mannequins and shelves yourself.
 - **Dresses your mannequins:** each wears your best matching armor set, or one you pick from a searchable
   index of every set in your load order, modded sets included.
-- **Restocks you:** mark a keep quota *Restock* ("10 health potions", "50 steel arrows") and every Deposit
+- **Restocks you:** set restock targets ("10 health potions", "50 steel arrows") and every Deposit
   tops you back up to it from the home's containers, the most valuable copies first and never more; so does leaving
   the home, or taking a door you marked *Restock when used* (the hotkey at the door), and *Restock* is in the hotkey
   menu too.

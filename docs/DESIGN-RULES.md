@@ -113,7 +113,7 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 33. **A change updates every copy**: PRISMA-UI.md, the tooltips table, this list, the lint, the press kit. Manual.
 34. **Moving from one sub-menu to another gives a Back.** "when moving from one sub menu to another, it makes sense to
     then have a back button." A view that took the place of the one before it (the filter builder over the category
-    picker, Setup's Other ways, Change master, a keep picker or quota) has Back: the arrow and the word at the right end
+    picker, Setup's Other ways, Change master, a keep or restock picker) has Back: the arrow and the word at the right end
     of its head line, its tip naming where it goes ("Back to categories · Esc"). Back, Esc and gamepad B agree: the
     view before comes back as it was left, focus on what opened this one, nothing typed lost. A first step from a card
     (a picker, a question, a form) has none: Done, Cancel or Esc. Back is never a ×. Lint `back`; manual: each such

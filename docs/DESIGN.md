@@ -114,7 +114,7 @@ the whole home (§4.2 there).
    copy exists (§6.6), else the best template (**Use template**, §9.1); **Other ways** has the other templates,
    **Make &lt;container&gt; the master** and **Add to &lt;home&gt;** next to a home (§6.7).
 2. The home card (the hotkey at nothing or at the master): **Deposit** (keep rules, then restock, §8.7), **Sort all**
-   (redistribute everything in the master), **Restock** (muted when no quota restocks; it then opens the keep rules), **Sell** / **Buy back** (with a
+   (redistribute everything in the master), **Restock** (muted with no restock target; it then opens the keep rules at Restock), **Sell** / **Buy back** (with a
    sell chest, §8.8), **Open &lt;master&gt;** and **Manage home**. Templates,
    save as template (§6.5), areas, backups and reset are the manager's Home tab; *Change master* moves the master.
    **Retrieve** (by category, or everything) is on the master's card in the manager's Containers tab.
@@ -128,7 +128,7 @@ the whole home (§4.2 there).
 
 - Come home and press the hotkey (from anywhere in the cell, or at the master) → **Deposit**.
 - Dump things into the master and close it → items with a known destination move automatically.
-- Need arrows? Press the hotkey → **Manage home** → the master → **Retrieve → Ammo**. Or give the arrows a keep quota marked *Restock*
+- Need arrows? Press the hotkey → **Manage home** → the master → **Retrieve → Ammo**. Or give the arrows a restock target
   ("50 steel arrows"): every Deposit then tops you back up to 50 from storage (§8.7).
 
 ---
@@ -1138,7 +1138,7 @@ design above:
 | **Distribute** | Master (or an area master, §6.7) → destinations | The master's menu closes (`bDistributeOnMasterClose`), or about 0.4 s after an item is put into it (`bSortOnArrival`) |
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
-| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
+| **Restock**    | Managed containers → player, up to the restock targets (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
 | **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplayKinds`, or the home's `fillDisplays`: a set of kinds, Uniques only (every unique display, set up or not), off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
@@ -1881,29 +1881,37 @@ time of the event, decided in the sink), which has no ContainerMenu.
 
 ### 8.7 Restock
 
-"Always carry 10 health potions, 50 steel arrows, 5 lockpicks." A keep quota (§8.3) already says how many of
-something Deposit leaves on the player; Restock is the other half: it brings the player *up to* that many from
-the home's containers. It reuses the quota model instead of a list of its own, so one rule says both. Core:
+"Always carry 10 health potions, 50 steel arrows, 5 lockpicks." A restock target (`keep.restock`, §8.3) says both
+halves: Deposit leaves at least that many on the player, and Restock brings the player *up to* that many from the
+home's containers. The targets are a list of their own next to the keep list (the user's ask, 2026-12-10: "quotas
+should probably be merged with keep rules ... give the whole restock [flow] its own proper option/ui"), so a counted
+keep ("keep 10 arrows") never moves anything into the player's pockets. Core:
 `KeepRules::RestockGoals` / `RestockRuleFor` and `SortPlanner::Restock` (pure, unit-tested,
 `tests/RestockTests.cpp`); the plugin snapshots, plans and moves in one main-thread task (`sort::Run`) with
 `ItemMover`, as every operation does.
 
-**Per rule.** A quota rule restocks when it has `"restock": true` (§8.3). Off when absent, so existing quotas
-keep meaning "at most N" and nothing starts moving after an update. A quota added in the manager's or the
-editor's keep-rule editor starts with *Restock* on (a new quota is usually something to carry); the
-checkbox is in the quota's row. Rules in the home's keep block and in the global defaults (Settings.json)
-both count, with the same layering as Deposit (the global ones only when the home's block inherits).
+**Per target.** Each entry of `restock` is one target. An older file's quota with `"restock": true` is one too, and
+one without stays a counted keep (§8.3), so nothing starts moving after an update. (Before 2026-12-10 the Prisma page
+added quotas with *Restock* off although this section said they started on: the page sent `{category, quota: 1}`
+and only the editor set the flag. The separate list ends the question.) Targets in the home's keep block and in the
+global defaults (Settings.json) both count, with the same layering as Deposit (the global ones only when the home's
+block inherits).
 
-**When.** *Restock* on the home card (always listed; with no quota in force that restocks it is muted, says so, and opens Manage
-home › Home › Keep rules instead) and the Restock quick key (which then opens the keep rules too).
-And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
-Sorting has it): it only acts on quotas the player marked, so it moves nothing for anyone who did not ask. Not on entering
+**Where.** Manage home › Home › *Keep rules* has, under Keep and Never, the **Restock** row ("Restock: 50 Arrows,
+10 Health potions", each a chip whose number is edited in place; *Add restock target* picks a thing and opens its
+count) and the **Doors** marked from their cards. Settings › *Keep rules* has the same rows for every home, then the
+switches *Restock after Deposit* and *Restock on leaving* (moved there from Sorting; the search finds them there).
+
+**When.** *Restock* on the home card (always listed; with no restock target in force it is muted, says so, and opens
+Manage home › Home › Keep rules at the Restock row instead) and the Restock quick key (which then opens the keep rules
+too). And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
+Keep rules has it): it only acts on restock targets, so it moves nothing for anyone who did not set one. Not on entering
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
 option could come later).
 
-**On leaving** (`[Sorting] bRestockOnLeave`, on by default, Settings › Sorting *Restock on leaving*; the user's ask,
-2026-12-08). Leaving is when the quotas are wanted, and like Restock after Deposit it only acts on quotas the player
-marked, so it is on by default. Leaving is the player's cell changing from a cell of the home (any of its cells, §6.7)
+**On leaving** (`[Sorting] bRestockOnLeave`, on by default, Settings › Keep rules *Restock on leaving*; the user's ask,
+2026-12-08). Leaving is when the targets are wanted, and like Restock after Deposit it only acts on restock targets, so
+it is on by default. Leaving is the player's cell changing from a cell of the home (any of its cells, §6.7)
 to one that is not: walking between the hall, the cellar and the grounds of one home is not leaving. Only after a real
 visit (a loaded cell of the home; a coc or fast travel that passes through a cell before it loads is none, and a game
 load forgets the visit): `core::DepartureWatch` (pure, `tests/DepartureTests.cpp`). Two moments, the first one doing
@@ -1920,8 +1928,8 @@ the work:
   the multi-cell rules (`home::CheckHomeContainer`, §6.7): containers in a cell of the home that is still loaded (the
   grounds the player walked off) and persistent references. A non-persistent container of an interior just left is
   never touched: its cell is detached and is dropped from memory with whatever changed in it (skipped, debug). After a
-  door this usually finds the quotas full and does nothing.
-Silent unless something moves: no quota in force restocks, nothing to take, or the setting off. Then one HUD line,
+  door this usually finds the targets met and does nothing.
+Silent unless something moves: no restock target in force, nothing to take, or the setting off. Then one HUD line,
 *Dova Stash: restocked 3 items*. Log: debug lines for the decision (`Leaving Breezehome through ...: Restock on
 leaving`, `Left Breezehome: ...`, `Door ... in Breezehome may stay in the home: no restock at the door`), the info
 lines of the Restock itself (`Restock on leaving Breezehome (...): 2 containers still in reach`).
@@ -1944,25 +1952,25 @@ activate-event task as the rule above (`Controller::OnDoorActivated`, queued for
 
 After a marked load door the cell change it makes does not restock again (`core::RestockAfterDoor`): When used did it
 with everything in reach, and Never wants none. A plain door fires on every activation, opening and closing: a Restock
-that finds the quotas full moves nothing and says nothing. Feedback as above: one HUD line only when something moved;
+that finds the targets met moves nothing and says nothing. Feedback as above: one HUD line only when something moved;
 debug `Door ... in Breezehome is marked Restock when used: Restock`, `Door ... is marked Never: no restock at the
 door`, `Left Breezehome through a door marked never: no restock after the move`, and `Door ... (Whiterun) in
 Breezehome: marked always` when it is marked. The manager's Home tab lists the marked doors, each with the same
-dropdown, under a folded **Doors** shown only when there is one.
+dropdown, in a **Doors** section of *Keep rules* under Restock, shown only when there is one.
 
-**How many.** Per restocking rule: N minus what the player carries of it, counted exactly as Deposit counts
-against the quota (stacks kept whole by `always` or the hard rules that match the rule's selectors, plus the
+**How many.** Per target: N minus what the player carries of it, counted exactly as Deposit counts
+against the target (stacks kept whole by `always` or the hard rules that match the rule's selectors, plus the
 stacks the rule claims). Never more than N. So a Deposit right after a Restock moves nothing back, and Restock
 after Deposit only takes what Deposit could not have left (it never takes back what was just deposited).
 Storage running short takes what there is; the debug log says so.
 
-**Which stored stacks belong to a rule.** The first quota rule that matches the stack (the home's rules, then
-the global ones; file order within each), as Deposit would claim it on the player. If that rule does not
-restock, the stack is not restocked by a later one either (a home's "keep 5 health potions" without
-*Restock* is not overridden by a global restocking potions rule). A `never` rule of that layer or an earlier
+**Which stored stacks belong to a target.** The first counted entry or target that matches the stack (the home's,
+then the global ones; within each, targets first, then counted entries, file order), as Deposit would claim it on the
+player. If that is a counted keep, the stack is not restocked by a later target either (a home's "keep 5 health
+potions" is not overridden by a global potions target). A `never` rule of that layer or an earlier
 one that matches the stack blocks it (unless an `always` rule of the same layer matches too, as in Deposit);
-`always` does not block (it only protects what you carry: the default `always` lockpicks plus a restocking
-lockpick quota tops you up to 5). Never taken: quest, non-playable and nameless items, items that come back
+`always` does not block (it only protects what you carry: the default `always` lockpicks plus a lockpick restock
+target of 5 tops you up to 5). Never taken: quest, non-playable and nameless items, items that come back
 when stored, and anything outside the managed, available containers: the master and the non-ignored
 containers of the layout, with the same reachability rules as Retrieve in a multi-cell home (§6.7); ignored
 containers, containers outside the layout and displays are never touched. Stolen, tempered or renamed copies
@@ -1982,7 +1990,7 @@ stored ones, never the player's).
 deposited 12 items into 3 containers, restocked 10*. Nothing to do: *Dova Stash: nothing to restock*; no
 restock target: the card's Restock and the quick key both open the manager at the keep rules' Restock section, its add
 control focused, and the quick key says *Dova Stash: no restock targets here; set one up in Keep rules*. Log: one info line per run, and at
-debug one line per rule (`Restock: quota alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
+debug one line per target (`Restock: restock alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
 taking 7`) and one per stack taken.
 
 ### 8.8 The sell chest

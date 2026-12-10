@@ -3225,10 +3225,9 @@ function HomeTab() {
 		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
 			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
 			<${KeepEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking}
-				after=${html`<${RestockEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} />`} /><//>` : null}
-
-		${home.enabled && home.doors?.length ? html`<${Fold} id="doors" title="Doors" tip=${TIPS.foldDoors} summary=${String(home.doors.length)} ...${f}>
-			${home.doors.map((d) => html`<${DoorRow} key=${d.ref} door=${d} />`)}<//>` : null}
+				after=${html`<${RestockEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} />
+				${home.doors?.length ? html`<div class="section" data-tip=${TIPS.foldDoors}>Doors</div>
+					${home.doors.map((d) => html`<${DoorRow} key=${d.ref} door=${d} />`)}` : null}`} /><//>` : null}
 
 		${home.sell || home.sales?.length ? html`<${Fold} id="selling" title="Selling" tip=${TIPS.foldSelling} summary=${home.sell?.reachable && home.sell.items > 0 ? `${home.sell.items} to sell · ${home.sell.gold} g` : home.sales?.length ? plural(home.sales.length, "sale", "sales") : ""} ...${f}>
 			${home.sell ? html`<${SellBlock} sell=${home.sell} />` : null}
@@ -3636,8 +3635,6 @@ function SettingsTab() {
 		` : null}
 		${active === "Sorting" ? html`		${tog("Sort what reaches the master", "sorting", "sortOnArrival", TIPS.sortOnArrival)}
 		${tog("Sort when the master closes", "sorting", "distributeOnMasterClose", TIPS.sortOnClose)}
-		${tog("Restock after Deposit", "sorting", "restockAfterDeposit", TIPS.restockAfterDeposit)}
-		${tog("Restock on leaving", "sorting", "restockOnLeave", TIPS.restockOnLeave)}
 		${head("Default display fill")}
 		<${Toggle} label="Uniques only" on=${!!(v.sorting.fillDisplays & FILL_UNIQUES)} tip=${UNIQUES_TIP}
 			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | FILL_UNIQUES) : (v.sorting.fillDisplays & ~FILL_UNIQUES))} />
@@ -3673,6 +3670,8 @@ function SettingsTab() {
 		` : null}
 		${active === "Keep rules" ? html`		${g.globalKeep ? html`<${KeepEditor} keep=${g.globalKeep} onSave=${saveGlobalKeep} onActive=${setKeepPicking}
 			after=${html`<${RestockEditor} keep=${g.globalKeep} onSave=${saveGlobalKeep} />`} />` : null}
+		${tog("Restock after Deposit", "sorting", "restockAfterDeposit", TIPS.restockAfterDeposit)}
+		${tog("Restock on leaving", "sorting", "restockOnLeave", TIPS.restockOnLeave)}
 		` : null}
 		${active === "Templates" ? html`		<${HomeTemplates} />
 		${homeTemplatesShown() ? head("Every home", TIPS.everyHomeTemplates) : null}
@@ -3706,17 +3705,17 @@ const SETTING_ROWS = [
 	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],
 	["World", "Icons at most", TIPS.maxIcons, "Icons over containers"], ["World", "Icon size", TIPS.iconSize, "Icons over containers"],
 	["Sorting", "Sort what reaches the master", TIPS.sortOnArrival], ["Sorting", "Sort when the master closes", TIPS.sortOnClose],
-	["Sorting", "Restock after Deposit", TIPS.restockAfterDeposit], ["Sorting", "Restock on leaving", TIPS.restockOnLeave],
 	["Sorting", "Uniques only", UNIQUES_TIP, "Default display fill"], ...FILL_KINDS.map((k) => ["Sorting", k.label, k.tip, "Default display fill"]),
 	["Learning", "Learn where you put things", TIPS.learn], ["Learning", "Suggest a category after", TIPS.suggest],
 	["Crafting", "Materials", TIPS.materials], ["Crafting", "Include weapons, armor and ammo", TIPS.craftingGear],
 	["Selling", "Price", TIPS.price], ["Selling", "Auto-sell delay", TIPS.autoSell], ["Selling", "Ask before selling", TIPS.confirmSell],
+	["Keep rules", "Restock after Deposit", TIPS.restockAfterDeposit], ["Keep rules", "Restock on leaving", TIPS.restockOnLeave],
 	["Templates", "Set up homes from templates", TIPS.autoEnable],
 	["Troubleshooting", "Log", TIPS.logLevel], ["Troubleshooting", "Reset settings", TIPS.resetSettings],
 ];
 const ROLE_WORDS = { master: "Master", sell: "Sell chest", off: "Off", sorted: "" };
 const HOME_PARTS = [["templates", "Templates", TIPS.foldTemplates], ["areas", "Areas", TIPS.foldAreas], ["keep", "Keep rules", TIPS.foldKeep],
-	["doors", "Doors", TIPS.foldDoors], ["selling", "Selling", TIPS.foldSelling], ["file", "Setup file", TIPS.foldFile]];
+	["selling", "Selling", TIPS.foldSelling], ["file", "Setup file", TIPS.foldFile]];
 const SEARCH_GROUPS = { containers: "Containers", displays: "Displays", categories: "Categories", learned: "Learned", home: "Home", settings: "Settings" };
 
 // An entry: `group` (the spotlight's heading), `tab` (the manager's), `key` (what a pane dims by), `label` and `sub` (what a
@@ -3808,7 +3807,7 @@ function searchIndex() {
 		if (multi) for (const ar of home.areas) add({ group: SEARCH_GROUPS.home, tab: "home", key: "a:" + ar.cell, label: ar.name, sub: "Area", terms: ["area"], nav: { tab: "home", part: "areas" }, ui: "home", boost: 1 });
 		for (const d of home.doors ?? []) {
 			add({ group: SEARCH_GROUPS.home, tab: "home", key: "door:" + d.ref, label: d.name, sub: d.mark === "never" ? "Door · Never restocks" : "Door · Restocks when used",
-				terms: ["door", "restock"], nav: { tab: "home", part: "doors" }, ui: "restock", boost: 1 });
+				terms: ["door", "restock"], nav: { tab: "home", part: "keep" }, ui: "restock", boost: 1 });
 		}
 		keepEntries(home.keep, "This home", { tab: "home", part: "keep" }, SEARCH_GROUPS.home, add);
 	}

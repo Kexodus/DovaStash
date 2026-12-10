@@ -101,7 +101,7 @@ standing objections, into a checklist with a lint finding or a manual check for 
    - **Back** (the user's rule, 2026-12-10: "when moving from one sub menu to another, it makes sense to then have a back
      button"): a view that takes the place of the one before it, rather than opening under its trigger, has a Back
      (`BackBtn`): the `back` arrow and the word, at the right end of the view's head line (the card's title row, before
-     the X: Setup's Other ways, Change master; the heading of a keep picker, a quota or its Change category; the filter
+     the X: Setup's Other ways, Change master; the heading of a keep or restock picker; the filter
      builder's name line). Its tip names where it goes ("Back to categories · Esc", "Back to Keep rules · Esc"). Back,
      Esc and gamepad B do the same thing there: the view before comes back as it was left (search, folds, ticks, scroll),
      focus on what opened this one. A first step from a card (a picker under its +, a question, a form) has no Back: its
@@ -405,8 +405,8 @@ Use as storage?                                ( )
   setup** shows on the card only for a container set Off; otherwise it is the manager's, whose detail reads *Not set
   up* beside the name of a container without a role.
 - **Add category**, a + after the chips (the user's rule, 2026-12-08: less text, more icons; its name is its tooltip and
-  screen-reader label, as for every chip row's add trigger: Add category, Add always-keep rule, Add never-keep rule, Add
-  quota), opens the category picker under the chips, the rest of the card staying where it is (the user's
+  screen-reader label, as for every chip row's add trigger: Add category, Add keep rule, Add never-keep rule, Add
+  restock target), opens the category picker under the chips, the rest of the card staying where it is (the user's
   rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the chips and the + give way
   to a search field and the category tree. The picker's exit, **Done** (a check; **Cancel**, a ×, while nothing is saved
   yet), is an icon at the search field's right end, after Advanced, never a mark on a line of its own (the polish pass,
@@ -523,7 +523,7 @@ Breezehome                                    Hall
   Now every verb is a row (§2, Buttons); Deposit, the first focus, is marked only by a brighter, medium word.
 
 - Restock is always listed, with its key (the user's ask, 2026-12-10: "you need to list restock here as well"). With
-  no quota in force that restocks (a target above 0 and *Restock* on; `core::RestockApplies` checks the same) the row is
+  no restock target in force (a target above 0; `core::RestockApplies` checks the same) the row is
   muted (`.btn.unset`) and says why at its right end, muted, where a verb's count goes: *No restock targets · 3 to set
   up* (the user's ask, 2026-12-10: "Add a hint explaining nothing is setup and pressing 3 will direct them to setting
   this up"). The number is the row's own key (*press to set up* with a gamepad, or for a row without one); there is no
@@ -657,7 +657,7 @@ only for room, and a search picker that lifted it lets it back down to where it 
 ```
 Whiterun                                      Door
 [Restock  Automatic ⌄]               (Automatic · When used · Never)
-No keep quota restocks                (only when none restocks here, and not Never)
+No restock targets                    (only with no restock target here, and not Never)
                                           Manage home
 ```
 
@@ -814,12 +814,11 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Reapply; Use over your own changes asks at its verb, saying what it replaces ("Use Breezehome (mine)? Replaces your
   changes. · Use · Cancel"), and the template in use offers **Reapply** while the home has changes of its
   own ("Reapply Breezehome? Replaces your changes."); when the home has templates, hidden ones included, or is set up), Areas (each renamed in place by the pencil after its name, the main area excepted; **Remove** asks at its verb:
-  "Remove Grounds? Its containers stop sorting from here. No items move."; only with more than one), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Always, Never and
-  Quotas lines, each with its Add; folded as "Every home", "This home + every home" or "This home"; nothing of its
-  own with the switch on is saved as no keep block), Selling with Sell, Buy back and the past sales folded under **Sales history** (only with a sell chest or a sale;
-  folded, it reads the live quote, "14 to sell · 862 g", else the sales count), Doors (only with a marked door, DESIGN
-  §8.7: one settings row per door, its name and the door card's Restock dropdown; Automatic takes the door off the
-  list; the summary is the count), and Setup
+  "Remove Grounds? Its containers stop sorting from here. No items move."; only with more than one), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Keep, Never and
+  Restock rows, then **Doors** (only with a marked door, DESIGN §8.7: one settings row per door, its name and the door
+  card's Restock dropdown; Automatic takes the door off the list); folded as "Every home", "This home + every home" or
+  "This home"; nothing of its own with the switch on is saved as no keep block), Selling with Sell, Buy back and the past sales folded under **Sales history** (only with a sell chest or a sale;
+  folded, it reads the live quote, "14 to sell · 862 g", else the sales count), and Setup
   file. Save as template (Name, with Author and Version folded under Details, whose summary leaves out the default
   1.0.0; Esc folds Details first; Enter saves; a name with nothing usable for a file, dots and spaces at its ends left out as the core does, says "Use letters or numbers") is the Templates part's; Setup file holds Restore backup (its dates
   unfold under it in place, the rest of the part kept, focus on the first date, Esc folding them, each date one row that asks in place "Restore <date>? Replaces your setup. · Restore · Cancel") and Reset setup ("Reset Breezehome's setup? A backup is kept."; open on its own, with the dates,
@@ -828,27 +827,24 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Esc and a finished save (the plugin's *saved as template* notice) fold it there, focus on Save as template. A
   "Replace ...?" question opens at its Save first, and No leaves the form as typed.
   Inherited rules leave out what this home's own Always or Never rules name or cover, and fold under **Inherited
-  rules** (an in-place disclosure, unframed) while the switch is on. Keep rules open one picker at a time (Always, Never, a quota), with the rest of the editor, the scope and the
-  other rows hidden, under one heading naming whose rules it changes, with **Back** at its end (a pick saves and closes) ("Always keep · This home", "Never
-  keep · Every home", "New quota · This home"; the Keep rules title hides); changing a quota's category reads
-  "Change Arrows quota" with **Back**; a category another quota holds stays as a fold
-  to reach the ones under it (Armor, to pick Heavy armor). An empty list is one action, a +: **Add always-keep rule**,
-  **Add never-keep rule**, **Add quota** (each its tooltip; a + after the quota rows adds another). A short list doesn't stretch the picker's frame; in a short manager only the list scrolls, the search and Done stay; what is already a rule is not offered, and a search
-  that finds one lists it as "Torch · Already added" (an every-home Always rule reads "Torch · Every home" in a home's
-  Always picker, still pickable, as a home's own rule outlives a change to the defaults; in the Never picker what an Always rule keeps, the same rule or one under a wider category, is a row that can't be
-  picked, "Daggers · Always kept here", and a typed reference of an Always rule says the same; browsing, a group Always
-  keeps is that one row, without a chevron ("Weapons · Always kept here");
-  a saved Never rule Always also names, or covers by a wider category (Always Weapons, Never Daggers), is dashed,
-  "· Always wins", as the core applies Always first), and a quota's picker leaves out the
-  categories other quotas hold and its own. Typed text becomes an Always or Never rule (**Use "…"**) only as a form reference the
-  core accepts (`Plugin.esm|0x…`, `FormRef::Parse`: a plugin file name, 1-8 hex digits up to 0xFFFFFF), saved as
-  `Plugin.esm|0x00ABCDEF`; two spellings of one reference are one rule ("Already added"). A quota takes a listed
-  category only. Equipped, Favorited and Quest items aren't offered (the core keeps them before any rule); a saved
-  one still shows and removes. The two rule +s are named "Add always-keep rule" and "Add never-keep
-  rule", in the tooltip and for screen readers. Each quota is one folded row ("Arrows 50 · Restock"); it opens as a task of its own,
-  "Arrows quota · This home" with **Back**: the amount (typed, Enter or leaving the field saves, Esc drops the
-  draft; − / + step from what is typed, one save each), Restock (only with a target above 0), Change category and Remove. Back and Esc return to its
-  row; leaving Change category returns to that button. A search lists an exact name first ("Torch" before "Torches"), its rows
+  rules** (an in-place disclosure, unframed) while the switch is on. Keep rules are one list with amounts (DESIGN §8.3; the user, 2026-12-10: "you basically say 'keep gold, lockpicks, and
+  10 arrows'"): **Keep** reads "Gold, Lockpick, 10 Arrows", each a chip, all implied when there is no number. Clicking a
+  chip's name opens its number in place (`CountChip`, `input.chip-count`): typed, ↑ / ↓ step it (Shift by 10), Enter
+  or leaving the field saves once, Esc drops the draft, an empty field on Keep means all of it; its × removes it (a
+  cross, never the − of a stepper). After the chips, *+ Restock targets* (muted, its tip `keepRestocked`) when targets
+  apply here, as Deposit also leaves them. **Never** stays a list of its own; a Never rule a Keep entry names or covers
+  is dashed, "· Keep wins". **Restock** (`RestockEditor`, the user's ask: "give the whole restock [flow] its own
+  proper option/ui flow where quotas formerly was") reads "50 Arrows, 10 Health potions" with **Add restock target**:
+  a pick adds the thing at 1 with its number open to type. Every home's targets show under a home's as one muted line,
+  *Every home*. Each list's + opens its picker in place of its row, under one heading with **Back** at its end
+  ("Keep", "Never keep", "Restock"; Back to Keep rules); a pick saves and closes. What is already in the list is not
+  offered, and a search that finds it lists it as "Torch · Already added" (every home's Keep entry reads "Torch · Every
+  home" in a home's Keep picker, still pickable; in the Never picker what Keep keeps is a row that can't be picked,
+  "Daggers · Always kept here"). Typed text becomes a rule (**Use "…"**) only as a form reference the core accepts
+  (`Plugin.esm|0x…`, `FormRef::Parse`), saved as `Plugin.esm|0x00ABCDEF`; two spellings of one reference are one rule.
+  Equipped, Favorited and Quest items aren't offered (the core keeps them before any rule). Every change saves the whole block
+  from the latest snapshot, never an older render's copy, and only removing a rule sends `clear` (DESIGN §8.3
+  *Saving*; the 2026-12-10 loss). A search lists an exact name first ("Torch" before "Torches"), its rows
   flush with the search field; an item reads "· Item" only when a listed category's name competes ("Torch · Item",
   "Torches"; Iron Dagger beside Daggers needs none). Every home's rules that apply here fold under **Inherited
   rules** (Esc folds it back). A restore or reset question opens at its row or verb. Esc closes the form, a question or the
@@ -868,7 +864,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`; with an interaction-icon mod's font in the game (`global.promptIcons`, DESIGN §10.3) a dropdown instead, Off / Names / Icons / Icons and names, Off writing `bActivatePrompt` false and the others `iPromptIcons` 0-2 with it true; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
-  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's),
+  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's Keep, Never and Restock,
+  then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting),
   Templates (in a home, first the heading *This Home <name>* (the user's ask, 2026-12-10), the templates the plugin
   offers that home (`home.templates`: the plugin's own match, the chosen one first, then the others and the hidden
   ones, as the Home tab lists them) in the catalogue's rows, each with its state, *In use* or *Hidden* (none when it is
@@ -933,13 +930,13 @@ HUD as plain text, prefix included.
 | `deposit` | Deposit's result, nothing to deposit, nothing deposited (n left: …), Return to stash's result, mannequin has no armor to stash, a crafting session's "put n back" |
 | `sort` | Sort all's result, a master's Distribute when it closes, everything is already in place |
 | `retrieve` | Retrieve's result, nothing to retrieve, "n materials at hand" at a crafting station |
-| `restock` | Restock's result, nothing to restock, no keep quota restocks, restocked on leaving and at a door marked *When used* |
+| `restock` | Restock's result, nothing to restock, no restock targets here, restocked on leaving and at a door marked *When used* |
 | `sell` | sold n for gold (Sell, a timed sale), nothing to sell, ‹chest› is now the sell chest |
 | `undo` | bought back, undone (a learn) |
 | `master` | ‹container› is now the master (of ‹area›) |
 | `template` | ‹home› is set up, setup available, setup may not fit, part of ‹home›; set it up in ‹room› |
 | `home` | press ‹hotkey› at a container to set up ‹home› |
-| `restore`, `reset` | ‹home› restored; ‹home› reset, keep rules reset |
+| `restore`, `reset` | ‹home› restored; ‹home› reset |
 | `add`, `remove` | an area added, managed again, now takes ‹category›, a template added back; an area removed, categories cleared, removed from setup, forgot learned items, nothing to forget |
 | `rename` | renamed, area renamed, master container is now ‹name› |
 | `off` | now ignored, no longer the sell chest, ‹display› won't be filled anymore |
@@ -947,7 +944,7 @@ HUD as plain text, prefix included.
 | `dress` | ‹mannequin› wears ‹set›, picks its own set, Redress's result |
 | `remember` | ‹item› now goes to ‹container› (learned), outfit learned, remembered outfit |
 | `hide`, `share`, `done` | a template removed from the home; saved as template; keep rules saved |
-| `warn` | every failure (no master here, setup file broken, no longer in that home, can't use…, not saved…), a saved template's warnings |
+| `warn` | every failure (no master here, setup file broken, no longer in that home, can't use…, not saved…, keep rules not changed), a saved template's warnings |
 
 ### 4.4 Questions
 
@@ -1022,10 +1019,10 @@ key typed costs no plugin round trip. It holds:
 - **Categories:** every node of the category tree with what is stored of it ("61 items", Retrieve's counts) and the
   containers that take it, and the player's filters.
 - **Learned** items and their containers.
-- **Home:** its parts (Templates, Areas, Keep rules, Doors, Selling, Setup file), its templates, areas and marked doors,
-  and its keep rules (Always, Never, quotas).
+- **Home:** its parts (Templates, Areas, Keep rules, Selling, Setup file), its templates, areas and marked doors (which
+  open Keep rules, where Doors is), and its keep rules (Keep with their numbers, Never, Restock targets).
 - **Settings:** each section, and each row by its label, its heading and its tooltip (`SETTING_ROWS`), so "restock" finds
-  Restock (Quick keys), Restock after Deposit, Restock on leaving and the keep quotas that restock; every home's keep rules;
+  Restock (Quick keys), Restock after Deposit and Restock on leaving (both in Keep rules) and the restock targets; every home's keep rules;
   the template catalogue.
 
 As Google completes a name, a word typed matches at a word's start: in the name first (whole, its start, a word's

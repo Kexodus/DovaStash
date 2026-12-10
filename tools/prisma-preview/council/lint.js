@@ -889,10 +889,10 @@ async function selftest() {
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
 		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
 			await p.click(".card .dropdown-list [aria-selected='true']"); });  // Set again opens the set picker
-		// A door marked from its card, then the Home tab's Doors (shown only with a marked door).
+		// A door marked from its card, then the Home tab's keep rules, whose Doors section shows only with a marked door.
 		await run("manager Home doors", async () => { await s.open("door"); await p.click('.card .dropdown-trigger[aria-label="Restock"]');
 			await p.click(".card .dropdown-list [role='option']:nth-child(2)"); await p.locator("button", { hasText: "Manage home" }).first().click();
-			await p.click('[data-fold="doors"]'); });
+			await p.click('[data-fold="keep"]'); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
 		// Every container's and display's detail in the manager with its folds open (Learned, Routing, Holds): what one
