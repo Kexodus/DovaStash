@@ -5,7 +5,7 @@
 //
 // Messages are JSON both ways:
 //   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "icons" | "open" | "close" |
-//                                          "toast" | "ask" | "captured", ...}
+//                                          "toast" | "ask" | "captured" | "held", ...}
 //   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh" | "typing" | "capture", ...}
 //
 // Main thread only. Messages sent before the page's DOM is ready wait in a queue.
@@ -44,6 +44,9 @@ namespace dova::ui::prisma
 		// not hold input sinks.
 		[[nodiscard]] bool Capturing() const noexcept { return _capture.has_value(); }
 		void               CaptureKey(RE::INPUT_DEVICE a_device, std::int32_t a_code);
+		// The hotkey or the quick-key modifier went down or up while the page is open: the page's chords read it as `held`
+		// (in game its own key events carry no code, so a key without a character has no other name there).
+		void HeldKey(std::int32_t a_code, bool a_down);
 		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too), led by
 		// the icon of what it is about (`a_icon`; a failure shows the warning mark, nothing done dims it).
 		void Toast(std::string_view a_text, Notice a_icon, Outcome a_outcome = Outcome::Done);

@@ -543,6 +543,25 @@
 		for (const [icon, text, how] of window.PREVIEW_NOTICES.slice(from, from + count)) say(text, icon, { failed: how === "failed", idle: how === "idle" });
 	};
 	say("Deposited 34 items into 6 containers", "deposit");
+	// ?ultralight=1 is the game's browser: Ultralight leaves KeyboardEvent.code empty (2: keyCode too, so the page goes by
+	// the key's character; a key without one, as Backquote, then only by `held`). The plugin's input sink sends the hotkey
+	// and the quick-key modifier as `held` (Host::HeldKey); here the real code stands in for it, a moment later.
+	const ultra = Number(new URLSearchParams(location.search).get("ultralight") ?? 0);
+	if (ultra) {
+		const realCode = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, "code").get;
+		Object.defineProperty(KeyboardEvent.prototype, "code", { configurable: true, get() { return ""; } });
+		if (ultra > 1) Object.defineProperty(KeyboardEvent.prototype, "keyCode", { configurable: true, get() { return 0; } });
+		const heldKey = (e) => {
+			const input = store.global?.settings?.input;
+			const dx = CODE_DX[realCode.call(e)];
+			if (!store.open || !input || dx == null || e.repeat) return;
+			if (dx === input.hotkey || dx === (input.quickModifier === -2 ? input.hotkey : input.quickModifier)) {
+				setTimeout(() => deliver({ t: "held", code: dx, down: e.type === "keydown" }));
+			}
+		};
+		window.addEventListener("keydown", heldKey, true);
+		window.addEventListener("keyup", heldKey, true);
+	}
 	const start = new URLSearchParams(location.search).get("card") ?? "container";
 	window.previewOpen(start);
 })();

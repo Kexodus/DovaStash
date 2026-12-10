@@ -213,8 +213,11 @@ window.dovaReceive = (json) => {
 	case "escape": escapeKey(); break;
 	// The press a key binding waits for, from the plugin (KeyBind): a key, a mouse button past right click, a pad button.
 	case "captured": if (capture && (capture.pad ? PAD_NAMES[m.code] != null : m.code < 256 || MOUSE_NAMES[m.code] != null)) capture.done(m.code); break;
+	// The hotkey or the quick-key modifier went down or up, as the game reads it (gameKey).
+	case "held": gameKey(m.code, !!m.down); break;
 	case "open": {
 		layers.length = 0;
+		gameDown.clear();
 		store.promoted = null;
 			store.changeFrom = null;
 		store.awaitMaster = null;
@@ -4401,7 +4404,22 @@ function chordKeys() {
 // Held: the hotkey's key (or mouse button) and gamepad button. Its key types nothing while held: its character (K is a
 // letter) is typed on release, or before the next character when typing runs on ("ki"), unless it chorded.
 const held = { key: false, pad: false, typed: null, at: 0 };
-const isHotkey = (e) => { const k = chordKeys().key; return k > 0 && k <= 255 && e.code === DX[k]; };
+const isHotkey = (e) => { const k = chordKeys().key; return k > 0 && k <= 255 && keyIs(e, k); };
+// The hotkey and the quick-key modifier as the game reads them: `held`, from the plugin's input sink (Host::HeldKey). In
+// game Ultralight's key events carry no code, so a key the page's own events cannot name (keyIs) is read from here (a
+// key without a character, a mouse button past 5). A key they do name keeps to them: they come in order with the other
+// keys, the game's in its own time. Cleared when the page opens (a key let go while it was closed sends nothing).
+const gameDown = new Map();  // SKSE code -> when it went down
+const domNames = new Set();  // DirectInput keys the page's own events have named
+function gameKey(code, down) {
+	if (!down) gameDown.delete(code);
+	else if (!gameDown.has(code)) gameDown.set(code, performance.now());
+	const mouse = Object.values(MOUSE_DX).includes(code);  // the page's mousedown has these
+	if (code === chordKeys().key && !mouse && !domNames.has(code)) {
+		if (!down) { held.key = false; typeHeld(); } else if (!held.key) { held.key = true; held.at = performance.now(); }
+	}
+	if (!down && pending?.gameMod === code && !domNames.has(code)) rollChord();
+}
 // The hotkey let go: its key, or its mouse button.
 const hotkeyUp = (e) => (e.type === "mouseup" ? MOUSE_DX[e.button] != null && MOUSE_DX[e.button] === chordKeys().key : isHotkey(e));
 function typeInto(f, ch) {
@@ -4433,14 +4451,14 @@ window.addEventListener("blur", () => { held.key = held.pad = false; held.typed 
 // job), in order. Shift's job is capitals, so a Shift modifier needs a longer lead: a typed "F" brings Shift in just before.
 // The keys are the player's (settings.input), read when pressed. After the hotkey's keyup above, so its letter types first.
 const ROLL_MS = 30, SHIFT_LEAD_MS = 200;
-let pending = null;  // the chord's key, held back: { code, ch, el, isMod(e), fire(), roll() }
+let pending = null;  // the chord's key, held back: { code, ch, el, isMod(e), gameMod, fire(), roll() }
 const inField = (el) => !!el?.matches?.(TEXT_FIELD);
 // Holds the key back as a chord, unless it came too soon after the modifier to be one (false: it types).
 function holdChord(e, since, lead, chord) {
 	if (performance.now() - since < lead) return false;
 	e.preventDefault();
 	e.stopPropagation();
-	pending = { code: e.code, ch: e.key.length === 1 ? e.key : null, el: e.target, ...chord };
+	pending = { code: keyId(e), ch: e.key.length === 1 ? e.key : null, el: e.target, ...chord };
 	return true;
 }
 function rollChord() {
@@ -4452,12 +4470,12 @@ function rollChord() {
 }
 window.addEventListener("keydown", (e) => {
 	if (!pending) return;
-	if (e.code === pending.code) { if (e.repeat) { e.preventDefault(); e.stopPropagation(); } return; }
+	if (keyId(e) === pending.code) { if (e.repeat) { e.preventDefault(); e.stopPropagation(); } return; }
 	if (!e.repeat && !pending.isMod(e)) rollChord();
 }, true);
 window.addEventListener("keyup", (e) => {
 	if (!pending) return;
-	if (e.code === pending.code) { const p = pending; pending = null; p.fire(); } else if (pending.isMod(e)) rollChord();
+	if (keyId(e) === pending.code) { const p = pending; pending = null; p.fire(); } else if (pending.isMod(e)) rollChord();
 }, true);
 window.addEventListener("mouseup", (e) => { if (pending?.isMod(e)) rollChord(); }, true);
 window.addEventListener("blur", () => { pending = null; });
@@ -4518,7 +4536,7 @@ function Spotlight() {
 			// The hotkey held: Enter lands, on purpose only (holdChord); typed on ("k" then Enter) it is a plain Enter.
 			const plain = () => { typeHeld(); setTimeout(() => spot?.act()); };  // after the letter's render
 			if (!held.key) { if (total) run(at); }
-			else if (!holdChord(ev, held.at, ROLL_MS, { isMod: hotkeyUp, fire: () => { held.typed = null; spot?.land(); }, roll: plain })) plain();
+			else if (!holdChord(ev, held.at, ROLL_MS, { isMod: hotkeyUp, gameMod: chordKeys().key, fire: () => { held.typed = null; spot?.land(); }, roll: plain })) plain();
 		}
 	};
 	const row = (e, i) => html`<button key=${e.key} role="option" tabIndex="-1" aria-selected=${i === at} class=${"spot-row" + (i === at ? " on" : "")}
@@ -4546,17 +4564,23 @@ function Spotlight() {
 
 // The search chord inside the page: the quick-key modifier held, then the search key ([Input] iQuickSearch). Over the
 // game the plugin reads it (the spotlight); while the page has the keys the page does, wherever it is.
-const chordDown = new Set();
-let chordAt = 0;  // when the modifier went down
+let chordMod = false;  // the modifier's key down, as the page's events tell it
+let chordAt = 0;  // when it went down
 let chordUndo = null;  // the field and its text before the modifier's own key typed into it (the hotkey's letter)
 function chordModifierHeld(e, mod) {
 	const side = sideless(mod);
-	return side === 42 ? e.shiftKey : side === 29 ? e.ctrlKey : side === 56 ? e.altKey : chordDown.has(DX[mod]);
+	if (side === 42 || side === 29 || side === 56) return side === 42 ? e.shiftKey : side === 29 ? e.ctrlKey : e.altKey;
+	return domNames.has(mod) ? chordMod : gameDown.has(mod);
+}
+// When it went down: by the page's events, or by the game's (gameKey) for a key they cannot name.
+function chordSince(mod) {
+	const side = sideless(mod);
+	return side === 42 || side === 29 || side === 56 || domNames.has(mod) ? chordAt : gameDown.get(mod) ?? chordAt;
 }
 // The modifier's own key (Shift, Ctrl and Alt on either side).
 function isModifier(e, mod) {
 	const side = sideless(mod);
-	return side === 42 ? e.key === "Shift" : side === 29 ? e.key === "Control" : side === 56 ? e.key === "Alt" : e.code === DX[mod];
+	return side === 42 ? e.key === "Shift" : side === 29 ? e.key === "Control" : side === 56 ? e.key === "Alt" : keyIs(e, mod);
 }
 function searchChord() {
 	held.typed = null;  // the hotkey as the modifier: its letter chorded
@@ -4568,20 +4592,23 @@ function searchChord() {
 	if (store.view === "manager" && managerBusy()) return;
 	openManagerSearch();
 }
-window.addEventListener("keyup", (e) => chordDown.delete(e.code), true);
-window.addEventListener("blur", () => chordDown.clear());
+window.addEventListener("keyup", (e) => {
+	const input = store.global?.settings?.input;
+	if (input && isModifier(e, modifierKey(input))) chordMod = false;
+}, true);
+window.addEventListener("blur", () => { chordMod = false; });
 window.addEventListener("keydown", (e) => {
 	const input = store.global?.settings?.input;
 	if (!store.open || capture || !input) return;
 	const mod = modifierKey(input);
 	if (mod < 0 || !(input.quickSearch >= 0)) return;
 	if (isModifier(e, mod)) {
-		if (!e.repeat) { chordDown.add(e.code); chordAt = performance.now(); chordUndo = e.target instanceof HTMLInputElement ? { el: e.target, value: e.target.value } : null; }
+		if (!e.repeat) { chordMod = true; chordAt = performance.now(); chordUndo = e.target instanceof HTMLInputElement ? { el: e.target, value: e.target.value } : null; }
 		return;
 	}
-	if (e.code !== DX[input.quickSearch] || !chordModifierHeld(e, mod)) return;
+	if (!keyIs(e, input.quickSearch) || !chordModifierHeld(e, mod)) return;
 	if (inField(e.target)) {  // typing there: on purpose only
-		if (!e.repeat) holdChord(e, chordAt, sideless(mod) === 42 ? SHIFT_LEAD_MS : ROLL_MS, { isMod: (x) => isModifier(x, mod), fire: searchChord });
+		if (!e.repeat) holdChord(e, chordSince(mod), sideless(mod) === 42 ? SHIFT_LEAD_MS : ROLL_MS, { isMod: (x) => isModifier(x, mod), gameMod: mod, fire: searchChord });
 		return;
 	}
 	e.preventDefault();
@@ -4592,7 +4619,7 @@ window.addEventListener("keydown", (e) => {
 // The hotkey held in the spotlight and another key: a chord (Enter, the search key, an arrow) drops the hotkey's letter;
 // typing that runs on ("ki") types it first, so the letters keep their order. After the search chord's listener above.
 window.addEventListener("keydown", (e) => {
-	if (!held.key || e.repeat || isHotkey(e) || pending?.code === e.code || e.key === "Enter") return;  // a held-back chord settles it
+	if (!held.key || e.repeat || isHotkey(e) || pending?.code === keyId(e) || e.key === "Enter") return;  // a held-back chord settles it
 	if (held.typed && !e.defaultPrevented && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) typeHeld();
 	else held.typed = null;
 }, true);
@@ -5164,6 +5191,39 @@ const DX = { 2: "Digit1", 3: "Digit2", 4: "Digit3", 5: "Digit4", 6: "Digit5", 7:
 // Mouse buttons the plugin takes as a hotkey (SKSE 258-263: middle, 4, 5...), by MouseEvent.button.
 const MOUSE_DX = { 1: 258, 3: 259, 4: 260 };
 const MOUSE_NAMES = { 258: "Middle mouse", 259: "Mouse 4", 260: "Mouse 5", 261: "Mouse 6", 262: "Mouse 7", 263: "Mouse 8" };
+// Ultralight (Prisma UI's browser) leaves KeyboardEvent.code empty in game. A key is named by its code where the event
+// has one, else by its Windows key code (keyCode), else by its KeyboardEvent.key (keysOf).
+const VK_NAMED = { Backquote: 192, Minus: 189, Equal: 187, BracketLeft: 219, BracketRight: 221, Semicolon: 186, Quote: 222, Backslash: 220,
+	Comma: 188, Period: 190, Slash: 191, Tab: 9, Space: 32, Home: 36, End: 35, PageUp: 33, PageDown: 34, Insert: 45, Delete: 46, Backspace: 8,
+	Enter: 13, NumpadEnter: 13, CapsLock: 20, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, AltRight: 18,
+	ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, NumpadSubtract: 109, NumpadAdd: 107, NumpadDecimal: 110, NumpadDivide: 111, NumpadMultiply: 106 };
+function vkOf(code) {
+	const m = /^(?:Key([A-Z])|Digit(\d)|F(\d+)|Numpad(\d))$/.exec(code);
+	return !m ? VK_NAMED[code] ?? 0 : m[1] ? m[1].charCodeAt(0) : m[2] ? 48 + Number(m[2]) : m[3] ? 111 + Number(m[3]) : 96 + Number(m[4]);
+}
+const KEY_CHARS = { Backquote: "`~", Minus: "-_", Equal: "=+", BracketLeft: "[{", BracketRight: "]}", Backslash: "\\|", Semicolon: ";:", Quote: "'\"",
+	Comma: ",<", Period: ".>", Slash: "/?", Space: " ", Digit1: "1!", Digit2: "2@", Digit3: "3#", Digit4: "4$", Digit5: "5%", Digit6: "6^", Digit7: "7&",
+	Digit8: "8*", Digit9: "9(", Digit0: "0)" };
+// The KeyboardEvent.key values a key can have: its characters on a US layout, shifted or not, or its name. The numpad's
+// digits are the top row's there, so they have none (the game names them: gameKey).
+function keysOf(code) {
+	if (/^Key[A-Z]$/.test(code)) return [code[3].toLowerCase(), code[3]];
+	if (KEY_CHARS[code]) return [...KEY_CHARS[code]];
+	const side = /^(Shift|Control|Alt)(?:Left|Right)$/.exec(code);
+	if (side) return [side[1]];
+	if (code === "NumpadEnter") return ["Enter"];
+	return /^(F\d+|Arrow\w+|Home|End|Page\w+|Insert|Delete|Backspace|Enter|Tab|CapsLock)$/.test(code) ? [code] : [];
+}
+// The event is DirectInput key `dx`. A key the page has named once keeps to the page's events (gameKey).
+function keyIs(e, dx) {
+	const code = DX[dx];
+	if (!code) return false;
+	const k = e.code ? e.code === code : e.keyCode ? e.keyCode === vkOf(code) : keysOf(code).includes(e.key);
+	if (k) domNames.add(dx);
+	return k;
+}
+// One key from its press to its release: its code, else its key code, else its character.
+const keyId = (e) => e.code || (e.keyCode ? "vk" + e.keyCode : "key:" + (e.key ?? "").toLowerCase());
 
 function scope() {
 	const win = document.querySelector(".ask:not(.leaving)") ?? document.querySelector(".manager") ?? document.querySelector(".card") ?? document.querySelector(".spotlight");

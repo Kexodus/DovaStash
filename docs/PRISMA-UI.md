@@ -217,6 +217,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
 | `captured` | `code`: the press a key binding waited for (`capture`), a scan code, a mouse button (258-263) or a gamepad button (266-281) | the next press while a binding waits |
+| `held` | `code`, `down`: the hotkey or the quick-key modifier went down or up (`Host::HeldKey`; the page's chords, §4.5 *Naming a key*) | while the page is open |
 | `filterPreview` | `seq`, `items`, `names[]` (the first few); with a `ref`: `lines[] {name, count, from, comes, icon, why?, beats?}` (at most 50), `icons[]` (SVGs, `icon` indexes them), `comes`, `stays`, `more` | answer to `previewFilter` (§6): what the filter being built takes in this home, and the backtest for that container |
 
 JS → C++: `window.dovaSend(json)`
@@ -1127,6 +1128,13 @@ k up before f up), the key down within 30 ms of the modifier, or another key dow
 key types, in order. A Shift modifier needs 200 ms of Shift first, as a typed capital brings Shift in just before its
 letter. Outside a text field a chord fires on the key's press, as before.
 
+*Naming a key.* Ultralight leaves `KeyboardEvent.code` empty in game, so the page names a key by its code where the
+event has one, else by its Windows key code (`keyCode`), else by `KeyboardEvent.key` (its characters on a US layout,
+shifted or not, or its name: `keyIs`). A key none of these names (a numpad digit, mouse buttons 6 to 8) comes from the
+game: the plugin's input sink sends the hotkey and the modifier going down and up as `held`, before Typing Mode's
+check. A key the page's own events have named keeps to them, as they come in order with the other keys and `held`
+comes in its own time. A key binding's press comes from the plugin the same way (`captured`).
+
 *Key art* is SkyUI's `Interface/skyui/buttonart.swf`, sprite `ButtonArt`, whose frame N draws SKSE key code N (keyboard
 1–255, mouse 256–265, gamepad 266–281), so the art is whichever skin's copy of that file wins (SkyUI's grey caps, Nordic
 UI's plates, Dragonborn's frames). The plugin draws the frames as SVG (`core::SwfSvg::SymbolFrameSvg`,
@@ -1234,6 +1242,8 @@ Every action carries `cell` (the cell id the card was opened for) and `ref`.
   same `dovaReceive` and logs `dovaSend`. Every card state is in its fixture list. `icons.js` holds a few category
   icons as the plugin converts them, and `?icons=0` shows the dots the page falls back to. Check it there first: it is
   WebKit like Ultralight, but Ultralight is ES2022 with CPU rendering, so check the real thing in game too.
+  `?ultralight=1` plays the game's browser for keys: `KeyboardEvent.code` is empty (`=2`: `keyCode` too), and the
+  hotkey and the modifier also come as `held`, as the plugin sends them.
 - **In game:** every AutoTest profile enables Prisma UI (`install.ps1` lists it with the base mods since 2026-12-08),
   so plan 26 (`26_PrismaCards`) runs with the rest. It checks the card each hotkey target
   opens (`prismaCard`: `Host::Open`'s last context) and a question (`prismaQuestion`: `Host::Ask`'s last), and drives

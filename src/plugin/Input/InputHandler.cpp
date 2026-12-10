@@ -152,6 +152,13 @@ namespace dova::input
 						SKSE::GetTaskInterface()->AddTask([device = event->GetDevice(), taken = *code]() { ui::prisma::Host::Get().CaptureKey(device, taken); });
 						continue;
 					}
+					if ((button->IsDown() || button->IsUp()) && event->GetDevice() != RE::INPUT_DEVICE::kGamepad && ui::prisma::Host::Get().IsOpen() &&
+						(*code == input.hotkey || *code == Settings::QuickModifierKey(input))) {
+						// The page's chords (the hotkey + Enter, the modifier + the search key) read these two from here (Host::HeldKey):
+						// Ultralight's key events carry no code in game, and Typing Mode does not hold input sinks. The page gets
+						// the key as well.
+						SKSE::GetTaskInterface()->AddTask([taken = *code, down = button->IsDown()]() { ui::prisma::Host::Get().HeldKey(taken, down); });
+					}
 					if (integrations::typingmode::HoldsKeys()) {
 						// Typing Mode holds the hotkey mods' keys (a text box has them, or its own key): Dova Stash's wait too.
 						g_heldHotkey.reset();

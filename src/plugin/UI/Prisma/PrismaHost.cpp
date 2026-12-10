@@ -363,6 +363,13 @@ namespace dova::ui::prisma
 		Send({ { "t", "captured" }, { "code", a_code } });
 	}
 
+	void Host::HeldKey(std::int32_t a_code, bool a_down)
+	{
+		if (_open.load()) {
+			Send({ { "t", "held" }, { "code", a_code }, { "down", a_down } });
+		}
+	}
+
 	void Host::Dismiss()
 	{
 		// Esc on the page: it closes, and a question still up counts as dismissed (its last button).
