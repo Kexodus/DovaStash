@@ -128,6 +128,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Hooks/CraftingHooks.cpp
 	Hooks/QuietHooks.h
 	Hooks/QuietHooks.cpp
+	Hooks/RefNames.h
+	Hooks/RefNames.cpp
 	Integrations/QuickLoot.h
 	Integrations/QuickLoot.cpp
 	Integrations/TypingMode.h

@@ -1042,7 +1042,7 @@ your normal skin.
 |---|---|---|
 | 6.7.1 | Bind a container to Weapons, put spears, bows, then daggers in it | Its floating icon stays the Weapons category icon the whole time. The master shows the Dova Stash logo. |
 | 6.7.2 | Open the master (Skyrim Souls: game keeps running), drop three items in, keep the menu open | ~0.4 s after the last item, they leave the master for their containers; the open menu updates; one notification. |
-| 6.7.3 | Hotkey at a container -> the pencil after its name (or F2) -> type "Potions", Enter | The activate prompt, the card's title, QuickLoot's title and the manager's rail all say "Potions". Rename to an empty name: the original name comes back. |
+| 6.7.3 | Hotkey at a container -> the pencil after its name (or F2) -> type "Potions", Enter | The activate prompt, the card's title, QuickLoot's title and the manager's rail all say "Potions". Rename the master "master" then "Master" (case only): every surface says "Master"; save, reload, then load a save from before the rename: still "Master" (the name is in `Layouts/<cell>.json`'s `names`, not in the save). Rename to an empty name: the original name comes back. |
 | 6.7.4 | Put an Iron Sword by hand into a managed container that is not for weapons | Notification "Iron Sword now goes to <container>. K: undo". After the 5 s undo window, its card's Learned list -> Forget on Iron Sword removes it. |
 | 6.7.5 | QuickLoot on a container holding items that belong elsewhere | Those items read "Iron Sword  >  Weapon Rack" in QuickLoot's list; items that belong there are unchanged. |
 | 6.7.7 | QuickLoot on the master, then on a container bound to Weapons, Armor and Alchemy | The master shows the Dova Stash logo bottom-right (no text). The bound container shows three category icons (your SkyUI/I4 art) bottom-right in binding order, no text, clear of the weight readout; with more than 5 categories the rest show as "+N". The button reads "Stash". |
@@ -1385,7 +1385,7 @@ plan:
 | `activate` (`ref`) | the player activates it (an item plaque hands back what it shows; a door, a lever) |
 | `clearInventory`, `additem` (`extra`: `health`, `name`, `owner`), `additemMany`, `removeitem`, `equip` | the inventory |
 | `buyHome`, `enable` (the whole enable-parent chain; waits for the 3D attached to the cell), `require`, `ownCell` | what buying a home and its decorations does; skip when something is missing |
-| `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label`, `keep`, `settings` | the setup |
+| `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label` (`expect`: the name the reference shows after it, case-sensitive), `keep`, `settings` | the setup |
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
 | `quickKey` (`verb`: `Deposit`, `SortAll`, `OpenMaster`, `Sell`, `Restock`) | a quick key as the input hook sends it (DESIGN §11.1; the hook itself needs a real key press, TESTING §3.10b) |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
@@ -1398,6 +1398,8 @@ plan:
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
 | `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write), `clearContainer` | the plan's own home |
 | `console`, `snapshot`, `wait`, `waitIdle` | |
+| `saveGame`, `loadGame` (`name`; `timeout`: 60 / 120 s) | a save in the profile's own saves (`LocalSaves`, never the player's): `saveGame` waits for the file to stop growing, `loadGame` for the loading screen to close and the player to stand in a cell; the runner survives the load (it lives in the DLL) |
+| `savedName` (`ref`, `name`) | puts a name on the reference as a save from an older Dova Stash carries it (a player-set `ExtraTextDisplayData`), for the import into the layout (DESIGN §6.4) |
 | `prismaSend` (`message`: handled as if the Prisma UI page sent it, e.g. `{"t": "act", "a": "sellNow"}`; an `act` without `cell` gets the player's home), `prismaAnswer` (`button`: the pending question's button, as a click), `prismaClose` (Esc on the page: it closes, a pending question is dismissed) | the Prisma UI page (plan 26 and the ported plans) |
 
 | Checks (`check`; `within`: seconds to wait for it) | |
@@ -1405,13 +1407,14 @@ plan:
 | `count` (`in`, `item`, `filter`, `from`: change since a snapshot, `eq`/`ge`/`le`/`gt`/`lt`/`ne`), `gold` | inventories |
 | `log`, `notify` (`contains` / `regex`, `absent`, `count`, `max`, `since`) | the log since the test (or `action`: the last action, `plan`, `run`); `AutoTest:` lines are skipped |
 | `noErrors` (`except`) | no `[error]` line |
-| `layout`, `templateFile`, `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`), `layoutFile`, `files` | files |
+| `layout`, `templateFile`, `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `eq` ignores a string's case unless `exact`), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`) | files |
 | `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
 | `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `clock` (`runs`: true by default; `seconds`: 2 by default) | the game clock (GameDaysPassed): `runs` passes once it moved, `runs: false` waits the whole time and passes when it stayed put (a menu that pauses the game, `bPauseGame`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |
 | `displayHolds` (`ref`, or `refs`: an array, one of them holds the item, none with `holds: false`; `item`, `holds`) | what a display holds: a mannequin, case or bookshelf by its inventory, a rack by the loose reference in its trigger, an item plaque by its script's placed flag (the script keeps the item in no inventory: `conserved` counts a plaque made for one item that shows it, not one made for a list) |
+| `refName` (`ref`, `eq` / `ne`: case-sensitive; `saved`: whether the reference carries a player-set name, checked only with the name detour installed) | the name the game shows for a reference (`GetDisplayFullName`) |
 | `home`, `bestTemplate` (`source`: null = no template offered), `menu`, `quote`, `crafting`, `hookedCount`, `hooks` | state |
 
 ### 9.5 What is covered, what stays manual
@@ -1453,7 +1456,11 @@ boxes (`17_HotkeyLists`, `18_HotkeyMessageBoxes`) tested menus retired on 2026-1
 6.2.5-lakeview-browse (`21_LakeviewManorBuilt`), 3.6c's panel status
 line (`10_Breezehome`), 6.2.5-bloodchill (Browse right after a container closed, `33_BloodchillManor`), and 3.7 in
 `41_Niflholm` / `42_TelJerdein` (no display fills in another cell). `24_HeljarchenHallShipped` and
-`25_WindstadManorShipped` check that the shipped template is chosen and applied.
+`25_WindstadManorShipped` check that the shipped template is chosen and applied. `27_Names` (Breezehome): a template
+carrying names (`Templates/AutoTest/BreezehomeNames.json`) names its references, a case-only rename of the master
+("master" to "Master") is in the layout and shown, and stays after saving and loading that save and after loading a
+save from before the rename; Reapply keeps the player's name over the template's; a name an older save carries is taken
+into the layout.
 
 Plans per home (file-name prefix): `1N_` the vanilla and DLC city homes (Hjerim, Honeyside, Proudspire Manor, Vlindrel
 Hall, Severin Manor, the Arch-Mage's Quarters; `17_`/`18_` the hotkey menus), `2N_` the Hearthfire homes built, each as

@@ -1,0 +1,19 @@
+{
+  "$schema": "dovastash-layout-1",
+  "name": "Breezehome (AutoTest, names)",
+  "note": "Plan 27 only: a template whose author renamed the master and a container (`names`, DESIGN §6.3), so applying it shows those names in game.",
+  "author": "Dova Stash AutoTest",
+  "version": "1.0.0",
+  "priority": 100,
+  "requires": ["Skyrim.esm"],
+  "cell": "Skyrim.esm|0x000165A8",
+  "master": "Skyrim.esm|0x000F3922",
+  "containers": [
+    {"ref": "Skyrim.esm|0x000CB42E", "label": "Bedroom end table (right)", "categories": ["books.*"]},
+    {"ref": "Skyrim.esm|0x000CB433", "label": "Housecarl's room dresser",  "categories": ["armor.heavy", "armor.light", "armor.shields"]}
+  ],
+  "names": {
+    "Skyrim.esm|0x000F3922": "Strongbox",
+    "Skyrim.esm|0x000CB42E": "Book Table"
+  }
+}

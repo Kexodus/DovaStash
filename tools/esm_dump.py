@@ -1457,7 +1457,7 @@ MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms"
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates"}
 DOOR_KEYS = {"ref", "label", "restock", "note"}
 # "fillDisplays" names (DESIGN 8.4); a kind name or a list of kinds also does. "UniquesOnly" is every display made for its own
 # items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).

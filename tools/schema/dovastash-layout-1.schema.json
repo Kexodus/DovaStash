@@ -64,6 +64,12 @@
       "propertyNames": {"$ref": "#/$defs/formRef"},
       "additionalProperties": {"type": "array", "items": {"type": "string", "minLength": 1}}
     },
+    "names": {
+      "description": "Layouts and templates: reference -> the name the game shows for it (exact text; the one store of a rename, never the save; applying a template keeps the player's names over its own, DESIGN 6.2-6.5).",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/formRef"},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "categories": {
       "description": "Templates: the player filters (user.*) the setup names, as entries of a categories file (dovastash-categories-1, DESIGN 7.3). Applying the template adds the ones the player lacks to Filters.json.",
       "type": "array",

@@ -257,6 +257,59 @@ TEST_CASE("Declined category suggestions round-trip and malformed ones are kept"
 	CHECK(SerializeLayout(copy).find("declined") == std::string::npos);
 }
 
+TEST_CASE("Names the player gave containers round-trip with their case; malformed ones are kept", "[layout][names]")
+{
+	// No "names": not written (existing layouts stay byte-identical).
+	const auto plain = ParseOk(R"({ "$schema": "dovastash-layout-1", "cell": "Skyrim.esm|0x1" })");
+	CHECK(SerializeLayout(plain).find("\"names\"") == std::string::npos);
+
+	Diagnostics diags;
+	const auto  layout = ParseLayoutText(R"({
+		"$schema": "dovastash-layout-1",
+		"cell": "Skyrim.esm|0x1",
+		"master": "Skyrim.esm|0xA",
+		"declined": { "Skyrim.esm|0xB": ["books.skill"] },
+		"names": {
+			"Skyrim.esm|0xA": "Master",
+			"Skyrim.esm|0xB": "end table",
+			"not a ref": "X",
+			"Skyrim.esm|0xC": "",
+			"Skyrim.esm|0xD": 3
+		},
+		"hiddenTemplates": ["Templates/User/Old.json"],
+		"basedOn": "Templates/X.json@1.0.0"
+	})", "test", diags);
+	REQUIRE(layout);
+	CHECK(diags.HasErrors());  // the three malformed entries
+	REQUIRE(layout->names.size() == 2);
+	CHECK(layout->names.at(Sk(0xA)) == "Master");  // exact text, case kept
+	CHECK(layout->names.at(Sk(0xB)) == "end table");
+	CHECK(layout->unparsedNames.size() == 3);
+
+	const auto text = SerializeLayout(*layout);
+	CHECK(text.find("\"Master\"") != std::string::npos);
+	CHECK(text.find("\"not a ref\"") != std::string::npos);  // kept verbatim
+	CHECK(text.find("\"declined\"") < text.find("\"names\""));
+	CHECK(text.find("\"names\"") < text.find("\"hiddenTemplates\""));
+	Diagnostics again;
+	const auto  reparsed = ParseLayoutText(text, "test", again);
+	REQUIRE(reparsed);
+	CHECK(SerializeLayout(*reparsed) == text);
+
+	// A case-only rename is a change of setup (SameSetup compares what is written).
+	auto lower = *layout;
+	lower.names.at(Sk(0xA)) = "master";
+	CHECK_FALSE(SameSetup(lower, *layout));
+
+	// Not an object: an error, kept as it is.
+	Diagnostics bad;
+	const auto  odd = ParseLayoutText(R"({ "$schema": "dovastash-layout-1", "cell": "Skyrim.esm|0x1", "names": ["Master"] })", "test", bad);
+	REQUIRE(odd);
+	CHECK(bad.HasErrors());
+	CHECK(odd->names.empty());
+	CHECK(SerializeLayout(*odd).find("\"Master\"") != std::string::npos);
+}
+
 TEST_CASE("Unknown fields survive a round-trip", "[layout]")
 {
 	const auto layout = ParseOk(R"({

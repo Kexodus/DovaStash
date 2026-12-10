@@ -379,6 +379,52 @@ TEST_CASE("hiddenTemplates round-trips; a malformed value is kept verbatim", "[t
 	}
 }
 
+TEST_CASE("Names: a template carries its author's, the player's win, Save as template writes them", "[templates][switch][names]")
+{
+	auto home = Make("Templates/Vanilla/Home.json", false);
+	home.layout.names[Sk(0xAAAAA)] = "Strongbox";   // the author named the master
+	home.layout.names[Sk(0xBBBBB)] = "Armory";      // and a container
+	auto applied = ApplyTemplate(home);
+	SECTION("applying a template brings its names")
+	{
+		CHECK(applied.names.at(Sk(0xAAAAA)) == "Strongbox");
+		CHECK(applied.names.at(Sk(0xBBBBB)) == "Armory");
+		CHECK_FALSE(HasOwnChanges(applied, &home));
+	}
+	applied.names[Sk(0xAAAAA)] = "Master";  // the player renames the master
+	SECTION("the player's name wins over the template's for that reference; the template's fill the rest")
+	{
+		const auto again = ApplyTemplate(home, &applied);  // Reapply, or a switch
+		CHECK(again.names.at(Sk(0xAAAAA)) == "Master");
+		CHECK(again.names.at(Sk(0xBBBBB)) == "Armory");
+		CHECK_FALSE(HasOwnChanges(applied, &home));  // a rename is kept by a switch: nothing it replaces
+	}
+	SECTION("a case-only rename counts and is kept exactly")
+	{
+		auto lower = applied;
+		lower.names.at(Sk(0xAAAAA)) = "master";
+		CHECK(ApplyTemplate(home, &lower).names.at(Sk(0xAAAAA)) == "master");
+		CHECK_FALSE(SameSetup(lower, applied));
+	}
+	SECTION("Save as template writes the names, the master's included; a template with names is not warned")
+	{
+		const auto out = ExportAsTemplate(applied);
+		CHECK(out.names.at(Sk(0xAAAAA)) == "Master");
+		CHECK(out.names.at(Sk(0xBBBBB)) == "Armory");
+		Diagnostics diags;
+		ValidateTemplate(home.layout, "t.json", diags);
+		CHECK_FALSE(std::ranges::any_of(diags.Items(), [](const Diagnostic& d) { return d.message.find("\"names\"") != std::string::npos; }));
+	}
+	SECTION("a setup renamed beyond its template is not untouched (never taken in and overwritten)")
+	{
+		auto newer = home;
+		newer.layout.version = "1.0.1";
+		const std::vector<TemplateCandidate> list{ newer };
+		CHECK(IsUntouchedTemplateSetup(ApplyTemplate(home), list));  // the template's own names: untouched
+		CHECK_FALSE(IsUntouchedTemplateSetup(applied, list));
+	}
+}
+
 TEST_CASE("Switching to a template that makes a container the sell chest drops the player's items bound to it", "[templates][switch][sell]")
 {
 	const FormRef keepsake = Sk(0xC0001);

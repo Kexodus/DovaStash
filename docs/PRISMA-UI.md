@@ -472,7 +472,7 @@ Use as storage?                                ( )
   `Filters.json` is broken or missing the builder says so with **Restore** (the backup copy); Save stays off while it is
   broken.
 - **Make master** asks only when it would clear something (its categories, what it learned, its item bindings; a custom
-  name stays, since it is written onto the reference) or the container has a warning or note (the Sack's "Respawns:
+  name stays, since it is kept in the layout's `names`) or the container has a warning or note (the Sack's "Respawns:
   what you store here can disappear.", after the loss line), the same test as Change master, in place at the verb (§4.4): "Make End Table the master? Clears routing: Potions, Poisons · 12 learned. · Make master · Cancel" (**Replace** when it replaces another area's master; the
   routing, never the items: the routes the card shows, so Alchemy over Potions is "Alchemy"; one or two by name, three or more
   as a count, item bindings as "3 item routes"); declined
@@ -483,7 +483,8 @@ Use as storage?                                ( )
 - The name renames in place (the user's rule, 2026-12-10: no Rename verb, a pencil next to the name): the pencil after
   the title (`InPlaceName`, tooltip "Rename · F2"; F2 presses it) turns the name into a field at the same font, size and
   place, with ✓ (Save · Enter; off while blank), ↶ (**Restore name**, once renamed: the snapshot's `gameName` is the
-  base object's name, since the rename is written onto the reference) and × (Cancel · Esc). A click outside saves a
+  game's own name for it; the rename is kept in the layout's `names`, the master's too, never in the save: DESIGN §6.4)
+  and × (Cancel · Esc). A case-only change ("master" to "Master") is a rename. A click outside saves a
   changed name and goes no further (as a file manager's rename: typing is never lost to a stray click). **Storage** switched on
   from Off, and **Stop selling**, clear the sell flag Off keeps underneath, so a sell chest set Off never comes back as one. **Remove from setup**
   (the container leaves the setup) always asks, in place at the verb, saying what is inside and what it clears: "Remove

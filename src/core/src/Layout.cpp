@@ -747,6 +747,26 @@ namespace dova::core
 						}
 					}
 				}
+			} else if (key == "names") {
+				// Names the player gave containers: reference -> name, exact text. A value of the wrong shape is kept
+				// verbatim, never dropped.
+				if (!value.is_object()) {
+					a_diags.Error(source, "names: expected an object, got " + detail::TypeName(value) + " (kept verbatim)");
+					layout.extra[key] = value;
+					continue;
+				}
+				for (const auto& [refText, nameValue] : value.items()) {
+					auto ref = FormRef::Parse(refText);
+					if (!ref || !nameValue.is_string() || nameValue.get<std::string>().empty()) {
+						a_diags.Error(source, "names[\"" + refText + "\"]: expected a container reference and a name (kept verbatim)" +
+							(ref ? std::string() : ": " + FormRefError(refText)));
+						layout.unparsedNames[refText] = nameValue;
+						continue;
+					}
+					if (!layout.names.emplace(std::move(*ref), nameValue.get<std::string>()).second) {
+						a_diags.Warn(source, "names[\"" + refText + "\"]: duplicate entry (same reference spelled differently); the first is used");
+					}
+				}
 			} else if (key == "categories") {
 				// The player filters a template carries (DESIGN §7.3): category entries, parsed where they are used.
 				if (!value.is_array() || !std::ranges::all_of(value, [](const nlohmann::json& a_entry) { return a_entry.is_object(); })) {
@@ -775,7 +795,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -925,6 +945,14 @@ namespace dova::core
 			if (!declined.empty()) {
 				out["declined"] = std::move(declined);
 			}
+		}
+		if (!a_layout.names.empty() || !a_layout.unparsedNames.empty()) {
+			ojson names = ojson::object();
+			for (const auto& [ref, name] : a_layout.names) {
+				names[ref.ToString()] = name;
+			}
+			AppendExtra(names, a_layout.unparsedNames);
+			out["names"] = std::move(names);
 		}
 		if (!a_layout.hiddenTemplates.empty()) {
 			out["hiddenTemplates"] = a_layout.hiddenTemplates;

@@ -5,6 +5,7 @@
 #include "Game/ItemAdapter.h"
 #include "Home/Store.h"
 #include "Home/TemplateDisplays.h"
+#include "Hooks/RefNames.h"
 #include "Log.h"
 
 #include <list>
@@ -252,6 +253,22 @@ namespace dova::home
 
 	void HomeRegistry::Publish()
 	{
+		// The names the player gave references (layouts' `names`, DESIGN §6.4): the home's and the one just left (its
+		// doors and grounds may still be in view). hooks::refnames shows them.
+		{
+			std::vector<std::pair<RE::FormID, std::string>> names;
+			for (const auto* home : { _home ? &*_home : nullptr, _departed ? &*_departed : nullptr }) {
+				if (!home || !home->layout) {
+					continue;
+				}
+				for (const auto& [ref, name] : home->layout->names) {
+					if (const auto id = game::FormIdOf(ref)) {
+						names.emplace_back(*id, name);
+					}
+				}
+			}
+			hooks::refnames::Set(std::move(names));
+		}
 		if (!_home) {
 			_display.store(nullptr);
 			return;

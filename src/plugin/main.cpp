@@ -11,6 +11,7 @@
 #include "Game/FormUtil.h"
 #include "Hooks/ActivatePrompt.h"
 #include "Hooks/QuietHooks.h"
+#include "Hooks/RefNames.h"
 #include "Icons/IconService.h"
 #include "Input/InputHandler.h"
 #include "Integrations/QuickLoot.h"
@@ -70,6 +71,7 @@ namespace
 			dova::integrations::typingmode::Init();  // between Typing Mode's two hooks (its first at its load, its last at a game load)
 			dova::hooks::InstallActivatePrompt();
 			dova::hooks::quiet::Install();  // Dova Stash's moves make no sound (DESIGN §8.2)
+			dova::hooks::refnames::Install();  // the names you give containers, from the layouts, not the save (DESIGN §6.4)
 			dova::ui::overlay::Install();
 			dova::diagnostics::LogEnvironment();
 			dova::autotest::OnDataLoaded();  // a test run only (AutoTest/AutoTest.h); else nothing

@@ -10,6 +10,7 @@
 #include "Home/HomeRegistry.h"
 #include "Home/Store.h"
 #include "Hooks/CraftingHooks.h"
+#include "Hooks/RefNames.h"
 #include "Input/InputHandler.h"
 #include "Settings.h"
 #include "Sort/CraftingStorage.h"
@@ -368,6 +369,21 @@ namespace dova::autotest
 			return home::Store::Get().LayoutPath(a_cell);
 		}
 
+		// Where `save <name>` writes: My Games/<edition>/<sLocalSavePath> (Saves\ by default). Under the test profile MO2
+		// keeps saves per profile (LocalSaves), so a test save never lands among the player's.
+		std::filesystem::path SaveFile(const std::string& a_name)
+		{
+			auto        dir = SKSE::log::log_directory().value_or(std::filesystem::path{}).parent_path();
+			std::string local = "Saves\\";
+			if (auto* ini = RE::INISettingCollection::GetSingleton()) {
+				if (auto* setting = ini->GetSetting("sLocalSavePath:General"); setting && setting->GetType() == RE::Setting::Type::kString &&
+																				   setting->data.s && *setting->data.s) {
+					local = setting->data.s;
+				}
+			}
+			return dir / local / (a_name + ".ess");
+		}
+
 		std::optional<std::filesystem::path> BackupFile(const core::FormRef& a_cell)
 		{
 			const auto& dir = home::Store::BackupDir();
@@ -459,7 +475,9 @@ namespace dova::autotest
 			const auto& value = (*a_doc)[pointer];
 			r.ok = true;
 			if (const auto it = a_step.find("eq"); it != a_step.end()) {
-				r.ok = value == *it || (value.is_string() && it->is_string() && core::IEquals(value.get<std::string>(), it->get<std::string>()));
+				// Strings match ignoring case, unless "exact": true (a name's case is what is checked).
+				r.ok = value == *it || (!a_step.value("exact", false) && value.is_string() && it->is_string() &&
+										   core::IEquals(value.get<std::string>(), it->get<std::string>()));
 			}
 			if (const auto it = a_step.find("contains"); r.ok && it != a_step.end()) {
 				r.ok = Contains(value, *it);
@@ -717,6 +735,26 @@ namespace dova::autotest
 					const bool textOk = !s.contains("text") || content == s["text"].get<std::string>();
 					return CheckRecord{ exists == want && textOk, std::format("layout file {}{}", want ? "exists" : "absent", s.contains("text") ? " with its text unchanged" : ""),
 						std::format("exists: {}{}", exists, textOk ? "" : ", text changed") };
+				});
+			}
+			if (a_kind == "refName") {
+				// The name the game shows for a reference (GetDisplayFullName: the prompt, the container menu, QuickLoot),
+				// exactly ("eq"; case counts). "saved": false also asserts the save carries no name of ours on it (no
+				// player-set ExtraTextDisplayData), which holds where names come from the layout through the detour.
+				const auto parsed = Ref(s.value("ref", Json()));
+				if (!parsed) {
+					return Check(s, c, [s]() { return CheckRecord{ false, "a reference's name", std::format("\"ref\" is not a form ref: {}", Text(s.value("ref", Json()))) }; });
+				}
+				return Check(s, c, [s, ref = *parsed]() {
+					auto*       object = game::LookupRef(ref);
+					const auto  shown = object ? game::RefName(object) : "(not loaded)"s;
+					const auto  saved = object ? game::SavedRefName(object) : std::string{};
+					// "eq": shows exactly this; "ne": shows anything but this (a name taken off: the game's own, whatever it is).
+					const bool  negate = s.contains("ne");
+					const auto  want = s.value(negate ? "ne" : "eq", ""s);
+					const bool  savedOk = !s.contains("saved") || s["saved"].get<bool>() == !saved.empty() || !hooks::refnames::Hooked();
+					return CheckRecord{ (shown == want) != negate && savedOk, std::format("{} shows {}\"{}\"{}", ref.ToString(), negate ? "anything but " : "", want, s.contains("saved") ? std::format(", saved name {}", s["saved"].get<bool>() ? "present" : "absent") : ""),
+						std::format("shows \"{}\", saved name \"{}\"", shown, saved) };
 				});
 			}
 			if (a_kind == "files") {
@@ -1570,6 +1608,58 @@ namespace dova::autotest
 				Console(s.value("cmd", ""s));
 				return std::nullopt;
 			}
+			if (a_kind == "saveGame") {
+				// A save of the test profile's own (SaveFile), for "loadGame": waits until the file is there and stops
+				// growing. The last run's file of that name goes first.
+				const auto name = s.value("name", "DovaStashAutoTest"s);
+				const auto file = SaveFile(name);
+				std::error_code ec;
+				std::filesystem::remove(file, ec);
+				Console("save " + name);
+				auto last = std::make_shared<std::pair<std::uintmax_t, std::optional<Clock::time_point>>>();
+				return WaitFor(std::format("save {} written", name), s.value("timeout", 60.0), [file, last]() {
+					std::error_code e;
+					const auto      size = std::filesystem::exists(file, e) ? std::filesystem::file_size(file, e) : 0;
+					if (size == 0 || size != last->first) {
+						*last = { size, std::nullopt };
+						return false;
+					}
+					if (!last->second) {
+						last->second = Clock::now();
+					}
+					return Clock::now() - *last->second > 2s;
+				},
+					c);
+			}
+			if (a_kind == "loadGame") {
+				// Loads a save "saveGame" made; done once the loading screen has come and gone and the player has stood
+				// in a loaded cell for 3 s. The run's state lives in the DLL, so the plan goes on in the loaded game.
+				const auto name = s.value("name", "DovaStashAutoTest"s);
+				std::error_code ec;
+				if (!std::filesystem::exists(SaveFile(name), ec)) {
+					AbortTest(c, a_kind, std::format("no save {} ({})", name, SaveFile(name).string()));
+					return std::nullopt;
+				}
+				Console("load " + name);
+				auto seen = std::make_shared<bool>(false);
+				auto settled = std::make_shared<std::optional<Clock::time_point>>();
+				return WaitFor(std::format("load {}", name), s.value("timeout", 120.0), [seen, settled]() {
+					auto* ui = RE::UI::GetSingleton();
+					if (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
+						*seen = true;
+						settled->reset();
+						return false;
+					}
+					if (!*seen || !InCell(std::nullopt)) {
+						return false;
+					}
+					if (!*settled) {
+						*settled = Clock::now();
+					}
+					return Clock::now() - **settled > 3s;
+				},
+					c);
+			}
 			if (a_kind == "additem") {
 				auto*      item = Item(s);
 				auto*      target = Holder(s.value("to", Json("player")));
@@ -1779,6 +1869,29 @@ namespace dova::autotest
 				const auto cell = cellId();
 				if (const auto ref = cell ? refArg() : std::nullopt) {
 					Controller::Get().SetLabel(*cell, *ref, s.value("label", ""s));
+					// "expect": the name the reference shows afterwards, exactly (case counts: "master" -> "Master").
+					if (s.contains("expect")) {
+						return Check(s, c, [s, ref = *ref]() {
+							const auto want = s.value("expect", ""s);
+							auto*      object = game::LookupRef(ref);
+							const auto shown = object ? game::RefName(object) : "(not loaded)"s;
+							return CheckRecord{ shown == want, std::format("{} is named \"{}\"", ref.ToString(), want),
+								shown == want ? std::string{} : std::format("shows \"{}\"", shown) };
+						});
+					}
+				}
+				return std::nullopt;
+			}
+			if (a_kind == "savedName") {
+				// A name on the reference itself (a player-set ExtraTextDisplayData), as a save from before names lived in
+				// the layout carries one: what the import on arrival takes into `names` (DESIGN §6.4).
+				if (const auto ref = refArg()) {
+					auto* object = game::LookupRef(*ref);
+					if (!object) {
+						AbortTest(c, a_kind, std::format("{} is not loaded", ref->ToString()));
+						return std::nullopt;
+					}
+					game::SetRefName(object, s.value("name", ""s));
 				}
 				return std::nullopt;
 			}

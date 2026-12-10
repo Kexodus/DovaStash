@@ -288,7 +288,7 @@ On entering an eligible cell:
    copy outside Data (§6.6) moves to its history with the save, so *Saved setups* can bring the old setup
    back; the template is merged over the layout (`core::ApplyTemplate`: the master, sell chest, category bindings
    and the entries of the displays it lists come from the template; learned items, keep rules, ignored containers, explicit item bindings, the
-   player's own containers and displays stay; for a container the template makes the sell chest that was not one
+   player's own containers and displays stay; names (§6.3) merge, the player's winning for a reference both name; for a container the template makes the sell chest that was not one
    before, the player's learned items, explicit forms and declined suggestions are not carried over, since Deposit
    would sell those items, §8.8). Only the setup changes: no item is taken out of a container
    or off a display, and the next Deposit or Sort all follows the new setup. When the layout has changes of
@@ -349,6 +349,7 @@ On entering an eligible cell:
   // Player layouts only (never in shipped templates):
   "learned": {"Skyrim.esm|0x0001397E": "Skyrim.esm|0x000BBBBB"},
   "declined": {"Skyrim.esm|0x000BBBBB": ["books.skill"]},   // category suggestions turned down, per container (§8.6); optional
+  "names": {"Skyrim.esm|0x000AAAAA": "Master"},   // what the game calls renamed references, the master's too (§6.4); optional
   "hiddenTemplates": ["Templates/User/Old Breezehome.json"],   // templates removed from this home (§6.2 step 5); optional
   "categories": [{"id": "user.journals", "name": "Journals", "parent": "books", "priority": 150, "match": {"formTypes": ["BOOK"], "nameContains": ["journal"]}}],  // templates only: the player's filters it binds (§7.3)
   "basedOn": "Templates/Vanilla/Breezehome.json@1.0.0"
@@ -370,6 +371,16 @@ Category validation counts its ids as known.
 written only when it has entries; a value that is not a list of names is an error and is kept verbatim, and
 nothing can be removed until it is fixed. A template carrying it gets a lint warning.
 
+`names` (layouts and templates, optional field of schema 1; an older DLL keeps it as an unknown key) maps a reference
+to the name the game shows for it, exact text ("master" and "Master" differ): any container, the master and area
+masters included. It is the one store of a rename (§6.4). It is written only when it has entries; an entry that cannot
+be read is an error and kept verbatim. A template's names come with it: applying one names what the player has not,
+and a name the player gave a reference wins over the template's (Use, Switch and Reapply alike), so the player's
+layout wins every conflict. *Save as template* writes the layout's names, so a shared setup carries them. A setup
+whose names differ from its template's is never taken in as an untouched template setup (§6.7). A container's `label`
+(below) is another thing: the manager's descriptive name for the entry, shown on the cards only when the reference
+has no entry in `names`, and never in the game.
+
 `doors` (optional field of schema 1; an older DLL keeps it as an unknown key) lists the doors the player marked
 (§8.7 *Marked doors*): `ref` (the door reference, in any cell of the home), `label` (its name when it was marked,
 where a load door leads: for people reading the file, and the manager's name for a door not in memory), `restock`
@@ -379,7 +390,8 @@ belongs in `requires`. An entry that cannot be read is an error and kept verbati
 false is a warning, kept, and the door follows the automatic rule. Templates may carry marks; applying one over a
 setup keeps the player's (`MergeDoorMarks`: the player's entry wins for a door both list).
 
-`label` is the name the player sees for a container (the cards, the manager); `"sell": true` makes it the sell
+`label` is the manager's name for a container entry (the cards and the manager show it when `names` has none for
+it; the game never does); `"sell": true` makes it the sell
 chest (§8.8; written only when true, inert on the master, an area master or an ignored container, an optional field of schema
 1 that an older DLL keeps as an unknown key); `note` (top level, containers,
 displays) is free text for people reading the file. Dova Stash never acts on a note; the manager shows a
@@ -425,6 +437,29 @@ Layouts are global (cross-playthrough), as in Stash Organizer. v1 needs **no SKS
 per-save state we might add later is "dismissed template notifications", which can also live in
 JSON keyed by character name and ID.
 
+**A name** (the pencil after a card's title, `Controller::SetLabel`; an area's after its name, `RenameArea`, into
+`cells[].label`) is kept in Dova Stash's JSON only: the home's layout (`Layouts/<cell>.json`, its `names`, §6.3), and
+any template saved from it (§6.5). **Nothing goes into the game save.** A detour on
+`TESObjectREFR::GetDisplayFullName` (`hooks::refnames`, `RELOCATION_ID(19354, 19781)`, installed at kDataLoaded)
+answers the game with the layout's name, so every surface that asks a reference for its name shows it: the activate
+prompt, the container menu's title, QuickLoot, the cards. `HomeRegistry::Publish` hands the detour an immutable
+FormID → name table, swapped atomically each time a layout is loaded, saved, reset or renamed (the current home's and
+the departed one's). Loading any save, one from before the rename included, shows the layout's name; a case-only
+rename ("master" to "Master") needs nothing special, since the game's case-insensitive string pool (`BSFixedString`)
+is never asked to hold it. Restore name (an empty name) takes the reference out of `names`; *Reset setup* deletes the
+layout, names included (its `.bak` keeps them).
+
+- **Without the detour** (VR, or the hook failed; the log says which at info): each name is put on its reference as
+  `ExtraTextDisplayData` when the home loads, a cache rebuilt from the layout every time and never marked for the save
+  (no `AddChange`). `game::SetRefName` takes the old name off before setting the new one, so a case-only rename takes;
+  when the game still shows another spelling (something else in the pool holds it), the rename says so and the layout
+  keeps the name asked for.
+- **Names a save already carries** (renames from an older Dova Stash, or another mod's, as a player-set
+  `ExtraTextDisplayData`): on arriving in the home, a master, area master, container or display without an entry in
+  `names` whose saved name differs from its base object's is taken into the layout (debug log: *name "X" from the save
+  taken into the layout*), once; the layout's name wins from then on. With the detour, a rename takes the save's name
+  off the reference, so the save stops carrying it.
+
 ### 6.5 Saving a layout as a template
 
 A player layout can be turned into a template from the game, to bring the setup back after a reset or a
@@ -440,8 +475,8 @@ What is written:
   a `_` too, since Windows reserves it with any extension.
 - `core::ExportAsTemplate` copies the layout and drops `basedOn`. Everything a template can hold is kept:
   master, containers (categories, explicit `forms`, label, note, ignored, unknown keys), displays (kind,
-  label, note, categories, items, `only`, `set`, ignored), keep rules, the top-level note, unknown keys and
-  unparsed entries. Containers that only learned items made known stay listed, without categories.
+  label, note, categories, items, `only`, `set`, ignored), keep rules, the names given to references (`names`), the
+  top-level note, unknown keys and unparsed entries. Containers that only learned items made known stay listed, without categories.
 - **Filters** (§7.3) the layout binds (containers, displays, keep rules) go into the template's `categories` block
   (`core::CarryFilters`), so the template works for someone who doesn't have them.
 - **Learned items** (`core::ExportOptions::learnedAsForms`): a template has no `learned`, so each learned

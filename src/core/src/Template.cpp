@@ -375,7 +375,7 @@ namespace dova::core
 		}
 
 		// A setup made from an older version of a template holds nothing of the player's, judged by its structure (the
-		// old file is gone): nothing learned or declined, no template removed, keep and master as the template has
+		// old file is gone): nothing learned or declined, no names but the template's, no template removed, keep and master as the template has
 		// them, and every container and display one of the template's with its label and ignored/sell flags, no
 		// explicit item bindings, nothing unreadable. Categories cannot be told apart from the old version's.
 		// `a_fresh`: the current version applied fresh (and the caller's step after applying). `a_areaMaster`: the setup is
@@ -386,7 +386,8 @@ namespace dova::core
 			const auto  area = a_areaMaster && a_layout.cell ? std::ranges::find(t.cells, *a_layout.cell, &HomeCell::cell) : t.cells.end();
 			const bool  masterOk = a_layout.master == t.master || (area != t.cells.end() && area->master && a_layout.master == area->master);
 			if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty() || !a_layout.declined.empty() ||
-				!a_layout.unparsedDeclined.empty() || !a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() ||
+				!a_layout.unparsedDeclined.empty() || a_layout.names != t.names || !a_layout.unparsedNames.empty() ||
+				!a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() ||
 				!a_layout.unparsedDisplays.empty() || !a_layout.unparsedCells.empty() || !masterOk ||
 				a_layout.keep.has_value() != t.keep.has_value() || (a_layout.keep && KeepConfigToJson(*a_layout.keep) != KeepConfigToJson(*t.keep)) ||
 				a_layout.fillDisplays != t.fillDisplays || DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors) != DoorMarksToJson(t.doors, t.unparsedDoors)) {
@@ -528,6 +529,14 @@ namespace dova::core
 		// The templates the player removed from this home stay removed; the one applied now is wanted here again.
 		layout.hiddenTemplates = a_existing->hiddenTemplates;
 		UnhideTemplate(layout, a_template.source);
+		// Names (DESIGN §6.2): the template's name what the player hasn't; a name the player gave a reference wins over the
+		// template's for it, whatever the template does with that container.
+		for (const auto& [ref, name] : a_existing->names) {
+			layout.names.insert_or_assign(ref, name);
+		}
+		for (const auto& [ref, value] : a_existing->unparsedNames.items()) {
+			layout.unparsedNames[ref] = value;
+		}
 
 		// Adds `a_from`'s keys that `a_to` does not have (both objects; anything else is left alone).
 		const auto mergeExtra = [](nlohmann::json& a_to, const nlohmann::json& a_from) {
@@ -786,7 +795,7 @@ namespace dova::core
 		out.unparsedLearned = nlohmann::json::object();
 		out.declined.clear();  // the player's answers, not part of a shared setup
 		out.unparsedDeclined = nlohmann::json::object();
-		out.basedOn.reset();
+		out.basedOn.reset();  // `names` stays: the template carries the names the player gave (DESIGN §6.5)
 		out.hiddenTemplates.clear();  // which templates this player removed from the home: not part of a shared setup
 		out.autoDraft = false;  // the player's own setup
 		for (auto& plugin : ReferencedPlugins(out)) {

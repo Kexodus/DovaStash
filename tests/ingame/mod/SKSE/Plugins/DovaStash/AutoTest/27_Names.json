@@ -1,0 +1,55 @@
+{
+  "$schema": "dovastash-autotest-1",
+  "name": "Names live in the layout and the template, never in the save (test template BreezehomeNames.json names the master and a container)",
+  "home": "Skyrim.esm|0x000165A8",
+  "coc": "WhiterunBreezehome",
+  "templates": ["BreezehomeNames.json"],
+  "tests": [
+    {
+      "id": "names-1", "title": "A template's names show in game; a case-only rename takes; both come from the layout after a save and an older save are loaded",
+      "steps": [
+        {"do": "enter"},
+        {"do": "reset"},
+        {"check": "home", "is": true, "layout": false},
+        {"do": "useTemplate", "source": "Templates/AutoTest/BreezehomeNames.json"},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000F3922", "eq": "Strongbox", "exact": true},
+        {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Strongbox", "saved": false},
+        {"check": "refName", "ref": "Skyrim.esm|0x000CB42E", "eq": "Book Table", "saved": false},
+        {"do": "saveGame", "name": "DovaStashAutoTest_Names_Before"},
+        {"do": "label", "ref": "Skyrim.esm|0x000F3922", "label": "master", "expect": "master"},
+        {"do": "label", "ref": "Skyrim.esm|0x000F3922", "label": "Master", "expect": "Master"},
+        {"check": "notify", "contains": "master container is now \"Master\""},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000F3922", "eq": "Master", "exact": true},
+        {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Master", "saved": false},
+        {"do": "saveGame", "name": "DovaStashAutoTest_Names_After"},
+        {"do": "loadGame", "name": "DovaStashAutoTest_Names_After"},
+        {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Master", "saved": false, "within": 10},
+        {"do": "loadGame", "name": "DovaStashAutoTest_Names_Before"},
+        {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Master", "saved": false, "within": 10},
+        {"check": "refName", "ref": "Skyrim.esm|0x000CB42E", "eq": "Book Table", "saved": false},
+        {"do": "useTemplate", "source": "Templates/AutoTest/BreezehomeNames.json"},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000F3922", "eq": "Master", "exact": true},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB42E", "eq": "Book Table", "exact": true},
+        {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Master"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "names-2", "title": "A name an older save put on a container is taken into the layout on arrival; Restore name takes it off both",
+      "steps": [
+        {"do": "savedName", "ref": "Skyrim.esm|0x000CB433", "name": "Old Dresser"},
+        {"do": "enter", "coc": "WhiterunBanneredMare"},
+        {"do": "enter"},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB433", "eq": "Old Dresser", "exact": true, "within": 10},
+        {"check": "log", "contains": "name \"Old Dresser\" from the save taken into the layout"},
+        {"check": "refName", "ref": "Skyrim.esm|0x000CB433", "eq": "Old Dresser"},
+        {"do": "label", "ref": "Skyrim.esm|0x000CB433", "label": ""},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB433", "absent": true},
+        {"check": "refName", "ref": "Skyrim.esm|0x000CB433", "ne": "Old Dresser", "saved": false},
+        {"do": "reset"},
+        {"check": "layoutFile", "exists": false},
+        {"check": "noErrors"}
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 #include "Game/ItemMover.h"
 #include "Home/Store.h"
 #include "Home/TemplateDisplays.h"
+#include "Hooks/RefNames.h"
 #include "Input/InputHandler.h"
 #include "Integrations/QuickLoot.h"
 #include "Log.h"
@@ -149,6 +150,64 @@ namespace dova
 		bool RecordDisplayItems(core::Layout& a_layout)
 		{
 			return home::RecordDisplayItems(a_layout);
+		}
+
+		// Without the GetDisplayFullName detour (VR), the layout's names (DESIGN §6.4) are put on their references
+		// whenever the home loads, as a cache: nothing marks them for the save, and the layout stays the source. Only
+		// where the name differs exactly (case counts); a reference not in memory (another area's) is named when its cell
+		// loads. With the detour this does nothing: hooks::refnames shows them.
+		void ApplyNames(const core::Layout& a_layout)
+		{
+			if (hooks::refnames::Hooked()) {
+				return;
+			}
+			for (const auto& [container, name] : a_layout.names) {
+				auto* ref = game::LookupRef(container);
+				if (!ref || game::SavedRefName(ref) == name) {
+					continue;
+				}
+				const auto shown = game::SetRefName(ref, name);
+				logger::debug("{}: name \"{}\" put on it from the layout{}", game::Describe(ref), name,
+					shown == name ? "" : std::format(" (the game shows \"{}\")", shown));
+			}
+		}
+
+		// Names given before names lived in the layout (DESIGN §6.4): a container, master, area master or display of
+		// the home that the layout does not name yet but that carries a player-set name in the save (not a quest
+		// alias's, not its base object's) is named so in the layout. The save's copy is left alone (only a rename or
+		// Restore name takes it off). True if any was taken in.
+		bool ImportSavedNames(core::Layout& a_layout)
+		{
+			std::vector<core::FormRef> refs;
+			if (a_layout.master) {
+				refs.push_back(*a_layout.master);
+			}
+			for (const auto& c : a_layout.cells) {
+				if (c.master) {
+					refs.push_back(*c.master);
+				}
+			}
+			for (const auto& c : a_layout.containers) {
+				refs.push_back(c.ref);
+			}
+			for (const auto& d : a_layout.displays) {
+				refs.push_back(d.ref);
+			}
+			bool changed = false;
+			for (const auto& r : refs) {
+				if (a_layout.names.contains(r)) {
+					continue;
+				}
+				auto*      ref = game::LookupRef(r);
+				const auto saved = ref ? game::SavedRefName(ref) : std::string{};
+				if (saved.empty() || saved == game::BaseName(ref)) {
+					continue;
+				}
+				a_layout.names.emplace(r, saved);
+				logger::debug("{}: name \"{}\" from the save taken into the layout", game::Describe(ref), saved);
+				changed = true;
+			}
+			return changed;
 		}
 
 		std::string Trim(std::string_view a_text)
@@ -788,6 +847,10 @@ namespace dova
 			SaveLayout(*home);
 		}
 		if (home && home->layout && !home->layoutBroken) {
+			if (ImportSavedNames(*home->layout)) {
+				SaveLayout(*home);
+			}
+			ApplyNames(*home->layout);
 			sort::selling::CheckTimed("came home");  // timed selling, when it is on (DESIGN §8.8)
 			// A filter's icon (overlay, QuickLoot, the page) and its prompt glyph are what most of its items are: worked
 			// out on arrival too, not only when a menu opens, so the world shows them from the first look (DESIGN §7.3).
@@ -2681,37 +2744,57 @@ namespace dova
 			return;
 		}
 
-		// The name lives on the reference itself (ExtraTextDisplayData, saved with the game), so every
-		// UI that shows the container's name uses it: activate prompt, ContainerMenu title, QuickLoot,
-		// our lists. An empty name restores the original one.
-		auto label = Trim(a_label);
-		if (label.empty()) {
-			ref->extraList.RemoveByType(RE::ExtraDataType::kTextDisplayData);
-			label = game::RefName(ref);
-			logger::info("{}: custom name removed", game::Describe(ref));
-		} else {
-			ref->SetDisplayName(RE::BSFixedString(label), true);
-			logger::info("{}: renamed to \"{}\" in game", game::Describe(ref), label);
-		}
-		integrations::quickloot::Refresh();
-
-		if (home->layout->IsAnyMaster(a_container)) {
-			Notify(ui::Notice::Rename, std::format("Dova Stash: master container is now \"{}\"", label));
-			return;  // a master (the home's or an area's) has no layout label
-		}
-		auto* binding = home->layout->FindContainer(a_container);
-		if (!binding) {
-			if (!UsableContainer(*home, a_container)) {
-				return;
-			}
-			binding = EnsureBinding(*home, a_container);
-		}
-		if (!binding || label == binding->label) {
+		// The name lives in the layout (`names`, DESIGN §6.4), never in the save: hooks::refnames answers the game's
+		// GetDisplayFullName with it, so every UI that asks the reference for its name shows it (activate prompt,
+		// QuickLoot, our lists) and a template exported from the home carries it. Without that detour (VR) it is also
+		// put on the reference, as a cache nothing marks for the save. An empty name restores the game's one; either way
+		// a name the save carries from before (a player-set ExtraTextDisplayData) comes off. Names compare exactly:
+		// "master" -> "Master" is a rename. The setup's label (the manager's descriptive name) is not touched.
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
 			return;
 		}
-		binding->label = label;
-		SaveLayout(*home);
-		Notify(ui::Notice::Rename, std::format("Dova Stash: renamed to \"{}\"", label));
+		auto&      layout = *home->layout;
+		auto       label = Trim(a_label);
+		const bool restored = label.empty();
+		const bool master = layout.IsAnyMaster(a_container);
+		if (!restored && !master && !layout.FindContainer(a_container) && !UsableContainer(*home, a_container)) {
+			return;
+		}
+		const auto named = layout.names.find(a_container);
+		const bool namesChanged = restored ? named != layout.names.end() : named == layout.names.end() || named->second != label;
+		if (restored) {
+			layout.names.erase(a_container);
+		} else {
+			layout.names[a_container] = label;
+		}
+		const bool hooked = hooks::refnames::Hooked();
+		if (hooked && game::ClearSavedRefName(ref)) {
+			logger::debug("{}: name the save carried taken off", game::Describe(ref));
+		}
+		if (namesChanged && !SaveLayout(*home)) {
+			Notify("Dova Stash: could not save the new name (see DovaStash.log)", true);
+			return;
+		}
+		// With the detour, saving the layout published the new name; without it, the reference gets it now.
+		const auto shown = hooked ? game::RefName(ref) : game::SetRefName(ref, restored ? std::string_view{} : std::string_view{ label });
+		integrations::quickloot::Refresh();
+		if (restored) {
+			logger::info("{}: custom name removed (shows \"{}\")", game::Describe(ref), shown);
+			label = shown;
+		} else if (shown != label) {
+			// Only without the detour: the game keeps one spelling of a name while anything holds it (its string pool
+			// ignores case). The layout has the name asked for all the same.
+			logger::warn("{}: renamed to \"{}\", but the game shows \"{}\" (that spelling is in use elsewhere)", game::Describe(ref), label, shown);
+			Notify(std::format("Dova Stash: the game kept the name \"{}\" (in use elsewhere)", shown), true);
+			return;
+		} else {
+			logger::info("{}: renamed to \"{}\"", game::Describe(ref), label);
+		}
+		if (!namesChanged && !restored) {
+			return;
+		}
+		Notify(ui::Notice::Rename, master ? std::format("Dova Stash: master container is now \"{}\"", label) : std::format("Dova Stash: renamed to \"{}\"", label));
 	}
 
 	void Controller::ForgetLearned(RE::FormID a_cellId, const core::FormRef& a_container)

@@ -232,6 +232,49 @@ namespace dova::game
 		return std::format("{:08X}", a_ref->GetFormID());
 	}
 
+	std::string SetRefName(RE::TESObjectREFR* a_ref, std::string_view a_name)
+	{
+		if (!a_ref) {
+			return {};
+		}
+		// CommonLib's SetDisplayName assigns the new name while the old ExtraTextDisplayData still holds the old one, and
+		// BSFixedString's pool matches case-insensitively: the lookup would hand back the old spelling. Remove first.
+		a_ref->extraList.RemoveByType(RE::ExtraDataType::kTextDisplayData);
+		if (!a_name.empty()) {
+			const RE::BSFixedString name(std::string(a_name).c_str());
+			a_ref->SetDisplayName(name, true);
+		}
+		return SavedRefName(a_ref).empty() ? BaseName(a_ref) : SavedRefName(a_ref);
+	}
+
+	namespace
+	{
+		const RE::ExtraTextDisplayData* PlayerText(RE::TESObjectREFR* a_ref)
+		{
+			const auto* text = a_ref ? a_ref->extraList.GetByType<RE::ExtraTextDisplayData>() : nullptr;
+			if (!text || text->displayNameText || text->ownerQuest ||
+				text->ownerInstance.get() != RE::ExtraTextDisplayData::DisplayDataType::kCustomName || text->displayName.empty()) {
+				return nullptr;
+			}
+			return text;
+		}
+	}
+
+	std::string SavedRefName(RE::TESObjectREFR* a_ref)
+	{
+		const auto* text = PlayerText(a_ref);
+		return text ? std::string(text->displayName.c_str()) : std::string{};
+	}
+
+	bool ClearSavedRefName(RE::TESObjectREFR* a_ref)
+	{
+		if (!PlayerText(a_ref)) {
+			return false;
+		}
+		a_ref->extraList.RemoveByType(RE::ExtraDataType::kTextDisplayData);
+		return true;
+	}
+
 	std::string BaseName(RE::TESObjectREFR* a_ref)
 	{
 		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;

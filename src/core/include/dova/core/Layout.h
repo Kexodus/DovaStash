@@ -9,10 +9,10 @@
 // - Output is indented with tabs and kept compact so people can read it: a short list or an entry without
 //   nested objects stays on one line (one line per container), and the fields of such lines are lined up
 //   in columns (detail::Dump). Fixed key order: $schema, autoDraft, name, note, author, version, priority, requires,
-//   conflicts, replaces, cell, cells, master, containers, displays, fillDisplays, doors, keep, learned, declined, hiddenTemplates, basedOn,
-//   then any unknown keys
-//   (sorted). `cells` (more cells of a multi-cell home, HomeCells.h) and `declined` (turned-down category
-//   suggestions, Learning.h) are only written when the layout has any.
+//   conflicts, replaces, cell, cells, master, containers, displays, fillDisplays, doors, keep, learned, declined, names, hiddenTemplates,
+//   basedOn, then any unknown keys
+//   (sorted). `cells` (more cells of a multi-cell home, HomeCells.h), `declined` (turned-down category
+//   suggestions, Learning.h) and `names` (renamed references) are only written when the layout has any.
 //   name/author/version/priority are always written; optional parts only when set (autoDraft only when true).
 // - `conflicts` (templates, DESIGN §6.2): plugins that rebuild the home; a template is not offered while any of them
 //   is loaded (the negative of `requires`). Written only when the layout has any.
@@ -180,6 +180,12 @@ namespace dova::core
 		// Category suggestions the player turned down (Learning.h): container ref -> category ids. "Send all
 		// Books to End Table?" is never asked again for a pair listed here. Player layouts only; optional.
 		std::map<FormRef, std::vector<std::string>> declined;
+		// Names given to references ("names": reference -> name; DESIGN §6.3-6.5): containers, the master and area masters
+		// included. The one store of a rename: the game save holds none (the plugin shows them through the game's own name
+		// lookup). Layouts and templates: a template carries its author's names, applying one keeps the player's over them,
+		// Save as template writes them. Optional. Exact text: "Master" and "master" differ. A container's `label` is the
+		// manager's descriptive name for the entry and never shows in the game.
+		std::map<FormRef, std::string> names;
 		// Templates the player removed from this home (DESIGN §6.2): their sources ("Templates/Vanilla/Breezehome.json"),
 		// never offered, chosen or applied here until added back (HideTemplate / UnhideTemplate, Template.h). Player
 		// layouts only; written only when there is one. A value of the wrong shape is kept verbatim in `extra`.
@@ -195,6 +201,7 @@ namespace dova::core
 		nlohmann::json unparsedDisplays = nlohmann::json::array();     // display entries we could not parse
 		nlohmann::json unparsedLearned = nlohmann::json::object();     // pairs we could not parse
 		nlohmann::json unparsedDeclined = nlohmann::json::object();    // "declined" entries we could not parse
+		nlohmann::json unparsedNames = nlohmann::json::object();       // "names" entries we could not parse
 		nlohmann::json unparsedCells = nlohmann::json::array();        // "cells" entries we could not parse
 		nlohmann::json unparsedDoors = nlohmann::json::array();        // "doors" entries we could not parse
 

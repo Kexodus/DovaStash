@@ -352,7 +352,18 @@ namespace dova::ui::panel
 			auto* ref = game::LookupRef(a_ref);
 			row.gameName = ref ? game::RefName(ref) : std::string{};
 			row.originalName = ref ? game::BaseName(ref) : std::string{};
-			row.label = a_binding && !a_binding->label.empty() ? a_binding->label : !row.gameName.empty() ? row.gameName : row.refText;
+			// The name the player (or the template) gave it (`names`, DESIGN §6.4; also for a reference not in memory),
+			// then the setup's label, then the game's.
+			const std::string* named = nullptr;
+			if (layout) {
+				if (const auto it = layout->names.find(a_ref); it != layout->names.end()) {
+					named = &it->second;
+				}
+			}
+			row.label = named                                  ? *named
+			          : a_binding && !a_binding->label.empty() ? a_binding->label
+			          : !row.gameName.empty()                  ? row.gameName
+			                                                   : row.refText;
 			if (a_binding) {
 				row.patterns = a_binding->categories;
 				row.ignored = a_binding->ignored;

@@ -41,6 +41,17 @@ namespace dova::game
 	[[nodiscard]] std::string RefName(RE::TESObjectREFR* a_ref);
  // The base object's name (else its EditorID), ignoring a custom name on the reference.
  [[nodiscard]] std::string BaseName(RE::TESObjectREFR* a_ref);
+	// Gives a reference a name of its own (ExtraTextDisplayData), or takes it away (empty: its base object's name again).
+	// The fallback for showing the layout's names where hooks::refnames has no detour (VR): it marks nothing for the save
+	// (the name is put back from the layout whenever the home loads). The game interns names case-insensitively, so the
+	// old name is dropped before the new one is made: "master" -> "Master" takes. Returns the name the reference shows
+	// afterwards; it differs from `a_name` only when the game kept another spelling, because something else holds it.
+	std::string SetRefName(RE::TESObjectREFR* a_ref, std::string_view a_name);
+	// The name a player (or a script's SetDisplayName) gave the reference itself, kept in the save: its
+	// ExtraTextDisplayData set as a custom name, not a quest alias's. "" for none.
+	[[nodiscard]] std::string SavedRefName(RE::TESObjectREFR* a_ref);
+	// Takes that name off the reference (a quest alias's text stays). True if there was one.
+	bool ClearSavedRefName(RE::TESObjectREFR* a_ref);
 	// Human-readable name for a display ("Weapon Rack", "Mannequin"), never a raw hex FormID.
 	[[nodiscard]] std::string DisplayName(RE::TESObjectREFR* a_ref, std::optional<core::DisplayKind> a_kind = std::nullopt);
 	// Cell display name, falling back to its editor id.
