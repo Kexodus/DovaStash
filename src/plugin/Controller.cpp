@@ -2399,13 +2399,18 @@ namespace dova
 		const auto name = DisplayName(ref, core::DisplayKind::Mannequin);
 		if (pieces.empty()) {
 			if (!a_fromHandClose) {
-				Notify(std::format("Dova Stash: {} is not wearing anything to remember", name), true);
+				Notify(std::format("Dova Stash: {} is not wearing anything to keep", name), true);
 			}
 			return;
 		}
 
 		auto&      displays = home->layout->displays;
 		const auto it = std::ranges::find(displays, a_mannequin, &core::DisplayBinding::ref);
+		if (a_fromHandClose && (it == displays.end() || it->ignored)) {
+			// Auto-fill off: it stays as the player dressed it, and dressing it never turns Auto-fill on.
+			logger::debug("Mannequin {}: dressed by hand, not used; nothing learned", game::Describe(ref));
+			return;
+		}
 		std::optional<core::DisplayBinding> previous;
 		if (it != displays.end()) {
 			previous = *it;
@@ -2452,7 +2457,7 @@ namespace dova
 				Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit learned ({} piece{})", name, count, count == 1 ? "" : "s"));
 			}
 		} else {
-			Notify(ui::Notice::Remember, std::format("Dova Stash: remembered {} outfit ({} piece{})", name, count, count == 1 ? "" : "s"));
+			Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit kept ({} piece{})", name, count, count == 1 ? "" : "s"));  // Keep outfit
 		}
 		logger::info("Mannequin {} in {}: remembered custom outfit ({} pieces)", game::Describe(ref), home->name, count);
 	}

@@ -83,9 +83,38 @@ function cellId() {
 function act(a, args = {}, close = false) {
 	send({ t: "act", a, cell: cellId(), ...args, close });
 	if (close) {
+		rememberHandoff();
 		layers.length = 0;
 		set({ open: false });
 	}
+}
+
+// A verb that hands over to a game menu (Open, Browse, Dress by hand, a crafting station: act's `close`) keeps where the
+// menu stood: the view, the manager's tab and selection, the card, and the verb pressed. The next open, within
+// HANDOFF_MS, comes back exactly there (the user's rule, 2026-12-10: "when exiting menu and going back in, PUT ME BACK
+// WHERE I LEFT OFF"), unless it asks for something of its own: a quick-key chord's tab, Settings, the spotlight, or
+// another home. Scroll, folds and filters come back as always (prefs); focus lands on the verb that left.
+const HANDOFF_MS = 180000;
+let handoff = null;
+function rememberHandoff() {
+	const verb = recentVerb()?.textContent?.trim() ?? "";
+	handoff = { at: performance.now(), view: store.view, tab: store.tab, sel: store.view === "manager" ? store.prefs[`sel.${store.tab}`] ?? store.sel : store.sel,
+		ctx: store.ctx, verb };
+}
+function takeHandoff(ctx) {
+	const h = handoff;
+	handoff = null;
+	if (!h || performance.now() - h.at > HANDOFF_MS || ctx.tab || ctx.part || (ctx.cell ?? 0) !== (h.ctx?.cell ?? 0)) return null;
+	// A prompt, Settings or the spotlight, or a card on another thing than the one left: what was asked for opens.
+	if (!["manager", "home", "container", "mannequin", "display"].includes(ctx.kind)) return null;
+	if (ctx.ref && ctx.ref !== h.ctx?.ref && ctx.ref !== h.sel) return null;
+	return h;
+}
+// Focus on the verb that handed over (its words), else the view's first focus.
+function focusVerb(words) {
+	const root = scope();
+	const verb = words && root ? [...root.querySelectorAll("button")].find((b) => b.textContent.trim() === words && !b.disabled && b.offsetParent) : null;
+	if (verb) verb.focus(); else focusFirst();
 }
 
 function closePage() {
@@ -184,18 +213,28 @@ window.dovaReceive = (json) => {
 	case "escape": escapeKey(); break;
 	// The press a key binding waits for, from the plugin (KeyBind): a key, a mouse button past right click, a pad button.
 	case "captured": if (capture && (capture.pad ? PAD_NAMES[m.code] != null : m.code < 256 || MOUSE_NAMES[m.code] != null)) capture.done(m.code); break;
-	case "open":
+	case "open": {
 		layers.length = 0;
 		store.promoted = null;
 			store.changeFrom = null;
 		store.awaitMaster = null;
+		const back = takeHandoff(m.ctx);
+		if (back) {
+			set({ ctx: back.ctx, open: true, view: back.view, tab: back.tab, sel: back.sel, gs: null });
+			requestAnimationFrame(() => requestAnimationFrame(() => focusVerb(back.verb)));
+			break;
+		}
+		// The manager opened on no target (the hotkey's long press) selects what it showed last on that tab.
+		const managerTab = m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab));
 		// `tab`: the long press of the hotkey and its letter chords (K+C, K+D...) open the manager on a tab.
 		// The search chord over the game opens the spotlight (§4.5); a search left open in the manager starts closed again.
-		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : m.ctx.kind === "spotlight" ? "spotlight" : "card", sel: m.ctx.ref ?? null, gs: null,
-			tab: m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab)),
+		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : m.ctx.kind === "spotlight" ? "spotlight" : "card",
+			sel: m.ctx.ref ?? (m.ctx.kind === "manager" ? store.prefs[`sel.${managerTab}`] ?? null : null), gs: null,
+			tab: managerTab,
 			...(m.ctx.part === "restock" || m.ctx.part === "keep" ? { openPart: RESTOCK_LANDING.part } : {}) });  // the Restock quick key with nothing to restock
 		requestAnimationFrame(m.ctx.part === "restock" || m.ctx.part === "keep" ? landRestock : focusFirst);
 		break;
+	}
 	case "close":
 		layers.length = 0;
 		set({ open: false, asks: [] });
@@ -2077,6 +2116,7 @@ function displayOf(ctx) {
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
 		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
+		outfitId: row?.outfit ?? "", outfitName: row?.outfitName ?? "", custom: !!row?.custom,
 	};
 }
 
@@ -2257,9 +2297,89 @@ function SetPicker({ current, currentName, onChoose, onClose }) {
 		<${Toggle} label="Include unowned sets" on=${all} tip=${TIPS.unownedSets} onChange=${(on) => { setEvery(on); send({ t: "refresh", what: "sets", all: on }); }} />`;
 }
 
+// A name for what a mannequin wears: the words its pieces' names start with ("Dawnguard Heavy" from "Dawnguard Heavy
+// Armor", "Dawnguard Heavy Helmet"), else "Outfit"; " 2", " 3"... while a saved outfit has it.
+function outfitSuggestion(names, taken) {
+	const words = names.map((n) => n.split(/\s+/));
+	const common = [];
+	for (let i = 0; words.length && words.every((w) => w.length > i + 1 && w[i].toLowerCase() === words[0][i].toLowerCase()); i++) common.push(words[0][i]);
+	const base = common.join(" ") || "Outfit";
+	let name = base;
+	for (let n = 2; taken(name); n++) name = `${base} ${n}`;
+	return name;
+}
+
+// The mannequin's outfits (core/Outfit.h; the user's ask, 2026-12-10: "like the advanced filters, these can be saved to be
+// reused"). Opened by Outfit under the dressing mode, as the set picker is. Rows: its own outfit when it has no name, what
+// it wears now (to keep), then the saved outfits (Outfits.json, every home), each with its piece count, the pieces in its
+// tip. A saved row's pencil (hover or focus) renames it where it stands, with the bin to delete it (asks first: the outfit
+// leaves the list, every mannequin keeps its pieces). New outfit, at the foot, names what it wears and saves it. A choice
+// goes to `onChoose({ask, run})`, which asks first when it clears something.
+function OutfitPicker({ d, mode, onChoose, onClose }) {
+	const outfits = store.displays?.outfits ?? [];
+	const problem = store.displays?.outfitsProblem;
+	const backup = store.displays?.outfitsBackup;
+	const worn = heldNames(d);
+	const ref = d.ref;
+	const [editing, setEditing] = useState(null);  // the id being renamed, or "new"
+	const [text, setText] = useState("");
+	const [deleting, setDeleting] = useState(null);  // the outfit whose Delete asks
+	const box = useRef(null);
+	const field = useRef(null);
+	const focusRow = (sel) => requestAnimationFrame(() => (box.current?.querySelector(sel) ?? box.current?.querySelector(".opt"))?.focus());
+	const rowSel = (id) => (id === "new" ? "[data-new-outfit]" : `[data-outfit="${CSS.escape(id)}"]`);
+	useLayer(true, onClose);
+	const stopEdit = () => { const id = editing; setEditing(null); focusRow(rowSel(id)); };
+	useLayer(!!editing, stopEdit);
+	useLayoutEffect(() => { if (editing) { field.current?.focus(); field.current?.select(); } }, [editing]);
+	useLayoutEffect(() => { focusRow(".opt.current"); }, []);
+	const fold = (t) => t.trim().toLowerCase();
+	const taken = (name, self) => outfits.find((o) => o.id !== self && fold(o.name) === fold(name));
+	// Why the name can't be saved (a disabled action says why): blank, taken, or the file is broken.
+	const why = editing ? (problem === "broken" ? "Outfits.json has errors: restore its copy first" : !text.trim() ? "Name the outfit first"
+		: taken(text, editing) ? `An outfit named ${taken(text, editing).name} already exists` : null) : null;
+	const [flag, stop] = useBlocked(why ? { key: "name", text: why, focus: () => field.current?.focus() } : null);
+	const save = () => {
+		if (stop()) return;
+		const name = text.trim();
+		const id = editing;
+		setEditing(null);
+		if (id === "new") onChoose({ ask: `Save it as ${name}?`, run: () => act("saveOutfit", { ref, name }) });
+		else { if (name !== outfits.find((o) => o.id === id)?.name) act("renameOutfit", { id, name }); focusRow(rowSel(id)); }
+	};
+	const startNew = () => { setText(outfitSuggestion(worn, (n) => !!taken(n))); setEditing("new"); };
+	const startRename = (o) => { setText(o.name); setEditing(o.id); };
+	const count = (o) => (o.missing ? `${o.pieces.length} of ${plural(o.pieces.length + o.missing, "piece", "pieces")}` : plural(o.pieces.length, "piece", "pieces"));
+	const nameField = html`<div class="opt outfit-edit"><${UiIcon} name="tag" /><input ref=${field} class="name-input" aria-label="Outfit name" value=${text}
+			onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); save(); } }} />
+		${editing !== "new" ? html`<${IconBtn} cls="name-edit" icon="trash" label="Delete" tip="Delete" onClick=${() => { const o = outfits.find((x) => x.id === editing); setEditing(null); setDeleting(o); }} />` : null}
+		<button class=${"btn icon name-edit" + (why ? " blocked" : "")} aria-label="Save" aria-disabled=${why ? "true" : undefined} data-tip=${why ?? "Save · Enter"} onClick=${save}><${UiIcon} name="done" /></button>
+		<${IconBtn} cls="name-edit" icon="close" label="Cancel" tip="Cancel · Esc" onClick=${stopEdit} /></div><${FlagReason} flag=${flag} />`;
+	const own = mode === "outfit" && !d.outfitName && d.madeFor.length;
+	const keepNow = d.wearing && worn.length && (mode !== "outfit" || d.custom);
+	return html`${deleting ? html`<${InlineConfirm} text=${`Delete ${deleting.name}?`} note="Mannequins keep what they wear." label="Delete" icon="trash"
+			onYes=${() => { const id = deleting.id; setDeleting(null); act("deleteOutfit", { id }); focusRow(".opt"); }}
+			onCancel=${() => { const id = deleting.id; setDeleting(null); focusRow(rowSel(id)); }} />` : null}
+		<div class="picker outfit-picker" ref=${box}><div class="options">
+			${problem ? html`<div class="picker-empty muted">${problem === "broken" ? "Outfits.json has errors" : "Outfits.json is missing"}${backup ? html` <${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreOutfits")}>Restore<//>` : null}</div>` : null}
+			${own ? html`<button class="opt current" aria-current="true" data-tip=${d.madeFor.join(", ")} onClick=${onClose}><span class="name">Its outfit</span><span class="count">${plural(d.madeFor.length, "piece", "pieces")}</span></button>` : null}
+			${keepNow ? html`<button class="opt" data-outfit-now="" data-tip=${worn.join(", ")} onClick=${() => onChoose({ ask: "Use what it wears?", run: () => act("rememberOutfit", { ref }) })}>
+				<span class="name">What it wears</span><span class="count">${plural(worn.length, "piece", "pieces")}</span></button>` : null}
+			${outfits.map((o) => editing === o.id ? html`<div key=${o.id}>${nameField}</div>` : html`<div key=${o.id} class="tree-row flat">
+				<button class=${"opt" + (mode === "outfit" && d.outfitId === o.id ? " current" : "")} aria-current=${mode === "outfit" && d.outfitId === o.id ? "true" : undefined} data-outfit=${o.id} data-tip=${o.pieces.join(", ")}
+					onClick=${() => (mode === "outfit" && d.outfitId === o.id ? onClose() : onChoose({ ask: `Use ${o.name}?`, run: () => act("useOutfit", { ref, id: o.id }) }))}>
+					<span class="name">${o.name}</span><span class="count">${count(o)}</span></button>
+				<button class="row-edit" aria-label=${`Rename ${o.name}`} data-tip="Rename or delete" onClick=${() => startRename(o)}><${UiIcon} name="rename" /></button></div>`)}
+			${!outfits.length && !own && !keepNow && !problem ? html`<div class="picker-empty muted">No saved outfits</div>` : null}
+			${d.wearing && worn.length ? (editing === "new" ? nameField : html`<button class="opt" data-new-outfit="" data-tip=${TIPS.newOutfit} onClick=${startNew}>
+				<${UiIcon} name="add" /><span class="name">New outfit</span></button>`) : null}
+		</div></div>`;
+}
+
 function MannequinCard({ ctx, inManager }) {
 	const d = displayOf(ctx);
 	const [picker, setPicker] = useState(!!ctx.picker);
+	const [outfitsOpen, setOutfitsOpen] = useState(false);  // the outfit picker, under the dressing mode as the set picker is
 	const [cats, setCatsNow] = useState(false);
 	const [pendingAuto, setPendingAuto] = useState(false);  // By category chosen, not applied until a category is
 	const setCats = (on) => { setCatsNow(on); if (!on) setPendingAuto(false); };
@@ -2268,17 +2388,20 @@ function MannequinCard({ ctx, inManager }) {
 	const opener = useRef(null);
 	const ref = d.ref;
 	const mode = d.hasSet ? "set" : d.outfit ? "outfit" : "auto";
-	// What the control shows: the mode whose picker is open (the set picker, or the categories By category waits for), else
-	// the mode in force. So the open picker's mode is the one lit, and every other one closes it.
-	const shownMode = picker ? "set" : pendingAuto ? "auto" : mode;
+	// What the control shows: the mode whose picker is open (the set or outfit picker, or the categories By category waits
+	// for), else the mode in force. So the open picker's mode is the one lit, and every other one closes it.
+	const shownMode = picker ? "set" : outfitsOpen ? "outfit" : pendingAuto ? "auto" : mode;
+	const openOutfits = () => { setPicker(false); setCats(false); opener.current = modeButton; setOutfitsOpen(true); };
+	const closeOutfits = () => { setOutfitsOpen(false); setOutfitAsk(null); focusAfterRender(opener.current ?? modeButton); };
 	const setMode = (m) => {
-		// Back to the mode in force: close what is open, change nothing (Outfit again would re-save the outfit).
-		if (m === mode) { setPicker(false); setCats(false); return; }
-		if (m === "set") { setCats(false); opener.current = modeButton; setPicker(true); return; }
+		// Back to the mode in force: close what is open, change nothing.
+		if (m === mode) { setPicker(false); setCats(false); setOutfitsOpen(false); return; }
+		if (m === "set") { setCats(false); setOutfitsOpen(false); opener.current = modeButton; setPicker(true); return; }
+		if (m === "outfit") { openOutfits(); return; }
 		setPicker(false);
+		setOutfitsOpen(false);
 		setCats(false);
-		if (m === "outfit") { if (routingLoss || setLoss) setOutfitAsk(true); else act("rememberOutfit", { ref }); }
-		else if (d.choices.length && !d.categories.length) { setCatsNow(true); setPendingAuto(true); }
+		if (d.choices.length && !d.categories.length) { setCatsNow(true); setPendingAuto(true); }
 		else applyAuto();
 	};
 	const applyAuto = () => { setPendingAuto(false); if (mode === "set") act("chooseSet", { ref, set: null }); else if (mode !== "auto") act("clearMode", { ref }); };
@@ -2288,8 +2411,12 @@ function MannequinCard({ ctx, inManager }) {
 	const outfitLoss = d.only && !d.hasSet && d.madeFor.length ? "Clears saved outfit" : "";
 	const setLoss = d.hasSet ? `Clears set: ${d.setName || "chosen set"}` : "";
 	const setLoses = routingLoss || outfitLoss;
-	// Outfit clears the categories (RememberMannequinOutfit); the first category clears a saved outfit (ToggleDisplayCategory).
-	const [outfitAsk, setOutfitAsk] = useState(false);
+	// An outfit clears the categories and the set (RememberMannequinOutfit, UseOutfit); the first category clears its outfit
+	// (ToggleDisplayCategory). A choice in the outfit picker asks above its list, the list kept under it, dimmed.
+	const [outfitAsk, setOutfitAsk] = useState(null);  // {ask, run}
+	const outfitLoses = mode === "outfit" ? "" : routingLoss || setLoss;
+	const runOutfit = (c) => { setOutfitAsk(null); setOutfitsOpen(false); focusAfterRender(modeButton); c.run(); };
+	const chooseOutfit = (c) => (outfitLoses ? setOutfitAsk(c) : runOutfit(c));
 	// Questions open in place (at their verb, or in place of the Dressing choice), pickers under what opened them.
 	const [catAsk, setCatAsk] = useState(null);
 	const useSet = (id) => { setSetAsk(null); setPicker(false); focusAfterRender(modeButton); act("chooseSet", { ref, set: id }); };
@@ -2300,24 +2427,28 @@ function MannequinCard({ ctx, inManager }) {
 	const worn = heldNames(d);
 	const wearsAt = d.used || inManager;
 	const wearsShown = wearsAt && !!d.holds && d.wearing && worn.length > 0;
-	const sameOutfit = d.only && !d.hasSet && d.madeFor.length === worn.length && d.madeFor.every((p) => worn.includes(p));
-	const [savedOpen, setSavedOpen] = usePref(`card.saved.${d.ref}`, false);
-	const savedButton = useRef(null);
-	const savedShown = d.used && mode === "outfit" && !sameOutfit && d.only && !d.hasSet && d.madeFor.length >= 3;
-	useLayer(savedOpen && savedShown, () => { setSavedOpen(false); focusAfterRender(savedButton); });
-	useEffect(() => { if (savedOpen && !savedShown) setSavedOpen(false); });
-	const canRemember = d.used && d.available && d.wearing && !why && shownMode === "outfit" && !sameOutfit;
-	const remember = html`<${Btn} tip=${TIPS.rememberOutfit} icon="remember" onClick=${() => act("rememberOutfit", { ref })}>Remember outfit<//>`;
+	// Custom: it wears a piece its set or outfit would not put on (dressed by hand, or changed since). The next step is
+	// right under what it wears: Keep outfit (what it wears becomes its outfit; from Set it asks, the set goes), or
+	// Redress in the foot (its outfit back on).
+	const customShown = d.used && d.custom && (mode === "set" || mode === "outfit") && !picker && !outfitsOpen && !pendingAuto;
+	const keep = () => (mode === "set" ? confirmBox(`Keep what it wears as its outfit?\n${setLoss}.`, "Keep outfit", () => act("rememberOutfit", { ref }), null, false, { icon: "remember" })
+		: act("rememberOutfit", { ref }));
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
+	// Return to stash while Auto-fill is on would be undone by the next Deposit: it waits for Auto-fill off, and says so.
+	const autoFillRow = useRef(null);
+	// The reason goes when the card moves on (another mode, a picker opened or closed): `row` is what the card shows.
+	const [stashFlag, stopStash] = useBlocked(d.used ? { key: "autofill", text: TIPS.stashArmorAutoFill, row: `${shownMode}|${picker}|${outfitsOpen}|${cats}`,
+		focus: () => autoFillRow.current?.querySelector("button")?.focus() } : null);
 	// Return to stash asks first (the user's ask): it undresses the mannequin. At its verb.
 	const stashArmor = () => {
+		if (stopStash()) return;
 		const pieces = heldCount(d);
 		confirmBox(`Return ${plural(pieces, "armor piece", "armor pieces")} to your containers?`, "Return to stash", () => act("stashArmor", { ref }), null, false, { icon: "deposit" });
 	};
 	const foot = html`
 		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} icon="dress" onClick=${() => act("redress", { ref })}>Redress<//>` : null}
 		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} icon="hanger" onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
-		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} icon="deposit" onClick=${stashArmor}>Return to stash<//>` : null}`;
+		${d.available && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} blocked=${d.used ? TIPS.stashArmorAutoFill : null} icon="deposit" onClick=${stashArmor}>Return to stash<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
 	// The set picker opens under the dressing mode, as the category picker does under its chips.
@@ -2326,11 +2457,10 @@ function MannequinCard({ ctx, inManager }) {
 	const setBlock = picker ? html`${setAsk ? html`<${InlineConfirm} text=${`Use ${askedSet}?`} note=${setLoses + "."} label="Use set" icon="dress"
 			onYes=${() => useSet(setAsk)} onCancel=${cancelSet} />` : null}
 		<div class="set-picker-body"><${SetPicker} current=${d.set} currentName=${d.setName} onChoose=${chooseSet} onClose=${closeSet} /></div>` : null;
-	// From Set or Outfit, By category applies with the first category picked (All Armor is any armor); Esc changes nothing.
-	// Outfit asks in place of the Dressing choice when it clears something.
-	const outfitConfirm = outfitAsk ? html`<${InlineConfirm} text="Use the outfit it wears?" note=${(routingLoss || setLoss) + "."} label="Use outfit" icon="remember"
-		onYes=${() => { setOutfitAsk(false); focusAfterRender(modeButton); act("rememberOutfit", { ref }); }}
-		onCancel=${() => { setOutfitAsk(false); focusAfterRender(modeButton); }} />` : null;
+	// The outfit picker opens under the dressing mode; a choice that clears something asks above its list.
+	const outfitBlock = outfitsOpen ? html`${outfitAsk ? html`<${InlineConfirm} text=${outfitAsk.ask} note=${outfitLoses + "."} label="Use outfit" icon="remember"
+			onYes=${() => runOutfit(outfitAsk)} onCancel=${() => setOutfitAsk(null)} />` : null}
+		<div class="set-picker-body"><${OutfitPicker} d=${d} mode=${mode} onChoose=${chooseOutfit} onClose=${closeOutfits} /></div>` : null;
 	// By category picked from Set or Outfit: the category picker opens under the dressing mode, and the first category
 	// applies it (asking first when it clears a set or a saved outfit).
 	const pickCat = (change) => { setCatAsk(null); setCats(false); focusAfterRender(modeButton); act("changeDisplayCategories", { ref, ...change }); };
@@ -2344,25 +2474,23 @@ function MannequinCard({ ctx, inManager }) {
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
 		${why || left || (inManager && ctx.barHidden && fillBlocked(d)) ? html`<div class="muted note">${why || left || fillBlocked(d)}</div>` : null}
-		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
-			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
+		${left ? null : html`<div class="auto-fill" ref=${autoFillRow}><${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
+			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); setOutfitsOpen(false); } act("setDisplayUsed", { ref, on }); }} /><${FlagReason} flag=${stashFlag} /></div>`}
 		${d.used ? html`
-			${outfitConfirm ?? html`<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
+			<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
 				{ value: "set", label: "Set", tip: TIPS.dressSet,
 					onReselect: () => { opener.current = modeButton; setPicker(true); } },
-				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit }] : []]} />`}
+				...(d.available && d.wearing) || mode === "outfit" || store.displays?.outfits?.length ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit, onReselect: openOutfits }] : []]} />
 			${shownMode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = modeButton; setPicker(true); }}>
 				<span class="grow">Armor set</span><span class="num">${d.setName || "Chosen set"}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
-			${setBlock}${pendingCats}
-			${shownMode === "outfit" && !sameOutfit ? (saved.length >= 3 ? html`<button ref=${savedButton} class="btn disclosure" aria-expanded=${savedOpen} onClick=${() => setSavedOpen(!savedOpen)}>
-				<span class="grow">Saved outfit</span>${savedOpen ? null : html`<span class="muted num">${saved.length} pieces</span>`}<span class="chevron" aria-hidden="true"></span></button>
-				${savedOpen ? html`<div class="value wrap wears-list">${saved.join(", ")}</div>` : null}`
-				: html`<div class="line"><span class="grow">Saved outfit</span><span class=${"value wrap" + (saved.length ? "" : " muted")}>${saved.length ? saved.join(", ") : "None"}</span></div>`) : null}
-			${mode === "auto" && !picker && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
+			${shownMode === "outfit" && !outfitsOpen && saved.length ? html`<button class="btn disclosure setting" data-outfit-row="" data-tip=${`${TIPS.outfitRow} · ${saved.join(", ")}`} onClick=${openOutfits}>
+				<span class="grow">${d.outfitName || "Its outfit"}</span><span class="muted num">${plural(saved.length, "piece", "pieces")}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
+			${setBlock}${outfitBlock}${pendingCats}
+			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}` : null}
-		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span></div>
+		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span>${customShown ? html`<span class="custom-mark" data-custom="" data-tip=${TIPS.customOutfit}>Custom</span>` : null}</div>
 			<${HeldList} d=${d} />
-			${canRemember ? html`<div class="save-row">${remember}</div>` : null}</div>` : null}
+			${customShown && d.available && !why ? html`<div class="save-row"><${Btn} tip=${mode === "set" ? TIPS.keepOutfitSet : TIPS.keepOutfit} icon="remember" onClick=${keep}>Keep outfit<//></div>` : null}</div>` : null}
 		<${MarkToggle} d=${d} inManager=${inManager} />
 	<//>`;
 }
@@ -2398,6 +2526,7 @@ function stableSelection(shown, track, groups, filter, exists) {
 		: !shown.current && listed(store.sel) ? store.sel
 		: rows[0]?.ref ?? shown.current;
 	if (sel) shown.current = sel;
+	if (sel) savePref(`sel.${store.tab}`, sel, null);  // the manager reopens on it (the hotkey's long press, a hand-off)
 	return sel;
 }
 
@@ -3466,11 +3595,16 @@ const TIPS = {
 	fillNow: "Fills it now with what fits: what Deposit would move, and what you store.",
 	dressByCategory: "Wears your best matching armor set from the categories you pick. None picked: any armor.",
 	dressSet: "Wears one armor set you choose, modded ones included. It fills in as you get the pieces.",
-	dressOutfit: "Keeps the exact pieces it wears now as its outfit, saved in your setup and templates.",
+	dressOutfit: "Wears an exact outfit: what it wears now, or one you saved. Kept in your setup and templates.",
+	outfitRow: "Pick another outfit, or name and save this one",
+	newOutfit: "Saves what it wears under a name, to dress any mannequin in it",
+	customOutfit: "It wears pieces its set or outfit wouldn't put on. Keep outfit makes them its outfit; Redress puts back what it should wear.",
+	keepOutfit: "Makes what it wears its outfit",
+	keepOutfitSet: "Makes what it wears its outfit, in place of its set",
 	redress: "Puts worn armor that doesn't match back in your containers and dresses it now.",
-	dressByHand: "Opens its inventory to dress it yourself. With learning on, closing it learns the outfit.",
+	dressByHand: "Opens its inventory to dress it yourself. With Auto-fill and learning on, what it wears when you close it becomes its outfit.",
 	stashArmor: "Takes off all its armor and puts it in your containers.",
-	rememberOutfit: "Saves the pieces it wears now as its outfit, in your setup and templates.",
+	stashArmorAutoFill: "Auto-fill would dress it again at the next Deposit: turn Auto-fill off first",
 	unownedSets: "Lists every armor set in your load order, not only the ones you have pieces of.",
 	displaysToFill: "What Deposit and Sort all fill",
 	useAll: "Adds every one of these not in the setup yet; ignored ones stay off.",

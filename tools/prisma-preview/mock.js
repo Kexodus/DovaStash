@@ -64,6 +64,16 @@
 				used: true, full: true, empty: false, categories: [], holds: "Ebony Cuirass, Ebony Boots, Ebony Gauntlets, Ebony Helmet", fit: "mannequin:0:1",
 				holdsNames: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"], holdsIcons: [0, 3, 2, 1],
 				mannequin: true, set: "Skyrim.esm|0x00013961", setName: "Ebony" },
+			// Outfit mode, dressed by hand since: it wears Dawnguard pieces its saved outfit (Daedric) doesn't have (`custom`).
+			{ ref: "Skyrim.esm|0x000B0013", name: "Mannequin 1", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
+				used: true, full: true, empty: false, categories: [], fit: "mannequin:0:1", holds: "Dawnguard Heavy Armor, Dawnguard Heavy Helmet, Dawnguard Heavy Boots, Dawnguard Heavy Gauntlets",
+				holdsNames: ["Dawnguard Heavy Armor", "Dawnguard Heavy Helmet", "Dawnguard Heavy Boots", "Dawnguard Heavy Gauntlets"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"],
+				holdsIcons: [0, 1, 3, 2], mannequin: true, setName: "Auto", only: true, outfit: "daedric", outfitName: "Daedric", custom: true,
+				madeFor: ["Daedric Armor", "Daedric Helmet", "Daedric Boots", "Daedric Gauntlets"] },
+			// Auto-fill off: it stays as the player dressed it.
+			{ ref: "Skyrim.esm|0x000B0014", name: "Mannequin 2", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true, ignored: true,
+				used: false, full: true, empty: false, categories: [], fit: "mannequin:0:1", holds: "Steel Plate Armor, Steel Plate Boots",
+				holdsNames: ["Steel Plate Armor", "Steel Plate Boots"], holdsCategories: ["armor.heavy", "armor.heavy"], holdsIcons: [0, 3], mannequin: true, setName: "Auto" },
 			// Item plaques and scripted cases are `unique` (made for their own items): Uniques only uses them without the setup.
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"], unique: true },
@@ -104,7 +114,7 @@
 		],
 		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 4, unlisted: ["Skyrim.esm|0x000B0002", "Skyrim.esm|0x00102924", "Skyrim.esm|0x00102929", "Skyrim.esm|0x00102925"],
 			unlistedCount: 2, ignored: 0 },
-			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 1, unlisted: [], ignored: 0 },
+			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 3, unlisted: [], ignored: 1 },
 			{ kind: "item", name: "Plaque", plural: "plaques", total: 2, unlisted: [], unlistedCount: 0, ignored: 0 },
 			{ kind: "case", name: "Display case", plural: "display cases", total: 3, unlisted: ["Skyrim.esm|0x000B0008", "Skyrim.esm|0x000B000B"], unlistedCount: 2, ignored: 0 }],
 		choices: {
@@ -115,6 +125,11 @@
 			"rack:4:0": [{ pattern: "weapons.daggers", label: "Daggers" }],
 			"bookshelf:0:1": [{ pattern: "books.*", label: "All books" }, { pattern: "books.skill", label: "Skill books" }],
 		},
+		// The player's saved outfits (Outfits.json, core/Outfit.h): every home's mannequin card lists them.
+		outfits: [
+			{ id: "daedric", name: "Daedric", pieces: ["Daedric Armor", "Daedric Helmet", "Daedric Boots", "Daedric Gauntlets"] },
+			{ id: "nightingale", name: "Nightingale", pieces: ["Nightingale Armor", "Nightingale Hood", "Nightingale Boots", "Nightingale Gloves"], missing: 1 },
+		],
 	};
 
 	const sets = { serial: 1, all: false, sets: [
@@ -307,7 +322,45 @@
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
 		case "changeDisplayCategories": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } d.categories = [...d.categories.filter((p) => !m.remove.includes(p)), ...m.add.filter((p) => !d.categories.includes(p))]; break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
-		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = d.holdsNames ?? (d.holds ?? "").split(", ").filter(Boolean); break;
+		case "rememberOutfit": {
+			d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = d.holdsNames ?? (d.holds ?? "").split(", ").filter(Boolean); d.custom = false;
+			const same = displays.outfits.find((o) => o.pieces.length === d.madeFor.length && o.pieces.every((p) => d.madeFor.includes(p)));
+			d.outfit = same?.id; d.outfitName = same?.name;
+			say(`${d.name} outfit kept (${d.madeFor.length} pieces)`, "remember");
+			break;
+		}
+		// Saved outfits (core/Outfit.h): as Controller::SaveMannequinOutfit, UseOutfit (then Redress), RenameOutfit, DeleteOutfit.
+		case "saveOutfit": {
+			const id = m.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "outfit";
+			const pieces = d.holdsNames ?? [];
+			displays.outfits.push({ id, name: m.name, pieces });
+			Object.assign(d, { set: undefined, setName: "Auto", only: true, categories: [], madeFor: pieces, outfit: id, outfitName: m.name, custom: false });
+			say(`Saved outfit ${m.name} (${pieces.length} pieces)`, "remember");
+			break;
+		}
+		case "useOutfit": {
+			const o = displays.outfits.find((x) => x.id === m.id);
+			Object.assign(d, { set: undefined, setName: "Auto", only: true, categories: [], madeFor: o.pieces, outfit: o.id, outfitName: o.name, custom: false,
+				holdsNames: o.pieces, holds: o.pieces.join(", "), holdsIcons: o.pieces.map((_, i) => i % 4), holdsCategories: o.pieces.map(() => "armor.heavy"), empty: false, full: true });
+			say(`${d.name} wears ${o.name}`, "dress");
+			break;
+		}
+		case "renameOutfit": {
+			const o = displays.outfits.find((x) => x.id === m.id);
+			o.name = m.name;
+			for (const x of displays.rows) if (x.outfit === o.id) x.outfitName = m.name;
+			break;
+		}
+		case "deleteOutfit": {
+			const o = displays.outfits.find((x) => x.id === m.id);
+			displays.outfits = displays.outfits.filter((x) => x !== o);
+			for (const x of displays.rows) if (x.outfit === o.id) { delete x.outfit; delete x.outfitName; }
+			say(`Deleted outfit ${o.name}`, "remove");
+			break;
+		}
+		case "restoreOutfits": delete displays.outfitsProblem; delete displays.outfitsBackup; break;
+		case "redress": if (d.only && d.madeFor?.length) Object.assign(d, { holdsNames: d.madeFor, holds: d.madeFor.join(", "), holdsIcons: d.madeFor.map((_, i) => i % 4), custom: false }); say(`${d.name} redressed`, "dress"); break;
+		case "stashArmor": Object.assign(d, { holdsNames: undefined, holds: "", empty: true, full: false, custom: false }); say("Stashed pieces from mannequin into 2 containers", "deposit"); break;
 		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill & 32 ? 32 : m.fill; syncUniques(); break;
 		case "clearMode": d.only = false; break;
 		case "applySettings": {
@@ -363,6 +416,9 @@
 		bookshelf: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", displayKind: "bookshelf", used: true },
 		bookshelfOne: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B000A", name: "Book Shelf 2", displayKind: "bookshelf", used: true },
 		mannequin: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0003", name: "Mannequin", displayKind: "mannequin", used: true, hasSet: true, set: "Ebony" },
+		// Outfit mode, dressed by hand since (Custom), and one with Auto-fill off.
+		mannequinCustom: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0013", name: "Mannequin 1", displayKind: "mannequin", used: true, outfit: 4, wearing: true },
+		mannequinOff: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0014", name: "Mannequin 2", displayKind: "mannequin", used: false, wearing: true },
 		// A door of the home (DESIGN §8.7): a load door is named where it leads; `restocks`: a keep quota restocks here.
 		door: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F5", name: "Whiterun", load: true, restocks: true },
 		doorPlain: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F6", name: "Door", load: false, restocks: false },

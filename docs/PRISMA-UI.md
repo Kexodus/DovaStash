@@ -71,9 +71,15 @@ standing objections, into a checklist with a lint finding or a manual check for 
 4. **A menu opens the way it was left** (the user's rule, 2026-12-08). The manager's tab (the hotkey's long press
    opens the last one), each tab's search, the Displays *Kind* and *Show* filters and folded kinds, the Settings section
    and open disclosure, the template catalogue, the Home part and sales list, and a card's open lists (Learned,
-   Routing, Saved outfits, per container) are kept in `store.prefs` (`usePref`), saved to
+   Routing, per container) and the manager's selection per tab (`sel.<tab>`: the long press opens on the row left) are
+   kept in `store.prefs` (`usePref`), saved to
    `SKSE/DovaStash/PrismaView.json` 400 ms after the last change; a value back at its default is dropped. Sub-tasks
-   (pickers, forms, questions, solo panels) always start closed. Each scrolling pane (the manager's rail and detail
+   (pickers, forms, questions, solo panels) always start closed. A verb that hands over to a game menu (Open, Browse,
+   Dress by hand, a crafting station: `act`'s `close`) keeps where the menu stood; the next open within 3 minutes comes
+   back there, the same view, tab, row and card, focus on the verb that left (the user's rule, 2026-12-10: "when exiting
+   menu and going back in, PUT ME BACK WHERE I LEFT OFF"), unless it asks for something of its own: a quick key's tab or
+   part, Settings, the spotlight, a prompt, another home, or a card on another thing. The lint's `resume` flow checks
+   it (Dress by hand from the Displays tab, a changed snapshot, the reopen). Each scrolling pane (the manager's rail and detail
    per tab, Settings per section, a card's body per kind) opens where it was scrolled (`scroll.<where>.<pane>`, restored
    once its content is there, up to 1.5 s). The wheel scrolls three times Ultralight's step, at least 90 px a notch.
 5. **One component per thing, everywhere.** The container card the hotkey opens is the same component as the
@@ -279,7 +285,7 @@ of ours:
     ×, which take one chip off);
     `off` (the power sign): Turn off, a key binding's Off; `add` (+): Add to ‹home›, Add back, Use n more;
   - `fill` (an arrow down onto a rack's board): Fill now, Place ‹item›; `takeDown` (up off it): Take down;
-  - `hanger`: Dress by hand; `dress` (a cuirass): Redress, Use ‹set›; `remember` (a bookmark): Remember outfit,
+  - `hanger`: Dress by hand; `dress` (a cuirass): Redress, Use ‹set›; `remember` (a bookmark): Keep outfit,
     Use outfit;
   - `template` (the template page, `templates.svg`): Use, Use ‹template›, Reapply; `share` (an arrow leaving a
     chest, `export.svg`): Save as template; `hide` (the eye struck through): Hide;
@@ -615,14 +621,36 @@ Mannequin                                     Hall
 Auto-fill                                     [on]
 [Dressing  Set ⌄]                              (By category · Set · Outfit)
 Armor set                              Ebony ›   (Set mode only)
-Wears
+Daedric                             4 pieces ›   (Outfit mode: its outfit's name, "Its outfit" when unnamed)
+Wears                                   Custom   (Custom: it wears what its set or outfit would not put on)
   [cuirass icon]  Ebony Cuirass
   [boots icon]    Ebony Boots
-Outfit mode, worn pieces not the saved ones:
-Saved outfit   Daedric Armor, Daedric Boots   (3 or more: "Saved outfit · 4 pieces ›", folding back on Esc)
-[Remember outfit]                              (under the Wears list)
+[Keep outfit]                                    (Custom only: what it wears becomes its outfit)
 Redress   Dress by hand   Return to stash   Manage home
 ```
+
+The outfit picker (Outfit chosen, or its row), under the dressing mode as the set picker is:
+
+```
+Its outfit                             4 pieces    (an unnamed outfit in force; current)
+What it wears                          4 pieces    (when it wears something its outfit isn't)
+Daedric                                4 pieces  ✎ (saved outfits, every home; the pieces in the tip)
+Nightingale                       4 of 5 pieces  ✎ (a piece's plugin not loaded)
++ New outfit                                       (names what it wears and saves it)
+```
+
+What each state turns off (the user's ask, 2026-12-10: "greying out options that would override it and vice versa"):
+
+| State | Hidden | Greyed, with the reason |
+|---|---|---|
+| Auto-fill off (the mannequin is left as the player dressed it) | Dressing, Armor set, outfit row, Wears (hotkey card), Redress | |
+| Auto-fill on | | Return to stash: "Auto-fill would dress it again at the next Deposit: turn Auto-fill off first" (the reason under the switch, focus on it) |
+| By category | outfit row, Armor set, Custom, Keep outfit | |
+| Set or Outfit, wearing what it should | Custom, Keep outfit | |
+| Not built, other area | everything but the reason and Manage home | |
+
+Dress by hand never turns Auto-fill on: closing the inventory teaches the mannequin its outfit only while Auto-fill and
+learning are on (an Auto-fill-off mannequin stays as dressed, nothing learned).
 
 The **Dressing** dropdown always names the mode. In Set mode an **Armor set** row under it names the chosen set, and it (or
 **Set** picked again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
@@ -635,14 +663,23 @@ outfit"), and the categories applied after Outfit or Set ask when they would cle
 ("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
 category** opens the category picker (its exit is **Cancel**, a ×, until a category is ticked, then **Apply**, a check, beside
 **Discard changes**) and applies with ✓, asking first when it would clear the set or a saved outfit (Cancel returns to the picker
-with its ticks); Esc or Cancel keeps the old mode and returns to **By category**. **Outfit** is offered only while the
-mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
-outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, at the verb ("Return 4 armor pieces to
+with its ticks); Esc or Cancel keeps the old mode and returns to **By category**. **Outfit** is offered while the
+mannequin wears something, is in Outfit mode, or a saved outfit exists. It opens the outfit picker: a saved outfit,
+or **What it wears**, becomes its outfit (a saved one is put on with Redress's safe path: what it wore goes to the
+home's containers); from Set or By category with routing, the choice asks above the list ("Use Daedric? Clears set:
+Ebony. · Use outfit · Cancel"). A saved row's pencil renames it in place (the name field, the bin, ✓ and ×; ✓ is
+greyed with why: "Name the outfit first", "An outfit named Nightingale already exists", "Outfits.json has errors:
+restore its copy first"); the bin asks above the list ("Delete Nightingale? Mannequins keep what they wear."). **New
+outfit** offers a name from what it wears ("Dawnguard Heavy" from the pieces' shared first words) and saves it.
+Rename and delete never move an item. **Custom** (warning colour, after Wears) marks a mannequin whose worn pieces its
+set or outfit would not put on (dressed by hand, or changed since), with the two next steps: **Keep outfit** under
+the list (what it wears becomes its outfit, a saved one's name when the pieces match; from Set it asks, the set
+goes) and **Redress** in the foot (its set or outfit back on). **Return to stash** asks first, at the verb ("Return 4 armor pieces to
 your containers? · Return to stash · Cancel"). The dressing mode lights the mode whose
 picker is open (Set while the set picker is, By category while its categories wait for a first pick), so any other
-choice closes that picker; choosing the mode in force only closes what is open (Outfit again never re-saves the
-outfit). Redress, Dress by hand and Return to stash show only when they
-can run (the reason shows instead). The set picker shows a set's plugin only where two sets share a name or the
+choice closes that picker; choosing the mode in force only closes what is open (Outfit again opens its picker, never re-saves the
+outfit). Redress and Dress by hand show only when they can run (the reason shows instead); Return to stash shows
+whenever it wears something, greyed while Auto-fill is on. The set picker shows a set's plugin only where two sets share a name or the
 search matched part of the plugin's name, and a set found by one of its pieces names that piece beside it ("Elven · Shield", the set's name left off the piece).
 The chosen set is underlined (not filled like a hovered row). Sets no piece of which is owned come in with **Include unowned sets**, a switch under the picker. Counts of held
 pieces read the plugin's list, which names four and counts the rest ("A, B, C, D +3" is 7). A bookshelf holding three
@@ -942,7 +979,7 @@ HUD as plain text, prefix included.
 | `off` | now ignored, no longer the sell chest, ‹display› won't be filled anymore |
 | `fill` | put n items on display, ‹display› is used now / is full, n displays used now, the home's *Displays to fill* |
 | `dress` | ‹mannequin› wears ‹set›, picks its own set, Redress's result |
-| `remember` | ‹item› now goes to ‹container› (learned), outfit learned, remembered outfit |
+| `remember` | ‹item› now goes to ‹container› (learned), outfit learned, outfit kept, outfit saved |
 | `hide`, `share`, `done` | a template removed from the home; saved as template; keep rules saved |
 | `warn` | every failure (no master here, setup file broken, no longer in that home, can't use…, not saved…, keep rules not changed), a saved template's warnings |
 
@@ -1007,7 +1044,9 @@ The page's own questions (the plugin never sees these), each at its verb:
 | Reset every setting? | The hotkey stays. | Reset settings |
 | Delete ‹filter›? | Containers stop taking it. | Delete |
 | Return n armor pieces to your containers? | | Return to stash |
-| Use ‹set›? / Use the outfit it wears? / Use ‹category›? | Clears ‹what it replaces›. | Use set / Use outfit / Use |
+| Use ‹set›? / Use ‹outfit›? / Use what it wears? / Save it as ‹name›? / Use ‹category›? | Clears ‹what it replaces›. | Use set / Use outfit / Use |
+| Keep what it wears as its outfit? (Set mode) | Clears set: ‹set›. | Keep outfit |
+| Delete ‹outfit›? | Mannequins keep what they wear. | Delete |
 
 ### 4.5 Global search and the spotlight
 

@@ -536,6 +536,19 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 /* A mannequin's worn pieces and a display's held items (one or more): the heading line, then one per row with its icon. */
 .wears, .holds { display: flex; flex-direction: column; }
 .wears > .line .label, .holds > .line .label { width: auto; }
+/* Custom (a mannequin wearing what its outfit doesn't have): one word at the heading's far end, in the warning colour. */
+.wears > .line > .custom-mark { margin-left: auto; color: var(--warn); font-size: calc(1rem * var(--font-scale)); }
+/* The outfit picker: a saved outfit renamed (or a new one named) where its row stands, the name at the row's own size,
+   Delete, Save and Cancel as icons after it. */
+.outfit-picker .opt.outfit-edit { cursor: default; gap: 0.25rem; }
+.outfit-picker .opt.outfit-edit:hover { background: transparent; }
+.outfit-picker .opt.outfit-edit > .ui-icon { color: var(--muted); flex: none; margin-right: 0.25rem; }
+.outfit-picker .opt.outfit-edit > .name-input { flex: 1; min-width: 6rem; margin: 0; align-self: stretch; }
+.outfit-picker .opt.outfit-edit > .btn.icon { flex: none; color: var(--muted); }
+.outfit-picker .opt.outfit-edit > .btn.icon.blocked { color: var(--dim); }
+.outfit-picker .flag-reason { padding: 0 0.75rem 0.25rem; }
+.outfit-picker .opt > .ui-icon { flex: none; color: var(--muted); }
+.auto-fill { display: flex; flex-direction: column; }
 .held-list > .held:last-child { border-bottom: 0; }
 .item .mark { width: 1.875rem; flex: none; display: inline-flex; justify-content: flex-end; gap: 0.1875rem; margin-left: -0.25rem; }
 .item .mark.icons { width: 4.25rem; gap: 0.25rem; align-items: center; }

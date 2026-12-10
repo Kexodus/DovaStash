@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, keep: 5 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, keep: 5, resume: 5 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -579,6 +579,50 @@ async function backCheck(s, p) {
 	return found;
 }
 
+// Resume (the user's rule, 2026-12-10: "when exiting menu and going back in, PUT ME BACK WHERE I LEFT OFF"): Dress by hand
+// from the manager's Displays tab hands over to the game; the menu opened again, after a changed snapshot (the rows in
+// another order), is on the same tab and row with focus on the verb that left. Esc, then the hotkey's long press: the
+// same row. A hand-off, then a card asked for on another thing: that card opens, not the hand-off.
+async function resumeCheck(s, p) {
+	const el = "manager Displays";
+	const state = () => p.evaluate(() => {
+		const on = document.querySelector(".win .rail-list .item.on");
+		return { open: !!document.querySelector(".win:not(.leaving)"), tab: document.querySelector(".win nav.tabs .tab.on")?.textContent.trim() ?? "",
+			row: (on?.querySelector(".row-name") ?? on?.querySelector(".name"))?.textContent.trim() ?? "", focus: document.activeElement?.textContent?.trim() ?? "",
+			title: document.querySelector(".win .card-head")?.textContent.trim() ?? "" };
+	});
+	const dressByHand = async () => {
+		await p.locator(".win button", { hasText: "Dress by hand" }).first().click();
+		await p.waitForTimeout(300);
+		return !(await state()).open;
+	};
+	const reopen = async (fixture) => { await p.evaluate((f) => window.previewOpen(f), fixture); await p.waitForTimeout(450); return state(); };
+	await s.open("manager");
+	await p.locator(".win nav.tabs button", { hasText: "Displays" }).first().click();
+	await p.waitForTimeout(350);
+	const group = p.locator(".win .rail-list .group", { hasText: "Mannequins" }).first();
+	if (await group.getAttribute("aria-expanded") === "false") await group.click();
+	await p.locator(".win .rail-list .item", { hasText: "Mannequin 1" }).first().click();
+	await p.waitForTimeout(300);
+	if (!(await dressByHand())) return [{ type: "resume", el, detail: "Dress by hand didn't hand over to the game (the menu stayed open)" }];
+	// The game changed things while its menu was up: the next snapshot lists the rows in another order.
+	await p.evaluate(() => { const r = window.dovaReceive; window.dovaReceive = (m) => { const o = typeof m === "string" ? JSON.parse(m) : m;
+		if (o?.t === "displays" && o.data?.rows) o.data = { ...o.data, rows: [...o.data.rows].reverse() }; return r(JSON.stringify(o)); }; });
+	const found = [];
+	const back = await reopen("manager");
+	if (back.tab !== "Displays") found.push({ type: "resume", el, detail: `reopened on the ${back.tab || "(no)"} tab, not Displays` });
+	if (back.row !== "Mannequin 1") found.push({ type: "resume", el, detail: `reopened on "${back.row || "(nothing)"}", not Mannequin 1` });
+	if (!back.focus.includes("Dress by hand")) found.push({ type: "resume", el, detail: `focus on "${back.focus.slice(0, 40)}" after the hand-off, not Dress by hand` });
+	for (let k = 0; k < 3 && (await state()).open; k++) { await p.evaluate(() => window.dovaReceive({ t: "escape" })); await p.waitForTimeout(300); }
+	const again = await reopen("manager");
+	if (again.row !== "Mannequin 1") found.push({ type: "resume", el, detail: `Esc, then the long press: on "${again.row || "(nothing)"}", not Mannequin 1` });
+	if (await dressByHand()) {
+		const other = await reopen("mannequinOff");
+		if (!other.title.includes("Mannequin 2")) found.push({ type: "resume", el, detail: "a card asked for on Mannequin 2 after a hand-off opened the hand-off instead" });
+	}
+	return found;
+}
+
 // Gutter, by dragging: a window dragged into a screen corner touches both of that corner's edges, and the manager sized
 // as far as it goes fills the screen (1px for the saved size's quarter-rem rounding). No room is kept round a window.
 async function edgeCheck(s, p, card, head, frame) {
@@ -805,6 +849,13 @@ async function selftest() {
 		s.open = async (c) => { await open(c); await p.evaluate(() => document.addEventListener("click", (e) => { if (e.target.closest?.(".filter-builder .btn.back")) { e.stopImmediatePropagation(); window.dovaReceive({ t: "escape" }); setTimeout(() => window.dovaReceive({ t: "escape" }), 60); } }, true)); };
 		try { return await backCheck(s, p); } finally { s.open = open; }
 	});
+	await broken("resume", async () => {}, async () => {
+		const open = s.open;
+		// The old open: whatever the manager opens on, the rail's first row is picked.
+		s.open = async (c) => { await open(c); await p.evaluate(() => { const r = window.dovaReceive; window.dovaReceive = (m) => { r(m);
+			if ((typeof m === "string" ? JSON.parse(m) : m)?.t === "open") setTimeout(() => document.querySelector(".win .rail-list .item")?.click(), 60); }; }); };
+		try { return await resumeCheck(s, p); } finally { s.open = open; }
+	});
 	await broken("gutter", async () => {}, async () => {
 		const open = s.open;
 		// The old 8 px kept round a window: dragged into a corner, it stops short of the screen's edges.
@@ -889,6 +940,21 @@ async function selftest() {
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
 		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
 			await p.click(".card .dropdown-list [aria-selected='true']"); });  // Set again opens the set picker
+		// Outfits (core/Outfit.h): a mannequin dressed by hand since (Custom, Keep outfit), one with Auto-fill off, the outfit
+		// picker, a saved outfit renamed in place, New outfit named, Delete asked, and an outfit picked from Set (it asks).
+		const outfits = async (card = "mannequinCustom") => { await s.open(card); await p.click(".win [data-outfit-row]"); await p.waitForTimeout(200); };
+		await run("mannequin custom", () => s.open("mannequinCustom"), { focus: w === 1920 });
+		await run("mannequin custom 18rem", async () => { await s.open("mannequinCustom"); await s.narrow(); });
+		await run("mannequin off", () => s.open("mannequinOff"), { focus: w === 1920 });
+		await run("mannequin outfits", () => outfits(), { focus: w === 1920 });
+		await run("mannequin outfits 18rem", async () => { await s.open("mannequinCustom"); await s.narrow(); await p.click(".win [data-outfit-row]"); });
+		await run("mannequin outfit rename", async () => { await outfits(); await p.locator(".win .outfit-picker .row-edit").first().click(); });
+		await run("mannequin outfit new", async () => { await outfits(); await p.click(".win [data-new-outfit]"); });
+		await run("mannequin outfit delete ask", async () => { await outfits(); await p.locator(".win .outfit-picker .row-edit").first().click();
+			await p.click('.win .outfit-edit [aria-label="Delete"]'); });
+		await run("mannequin outfit from set ask", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
+			await p.locator(".card .dropdown-list [role='option']", { hasText: "Outfit" }).first().click(); await p.waitForTimeout(200);
+			await p.locator(".win .outfit-picker [data-outfit]").first().click(); });
 		// A door marked from its card, then the Home tab's keep rules, whose Doors section shows only with a marked door.
 		await run("manager Home doors", async () => { await s.open("door"); await p.click('.card .dropdown-trigger[aria-label="Restock"]');
 			await p.click(".card .dropdown-list [role='option']:nth-child(2)"); await p.locator("button", { hasText: "Manage home" }).first().click();
@@ -988,8 +1054,10 @@ async function selftest() {
 		await flow("esc container rename", () => escCheck(s, p, "container rename", () => s.open("container"), () => p.click(".win .name-edit[data-rename]"), gone(".win .name-input")));
 		await flow("esc container clear ask", () => escCheck(s, p, "container clear ask", () => s.open("container"), () => p.click(".win .clear-categories"), gone(".win .inline-ask")));
 		await flow("esc mannequin dressing", () => escCheck(s, p, "mannequin dressing", () => s.open("mannequin"), () => p.click('.win .dropdown-trigger[aria-label="Dressing"]'), gone(".win .dropdown-list")));
+		await flow("esc mannequin outfits", () => escCheck(s, p, "mannequin outfits", () => s.open("mannequinCustom"), () => p.click(".win [data-outfit-row]"), gone(".win .outfit-picker")));
 		await flow("esc manager fill list", () => escCheck(s, p, "manager fill list", tab("Displays"), () => p.click(".win .fill-trigger"), gone(".win .fill-list")));
 		await flow("back builder to picker", () => backCheck(s, p));
+		await flow("resume after Dress by hand", () => resumeCheck(s, p));
 		await flow("keep count then another fold", () => keepCheck(s, p));
 		await flow("gutter manager edges", () => edgeCheck(s, p, "manager", ".manager-head", ".manager"));
 		await flow("gutter card edges", () => edgeCheck(s, p, "container", ".card-head", ".card"));
