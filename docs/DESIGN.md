@@ -2349,6 +2349,8 @@ debug:
   the player adds **DovaStash_Typing** to its list (its SKSE Menu Framework page, *Menu name*, *Add menu*), and only
   while Dova Stash is typing. Adding `PrismaUI_FocusMenu` instead holds them whenever any Prisma UI page has the
   keys, typing or not.
+- **With `PrismaUI_FocusMenu` listed** (alone or beside `DovaStash_Typing`, as on the developer's own setup), other
+  mods' hotkeys are blocked whenever any Prisma UI page has focus, Dova Stash's or another mod's, typing or not.
 - **Without Typing Mode** nothing is hooked, registered or opened, and the page's `typing` changes nothing. Dova Stash's
   own keys already stand down while its page is open (§10.1b): the page reads tab letters, digits and F2 only outside
   a text field; only the search chord works inside one (the modifier's own letter is taken back out of the field).
