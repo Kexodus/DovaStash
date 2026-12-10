@@ -11,6 +11,9 @@
 //   contrast  text below WCAG AA over its real background (4.5:1, or 3:1 at 24px / 18.7px bold)
 //   target    a control smaller than 24x24 px (WCAG 2.2 AA target size)
 //   stretch   a control (a button, a dropdown, a switch) over 2.5x the width of what it holds: stretched by its pane
+//   overflow  a control whose content runs past its own box (a trigger too narrow for its words and icons)
+//   tip       a hover tip (data-tip) that would show past the screen's edge or past its window's sides, or past its
+//             window's top or bottom when it had room on the other side: every tip in the state is shown in turn
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
 // Usage: node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
@@ -19,7 +22,7 @@ const path = require("path");
 const fs = require("fs");
 const kit = require("./kit.js");
 
-const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3 };
+const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3 };
 const out = process.argv[2] ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
 
 // Runs inside the page: returns the findings for what is on screen now.
@@ -143,6 +146,76 @@ function audit() {
 			c.style.cssText = was;
 			if (r.width > 2.5 * natural && r.width - natural > 48) add("stretch", c, `${Math.round(r.width)}px wide for ${Math.round(natural)}px of content`);
 		}
+		// overflow: what a control holds (its icons, words, chevron) past its border box. What a box inside it clips
+		// (an ellipsis, a scrolled list) is clip's, not this.
+		for (const c of w.querySelectorAll("button, .dropdown-trigger, [role=switch]")) {
+			if (!shown(c)) continue;
+			const r = c.getBoundingClientRect();
+			const cs = getComputedStyle(c);
+			const inner = { l: r.left + parseFloat(cs.borderLeftWidth), r: r.right - parseFloat(cs.borderRightWidth),
+				t: r.top + parseFloat(cs.borderTopWidth), b: r.bottom - parseFloat(cs.borderBottomWidth) };
+			let past = 0;
+			for (const e of c.querySelectorAll("*")) {
+				if (!shown(e) || /(absolute|fixed)/.test(getComputedStyle(e).position)) continue;
+				let held = false;
+				for (let a = e.parentElement; a && a !== c; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") { held = true; break; }
+				if (held) continue;
+				const er = e.getBoundingClientRect();
+				past = Math.max(past, inner.l - er.left, er.right - inner.r, inner.t - er.top, er.bottom - inner.b);
+			}
+			if (past > 1) add("overflow", c, `content ${Math.round(past)}px past its box`);
+		}
+	}
+	return found;
+}
+
+// tip: shows every data-tip in the windows in turn, as a hover does (the page's 350 ms rest made instant), and checks the
+// tip's box: inside the screen, inside its window's sides, and inside its window's top and bottom unless neither side of
+// its control had the room.
+async function tipAudit() {
+	const found = [];
+	const name = (el) => {
+		const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+		const t = (el.getAttribute("aria-label") ?? el.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 30);
+		return el.tagName.toLowerCase() + cls + (t ? ` "${t}"` : "");
+	};
+	const real = window.setTimeout;
+	window.setTimeout = (fn, ms, ...a) => real(fn, 0, ...a);
+	const tick = () => new Promise((res) => real(res, 0));
+	try {
+		const seen = new Set();
+		for (const el of document.querySelectorAll(".win [data-tip]")) {
+			const tip = el.dataset.tip;
+			const r = el.getBoundingClientRect();
+			if (!tip || r.width < 1 || r.height < 1 || el.closest(".leaving") || !el.checkVisibility?.({ visibilityProperty: true })) continue;
+			// Only what a pointer can reach: not scrolled out of its list, not under an open list or off the screen.
+			const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			if (!top || !(el === top || el.contains(top))) continue;
+			const key = tip + "|" + Math.round(r.left) + "," + Math.round(r.top);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			el.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+			el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			await tick();
+			await tick();
+			const box = [...document.querySelectorAll(".hover-tip")].find((b) => !b.classList.contains("leaving"));
+			if (box && getComputedStyle(box).display !== "none") {
+				const b = box.getBoundingClientRect();
+				const wr = el.closest(".win").getBoundingClientRect();
+				const off = Math.max(-b.left, -b.top, b.right - innerWidth, b.bottom - innerHeight);
+				const side = Math.max(wr.left - b.left, b.right - wr.right);
+				const roomy = r.bottom + 6 + b.height <= wr.bottom - 8 || r.top - 6 - b.height >= wr.top + 8;
+				const end = roomy ? Math.max(wr.top - b.top, b.bottom - wr.bottom) : 0;
+				const worst = Math.max(off, side, end);
+				if (worst > 1) found.push({ type: "tip", el: name(el), detail: `tip ${Math.round(worst)}px past the ${off > 1 ? "screen" : "window"} (${Math.round(b.width)}x${Math.round(b.height)})` });
+			}
+			document.body.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+			await tick();
+		}
+	} finally {
+		window.setTimeout = real;
+		document.body.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		document.querySelectorAll(".hover-tip").forEach((b) => b.remove());
 	}
 	return found;
 }
@@ -194,6 +267,7 @@ async function focusCheck(page) {
 			try { await fn(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
 			await p.waitForTimeout(250);
 			const f = await p.evaluate(audit);
+			f.push(...await p.evaluate(tipAudit));
 			if (focus) f.push(...await focusCheck(p));
 			for (const e of s.errors().slice(before)) f.push({ type: "error", el: "(console)", detail: e.slice(0, 160) });
 			for (const x of f) all.push({ state: `${w}x${h} ${label}`, ...x });

@@ -580,14 +580,23 @@ function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
 const UI_ICONS = {
 	// A magnifying glass: the lens and its handle.
 	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
+	// A setting, in search results (PRISMA-UI §4.5): three sliders, each with its knob.
+	settings: html`<path d="M5 9 H27 M5 16 H27 M5 23 H27" /><path class="fill" d="M10 6 H14 V12 H10 Z M18 13 H22 V19 H18 Z M8 20 H12 V26 H8 Z" />`,
 	// Kind: four different shapes in a grid, one per kind.
 	kind: html`<path d="M6 6 H14 V14 H6 Z" /><circle cx="22" cy="10" r="4" /><path d="M10 18 L14.5 26 H5.5 Z" /><path d="M22 18 L26 22 L22 26 L18 22 Z" />`,
-	// Status, a ring as full as the displays it shows: half for all of them, full for used, empty for unused, struck
-	// through for the ones that can't be filled from here.
-	status: html`<circle cx="16" cy="16" r="10" /><path class="fill" d="M16 6 A10 10 0 0 1 16 26 Z" />`,
-	used: html`<circle class="fill" cx="16" cy="16" r="10.75" />`,
+	// A display's state (the Displays rail and its Status filter, displayState): one ring, its inside says how full.
+	// The shape carries it, not the colour. Used: a dot (empty), the lower half (partly filled), solid (full). Not used:
+	// the bare ring; Off (turned off on its card): struck through; Can't fill: an exclamation mark. Status, the filter's
+	// own icon (and All): an empty, a half and a full ring in a row.
+	status: html`<circle cx="5.5" cy="16" r="3.75" /><circle cx="16" cy="16" r="3.75" /><path class="fill" d="M12.25 16 A3.75 3.75 0 0 0 19.75 16 Z" /><circle class="fill" cx="26.5" cy="16" r="4.5" />`,
+	full: html`<circle class="fill" cx="16" cy="16" r="10.75" />`,
+	partial: html`<circle cx="16" cy="16" r="10" /><path class="fill" d="M6 16 A10 10 0 0 0 26 16 Z" />`,
+	empty: html`<circle cx="16" cy="16" r="10" /><circle class="fill" cx="16" cy="16" r="3.5" />`,
 	unused: html`<circle cx="16" cy="16" r="10" />`,
-	blocked: html`<circle cx="16" cy="16" r="10" /><path d="M9 23 L23 9" />`,
+	struck: html`<circle cx="16" cy="16" r="10" /><path d="M9 23 L23 9" />`,
+	blocked: html`<circle cx="16" cy="16" r="10" /><path d="M16 10 V17.5" /><path class="fill" d="M14.75 20.25 H17.25 V22.75 H14.75 Z" />`,
+	// Look for displays again: two arrows chasing round a ring (Reset and Restore turn one arrow back).
+	refresh: html`<path d="M6.3 18.6 A10 10 0 0 1 23.1 8.9 M23.1 3.9 V8.9 H18.1" /><path d="M25.7 13.4 A10 10 0 0 1 8.9 23.1 M8.9 28.1 V23.1 H13.9" />`,
 	// A chip row's add trigger: a plus; while its picker is open, a check (Done) or a cross (Back: nothing saved yet).
 	add: html`<path d="M16 7 V25 M7 16 H25" />`,
 	done: html`<path d="M7 16.5 L13 22.5 L25 10.5" />`,
@@ -666,7 +675,7 @@ function answerIcon(label) {
 }
 
 function UiIcon({ name }) {
-	return html`<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true">${UI_ICONS[name]}</svg>`;
+	return html`<svg class=${"ui-icon" + (STATE_MARKS.has(name) ? " mark-" + name : "")} viewBox="0 0 32 32" aria-hidden="true">${UI_ICONS[name]}</svg>`;
 }
 
 // The add trigger at the end of a chip row: an icon named by its tooltip ("Add category"); open, it is the picker's
@@ -2206,17 +2215,44 @@ function ContainersTab() {
 			: q ? null : html`<div class="empty">No containers</div>`}</div></div>`;
 }
 
-const SHOW = [{ value: "all", label: "All", uiIcon: "status" }, { value: "used", label: "Used", uiIcon: "used" }, { value: "unused", label: "Unused", uiIcon: "unused" },
-	{ value: "problem", label: "Can't fill", uiIcon: "blocked", tip: "Displays in use that can't be filled from here: not built yet, or in another area." }];
+// A display's states, in the Status filter's order: the value is its mark's name (UI_ICONS), the rail shows the same
+// mark and name (displayState), so the filter's list is the legend.
+const SHOW = [{ value: "all", label: "All", uiIcon: "status" },
+	{ value: "full", label: "Full", uiIcon: "full", tip: "In use, with everything it takes" },
+	{ value: "partial", label: "Partly filled", uiIcon: "partial", tip: "In use, with room for more" },
+	{ value: "empty", label: "Empty", uiIcon: "empty", tip: "In use, nothing on it yet" },
+	{ value: "unused", label: "Not used", uiIcon: "unused", tip: "Not in this home's setup, or a kind it doesn't fill" },
+	{ value: "off", label: "Off", uiIcon: "struck", tip: "Turned off on its card" },
+	{ value: "problem", label: "Can't fill", uiIcon: "blocked", tip: "In use, but not built yet or in another area" }];
+// The marks drawn in a state's colour (style.css .mark-*): used in the accent, Can't fill in the warning colour.
+const STATE_MARKS = new Set(SHOW.map((o) => o.uiIcon).filter((n) => n !== "status"));
+// "Used" from before the states split: any used state.
+const showValues = (v) => v.flatMap((c) => (c === "used" ? ["full", "partial", "empty"] : [c]));
+
+// A display's state, its mark and its tooltip ("Used · 2 of 3 filled"). `why`: why it can't fill, or "".
+function displayState(row, why) {
+	const used = (text) => (row.auto ? "Used by Uniques only" : "Used") + " · " + text;
+	if (!row.used) return row.ignored ? { state: "off", tip: "Off · turned off on its card" } : { state: "unused", tip: "Not used" };
+	if (!row.full && why) return { state: "problem", tip: `Can't fill · ${why}` };
+	// What it holds, counted where the page knows the room (a display case's or a shield plaque's slots), else a
+	// bookshelf's books and a mannequin's pieces; a one-item display says no number.
+	const slots = row.isCase ? row.slots.length : row.plaque ? row.slots?.length ?? 0 : 0;
+	const filled = row.isCase ? row.slots.filter((s) => s.full).length : heldCount(row);
+	const noun = row.kind === "bookshelf" ? ["book", "books"] : row.kind === "mannequin" ? ["piece", "pieces"] : null;
+	const count = slots > 1 ? `${Math.min(filled, slots)} of ${slots} filled` : filled && noun ? `${filled} ${filled === 1 ? noun[0] : noun[1]}` : "";
+	if (row.full) return { state: "full", tip: used(slots > 1 ? count : ["full", count].filter(Boolean).join(" · ")) };
+	if (row.empty) return { state: "empty", tip: used("empty") };
+	return { state: "partial", tip: used(slots > 1 ? count : ["partly filled", count].filter(Boolean).join(" · ")) };
+}
 
 // The Kind and Status filters keep a set of choices (none is All); a value saved when they took one is that one.
 const NO_CHOICE = [];
 const choiceSet = (v) => (Array.isArray(v) ? v : v && v !== "all" ? [v] : NO_CHOICE);
 const choicePref = (v) => typeof v === "string" || (Array.isArray(v) && v.every((c) => typeof c === "string"));
 
-// A rail row's words beside its status ring: what the ring can't say (why it can't fill, a search hit, Marked).
+// A rail row's words beside its status ring: what the ring can't say (why it can't fill, a search hit, Marked); Off
+// is the ring's own.
 function displayStatus(row, q) {
-	if (row.ignored) return "Ignored";
 	if (row.used && !row.available) return "Not built";
 	if (row.used && !row.loaded) return "Elsewhere";
 	// What it holds shows here only when it is what the filter found.
@@ -2237,21 +2273,29 @@ function heldMatch(row, q) {
 	return hits.length === 1 ? (hits[0].toLowerCase() === q ? "" : hits[0]) : hits.length ? `${hits.length} matches` : "";
 }
 
+// Use n more of a kind, at the fill list's foot: its + in the icon column, the words under the kinds' names.
 function UseAll({ kind, onUse }) {
 	const n = kind.unlistedCount ?? kind.unlisted.length;  // a display case once, however many slots
-	return html`<button data-tip=${TIPS.useAll} onClick=${() => { act("useDisplays", { refs: kind.unlisted }); onUse?.(); }}><${UiIcon} name="add" /><span class="grow">${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}</span></button>`;
+	return html`<button data-tip=${TIPS.useAll} onClick=${() => { act("useDisplays", { refs: kind.unlisted }); onUse?.(); }}><span class="box-slot" aria-hidden="true"></span><span class="kind-tile" aria-hidden="true"><${UiIcon} name="add" /></span><span class="grow">${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}</span></button>`;
 }
 
-// Displays to fill: one control over the rail (not a full-width fold, the user's ask): its name and the kinds the home
-// fills as their icons ("Default" first while it follows Settings, "None" for none). It opens a checklist under it, in
-// the Kind filter's look: Use the default (its tooltip names Settings › Sorting), then a box per kind the home has (a kind ticked while
-// the default is on starts the home's own set from Settings' set), then Use n more of a kind it fills and Look again at
-// its foot. It stays open while choosing; Esc or a click away closes it.
+// Look for displays again (refresh {what: displays, rescan}): an icon button beside Displays to fill, and alone on an
+// empty Displays tab.
+function Rescan() {
+	return html`<${IconBtn} cls="rescan" icon="refresh" label="Look for displays again" onClick=${() => send({ t: "refresh", what: "displays", rescan: true })} />`;
+}
+
+// Displays to fill: one dropdown at the top of the rail, the Kind dropdowns' "name value" look at row height: "Fill"
+// and what it fills: All (every kind the home has), the gem and Uniques only, the kinds' icons (some of them) or None.
+// Whether it follows Settings is the list's first row, not the trigger's. It opens a checklist under it, in the Kind
+// filter's look (a box, an icon, a name): Use the default (its tooltip names Settings › Sorting), Uniques only, then a
+// box per kind the home has (a kind ticked while the default is on starts the home's own set from Settings' set), then
+// Use n more of a kind it fills. It stays open while choosing; Esc or a click away closes it.
 function FillMenu({ displays }) {
 	const [open, setOpen] = useState(false);
 	const trigger = useRef(null);
 	const list = useRef(null);
-	const again = useRef(null);
+	const first = useRef(null);
 	const close = () => { setOpen(false); focusAfterRender(trigger); };
 	useLayer(open, close);
 	useLayoutEffect(() => { if (open) list.current?.querySelector("button")?.focus(); }, [open]);
@@ -2270,31 +2314,30 @@ function FillMenu({ displays }) {
 	const filled = uniques ? [] : homeKinds.filter((k) => mode & k.bit);
 	const more = uniques ? [] : displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
 	const summary = (asSettings ? "Default · " : "") + fillText(mode, homeKinds.map((k) => k.kind));
-	const now = (uniques ? "uniques only" : filled.length ? filled.map((k) => k.label).join(", ") : "none") + (asSettings ? " (the default)" : "");
+	const all = !uniques && filled.length === homeKinds.length;
 	const flip = (bit, on) => act("setFillDisplays", { fill: on ? (mode | bit) : (mode & ~bit) });
 	// Off: back to the kinds (this home's, else the default's, else all).
 	const flipUniques = () => act("setFillDisplays", { fill: uniques ? (mode & FILL_ALL) || (displays.globalFill & FILL_ALL) || FILL_ALL : FILL_UNIQUES | (mode & FILL_ALL) });
 	const box = (on) => html`<span class=${"box" + (on ? " on" : "")} aria-hidden="true"></span>`;
 	return html`<div class="fill-menu">
 		<button ref=${trigger} class="dropdown-trigger fill-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${`Displays to fill: ${summary}`}
-			data-tip=${`${TIPS.displaysToFill} Now: ${now}.`} onClick=${() => setOpen(!open)}>
-			<span>Displays to fill</span><span class="fill-now">${asSettings ? html`<span class="muted">Default</span>` : null}${uniques ? html`<${KindIcon} kind="uniques" />` : filled.length
-				? filled.map((k) => html`<${KindIcon} key=${k.kind} kind=${k.kind} />`) : html`<span class="muted">None</span>`}</span>
+			data-tip=${TIPS.displaysToFill} onClick=${() => setOpen(!open)}>
+			<span class="muted">Fill</span><span class="fill-now">${uniques ? html`<${KindIcon} kind="uniques" /><span>Uniques only</span>` : all ? html`<span>All</span>`
+				: filled.length ? filled.map((k) => html`<span key=${k.kind} class="fill-kind" data-tip=${k.label}><${KindIcon} kind=${k.kind} /></span>`) : html`<span>None</span>`}</span>
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list fill-list" ref=${list}>
 			<div class="fill-options" role="listbox" aria-multiselectable="true" aria-label="Displays to fill">
-				<button role="option" aria-selected=${asSettings} class=${asSettings ? "on" : ""}
-					data-tip="On: this home fills the kinds of display chosen in Settings › Sorting › Default display fill. Off: it keeps its own choice, below."
+				<button ref=${first} role="option" aria-selected=${asSettings} class=${asSettings ? "on" : ""}
+					data-tip="Follow Settings › Sorting"
 					onClick=${() => act("setFillDisplays", { fill: asSettings ? displays.globalFill : null })}>
-					${box(asSettings)}<span class="kind-tile blank" aria-hidden="true"></span><span class="grow">Use the default</span></button>
+					${box(asSettings)}<span class="kind-tile" aria-hidden="true"><${UiIcon} name="settings" /></span><span class="grow">Use the default</span></button>
 				<div class="list-rule" aria-hidden="true"></div>
 				<button role="option" aria-selected=${uniques} class=${uniques ? "on" : ""} data-tip=${UNIQUES_TIP} onClick=${flipUniques}>
 					${box(uniques)}<${KindIcon} kind="uniques" /><span class="grow">Uniques only</span></button>
 				${uniques ? null : homeKinds.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
 					onClick=${() => flip(k.bit, !(mode & k.bit))}>${box(mode & k.bit)}<${KindIcon} kind=${k.kind} /><span class="grow">${k.label}</span></button>`)}</div>
-			<div class="list-rule" aria-hidden="true"></div>
-			${more.map((k) => html`<${UseAll} key=${k.kind} kind=${k} onUse=${() => focusAfterRender(again)} />`)}
-			<button ref=${again} data-tip=${TIPS.lookAgain} onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}><${UiIcon} name="search" /><span class="grow">Look again</span></button></div>` : null}</div>`;
+			${more.length ? html`<div class="list-rule" aria-hidden="true"></div>` : null}
+			${more.map((k) => html`<${UseAll} key=${k.kind} kind=${k} onUse=${() => focusAfterRender(first)} />`)}</div>` : null}</div>`;
 }
 
 function DisplaysTab() {
@@ -2311,8 +2354,7 @@ function DisplaysTab() {
 	const track = useRef({ filter: `${filter}|${show.join()}|${kindFilter.join()}`, sel: store.sel });
 	// No snapshot yet: the plugin is building it (a moment), so the tab waits blank rather than say there are none.
 	if (!displays) return html`<div class="manager-main"><div class="detail"></div></div>`;
-	const rescan = html`<${Btn} tip=${TIPS.lookAgain} icon="search" onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}>Look again<//>`;
-	if (!displays.rows.length) return html`<div class="manager-main"><div class="detail"><div class="empty">No displays</div>${rescan}</div></div>`;
+	if (!displays.rows.length) return html`<div class="manager-main"><div class="detail"><div class="empty">No displays</div><${Rescan} /></div></div>`;
 	const q = filter.trim().toLowerCase();
 	// One entry per display; a glass display case once, its rack slots inside it (displayEntries).
 	const entries = displayEntries(displays.rows);
@@ -2321,11 +2363,11 @@ function DisplaysTab() {
 		...entries.filter((e) => e.plaque).flatMap((e) => (e.slots ?? []).filter((s) => s !== e.ref).map((s) => [s, e.ref]))]);
 	if (caseOf.has(store.sel)) store.sel = caseOf.get(store.sel);  // a slot was selected: its case or plaque is listed
 	const whyNot = (row) => dressWhy({ ...row, here: row.here ?? true, loaded: row.loaded ?? true, available: row.available ?? true });
-	// Each display's status, as its ring shows it and the Status filter takes it: used, unused, or in use but can't fill.
-	const stateOf = (row) => (!row.used ? "unused" : !row.full && whyNot(row) ? "problem" : "used");
+	// Each display's state, as its ring shows it and the Status filter takes it (SHOW, displayState).
+	const stateOf = (row) => displayState(row, row.used && !row.full ? whyNot(row) : "").state;
 	const ringOf = (row) => {
-		const state = stateOf(row);
-		return state === "problem" ? { icon: "blocked", tip: `Can't fill: ${whyNot(row)}` } : state === "used" ? { icon: "used", tip: row.auto ? "Used (Uniques only)" : "Used" } : { icon: "unused", tip: "Unused" };
+		const s = displayState(row, row.used && !row.full ? whyNot(row) : "");
+		return { icon: SHOW.find((o) => o.value === s.state).uiIcon, tip: s.tip };
 	};
 	const nameOf = (row) => displayName(row, entries);
 	const textHit = (row) => !q || [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
@@ -2341,9 +2383,10 @@ function DisplaysTab() {
 	const kindNow = kindFilter.filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
 	const kindHit = (row) => !kindNow.length || kindNow.some((k) => (k === "uniques" ? unique(row) : row.kind === k));
 	const matched = entries.filter((row) => textHit(row) && kindHit(row));
-	const counts = { all: matched.length, used: 0, unused: 0, problem: 0 };
+	const counts = Object.fromEntries(SHOW.map((o) => [o.value, 0]));
+	counts.all = matched.length;
 	for (const row of matched) counts[stateOf(row)]++;
-	const showNow = show.filter((v) => v !== "all" && SHOW.some((o) => o.value === v));
+	const showNow = showValues(show).filter((v) => v !== "all" && SHOW.some((o) => o.value === v));
 	const keep = (row) => !showNow.length || showNow.includes(stateOf(row));
 	// One group per kind, in fill order (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves).
 	const groups = new Map();
@@ -2375,9 +2418,9 @@ function DisplaysTab() {
 		ctx=${ctxOf(slot, row.slots.length === 1 ? nameOf(row) : `${nameOf(row)} · slot ${i + 1}`)} />`) : null;
 	const editable = displays.enabled && !displays.broken;
 	return html`<div class="displays-tab">
-		${editable && !store.detailSolo && !q ? html`<div class="display-bar"><${FillMenu} displays=${displays} /></div>` : null}
 		${html`<div class="manager-main">
-		${store.detailSolo ? null : html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
+		${store.detailSolo ? null : html`<div class="rail">${editable ? html`<div class="rail-head"><${FillMenu} displays=${displays} /><${Rescan} /></div>` : null}
+			<div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
 			filters=${[kindOptions.length ? { label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter } : null,
 				{ label: "Status", icon: "status", value: showNow, options: SHOW.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }]} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
@@ -3045,9 +3088,8 @@ const TIPS = {
 	stashArmor: "Takes off all its armor and puts it in your containers.",
 	rememberOutfit: "Saves the pieces it wears now as its outfit, in your setup and templates.",
 	unownedSets: "Lists every armor set in your load order, not only the ones you have pieces of.",
-	displaysToFill: "Which kinds of display Deposit, Sort all and Fill now fill in this home.",
+	displaysToFill: "What Deposit and Sort all fill",
 	useAll: "Adds every one of these not in the setup yet; ignored ones stay off.",
-	lookAgain: "Looks for displays again, for example after building a new wing.",
 };
 
 // Settings › About: who made Dova Stash and what it stands on (presskit/nexus-description.bbcode.txt, the page's lib/
@@ -3889,6 +3931,23 @@ function hideTip() {
 	tipBox = null;
 	tipFor = null;
 }
+// A tip stays inside the window its control is in (and the screen): centred under the control, slid sideways to fit,
+// above it when there is no room below, no wider than the window. A window too short for it uses the screen's height.
+function placeTip(box, target) {
+	const M = 8, GAP = 6;
+	const r = target.getBoundingClientRect();
+	const win = target.closest(".win")?.getBoundingClientRect();
+	const left = Math.max(M, (win?.left ?? 0) + M), right = Math.min(window.innerWidth - M, (win?.right ?? window.innerWidth) - M);
+	const room = Math.max(120, right - left);
+	if (box.offsetWidth > room) box.style.maxWidth = `${room}px`;
+	const w = box.offsetWidth, h = box.offsetHeight;
+	const x = Math.max(left, Math.min(r.left + r.width / 2 - w / 2, right - w));
+	const fits = (top, bottom) => (r.bottom + GAP + h <= bottom ? r.bottom + GAP : r.top - GAP - h >= top ? r.top - GAP - h : null);
+	const y = fits(Math.max(M, (win?.top ?? 0) + M), Math.min(window.innerHeight - M, (win?.bottom ?? window.innerHeight) - M))
+		?? fits(M, window.innerHeight - M) ?? Math.max(M, window.innerHeight - M - h);
+	box.style.left = `${x}px`;
+	box.style.top = `${y}px`;
+}
 // A click that puts something new under a pointer that doesn't move (+ opening the picker's search field there) shows
 // no tip until the pointer moves: a tip answers a hover, never a click.
 let pointerStill = false;
@@ -3904,12 +3963,7 @@ function hoverTip(el) {
 		tipBox.className = "hover-tip";
 		tipBox.textContent = target.dataset.tip;
 		document.body.appendChild(tipBox);
-		const r = target.getBoundingClientRect();
-		const w = tipBox.offsetWidth, h = tipBox.offsetHeight;
-		const x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
-		const y = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
-		tipBox.style.left = `${x}px`;
-		tipBox.style.top = `${y}px`;
+		placeTip(tipBox, target);
 	}, 350);
 }
 document.addEventListener("mouseover", (e) => hoverTip(e.target));

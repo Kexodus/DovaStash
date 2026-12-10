@@ -55,7 +55,7 @@
 		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
-				full: false, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
+				full: true, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
 			{ ref: "Skyrim.esm|0x000B0002", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: false, used: false,
 				full: false, empty: true, categories: [], holds: "", fit: "rack:1:1" },
 			{ ref: "Skyrim.esm|0x000B0003", name: "Mannequin", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,

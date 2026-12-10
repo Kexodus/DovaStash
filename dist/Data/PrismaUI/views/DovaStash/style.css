@@ -215,9 +215,11 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .search-filter.on { color: var(--accent); }
 .dropdown-list.filter-list { left: auto; right: 0; min-width: 16rem; }
 .dropdown-list button .num { margin-left: 0.75rem; }
-/* A display row's status ring at its right end (full used, empty unused, struck can't fill); its tooltip names it. */
+/* A display row's state mark at its right end (displayState: full, partly filled, empty, not used, off, can't fill), a
+   little larger and heavier than a list's icons so its inside reads at a glance; its tooltip names it. */
 .item .row-status { flex: none; display: inline-flex; color: var(--muted); }
 .item .row-status.warn { color: var(--warn); }
+.item .row-status > .ui-icon { width: 1.375rem; height: 1.375rem; stroke-width: 2; }
 .ui-icon .fill { fill: currentColor; stroke: none; }
 .ui-icon { width: 1.25rem; height: 1.25rem; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 10; }
 /* A verb's icon before its word (Btn `icon`, PRISMA-UI §2 verb icons), in the button's own colour: the stroke matches
@@ -573,21 +575,33 @@ body.pad .btn .key { display: none; }
 body.pad .btn[data-key] { padding-left: 0.75rem; }
 body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-left: var(--pad); }
 
-/* Displays: what applies to the whole home sits in a bar over the rail and the detail. */
+/* Displays: what applies to the whole home heads the rail: Displays to fill and Look for displays again, one row over
+   the search field, both starting at its edges. */
 .displays-tab { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.display-bar { display: flex; align-items: center; padding: 0.5rem var(--inset); border-bottom: 1px solid var(--line); flex: none; }
-/* Displays to fill: one dropdown-like control, the kinds it fills as their icons; its checklist opens under it, over the
-   rail, in the Kind filter's look (a box, the kind's icon, its name), with Use n more and Look again at its foot. */
-.fill-menu { position: relative; flex: none; max-width: 100%; }
-.dropdown-trigger.fill-trigger { width: auto; max-width: 100%; gap: 0.75rem; }
-.fill-trigger > .fill-now { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
-.fill-trigger > .fill-now > .muted + .kind-tile { margin-left: 0.25rem; }
-.fill-trigger > .fill-now > .kind-tile { width: 1.5rem; color: var(--text); }
-.dropdown-list.fill-list { min-width: max(100%, 18rem); }
+.rail-head { display: flex; align-items: center; gap: var(--gap); padding: var(--inset) calc(var(--inset) - 0.5rem) 0; flex: none; }
+.rail-head + .rail-search { padding-top: var(--gap); }
+/* Displays to fill: a dropdown at row height, "Fill" and what it fills (All, the gem and Uniques only, the kinds' icons,
+   None); its checklist opens under it, over the rail, in the Kind filter's look (a box, an icon, a name). */
+.fill-menu { position: relative; flex: 0 1 auto; min-width: 0; }
+.dropdown-trigger.fill-trigger { width: auto; max-width: 100%; gap: var(--gap); }
+.fill-trigger > .fill-now { display: inline-flex; align-items: center; gap: 0.125rem; white-space: nowrap; }
+.fill-trigger > .fill-now .kind-tile { width: 1.5rem; color: var(--text); }
+.fill-trigger > .fill-now > .fill-kind { display: inline-flex; }  /* each kind's icon names itself on hover */
+.fill-trigger > .fill-now > .kind-tile + span { margin-left: 0.125rem; }
+.fill-trigger > .chevron { margin-left: 0.25rem; }
+.dropdown-list.fill-list { min-width: max(100%, 17rem); }
 .fill-list > .fill-options { display: flex; flex-direction: column; }
 .fill-list .box { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 2px; flex: none; position: relative; }
 .fill-list .box.on { background: var(--accent); border-color: var(--accent); }
+.fill-list .box-slot { width: 1rem; flex: none; }
 .fill-list .list-rule { height: 1px; margin: 0.25rem -0.25rem; background: var(--line); flex: none; }
+/* A ticked box carries its tick, not only the accent fill (the fill list, the filters, the picker's options). */
+.fill-list .box.on::after, .filter-list .box.on::after, .opt .box.on::after { content: ""; position: absolute; left: 0.3rem; top: 0.1rem;
+	width: 0.25rem; height: 0.5rem; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* A display's state mark (displayState): the used ones in the accent, Can't fill in the warning colour, the rest muted. */
+.ui-icon.mark-full, .ui-icon.mark-partial, .ui-icon.mark-empty { color: var(--accent); }
+.ui-icon.mark-blocked { color: var(--warn); }
+.ui-icon.mark-unused, .ui-icon.mark-struck { color: var(--muted); }
 
 /* Settings: a rail of sections beside the one scroll. */
 .rail.sections { width: 13rem; }

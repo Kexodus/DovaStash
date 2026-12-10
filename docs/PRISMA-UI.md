@@ -85,7 +85,10 @@ These rules come before anything else in this document.
      In game the plugin forwards Esc (`{t: "escape"}`; Prisma UI's focus menu keeps the key from the page), and the
      page ignores its own Esc key there; a browser preview uses the key.
    - Hover help: any control with `data-tip` (Toggle, a Dropdown choice, Row, Btn, KeyBind, Fold take a `tip`) shows it in one
-     floating label after 350 ms, kept inside the window; mouse only, never on a gamepad. Every setting, every choice of a
+     floating label after 350 ms, kept inside the window its control is in (`placeTip`): centred under the control,
+     slid sideways to fit, above it when there is no room below, never wider than the window; only a window too short
+     for it lets it use the screen's height, and it never leaves the screen (the lint's `tip` check shows every tip
+     and measures it). One line where it can be. Mouse only, never on a gamepad. Every setting, every choice of a
      dressing dropdown, the Storage switch and the setup controls (role verbs, fill modes, folds, template and keep-rule verbs) have one, held in
      one `TIPS` table. A tip says what the control does and when it applies, never the label again; buttons whose label
      says it all (Remove, Rename, Back) have none.
@@ -254,7 +257,7 @@ of ours:
   - `template` (the template page, `templates.svg`): Use, Use ‹template›, Reapply; `share` (an arrow leaving a
     chest, `export.svg`): Save as template; `hide` (the eye struck through): Hide;
   - `restore` (the clock turned back): Restore backup, Restore last setup; `reset` (the arrow alone): Reset setup,
-    Reset settings, Put back; `search`: Look again;
+    Reset settings, Put back; `refresh` (two arrows chasing round a ring): Look for displays again (an icon button);
   - filters (DESIGN §7.3): `tune` (three sliders, solid knobs; not a funnel, which reads as filtering a list's
     results, 2026-12-10): the category picker's Advanced; `tag`: the filter's name field;
     `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off); the builder's
@@ -638,16 +641,25 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
   count is a plain line ("Items 3"). The rails mark the row the
   player looks at ("· looking at"), and the detail's meta leaves out an area the rail heads it with. Every display row
-  ends in its status ring (full: Used; empty: Unused; struck through, amber when not built: Can't fill, in use but not
-  fillable from here), its tooltip naming it ("Can't fill: Not built yet"; "Used (Uniques only)" for a unique that Uniques
-  only uses without a setup entry, the row's `auto`); the words beside it say only what the ring
-  can't ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter (All, Used, Unused, Can't fill, each with
-  its count; the three don't overlap, so they add up to All) is there whenever the tab lists displays, and applies to
-  the search's matches. Search fields carry a magnifying glass
+  ends in its state mark (`displayState`), one ring whose inside says the state, so the shape carries it and not only
+  the colour (the user's ask: a column of identical grey dots in game): in use, **Full** (solid), **Partly filled**
+  (the lower half), **Empty** (a dot in the middle), all three in the accent; **Not used** (the bare ring, muted: not
+  in the setup, or a kind the home doesn't fill); **Off** (struck through, muted: turned off on its card, the row's
+  `ignored`); **Can't fill** (an exclamation mark, amber: in use but not fillable from here). The rail's marks are a
+  little larger and heavier than a list's icons (1.375rem, stroke 2). Its tooltip names the state with what the page
+  can count: "Used · 2 of 3 filled" (a display case's or shield plaque's slots), "Used · partly filled · 7 books",
+  "Used · full", "Used · empty", "Off · turned off on its card", "Not used", "Can't fill · Not built yet"; "Used by
+  Uniques only ·" for a unique that Uniques only uses without a setup entry (the row's `auto`). The data is the
+  plugin's `used`, `full`, `empty` and `ignored`; partly filled is used and neither full nor empty. A bookshelf keeps
+  its book count beside the mark (the mark can't say how many). The words beside it say only what the mark can't
+  ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter lists the same states with the same marks and
+  names (All, Full, Partly filled, Empty, Not used, Off, Can't fill, each with its count; they don't overlap, so they
+  add up to All), so the filter's list is the legend and there is no legend row; a saved "Used" choice reads as the
+  three used states. It is there whenever the tab lists displays, and applies to the search's matches. Search fields carry a magnifying glass
   instead of placeholder words (what they search is their tooltip and name). A list's filters are icon buttons inside
   the same field, at its right end, so the whole rail head is one line: **Kind** (a grid of four shapes; while filtered,
-  the chosen kind's own icon) and **Status** (a half-filled ring; while filtered, the chosen status's ring: full for Used,
-  empty for Unused, struck through for Can't fill). Each opens its own list, every choice with a box (the category
+  the chosen kind's own icon) and **Status** (an empty, a half and a full ring in a row; while filtered, the chosen
+  state's mark). Each opens its own list, every choice with a box (the category
   picker's), its icon and its count, and takes several choices: each toggles, and a row shows what matches any of them
   (Kind: Weapon racks and Mannequins); All clears the others, and none chosen is All. The list stays open while
   choosing; Esc or a click away closes it. A filtered button takes the accent and shows the one chosen choice's icon, or
@@ -666,16 +678,21 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   opened it; focus on the first. Picking one always asks, with that choice alone: "<it> becomes the master: everything
   you deposit lands there first. <old> stops being the master; what is in it stays.", then what it would clear, and
   **Make <it> master** / Cancel; yes makes it the master and the former master's card comes back with its row focused.
-- **Displays tab:** what applies to the whole home (Displays to fill, Use n more of a kind, Look again) is one compact
-  **Displays to fill** control in a thin bar over the rail and the detail, not a full-width fold (the user's ask: the
-  open fold took seven tall rows of the manager's width). Not during a search: then a display it leaves out says why,
-  "Home auto-fill off" (or "Home auto-fill: uniques only"), over its switch. The control reads "Displays to fill" and the
-  kinds the home fills as their kind icons (Uniques only: the uniques gem alone), "Default" before them while it follows
-  Settings, "None" for none (counted over the kinds the home has; its
-  name and tooltip give the summary in words: "Default · All", "Racks · Bookshelves", "3 kinds"; unused displays are
-  the rail's to show). It opens a checklist under it, over the rail, in the Kind filter's look (a box, the kind's icon,
-  its name): **Use the default** (on, the home follows Settings › Sorting › *Default display fill*, which its tooltip
-  names; the path left the row, which ran past a Nordic UI list's width in game), a rule, **Uniques only** (the gem;
+- **Displays tab:** what applies to the whole home heads the rail, one row over its search field and on its edges:
+  the **Displays to fill** dropdown, then **Look for displays again**, an icon button (`refresh`, two arrows chasing
+  round a ring; `refresh {what: displays, rescan}`; it is also the empty tab's one control under "No displays"). Not
+  a full-width fold (the user's ask: the open fold took seven tall rows of the manager's width), and not a bar of its
+  own across the manager either (2026-12-10: it spent a band of the whole window on one control, and its trigger,
+  "Displays to fill  Default" and five icons, was cramped; the rail head is where the list's own controls are, and the
+  Home tab would put it away from the displays it fills). A display the home's choice leaves out says why, "Home
+  auto-fill off" (or "Home auto-fill: uniques only"), over its switch. The trigger is a dropdown at row height in the
+  "name value" look: "Fill" (muted) and what it fills: **All** (every kind the home has), the gem and **Uniques only**,
+  the kinds' icons (some of them), or **None**; whether it follows Settings is the list's first row, not the trigger's.
+  Its tooltip is one line ("What Deposit and Sort all fill"); its name gives the summary in words ("Displays to fill:
+  Default · All", "Racks · Bookshelves", "3 kinds"; unused displays are the rail's to show). It opens a checklist
+  under it, over the rail, in the Kind filter's look (a box with its tick, an icon, a name, every row on one icon
+  column): **Use the default** (the `settings` sliders; on, the home follows Settings › Sorting › *Default display
+  fill*, its tooltip "Follow Settings › Sorting"), a rule, **Uniques only** (the gem;
   its tooltip says what it does: every display made for its own items filled, set up or not; one turned off on its card
   stays off; racks, mannequins and bookshelves as the player dresses them), then one box per kind of display the home
   has (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves): all, any mix, or none. While Uniques only is
@@ -683,7 +700,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   it goes back to the home's kinds, else Settings', else all. Ticking a kind or Uniques only while the default is on
   starts the home's own choice from Settings' (`setFillDisplays {fill}`, 32 for Uniques only, which the plugin stores
   alone; the default's box sends `{fill: null}` or Settings' value). Its foot, under a rule, has
-  Use n more of each kind the home fills (`useDisplays`) and **Look again** (`refresh {what: displays, rescan}`). It
+  Use n more of each kind the home fills (`useDisplays`; its + in the icon column), when there are any. It
   stays open while choosing; Esc or a click away closes it, Esc with focus back on the control. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
   or more a **Kind** filter (an icon button in the search field, beside Status) filters it: All, **Uniques** (the rows the plugin marks
@@ -695,7 +712,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   its first category's icon, else its kind's) at full size, through walls, with no range or icon limit and whether or
   not container icons are on, until it is turned off or the game quits; its rail row says "Marked". A search that finds a held item names it on the rail ("Ebony Boots"), or counts
   several ("4 matches"). Using more displays applies at once, whatever their number (ignored ones stay off; nothing is lost). *Can't fill* lists displays in use
-  that can't be dressed where they are (not built, another area: `dressWhy`); the home's own fill choice is the bar's,
+  that can't be dressed where they are (not built, another area: `dressWhy`); the home's own fill choice is the rail head's,
   so a display it leaves out shows no reason in the detail and its switch reads **Include when enabled**. The detail's title is
   the rail's name for the display, and an area that name carries is not repeated beside it.
   A display's chips use the picker's names (All books), and its picker shows marks only when they differ.
