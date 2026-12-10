@@ -26,9 +26,9 @@ node lint.js --selftest         # plants one fault per design rule: each must fi
 
 It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 18rem minimum,
 with each dropdown and filter list open in turn, and with the manager dragged as wide as the screen, then again in the
-Nordic UI theme at 1920×1080, and runs the design flows (a question, a rename, the picker's draft, Esc) step by step.
+Nordic UI theme at 1920×1080, and runs the design flows (a question, a rename, the picker's draft, Esc, Back) step by step.
 It counts the design rules' findings (`docs/DESIGN-RULES.md`: `twice`, `echo`, `tipsays`, `noicon`, `mute`, `collide`,
-`tile`, `gap`, `twochoice`, `mixed`, `count`, `toast`, `keys`, `slow`, `inplace`, `draft`, `carry`, `esc`) and:
+`tile`, `gap`, `twochoice`, `mixed`, `count`, `toast`, `keys`, `slow`, `inplace`, `draft`, `carry`, `esc`, `back`) and:
 - clipped text (no ellipsis);
 - text past the window's edge;
 - a sideways scrollbar or the risk of one: the window, an open list or a scrolling box wider inside than out, or a box

@@ -773,11 +773,19 @@ function UiIcon({ name }) {
 }
 
 // The add trigger at the end of a chip row: an icon named by its tooltip ("Add category"); open, it is the picker's
-// exit, its icon and name following `exit` ("Done", or "Back" before anything is saved).
+// exit, its icon and name following `exit` ("Done", or "Cancel" before anything is saved).
 function AddTrigger({ label, exit = "Done", expanded, buttonRef, onClick }) {
 	const name = expanded ? exit : label;
 	return html`<${Btn} buttonRef=${buttonRef} kind="category-trigger" expanded=${expanded} ariaLabel=${name} tip=${name} onClick=${onClick}>
-		<${UiIcon} name=${!expanded ? "add" : exit === "Back" ? "close" : "done"} /><//>`;
+		<${UiIcon} name=${!expanded ? "add" : exit === "Cancel" ? "close" : "done"} /><//>`;
+}
+
+// Back (the user's rule, 2026-12-10: "when moving from one sub menu to another, it makes sense to then have a back
+// button"): only on a view that took the place of the one before it, at the right end of its head line (the title row,
+// a heading, the filter builder's name), the arrow and the word. Its tip names where it goes. It does what Esc and
+// gamepad B do there: the view before comes back as it was left, focus on what opened this one.
+function BackBtn({ to, onClick, buttonRef, kind = "" }) {
+	return html`<${Btn} kind=${("back " + kind).trim()} buttonRef=${buttonRef} icon="back" tip=${`Back to ${to} · Esc`} onClick=${onClick}>Back<//>`;
 }
 
 // An icon button (the button set's icon kind): the icon alone, square, named by its tooltip. `on`: a switch, in the accent
@@ -798,11 +806,12 @@ function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, a
 		onInput=${(e) => onInput(e.target.value)} /></label>${n ? html`<div class="search-filters">${shown.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}${actions}</div>` : null}</div>`;
 }
 
-// A picker's exit where the picker has a search field: Done (a check), or Back (a cross) while nothing is saved yet, at
-// the field's right end beside its Advanced, so it never stands alone on a line of its own.
+// A picker's exit where the picker has a search field: Done (a check), or Cancel (a cross) while nothing is saved yet, at
+// the field's right end beside its Advanced, so it never stands alone on a line of its own. A picker is the first step
+// from its card, so its way out is never Back (BackBtn).
 // With a draft (Categories) the check is Apply, lit (`apply`), and Discard changes (a cross) comes in before it.
 function PickerExit({ label, buttonRef, onClick, apply }) {
-	const back = label === "Back" || label === DISCARD;
+	const back = label === "Cancel" || label === DISCARD;
 	return html`<button key="exit" ref=${buttonRef} class=${"search-filter picker-exit" + (back ? " discard" : " commit") + (apply ? " apply" : "")}
 		aria-label=${apply ? APPLY : label} data-tip=${apply ? `${APPLY} · Ctrl+Enter` : `${label} · Esc`} onClick=${onClick}>
 		<${UiIcon} name=${back ? "close" : "done"} /></button>`;
@@ -1038,7 +1047,8 @@ function FilterRow({ c, onChange, onRemove, flagged }) {
 		<${IconBtn} cls="filter-x" icon="remove" label=${`${FILTER_TIPS.remove}: ${f.label}`} tip=${FILTER_TIPS.remove} onClick=${onRemove} />`;
 }
 
-// Advanced (the sliders) in the picker's search field: opens the builder in place of the tree, and closes it again.
+// Advanced (the sliders) in the picker's search field: opens the builder in place of the tree (the builder's Back
+// closes it again).
 function FilterToggle({ open, onClick, buttonRef }) {
 	return html`<button ref=${buttonRef} class=${"search-filter" + (open ? " on" : "")} aria-expanded=${open} aria-label=${open ? "Back to categories" : "Advanced"}
 		data-tip=${open ? "Back to categories · Esc" : FILTER_TIPS.open} onClick=${onClick}><${UiIcon} name="tune" /></button>`;
@@ -1047,9 +1057,13 @@ function FilterToggle({ open, onClick, buttonRef }) {
 // The builder (DESIGN §7.3): the name where the search was, the conditions, one line of controls under them, on the
 // rows' own columns (+ under the fields, All / Any under the operators, the rest under the values).
 // `id`: the filter changed, else a new one for this container (`filterRef`).
-function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) {
+// `kept`: the picker's {id: draft}: Back (or Esc) to the tree keeps the edits made here, and Advanced (or the same
+// filter's pencil) brings them back, so leaving loses nothing and asks nothing; closing the picker drops them.
+function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
 	const saved = id ? filterOf(id) : null;
-	const [draft, setDraft] = useState(() => (saved?.spec ? draftOf(saved.spec) : newDraft(patterns)));
+	const [draft, setDraft] = useState(() => kept?.[id ?? ""] ?? (saved?.spec ? draftOf(saved.spec) : newDraft(patterns)));
+	const first = useRef(draft);
+	useEffect(() => { if (kept && draft !== first.current) kept[id ?? ""] = draft; }, [draft]);
 	// Its Esc layer goes on after the picker's, also when a chip opens the two at once (a child's effects run first).
 	const [ready, setReady] = useState(false);
 	useEffect(() => setReady(true), []);
@@ -1101,11 +1115,11 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
 		onRemove=${() => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.filter((_, l) => l !== ci) })).filter((x) => x.conditions.length) }))} />`);
 	return html`<div class="filter-builder" ref=${box} onKeyDown=${(e) => { if (e.target.tagName === "INPUT" && e.key === "Enter" && !e.repeat) save(); }}>
-		<div class="search-box" style="--filters: 1"><label class=${flag?.key === "name" ? "flagged" : ""} data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
+		<div class="line builder-head"><div class="search-box"><label class=${flag?.key === "name" ? "flagged" : ""} data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
 			onInput=${(e) => { const name = e.target.value; setDraft((d) => ({ ...d, name })); }} />
 			${preview ? (preview.lines ? html`<button class="filter-count num" aria-expanded=${showing} data-tip=${showing ? "Hide what would move" : "What would move here"}
 				onClick=${(e) => { e.preventDefault(); setShowing(!showing); }}>${grouped(items)} ${items === 1 ? "item" : "items"}<span class="chevron" aria-hidden="true"></span></button>`
-				: html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>`) : null}</label><div class="search-filters"><${FilterToggle} open=${true} buttonRef=${toggleRef} onClick=${onClose} /></div></div>
+				: html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>`) : null}</label></div><${BackBtn} to="categories" onClick=${onClose} /></div>
 		${flag?.key === "name" ? html`<${FlagReason} flag=${flag} cls="under-search" />` : null}
 		${problem ? html`<div class="line filter-problem"><span class="reason err grow">${problem === "broken" ? "Filters.json can't be read" : "Filters.json is missing"}</span>
 			${backup ? html`<${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreFilters")}>Restore<//>` : null}</div>` : null}
@@ -1134,7 +1148,17 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	// The Advanced builder in place of the tree: {id} of the filter changed, {id: null} for a new one.
 	const [advanced, setAdvanced] = useState(() => (filterRef && edit ? { id: edit } : null));
 	const advancedButton = useRef(null);
-	const closeAdvanced = () => { setAdvanced(null); focusAfterRender(advancedButton); };
+	// The builder's Back (Esc, B) brings the tree back as it was left: search, folds, ticks, scroll; focus on what opened
+	// it (Advanced, else that filter's pencil). Its edits wait in `kept` for the next Advanced.
+	const kept = useRef({});
+	const treeAt = useRef(0);
+	const openAdvanced = (to, from) => { treeAt.current = box.current?.querySelector(".options")?.scrollTop ?? 0; setAdvanced({ ...to, from }); };
+	const closeAdvanced = () => {
+		const from = advanced?.from;
+		setAdvanced(null);
+		requestAnimationFrame(() => ((from ? box.current?.querySelector(`.row-edit[data-filter="${CSS.escape(from)}"]`) : null) ?? advancedButton.current)?.focus());
+	};
+	useLayoutEffect(() => { const list = !advanced && box.current?.querySelector(".options"); if (list) list.scrollTop = treeAt.current; }, [advanced]);
 	// The exit (Done) sits in the search field, so it goes while the builder shows: it would close the picker past an
 	// unsaved filter.
 	useLayer(true, onClose);
@@ -1150,7 +1174,7 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	const tree = categoryTree();
 	if (!tree) return null;
 	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef}
-		toggleRef=${advancedButton} onClose=${closeAdvanced} onDone=${onCommit ?? onClose} /></div>`;
+		kept=${kept.current} onClose=${closeAdvanced} onDone=${onCommit ?? onClose} /></div>`;
 	if (all) return html`<div class="picker"><div class="options"><button ref=${only} class="opt" role="checkbox" aria-checked=${true} onClick=${() => { setQuery(""); onToggle("*"); }}>
 		<span class="box on"></span><span class="name">Everything</span></button></div>${exit ?? null}</div>`;
 	const q = query.trim().toLowerCase();
@@ -1204,7 +1228,7 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	const learned = (pattern) => learnedBy ? Object.entries(learnedBy).filter(([id]) => patternMatches(pattern, id)).reduce((n, [, c]) => n + c, 0) : 0;
 	return html`<div key="tree" class="picker" ref=${box}>
 		<${Search} value=${query} onInput=${setQuery} placeholder="Category"
-			action=${[filterRef ? html`<${FilterToggle} key="advanced" open=${false} buttonRef=${advancedButton} onClick=${() => setAdvanced({ id: null })} />` : null, exit]} />
+			action=${[filterRef ? html`<${FilterToggle} key="advanced" open=${false} buttonRef=${advancedButton} onClick=${() => openAdvanced({ id: null })} />` : null, exit]} />
 		<div class="options">${rows.map((r) => {
 			const state0 = choiceState(patterns, r.pattern);
 			// A group whose own categories are chosen (Potions under Alchemy) shows a mark, still choosable as a whole.
@@ -1222,7 +1246,7 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 				aria-checked=${state === "some" ? "mixed" : checked} onClick=${click}>
 				<span class=${"box " + (checked ? "on" : state)}></span><${Mark} p=${r.pattern} quiet=${quietDot(r)} />
 				<span class="name">${r.name}</span>${l ? html`<span class="count">${l} learned</span>` : null}
-				</button>${filterRef && filterOf(r.id)?.spec ? html`<button class="row-edit" aria-label=${`Edit ${r.name}`} data-tip="Edit filter" onClick=${() => setAdvanced({ id: r.id })}><${UiIcon} name="rename" /></button>` : null}<//>`;
+				</button>${filterRef && filterOf(r.id)?.spec ? html`<button class="row-edit" data-filter=${r.id} aria-label=${`Edit ${r.name}`} data-tip="Edit filter" onClick=${() => openAdvanced({ id: r.id }, r.id)}><${UiIcon} name="rename" /></button>` : null}<//>`;
 		})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>`;
 }
 
@@ -1272,7 +1296,7 @@ function ChoicePicker({ patterns, choices, onToggle, onClose, exit }) {
 // A picker's exit where it has no search field (a display's choices, Everything alone): the list's last row, as the
 // fill menu's verbs end its list.
 function PickerFoot({ label, buttonRef, onClick, apply }) {
-	const back = label === "Back" || label === DISCARD;
+	const back = label === "Cancel" || label === DISCARD;
 	return html`<button ref=${buttonRef} class=${"btn opt-foot picker-exit" + (back ? " discard" : " commit") + (apply ? " apply" : "")}
 		data-tip=${apply ? `${APPLY} · Ctrl+Enter` : undefined} onClick=${onClick}><${UiIcon} name=${back ? "close" : "done"} />${apply ? "Apply" : label}</button>`;
 }
@@ -1318,11 +1342,11 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 	const full = choices ? choices.length > 0 && choices.every((c) => choiceState(patterns, c.pattern)) : patterns.includes("*");
 	const chipDots = !choices || new Set(choices.map((c) => markOf(c.pattern))).size > 1;
 	// Open, the + gives way to the picker's own exit: in its search field (the category tree), else its last row. With a
-	// draft it is Apply (lit) and Discard changes (Back while the role waits for its first category); the ✓ keeps the ref.
+	// draft it is Apply (lit) and Discard changes (Cancel while the role waits for its first category); the ✓ keeps the ref.
 	const exitIn = !shown || headDone ? null : !choices && !picked.includes("*") ? "search" : "foot";
 	const Exit = exitIn === "search" ? PickerExit : PickerFoot;
-	const backOnly = exitLabel === "Back" && !changed;
-	const back = changed || backOnly ? html`<${Exit} key="back" buttonRef=${backOnly ? trigger : undefined} label=${exitLabel === "Back" ? "Back" : DISCARD} onClick=${close} />` : null;
+	const backOnly = exitLabel === "Cancel" && !changed;
+	const back = changed || backOnly ? html`<${Exit} key="back" buttonRef=${backOnly ? trigger : undefined} label=${exitLabel === "Cancel" ? "Cancel" : DISCARD} onClick=${close} />` : null;
 	const commit = backOnly ? null : html`<${Exit} key="commit" buttonRef=${trigger} label="Done" apply=${changed} onClick=${() => apply()} />`;
 	const exit = !exitIn ? null : exitIn === "search" ? [back, commit] : changed ? html`<div class="picker-foot">${commit}${back}</div>` : back ?? commit;
 	const chipCount = patterns.filter((p) => !patterns.some((q) => covers(q, p))).length;
@@ -1615,7 +1639,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.warning && r ? html`<div class="reason">${row.warning}</div>` : null}
 			${row.note && r && !inManager && !unavailable && role !== null && row.note !== row.warning ? html`<div class="reason">${row.note}</div>` : null}
 		${!row.master && !unavailable ? roleControl : null}
-		${showCategories && r ? html`<${Categories} patterns=${row.patterns} onClear=${() => act("clearCategories", { ref })} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Back" : "Done"}
+		${showCategories && r ? html`<${Categories} patterns=${row.patterns} onClear=${() => act("clearCategories", { ref })} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Cancel" : "Done"}
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }}
 			onApply=${(add, remove) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("changeCategories", { ref, add, remove }); }} />` : null}
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
@@ -1894,7 +1918,7 @@ function SetupCard() {
 	const restore = () => act("restoreBackup", { path: backup.path }, true);
 	const hasMore = !!(lead || backup) && !!(rest.length || canMaster || home.addArea);
 	const folded = hasMore && !more;
-	const back = hasMore && more && !fitAsk ? html`<${Btn} kind="head-action" icon="back" onClick=${() => { setMore(false); focusAfterRender(moreButton); }}>Back<//>` : null;
+	const back = hasMore && more && !fitAsk ? html`<${BackBtn} kind="head-action" to=${home.name} onClick=${() => { setMore(false); focusAfterRender(moreButton); }} />` : null;
 	const areaOnly = !!home.addArea && !best && !backup && !ctx?.ref;
 	const areaForm = home.addArea ? html`<div class="line"><input ref=${areaField} class="field grow" aria-label="Area name" value=${areaName} placeholder=${home.addArea.name}
 			onInput=${(e) => setAreaName(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && !e.repeat && addArea()} />
@@ -2289,7 +2313,7 @@ function MannequinCard({ ctx, inManager }) {
 	const pendingCats = cats && pendingAuto && d.choices.length ? html`
 		${catAsk ? html`<${InlineConfirm} text=${catAsk.add.length === 1 ? `Use ${catName(catAsk.add[0])}?` : "Use these categories?"} note=${(mode === "set" ? setLoss : outfitLoss) + "."}
 			label="Use" icon="dress" onYes=${() => pickCat(catAsk)} onCancel=${cancelCat} />` : null}
-		<div><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
+		<div><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Cancel" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
 		onApply=${(add, remove) => { if ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss)) { setCatAsk({ add, remove }); return false; } pickCat({ add, remove }); }} /></div>` : null;
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
@@ -2411,7 +2435,7 @@ function ContainersTab() {
 	const row = home.containers.find((r) => r.ref === sel);
 	const master = home.containers[home.masterRow];
 	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title="Choose the new master" meta=${`Now ${master.label}`}
-		action=${html`<${Btn} kind="head-action" icon="back" onClick=${closeChange}>Back<//>`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
+		action=${html`<${BackBtn} kind="head-action" to=${master.label} onClick=${closeChange} />`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
 	return html`<div class="manager-main">
 		${store.detailSolo ? null : html`<${Rail} groups=${[...groups].map(([name, items]) => ({ name: groups.size > 1 ? name : "", items }))} sel=${sel}
 			onSelect=${(ref) => { shown.current = ref; set({ sel: ref }); }} filter=${filter} setFilter=${setFilter} placeholder="Container or category" empty=${q ? "No matching containers" : ""} />`}
@@ -2777,7 +2801,7 @@ function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = 
 	const removeAt = (sel, i) => { onChange(list.filter((x) => x !== sel)); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
 	// Picking: one heading ("Always keep") with Done at its end.
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
-		<${Btn} buttonRef=${trigger} expanded=${true} icon="back" onClick=${close}>Back<//></div>
+		<${BackBtn} buttonRef=${trigger} to="Keep rules" onClick=${close} /></div>
 		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} /></div>`;
 	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)} /></div></div></div>`;
@@ -2860,18 +2884,18 @@ function KeepEditor({ keep, onSave, inherited, onActive, scope }) {
 		${shows("never") ? html`<${SelectorList} label="Never" scope=${scope} tip=${scope === "This home" ? TIPS.keepNeverHome : TIPS.keepNever} list=${keep.never ?? []} kept=${keep.always ?? []} wins=${keep.always ?? []} onChange=${(never) => save({ never })}
 			adding=${active === "never"} setAdding=${(on) => setActive(on ? "never" : null)} />` : null}
 		${addingQuota ? html`<div class="keep-list"><div class="line"><span class="grow fold-title">New quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
-			<${Btn} buttonRef=${addQuota} expanded=${true} icon="back" onClick=${() => closeQuota()}>Back<//></div>
+			<${BackBtn} buttonRef=${addQuota} to="Keep rules" onClick=${() => closeQuota()} /></div>
 			<${SelectorPicker} categoriesOnly=${true} exclude=${quotaTaken(-1)} onPick=${(category) => { closeQuota(); saveQuotas([...quotas, { category, quota: 1 }]); }}
 				onClose=${() => closeQuota()} /></div>` : null}
 		${changing >= 0 ? html`<div class="keep-list"><div class="line"><span class="grow fold-title">Change ${quotaName(quotas[changing])} quota</span>
-			<${Btn} icon="back" onClick=${() => closeQuota(changing)}>Back<//></div>
+			<${BackBtn} to=${`${quotaName(quotas[changing])} quota`} onClick=${() => closeQuota(changing)} /></div>
 			<${SelectorPicker} categoriesOnly=${true} exclude=${[quotas[changing].category, ...(plainQuota(quotas[changing]) ? quotaTaken(changing) : [])].filter(Boolean)}
 				onPick=${(category) => { const i = changing; closeQuota(i); if (category !== quotas[i].category) setQuota(i, { category }); }}
 				onClose=${() => closeQuota(changing)} /></div>` : null}
 		${active === null && !quotas.length ? html`<div class="keep-list"><div class="line"><span class="label" data-tip=${TIPS.keepQuotas}>Quotas</span><div class="grow chips">
 			<${AddTrigger} buttonRef=${addQuota} label="Add quota" onClick=${() => setActive("quota")} /></div></div></div>` : null}
 		${editing ? (() => { const i = openQuota; const q = quotas[i]; return q ? html`<div class="keep-list" ref=${quotaPane}><div class="line"><span class="grow fold-title">${quotaName(q)} quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
-				<${Btn} icon="back" onClick=${foldQuota}>Back<//></div>
+				<${BackBtn} to="Keep rules" onClick=${foldQuota} /></div>
 				<div class="line quota-edit"><${Stepper} value=${q.quota ?? 0} min=${0} max=${999} field="Quota amount" onChange=${(quota) => setQuota(i, { quota })} />
 					${(q.quota ?? 0) > 0 ? html`<button class="btn restock" role="switch" aria-checked=${!!q.restock} data-tip=${TIPS.quotaRestock} onClick=${() => setQuota(i, { restock: !q.restock })}>Restock<span aria-hidden="true" class=${"switch" + (q.restock ? " on" : "")}></span></button>` : null}
 					<${Btn} buttonRef=${changeButton} icon="swap" onClick=${() => setActive(i)}>Change category<//>
@@ -2915,7 +2939,9 @@ function AreaRow({ area }) {
 			"Remove area", () => act("removeArea", { area: area.cell }))}>Remove<//>` : null}</div>`;
 }
 
-function SaveTemplate({ home, onCancel }) {
+// Save as template, a form that opens in place under the verb that asked for it (the Home tab's Templates, Settings ›
+// Templates' This Home), never a pane of its own; Cancel, Esc and a finished save fold it there (`onCancel`, `onDone`).
+function SaveTemplate({ home, onCancel, onDone }) {
 	const [name, setName] = useState(home.layoutName || home.name);
 	const [author, setAuthor] = useState(home.layoutAuthor ?? "");
 	const [version, setVersion] = useState(home.layoutVersion || "1.0.0");
@@ -2928,7 +2954,11 @@ function SaveTemplate({ home, onCancel }) {
 	// No file name to save under: Save says why and, pressed, marks the name (useBlocked).
 	const why = file ? null : name.trim() ? "Use letters or numbers in the name" : "Name the template first";
 	const [flag, stop] = useBlocked(why ? { key: "name", text: why, focus: () => nameField.current?.focus() } : null);
-	const save = () => !stop() && act("exportTemplate", { name: name.trim(), author: author.trim(), version: version.trim(), learnedAsForms: forms });
+	// A finished save folds the form where it stands: the plugin's "saved as template" notice (Notice::Share) says it is
+	// written. A "Replace ...?" question opens at Save first, and No leaves the form as it was typed.
+	const sent = useRef(null);
+	const save = () => { if (stop()) return; sent.current = toastId; act("exportTemplate", { name: name.trim(), author: author.trim(), version: version.trim(), learnedAsForms: forms }); };
+	useEffect(() => { if (sent.current != null && store.toasts.some((t) => t.id > sent.current && t.icon === "share" && !t.failed)) { sent.current = null; onDone?.(); } });
 	const enterSaves = (e) => { if (e.key === "Enter" && !e.repeat) save(); };
 	useLayoutEffect(() => { nameField.current?.focus(); nameField.current?.select(); nameField.current?.scrollIntoView?.({ block: "nearest" }); }, []);
 	return html`<div class="save-template">
@@ -2969,15 +2999,12 @@ function HomeTab() {
 	openSaleNow.current = openSale;
 	useLayer(salesOpen, () => { setSalesOpen(false); setOpenSale(-1); focusAfterRender(salesButton); });
 	useLayer(openSale >= 0, () => { const i = openSaleNow.current; setOpenSale(-1); requestAnimationFrame(() => saleButtons.current[i]?.focus()); });
-	// Settings › Templates' "Save <home> as template" lands here with the form open.
-	const fromSettings = useRef(!!store.openSave && home.enabled);
-	if (store.openSave) store.openSave = false;
 	// The home card's dimmed Restock lands here with the keep rules open (openKeepRules).
 	const fromCard = useRef(home.enabled ? store.openPart ?? null : null);
 	if (store.openPart) store.openPart = null;
-	const [saving, setSaving] = useState(fromSettings.current);
-	const [part, setPart] = usePref("home.part", home.broken ? "file" : fromSettings.current ? "templates" : fromCard.current,
-		(v) => !home.broken && !fromSettings.current && !fromCard.current && typeof v === "string");
+	const [saving, setSaving] = useState(false);
+	const [part, setPart] = usePref("home.part", home.broken ? "file" : fromCard.current,
+		(v) => !home.broken && !fromCard.current && typeof v === "string");
 	useEffect(() => { if (part !== "selling") { setSalesOpen(false); setOpenSale(-1); } }, [part]);
 	useEffect(() => { if (part === "templates" && !home.templates.length && !home.enabled) setPart(null); });
 	// Esc closes the save form, then the open part, then the manager.
@@ -3022,14 +3049,12 @@ function HomeTab() {
 	const saveKeep = (next) => act("setKeep", { keep: ownOf(next) || next.inherit === false ? next : null });
 	// A question (Use a template, Restore a backup, Reset, Remove an area) opens in place at its verb or row and a name is
 	// edited where it stands: none of them hides the rest of the tab (the user's rule, 2026-12-10). Pickers still do.
-	const solo = keepPicking || restoring;
-	useSolo(solo || saving);
-	const datesOnly = part === "file" && restoring && !home.broken;
-	const f = { open: part, setOpen: openPart, solo, bare: keepPicking || datesOnly };
+	// Save as template and the backup dates open in place too, under their verb (the user, 2026-12-10).
+	const solo = keepPicking;
+	useSolo(solo);
+	const f = { open: part, setOpen: openPart, solo, bare: keepPicking };
 	const useTemplate = (t) => (home.ownChanges ? confirmBox(`${t.applied ? "Reapply" : "Use"} ${t.name}?\nReplaces your changes.`, t.applied ? "Reapply" : "Use",
 		() => act("useTemplate", { source: t.source }), null, true, { icon: "template" }) : act("useTemplate", { source: t.source }));
-	const closeDates = () => { setRestoring(false); focusAfterRender(restoreButton); };
-	if (saving) return html`<div class="manager-main"><div class="detail"><${SaveTemplate} home=${home} onCancel=${closeSave} /></div></div>`;
 	return html`<div class="manager-main"><div ref=${detail} class=${"detail home-detail" + (solo ? " solo" : "")}>
 		${home.enabled && !solo && (!master || !master.available || home.warnings?.length) ? html`<div class="home-head">
 			${!master ? html`<div class="reason">No master · items with nowhere to go stay with you</div>`
@@ -3038,7 +3063,7 @@ function HomeTab() {
 		${home.broken && !solo ? html`<div class="reason err">Setup file broken</div>` : null}
 
 		${home.templates.length || home.enabled ? html`<${Fold} id="templates" title="Templates" tip=${TIPS.foldTemplates} summary=${inUse ? (inUse.name === home.name ? "In use" : inUse.name) : home.templates.length ? String(home.templates.length) : ""} ...${f}>
-			${saving ? html`<${SaveTemplate} home=${home} onCancel=${closeSave} />` : html`
+			${html`
 			${headLine ? html`<div class="muted note">${headLine}</div>` : null}
 			${home.templates.length ? html`<div class="list">${home.templates.map((t) => {
 				const credit = templateCredit(t, [t.best && !t.applied ? "best fit" : "", t.autoDraft ? "draft" : ""]);
@@ -3050,7 +3075,8 @@ function HomeTab() {
 				${home.enabled ? html`<${Btn} tip=${t.hidden ? TIPS.addBackTemplate : TIPS.hideTemplate} icon=${t.hidden ? "add" : "hide"} onClick=${() => act("setTemplateHidden", { source: t.source, hidden: !t.hidden })}>${t.hidden ? "Add back" : "Hide"}<//>` : null}</div>`;
 			})}
 				</div>` : null}
-			${home.enabled ? html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} tip=${TIPS.saveTemplate} icon="share" onClick=${() => setSaving(true)}>Save as template<//></div>` : null}`}
+			${home.enabled ? (saving ? html`<${SaveTemplate} home=${home} onCancel=${closeSave} onDone=${closeSave} />`
+				: html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} tip=${TIPS.saveTemplate} icon="share" onClick=${() => setSaving(true)}>Save as template<//></div>`) : null}`}
 		<//>` : null}
 
 		${home.enabled && (multi || home.areasExcluded?.length) ? html`<${Fold} id="areas" title="Areas" tip=${TIPS.foldAreas} summary=${multi ? String(home.areas.length) : ""} ...${f}>
@@ -3077,15 +3103,14 @@ function HomeTab() {
 
 		${home.backups.length || home.enabled || home.broken ? html`<${Fold} id="file" title="Setup file" tip=${TIPS.foldFile} summary=${home.backups.length ? plural(home.backups.length, "backup", "backups") : ""} ...${f}>
 			${html`
-			${home.backups.length ? (datesOnly ? html`<div class="line dates-head"><span class="grow fold-title">Restore backup</span><${Btn} icon="back" onClick=${closeDates}>Back<//></div>`
-				: html`<${Btn} buttonRef=${restoreButton} kind="disclosure" expanded=${restoring} tip=${TIPS.restoreBackup} icon="restore" onClick=${() => { const on = !restoring; setRestoring(on); if (on) requestAnimationFrame(() => document.querySelector(".detail .list-row.btn.backup")?.focus()); }}>Restore backup<span class="chevron" aria-hidden="true"></span><//>`) : null}
+			${home.backups.length ? html`<${Btn} buttonRef=${restoreButton} kind="disclosure" expanded=${restoring} tip=${TIPS.restoreBackup} icon="restore" onClick=${() => { const on = !restoring; setRestoring(on); if (on) requestAnimationFrame(() => document.querySelector(".detail .list-row.btn.backup")?.focus()); }}>Restore backup<span class="chevron" aria-hidden="true"></span><//>` : null}
 			${home.backups.length && restoring ? html`<div class="list dates">${home.backups.map((b) => restoreAsk === b.path
 				? html`<div key=${b.path} class="list-row backup-ask"><${InlineConfirm} text=${`Restore ${b.date}?`} note=${home.enabled ? "Replaces your setup." : ""} label="Restore" icon="restore" danger=${home.enabled}
 					onYes=${() => { setRestoreAsk(null); act("restoreBackup", { path: b.path }); }}
 					onCancel=${() => { setRestoreAsk(null); requestAnimationFrame(() => backupButtons.current[b.path]?.focus()); }} /></div>`
 				: html`<button class="list-row btn backup" ref=${(el) => { backupButtons.current[b.path] = el; }} aria-label=${`Restore ${b.date}`} onClick=${() => (home.enabled || home.broken ? setRestoreAsk(b.path) : act("restoreBackup", { path: b.path }))}>
 					<span class="grow num">${b.date}</span></button>`)}</div>` : null}
-			${(home.enabled || home.broken) && !(restoring && !home.broken) ? html`<div class="save-row">${resetAsk
+			${home.enabled || home.broken ? html`<div class="save-row">${resetAsk
 				? null : html`<${Btn} tip=${TIPS.resetHome} icon="reset" onClick=${() => confirmBox(`Reset ${home.name}'s setup?\n${home.broken ? "The broken file is kept as .bak." : "A backup is kept."}`,
 					"Reset setup", () => act("resetHome", {}))}>Reset setup<//>`}</div>` : null}`}<//>` : null}
 	</div></div>`;
@@ -3253,6 +3278,8 @@ const TIPS = {
 	autoEnable: "Sets a home up from its template as soon as you walk in, instead of asking. Not where a saved setup of yours can be restored.",
 	saveTemplate: "Saves this home's setup as a template, to bring back after a reset or to share.",
 	catalogue: "Every template in Data/SKSE/Plugins/DovaStash/Templates. One is offered in its home when its plugins are loaded.",
+	homeTemplates: "The templates this home offers, the one in use first. Use, hide or reapply them in Manage home › Home › Templates.",
+	everyHomeTemplates: "What applies in every home: setting homes up from templates, and every template installed.",
 	catalogueInstalled: "Only templates for homes whose mods are loaded.",
 	catalogueAll: "Every template, its home's mods loaded or not.",
 	// Settings › Troubleshooting
@@ -3326,16 +3353,50 @@ function SectionRail({ body, active, onPick }) {
 }
 
 // Every template installed or not, as the old Templates page listed them: what it needs, what stops it.
+// Settings › Templates' first group (the user's ask, 2026-12-10): "This Home <name>", the templates the plugin offers the
+// home the player is in (`home.templates`: its own match, the chosen one first, then the others and the hidden ones,
+// as the Home tab lists them), in the catalogue's rows with their state (In use, Hidden), then Save as template for
+// <name>, whose form opens under it (never the Home tab: backing out stays here). Outside a home, or in one nothing
+// fits and not set up, the group is not shown.
+function HomeTemplates() {
+	const home = store.home;
+	const [saving, setSaving] = useState(false);
+	const saveRow = useRef(null);
+	const closeSave = () => { setSaving(false); focusAfterRender(saveRow); };
+	useLayer(saving, closeSave);
+	if (!homeTemplatesShown()) return null;
+	return html`<div class="section" data-tip=${TIPS.homeTemplates}>This Home ${home.name}</div>
+		${home.templates.length ? html`<div class="list">${home.templates.map((t) => {
+			const credit = templateCredit(t, [t.best && !t.applied ? "best fit" : "", t.autoDraft ? "draft" : ""]);
+			return html`<div key=${t.source} class="list-row catalogue"><span class="grow">${t.name}${credit ? html`<span class="muted"> · ${credit}</span>` : null}</span>
+				${t.applied ? html`<span class="muted status">In use</span>` : t.hidden ? html`<span class="muted status">Hidden</span>` : null}</div>`;
+		})}</div>` : null}
+		${home.enabled ? html`<button ref=${saveRow} class="btn disclosure setting" aria-expanded=${saving} data-tip=${TIPS.saveTemplate} onClick=${() => (saving ? closeSave() : setSaving(true))}>
+			<span class="grow">Save as template for ${home.name}</span><span class="chevron" aria-hidden="true"></span></button>
+			${saving ? html`<${SaveTemplate} home=${home} onCancel=${closeSave} onDone=${closeSave} />` : null}` : null}`;
+}
+function homeTemplatesShown() {
+	const home = store.home;
+	return store.ctx?.kind !== "settings" && !!home?.inHome && (home.templates?.length > 0 || !!home.enabled);
+}
+
+// The catalogue folds (the user's ask, 2026-12-10: "Catalogue should be collapsed by default"): one row with its count,
+// kept open or closed as it was left (settings.catalogue); Esc folds it back, focus on its row.
 function TemplateCatalogue({ templates }) {
 	const [all, setAll] = usePref("settings.allTemplates", false);
+	const [open, setOpen] = usePref("settings.catalogue", false);
+	const head = useRef(null);
+	useLayer(open && templates.length > 0, () => { setOpen(false); focusAfterRender(head); });
 	const shown = templates.filter((t) => all || t.installed);
 	const status = (t) => t.homeMissing ? "home not loaded" : t.missing?.length ? `needs ${t.missing.join(", ")}` : t.conflicts?.length ? `off beside ${t.conflicts.join(", ")}` : "";
 	const more = templates.some((t) => !t.installed);
 	const installed = templates.filter((t) => t.installed).length;
-	const head = html`<div class="section" data-tip=${TIPS.catalogue}>Catalogue</div>`;
-	if (!templates.length) return html`${head}<div class="muted note">No templates</div>`;
+	if (!templates.length) return html`<div class="line setting"><span class="grow" data-tip=${TIPS.catalogue}>Catalogue</span><span class="muted">No templates</span></div>`;
+	const fold = html`<button ref=${head} class="btn disclosure setting catalogue-fold" aria-expanded=${open} data-tip=${TIPS.catalogue} onClick=${() => setOpen(!open)}>
+		<span class="grow">Catalogue</span><span class="muted num">${plural(shown.length, "template", "templates")}</span><span class="chevron" aria-hidden="true"></span></button>`;
+	if (!open) return fold;
 	// The filter is a setting's row (its name left, the dropdown at the right), as Materials is: not a bar across the pane.
-	return html`${head}${more ? html`<${Row} label="Show"><${Dropdown} label="Show" shown=${false} value=${all} onChange=${setAll} options=${[
+	return html`${fold}${more ? html`<${Row} label="Show"><${Dropdown} label="Show" shown=${false} value=${all} onChange=${setAll} options=${[
 		{ value: false, label: "Installed", count: installed, tip: TIPS.catalogueInstalled },
 		{ value: true, label: "All", count: templates.length, tip: TIPS.catalogueAll }]} /><//>` : null}
 		<div class="list">${shown.map((t) => {
@@ -3462,9 +3523,9 @@ function SettingsTab() {
 		` : null}
 		${active === "Keep rules" ? html`		${g.globalKeep ? html`<${KeepEditor} keep=${g.globalKeep} scope="Every home" onSave=${(keep) => act("setGlobalKeep", { keep })} onActive=${setKeepPicking} />` : null}
 		` : null}
-		${active === "Templates" ? html`		${tog("Set up homes from templates", "templates", "autoEnable", TIPS.autoEnable)}
-		${store.ctx?.kind !== "settings" && store.home?.inHome && store.home.enabled ? html`<button class="btn disclosure setting" data-tip=${TIPS.saveTemplate}
-			onClick=${() => set({ tab: "home", openSave: true })}><span class="grow">Save ${store.home.name} as template</span><span class="chevron" aria-hidden="true"></span></button>` : null}
+		${active === "Templates" ? html`		<${HomeTemplates} />
+		${homeTemplatesShown() ? head("Every home", TIPS.everyHomeTemplates) : null}
+		${tog("Set up homes from templates", "templates", "autoEnable", TIPS.autoEnable)}
 		<${TemplateCatalogue} templates=${g.templates ?? []} />
 		` : null}
 		${active === "Troubleshooting" ? html`		<${Row} label="Log" tip=${TIPS.logLevel}><${Dropdown} label="Log" shown=${false} value=${v.general.logLevel} options=${LEVELS.map((label, value) => ({ value, label }))}
@@ -3606,7 +3667,7 @@ function searchIndex() {
 	keepEntries(g?.globalKeep, "Every home", { tab: "settings", section: "Keep rules" }, SEARCH_GROUPS.settings, add);
 	for (const t of g?.templates ?? []) {
 		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "cat:" + t.source, label: t.name, sub: t.installed ? "Templates · Catalogue" : "Templates · Not installed",
-			terms: ["template", t.cell, t.author], nav: { tab: "settings", section: "Templates" }, ui: "template", boost: 0 });
+			terms: ["template", t.cell, t.author], nav: { tab: "settings", section: "Templates", catalogue: true }, ui: "template", boost: 0 });
 	}
 	c.index = out;
 	return out;
@@ -3772,6 +3833,7 @@ function searchGo(e) {
 	if (n.tab === "displays") { savePref("displays.search", "", ""); savePref("displays.show", NO_CHOICE, NO_CHOICE); savePref("displays.kind", NO_CHOICE, NO_CHOICE); }
 	if (n.tab === "learned") savePref("learned.search", "", "");
 	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
+	if (n.catalogue) savePref("settings.catalogue", true, false);  // a template found in it: the catalogue opens
 	if (n.part) patch.openPart = n.part;  // HomeTab opens it as it mounts (as the home card's Restock does)
 	set(patch);
 	requestAnimationFrame(() => requestAnimationFrame(() => searchFocus(e)));

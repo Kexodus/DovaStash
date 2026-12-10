@@ -312,6 +312,7 @@
 			return;
 		}
 		case "resetSettings": say("Settings reset", "reset"); return;
+		case "exportTemplate": say(`Saved as template "${m.name}"`, "share"); break;
 		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
 		case "setKeep": home.keep = m.keep ?? undefined; break;
 		case "setDoorRestock": {

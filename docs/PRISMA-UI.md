@@ -97,7 +97,16 @@ standing objections, into a checklist with a lint finding or a manual check for 
      and measures it). One line where it can be. Mouse only, never on a gamepad. Every setting, every choice of a
      dressing dropdown, the *Use as storage?* switch and the setup controls (role verbs, fill modes, folds, template and keep-rule verbs) have one, held in
      one `TIPS` table. A tip says what the control does and when it applies, never the label again; buttons whose label
-     says it all (Remove, Rename, Back) have none.
+     says it all (Remove, Rename) have none; Back's names where it goes ("Back to categories · Esc").
+   - **Back** (the user's rule, 2026-12-10: "when moving from one sub menu to another, it makes sense to then have a back
+     button"): a view that takes the place of the one before it, rather than opening under its trigger, has a Back
+     (`BackBtn`): the `back` arrow and the word, at the right end of the view's head line (the card's title row, before
+     the X: Setup's Other ways, Change master; the heading of a keep picker, a quota or its Change category; the filter
+     builder's name line). Its tip names where it goes ("Back to categories · Esc", "Back to Keep rules · Esc"). Back,
+     Esc and gamepad B do the same thing there: the view before comes back as it was left (search, folds, ticks, scroll),
+     focus on what opened this one. A first step from a card (a picker under its +, a question, a form) has no Back: its
+     way out is Done, Cancel (×) or Esc. Back is never a ×; the lint's `back` finding checks the arrow and the tip, and
+     its flow walks the picker, the builder and Back.
    - Gamepad A/B map to accept/cancel (Prisma's `controls` events), and the d-pad moves focus.
 7. **Cheap to draw.** Prisma renders on the CPU, so the UI uses no blur, shadows, gradients or filters. It keeps
    the brand's flat black, white and gray hairline look (EDITOR-UX §3.1). Colour marks state only: ok, warn,
@@ -365,9 +374,9 @@ Storage                                        (●)   (on: Storage; off: Off)
   closes (§4.4).
 - What it learned, its item bindings and its declined suggestions show only in the manager (§4.2).
 - A container that isn't set up shows the *Use as storage?* switch (off) and **Manage home** alone (Open and the name's pencil come
-  with a role): switching **Storage** on opens the category picker, whose exit is **Back** (a ×) until a category is ticked. So
+  with a role): switching **Storage** on opens the category picker, whose exit is **Cancel** (a ×) until a category is ticked. So
   does Storage on an Off container with nothing to route. The switch reads on while that picker is open; nothing is saved
-  until ✓ applies the ticked categories (it sets the container up, then binds them), so Back, Esc, switching it off or
+  until ✓ applies the ticked categories (it sets the container up, then binds them), so Cancel, Esc, switching it off or
   another role drops it and the container stays as it was. **Make sell chest** (after Open, with its number) shows only
   while no other container (in the same area) is the sell chest: like the master, it is changed from the sell chest's
   own card, by **Stop selling**. **Make master** shows only while the home (or that area) has no master. **Remove from
@@ -377,17 +386,17 @@ Storage                                        (●)   (on: Storage; off: Off)
   screen-reader label, as for every chip row's add trigger: Add category, Add always-keep rule, Add never-keep rule, Add
   quota), opens the category picker under the chips, the rest of the card staying where it is (the user's
   rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the chips and the + give way
-  to a search field and the category tree. The picker's exit, **Done** (a check; **Back**, a ×, while nothing is saved
+  to a search field and the category tree. The picker's exit, **Done** (a check; **Cancel**, a ×, while nothing is saved
   yet), is an icon at the search field's right end, after Advanced, never a mark on a line of its own (the polish pass,
   2026-12-08); a picker without a search field (a display's choices, Everything alone) ends its list with it as a row,
   its icon and word, as the fill menu ends its list.
   The picker is a draft (the user's rule, 2026-12-10: "selections ... should only apply when 'checked' via the check
   icon"): ticking, unticking, a tri-state group, Everything, Only and a filter change only what the picker shows, and
   nothing is sent. While the ticks differ from what is saved the check is **Apply** (lit in the accent; tooltip *Apply
-  changes · Ctrl+Enter*) and **Discard changes** (a ×; **Back** for a role waiting for its first category) fades in
+  changes · Ctrl+Enter*) and **Discard changes** (a ×; **Cancel** for a role waiting for its first category) fades in
   before it (at a list's end the two share the last row, Apply first). Apply sends the whole change in one action
   (`changeCategories` / `changeDisplayCategories` with `add` and `remove`, one save) and closes the picker; Discard
-  changes, Back, Esc and closing the card drop it, and with nothing changed the check is **Done** and only closes. No
+  changes, Cancel, Esc and closing the card drop it, and with nothing changed the check is **Done** and only closes. No
   question asks first: nothing is lost either way. **Ctrl+Enter** anywhere in the picker presses the check; Space
   toggles a row, Enter (A) on the check applies. A chip's × still removes that category at once. The tree opens folded, groups only, each opened by its chevron (by mouse) or
   Right / Left on the group's row (none opens on its own; opening one folds the others that aren't above it), and a search
@@ -413,7 +422,11 @@ Storage                                        (●)   (on: Storage; off: Off)
 - **Advanced** is the sliders (`tune`) at the right of the category picker's search field (container cards only, DESIGN §7.3).
   It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
   "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
-  `previewFilter`), the lit sliders go back to the tree. Under it the rows, each a phrase: field and operator as quiet
+  `previewFilter`), and **Back** after it, at the line's right end (tip *Back to categories · Esc*; it replaced the lit
+  sliders, 2026-12-10): the tree comes back as it was left, its search, folds, unapplied ticks and scroll, focus on
+  Advanced (or on the filter's pencil that opened it), and the builder's edits wait for the next Advanced (or that
+  pencil) in this picker, so leaving loses nothing and asks nothing; closing the picker drops them. Esc and gamepad B
+  do the same. Under it the rows, each a phrase: field and operator as quiet
   dropdown words (Category, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type, Record type; is / is not,
   contains / excludes for Name), the value in its box (for Category the shipped tree as a list that stays open while
   ticking, several allowed; a dropdown; or text for Name, Keyword and Plugin, where commas list several), a minus to
@@ -586,15 +599,15 @@ Redress   Dress by hand   Return to stash   Manage home
 The **Dressing** dropdown always names the mode. In Set mode an **Armor set** row under it names the chosen set, and it (or
 **Set** picked again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
 player's inventory shows for it (`holdsIcons`, §3.2: a cuirass, boots, gauntlets), unfolded. While it is open nothing else on the
-card shows; **Back** or Esc returns to the dropdown, and picking the set already chosen changes nothing. A set
+card shows; Esc returns to the dropdown, and picking the set already chosen changes nothing. A set
 clears the mannequin's categories and saved outfit (`ArmorSetMenu`), so picking one with either asks first, the
 picker kept under it: "Use Elven? Clears routing: Heavy armor · Use set · Cancel" (or "Clears saved outfit"); Cancel
 returns to that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
 outfit"), and the categories applied after Outfit or Set ask when they would clear a saved outfit or the set
 ("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
-category** opens the category picker (its exit is **Back**, a ×, until a category is ticked, then **Apply**, a check, beside
-**Back**) and applies with ✓, asking first when it would clear the set or a saved outfit (Cancel returns to the picker
-with its ticks); Esc or Back keeps the old mode and returns to **By category**. **Outfit** is offered only while the
+category** opens the category picker (its exit is **Cancel**, a ×, until a category is ticked, then **Apply**, a check, beside
+**Discard changes**) and applies with ✓, asking first when it would clear the set or a saved outfit (Cancel returns to the picker
+with its ticks); Esc or Cancel keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
 outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, at the verb ("Return 4 armor pieces to
 your containers? · Return to stash · Cancel"). The dressing mode lights the mode whose
@@ -605,8 +618,8 @@ can run (the reason shows instead). The set picker shows a set's plugin only whe
 search matched part of the plugin's name, and a set found by one of its pieces names that piece beside it ("Elven · Shield", the set's name left off the piece).
 The chosen set is underlined (not filled like a hovered row). Sets no piece of which is owned come in with **Include unowned sets**, a switch under the picker. Counts of held
 pieces read the plugin's list, which names four and counts the rest ("A, B, C, D +3" is 7). A bookshelf holding three
-or more titles folds them as "Holds · 7 titles ›"; open, the titles have the card to themselves (Back in the title
-row, Esc the same, focus returning to the row), reading "4 of 7 titles" over the titles named, and the view closes
+or more titles folds them as "Holds · 7 titles ›"; open, the titles unfold under it in place (Esc folds them, focus
+returning to the row), reading "4 of 7 titles" over the titles named, and the list closes
 whenever the row goes (Auto-fill off), so Esc never stops at a hidden list. A card
 keeps its top while its content changes (turning Auto-fill off doesn't move the switch under the pointer); it moves up
 only for room, and a search picker that lifted it lets it back down to where it rests (where it was dropped) on close.
@@ -777,8 +790,11 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   list; the summary is the count), and Setup
   file. Save as template (Name, with Author and Version folded under Details, whose summary leaves out the default
   1.0.0; Esc folds Details first; Enter saves; a name with nothing usable for a file, dots and spaces at its ends left out as the core does, says "Use letters or numbers") is the Templates part's; Setup file holds Restore backup (its dates
-  open as a task of their own, "Restore backup" with **Back** heading them, focus on the first date, each date one row that asks in place "Restore <date>? Replaces your setup. · Restore · Cancel") and Reset setup ("Reset Breezehome's setup? A backup is kept."; open on its own, with the dates,
-  when the file is broken). Save as template has the pane to itself, with Cancel; closing it returns focus to it.
+  unfold under it in place, the rest of the part kept, focus on the first date, Esc folding them, each date one row that asks in place "Restore <date>? Replaces your setup. · Restore · Cancel") and Reset setup ("Reset Breezehome's setup? A backup is kept."; open on its own, with the dates,
+  when the file is broken). Save as template opens in place of its verb, under the template list, the rest of the tab
+  kept (the user, 2026-12-10: "it uses legacy behavior of opening a new menu instead of slotting in below"); Cancel,
+  Esc and a finished save (the plugin's *saved as template* notice) fold it there, focus on Save as template. A
+  "Replace ...?" question opens at its Save first, and No leaves the form as typed.
   Inherited rules leave out what this home's own Always or Never rules name or cover, and fold under **Inherited
   rules** (an in-place disclosure, unframed) while the switch is on. Keep rules open one picker at a time (Always, Never, a quota), with the rest of the editor, the scope and the
   other rows hidden, under one heading naming whose rules it changes, with **Back** at its end (a pick saves and closes) ("Always keep · This home", "Never
@@ -803,8 +819,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   row; leaving Change category returns to that button. A search lists an exact name first ("Torch" before "Torches"), its rows
   flush with the search field; an item reads "· Item" only when a listed category's name competes ("Torch · Item",
   "Torches"; Iron Dagger beside Daggers needs none). Every home's rules that apply here fold under **Inherited
-  rules** (Esc folds it back). The backup dates show only the Setup file row, its title plain text with
-  them; a restore or reset question opens at its row or verb. Esc closes the form, a question or the
+  rules** (Esc folds it back). A restore or reset question opens at its row or verb. Esc closes the form, a question or the
   backup dates, an open sale, then Sales history, then the open row (focus back on its row), then the manager;
   Sales history and its sales start folded each time Selling opens. A broken setup file opens the Setup file
   row as "Setup file broken" with the backups and Reset setup; the heading and the other choice hide while one asks. In Settings, Problems and About fold on Esc first.
@@ -822,9 +837,16 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`; with an interaction-icon mod's font in the game (`global.promptIcons`, DESIGN §10.3) a dropdown instead, Off / Names / Icons / Icons and names, Off writing `bActivatePrompt` false and the others `iPromptIcons` 0-2 with it true; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
   change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's),
-  Templates (Set up homes from templates; in a home, **Save <home> as template ›**, which opens the Home tab's save form
-  with the Templates part open; then the heading *Catalogue* with a **Show** row, its dropdown at the right as
-  Materials' (Installed, All), and the list; "No templates" when none are installed) and Troubleshooting (**Log**, a
+  Templates (in a home, first the heading *This Home <name>* (the user's ask, 2026-12-10), the templates the plugin
+  offers that home (`home.templates`: the plugin's own match, the chosen one first, then the others and the hidden
+  ones, as the Home tab lists them) in the catalogue's rows, each with its state, *In use* or *Hidden* (none when it is
+  only on offer; *best fit* and *draft* in its credit), then **Save as template for <name>** (a disclosure: the Home
+  tab's form opens under it in place and folds back there on Cancel, Esc or a finished save, focus on the row; it went
+  to the Home tab before, so backing out landed on another tab), then the heading *Every home*; outside a home, or in
+  one no template fits and not set up, neither heading shows. Then **Set up homes from templates** and **Catalogue**, a
+  fold with its count ("2 templates"), closed by default (the user's ask: "Catalogue should be collapsed by default")
+  and kept as it was left (`settings.catalogue`), Esc folding it; a search result in it opens it. Open, a **Show** row,
+  its dropdown at the right as Materials' (Installed, All), and the list; "No templates" when none are installed) and Troubleshooting (**Log**, a
   dropdown of the seven levels, reset, then the headings
   *Problems* (with its count; "None found") and *About*: the version, the current cell, then the author and repo, the license and one credit line
   each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). Every section lists all its settings under the rail's

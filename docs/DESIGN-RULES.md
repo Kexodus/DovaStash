@@ -37,7 +37,9 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
    two that come down to on/off); manual: no row of toggle buttons, no segmented control.
 8. **A sub-task opens in place, at what opened it: a picker below its +, a question at its verb, a rename in the
    name.** "instead of opening a new window, just have it expand below" · "I was explicit in requesting transitions
-   to different menus to be kept to a minimum" · "same for rename ... just place a pencil icon next to the name".
+   to different menus to be kept to a minimum" · "same for rename ... just place a pencil icon next to the name" ·
+   "When saving as new template it uses legacy behavior of opening a new menu instead of slotting in below, and then
+   when you back out it takes you to an entirely different screen".
    Lint `inplace` (the rest of the window stays, dimmed, where it stood).
 9. **A choice applies on ✓, and carries into the next step.** "they should only apply when 'checked' via the check
    icon" · "said selections should be taken into account when moving to the advanced filter". Lint `draft`, `carry`.
@@ -51,7 +53,8 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
     the safe verbs; destructive setup verbs ask, in place. "Risk of user accidentally taking in a ton of shit via fat
     fingering". Manual.
 14. **No UI nobody asked for.** No suggestion rows, no confirm that guards nothing, lists and trees open folded.
-    "That is clutter, unhelpful and takes up space." Manual: every surface's first-opened state.
+    "That is clutter, unhelpful and takes up space." · "Catalogue should be collapsed by default". Manual: every
+    surface's first-opened state.
 
 ## Icons
 
@@ -105,11 +108,18 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 32. **Both themes, both sizes, the minimum and the maximum window.** Lint (default, Nordic, 1920×1080, 1280×720,
     18 rem, dragged wide).
 33. **A change updates every copy**: PRISMA-UI.md, the tooltips table, this list, the lint, the press kit. Manual.
+34. **Moving from one sub-menu to another gives a Back.** "when moving from one sub menu to another, it makes sense to
+    then have a back button." A view that took the place of the one before it (the filter builder over the category
+    picker, Setup's Other ways, Change master, a keep picker or quota) has Back: the arrow and the word at the right end
+    of its head line, its tip naming where it goes ("Back to categories · Esc"). Back, Esc and gamepad B agree: the
+    view before comes back as it was left, focus on what opened this one, nothing typed lost. A first step from a card
+    (a picker, a question, a form) has none: Done, Cancel or Esc. Back is never a ×. Lint `back`; manual: each such
+    view, Back then Esc.
 
 ## Automated findings
 
 `twice` · `echo` · `tipsays` · `noicon` · `mute` · `collide` · `tile` · `gap` · `twochoice` · `mixed` · `count` · `toast`
-· `keys` · `slow` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` (done step by step), next to
+· `keys` · `slow` · `back` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` (done step by step), next to
 the older `clip` · `spill` · `scroll` · `overlap` · `offscreen` · `contrast` · `target` · `stretch` · `overflow` ·
 `tip` · `focus` · `error`. When the user raises a new kind of objection, add it here, then to the lint if a script
 can see it.

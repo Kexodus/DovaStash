@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -202,6 +202,7 @@ function audit() {
 //   toast     a notification with no icon
 //   keys      number keys out of reading order, missing one, or twice ("1 2 4 what does 3 do?")
 //   slow      a transition or animation over half a second
+//   back      a Back that is a cross, or whose tooltip doesn't say where it goes ("Back to categories · Esc")
 function rules() {
 	const found = [];
 	const shown = (el) => {
@@ -397,6 +398,14 @@ function rules() {
 			end = end == null ? b : Math.max(end, b);
 		}
 	}
+	// back: Back is the arrow, never the cross (that is Cancel), and its tip names where it goes (BackBtn).
+	for (const w of wins) for (const b of w.querySelectorAll("button")) {
+		if (!shown(b) || dimmed(b)) continue;
+		const named = norm(words(b) || b.getAttribute("aria-label")) === "back";
+		if (!named) continue;
+		if (!b.querySelector('svg.ui-icon path[d^="M6 16 H26"]')) add("back", b, "a Back without the back arrow (a cross is Cancel)");
+		if (!/^back to \S/.test(tipName(b.dataset.tip))) add("back", b, `tip "${b.dataset.tip ?? ""}" doesn't say where Back goes`);
+	}
 	// toast: every notification carries an icon (§4.3).
 	for (const t of document.querySelectorAll(".toast")) if (shown(t) && !t.classList.contains("leaving") && !t.querySelector("svg")) add("toast", t, "a notification with no icon");
 	return found;
@@ -408,6 +417,8 @@ function rules() {
 //   draft     a category ticked in the picker is sent before ✓ (Apply)
 //   carry     categories ticked in the picker are not in the Advanced builder it opens
 //   esc       Esc does not close the open sub-task first (a picker, a question, a name edit), or then the menu
+//   back      Back from a view that replaced another (the filter builder) doesn't bring that view back as it was left:
+//             its draft ticks, focus on what opened it, and the builder's edits waiting for the next Advanced
 // What a window shows: its visible words (dimmed counts as shown), and where it stands.
 function windowWords() {
 	const w = [...document.querySelectorAll(".win:not(.leaving)")].pop();
@@ -484,6 +495,33 @@ async function carryCheck(s, p, tick = "Books", expect = tick) {
 		return new RegExp(`\\b${w}\\b`, "i").test(values);
 	}, expect);
 	return shown ? [] : [{ type: "carry", el: "category picker → Advanced", detail: `"${expect}" ticked, but the builder doesn't show it` }];
+}
+
+// Back: the picker's tick, then Advanced, a name typed, then Back. The tree comes back with the tick still waiting
+// (Apply lit), focus on Advanced, and Advanced again shows the name typed.
+async function backCheck(s, p) {
+	await s.open("container");
+	await p.click(".win .category-trigger");
+	await p.locator(".win .picker .opt[role=checkbox][aria-checked='false']").first().click();
+	await p.click('.win .search-filter[aria-label="Advanced"]');
+	await p.waitForTimeout(250);
+	const name = p.locator(".win .filter-builder .search-box input");
+	if (!(await name.count())) return [{ type: "back", el: "filter builder", detail: "Advanced opened no builder" }];
+	await name.fill("Lint draft");
+	const back = p.locator(".win .filter-builder .btn.back");
+	if (!(await back.count())) return [{ type: "back", el: "filter builder", detail: "no Back on a view that replaced the picker" }];
+	await back.first().click();
+	await p.waitForTimeout(350);
+	const found = [];
+	const state = await p.evaluate(() => ({ tree: !!document.querySelector(".win .picker .options"), apply: !!document.querySelector(".win .picker-exit.apply"),
+		focus: document.activeElement?.getAttribute("aria-label") ?? "" }));
+	if (!state.tree) return [{ type: "back", el: "filter builder", detail: "Back didn't bring the category tree back" }];
+	if (!state.apply) found.push({ type: "back", el: "filter builder", detail: "Back lost the picker's ticks" });
+	if (state.focus !== "Advanced") found.push({ type: "back", el: "filter builder", detail: `focus after Back on "${state.focus}", not Advanced` });
+	await p.click('.win .search-filter[aria-label="Advanced"]');
+	await p.waitForTimeout(250);
+	if ((await name.inputValue().catch(() => "")) !== "Lint draft") found.push({ type: "back", el: "filter builder", detail: "Back threw away the builder's edits" });
+	return found;
 }
 
 // Esc: the sub-task first, the window stays; then the menu closes.
@@ -621,13 +659,14 @@ async function selftest() {
 			<div class="line"><span class="label">Retrieve 10005 items</span></div>
 			<div class="line"><span data-tip="Used · full">${art("M1 1 L31 31")}</span><span data-tip="Not used">${art("M1 1 L31 31")}</span></div>
 			<div class="verbs"><button class="btn iconed" data-key="5"><kbd class="key">5</kbd>${art("M2 2 L4 4")}Late</button></div>
-			<div style="transition: opacity 900ms">Slow</div></div>`);
+			<div style="transition: opacity 900ms">Slow</div>
+			<button class="btn iconed" data-tip="Back · Esc">${art("M8 8 L24 24 M24 8 L8 24")}Back</button></div>`);
 		const toasts = document.querySelector(".toasts") ?? document.body;
 		toasts.insertAdjacentHTML("beforeend", `<div class="toast" data-planted>Moved 3 items</div>`);
 	});
 	await p.waitForTimeout(400);  // past the fade-ins
 	const planted = await p.evaluate(rules);
-	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow"]) expect(t, planted);
+	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back"]) expect(t, planted);
 	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
 	// Flows: each check run against a page made to break its rule.
 	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
@@ -646,6 +685,12 @@ async function selftest() {
 		try { return await draftCheck(s, p); } finally { s.open = open; }
 	});
 	await broken("carry", async () => {}, () => carryCheck(s, p, "Books", "Weapons"));  // the builder can't show what wasn't ticked
+	await broken("back", async () => {}, async () => {
+		const open = s.open;
+		// A Back that closes the whole picker: the tree never comes back.
+		s.open = async (c) => { await open(c); await p.evaluate(() => document.addEventListener("click", (e) => { if (e.target.closest?.(".filter-builder .btn.back")) { e.stopImmediatePropagation(); window.dovaReceive({ t: "escape" }); setTimeout(() => window.dovaReceive({ t: "escape" }), 60); } }, true)); };
+		try { return await backCheck(s, p); } finally { s.open = open; }
+	});
 	await broken("esc", async () => {}, () => escCheck(s, p, "planted Esc", async () => {
 		await s.open("container");
 		// Esc that closes the menu past an open picker.
@@ -810,6 +855,12 @@ async function selftest() {
 		await flow("esc container clear ask", () => escCheck(s, p, "container clear ask", () => s.open("container"), () => p.click(".win .clear-categories"), gone(".win .inline-ask")));
 		await flow("esc mannequin dressing", () => escCheck(s, p, "mannequin dressing", () => s.open("mannequin"), () => p.click('.win .dropdown-trigger[aria-label="Dressing"]'), gone(".win .dropdown-list")));
 		await flow("esc manager fill list", () => escCheck(s, p, "manager fill list", tab("Displays"), () => p.click(".win .fill-trigger"), gone(".win .fill-list")));
+		await flow("back builder to picker", () => backCheck(s, p));
+		// Save as template opens under its verb (no pane, no other tab), in Settings › Templates and the Home tab.
+		const templatesSection = async () => { await tab("Settings")(); await p.locator(".win .sections .item", { hasText: "Templates" }).first().click(); };
+		await flow("inplace settings save template", () => inPlace(p, "settings save template", templatesSection, p.locator(".win .detail button", { hasText: "Save as template for" })));
+		await flow("inplace home save template", () => inPlace(p, "home save template", async () => { await tab("Home")(); await p.locator(".win .fold > [data-fold=templates]").click(); },
+			p.locator(".win .detail .save-row button", { hasText: "Save as template" })));
 		await s.close();
 	}
 	// One finding per (type, element, detail) across states: the same cause found in ten states counts once.
