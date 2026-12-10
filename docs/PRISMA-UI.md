@@ -125,7 +125,7 @@ standing objections, into a checklist with a lint finding or a manual check for 
      - **verb** (`Btn`): icon and word; a number key hangs in its top left corner (`--key-pad`). On a card the keyed
        verbs hang their keys left of the keyline, so the icons line up with the title, as a numbered list's;
      - **verb row** (`.verb-list`): a card's verbs one under another, full width, in key order (the home card; Setup's
-       ways), a count or a price at the row's right end;
+       ways; any card foot with two verbs or more), a count or a price at the row's right end;
      - **icon** (the window's X, a stepper's − and +, the + after chips, a search field's filters): the icon alone,
        square.
      The primary verb (`.primary`, the card's first focus) is the same size; only its word is paper-white and medium.
@@ -350,21 +350,26 @@ Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost st
 
 A vertically centred column on the right, sized to what it shows (the user's ask, 2026-12-10: "the menu is still too
 big compared to what its showing"; it was a fixed 27 rem). Its width is its widest line: the title with the logo and
-the X (a name wraps past 18 rem rather than widen it), a verb row with its count, the foot on one line; notes and
+the X (a name wraps past 18 rem rather than widen it), a verb row with its count, the foot's widest row; notes and
 reasons wrap at that width instead of setting it. At least 18 rem (276 px at 1920×1080, Size 100: the home card's
-1 to 5 with *Sell 14 items · 862 g*), at most 34 rem (the mannequin's three verbs on one line); its height is its
+1 to 5 with *Sell 14 items · 862 g*), at most 34 rem; its height is its
 content, with no band above the foot. While a card is open it never narrows (`Win` holds the widest it has been as its
 min-width): a picker, the filter builder or a question may widen it, up to 34 rem, and it keeps that width after they
 close, so nothing jumps; the next card starts over. A width the player saved by resizing (§4.2 Windows) wins; the
 grip's minimum is 18 rem. Its insets follow the rows: 1.25 rem at the sides, 1 rem above the title, 0.75 rem between
 the head, the rows and the foot. Measured at 1920×1080 in the Nordic preview: home 18 rem × 294 px (27 rem × 321 px
-before), container 25.2 rem, display 20 rem, plaque 23.9 rem, bookshelf 18.7 rem, setup 18 rem, mannequin 34 rem.
+before), container 25.2 rem, display 20 rem, plaque 23.9 rem, bookshelf 18.7 rem, setup 18 rem, mannequin 18 rem (34 rem
+while its three verbs stood on one line).
 The cards leave the crosshair and the thing the player looks at visible. Their parts, top to bottom:
 - the title, the thing's own name in the Jost heading;
 - one muted line of identity (area · role);
 - the state controls;
-- its verbs: one line in the foot beside **Manage home** (which drops under them when they need the room), or, on the
-  home card, a list of verb rows (§2, Buttons).
+- its verbs, in the foot: one verb sits beside **Manage home**; two or more stand one under another, a verb row each
+  (§2, Buttons: the master's `.verb-list`, the same rows and spacing), in key order with the one that loses something
+  (Remove from setup, Return to stash) last, and Manage home under them at the right (the user's ask, 2026-12-10: "open
+  and remove from setup should both be new line listed like how options in the master chest are"). The foot is a
+  column, so its width is its widest row: a card no longer widens as a verb comes or goes (Storage off brought Remove
+  from setup in beside Open and Manage home, 15 px wider). The home card's verbs are its body's verb list.
 
 **Container (sorted)**
 
@@ -374,6 +379,17 @@ Storage                                        (●)   (on: Storage; off: Off)
 ● Potions ×   ● Poisons ×   +  ⌫
 ─────────────────────────────────────────────
 1 Open                                 Manage home
+```
+
+**Container (Off)**: two verbs, so a verb list
+
+```
+End Table ✎                                Upstairs
+Use as storage?                                ( )
+─────────────────────────────────────────────
+1 Open
+2 Remove from setup
+                                       Manage home
 ```
 
 - A category suggestion never shows on the card or the rail: it is asked once, as a question, when the container

@@ -625,7 +625,9 @@ function InlineConfirm({ id, text, note, takeRow, ...answers }) {
 	useLayoutEffect(() => {
 		const host = takeRow ? el.current?.parentElement : null;
 		const cs = host ? getComputedStyle(host) : null;
-		if (!cs || !/flex/.test(cs.display) || !cs.flexDirection.startsWith("row")) return undefined;
+		// A card's foot stacked as a verb list (Card's `stacked`) gives itself to the question whole, as its one row did.
+		const stackedFoot = !!host?.matches(".card-foot.stacked > .foot-verbs");
+		if (!cs || (!stackedFoot && (!/flex/.test(cs.display) || !cs.flexDirection.startsWith("row")))) return undefined;
 		host.classList.add("ask-host");
 		// A card's foot is one row: its Manage home steps aside too, so the question has the foot's whole width.
 		const foot = host.matches(".foot-verbs") ? host.parentElement : null;
@@ -1383,12 +1385,16 @@ function CloseX({ extra = "" }) {
 const InCard = preact.createContext(false);
 function Card({ title, meta, wide, children, foot, nav, titleNode, action }) {
 	const hasFoot = foot && (Array.isArray(foot) ? foot.some(Boolean) : true);
+	// Two verbs or more stand one under another, as the master's do (the user's ask, 2026-12-10: "new line listed like
+	// how options in the master chest are"): the same .verb-list, in key order, Manage home under them. One verb keeps
+	// Manage home beside it.
+	const stacked = Array.isArray(foot) && foot.flat(Infinity).filter((v) => v && typeof v === "object").length >= 2;
 	const head = titleNode ?? (title ? html`<h2 class="title">${title}</h2>` : null);
 	return html`<${InCard.Provider} value=${true}><section class=${"card" + (wide ? " wide" : "") + (hasFoot || nav ? " footed" : "")}>
 		${head || meta || action ? html`<header class="card-head"><div class="title-row"><img class="brand" src="img/logo.png" alt="" />${head}
 			${meta ? html`<div class="meta">${meta}</div>` : null}${action ?? null}<${CloseX} extra=${action ? "" : " alone"} /></div></header>` : null}
 		${children ? html`<div class="card-body">${children}</div>` : null}
-		${hasFoot || nav ? html`<footer class=${"card-foot" + (nav ? " has-nav" : "") + (nav && !hasFoot ? " nav-only" : "")}><div class="foot-verbs">${foot}</div>${nav}</footer>` : null}</section><//>`;
+		${hasFoot || nav ? html`<footer class=${"card-foot" + (nav ? " has-nav" : "") + (nav && !hasFoot ? " nav-only" : "") + (stacked ? " stacked" : "")}><div class=${"foot-verbs" + (stacked ? " verb-list" : "")}>${foot}</div>${nav}</footer>` : null}</section><//>`;
 }
 
 // A name edited in place (the user's ask, 2026-12-10: "just place a pencil icon next to the name"): a pencil after the

@@ -144,6 +144,17 @@ body.pad .ask > .verbs { margin-left: calc(-1 * var(--pad)); }
 body.pad .verb-list > .btn[data-key] { margin-left: 0; }
 body.pad .card-body > .btn[data-key], body.pad .setup-template > .btn[data-key], body.pad .setup-ways > .btn[data-key] { margin-left: calc(-1 * var(--pad)); }
 body.pad .card-win .card-foot.has-nav > .foot-verbs { margin-left: calc(-1 * var(--pad)); }
+/* A foot with two verbs or more is a verb list (Card's `stacked`), as the master's verbs are: a row each, in key order,
+   Manage home under them at the right. The foot is a column, so its width is its widest row, never the verbs and
+   Manage home side by side (that widened a card as Storage went off). The foot line's own hang and gaps give way. */
+.card .card-foot.stacked { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.card .card-foot.stacked > .btn.nav { align-self: flex-end; }
+.card .card-foot > .foot-verbs.verb-list,
+.card-win .card-foot.has-nav > .foot-verbs.verb-list { flex: none; max-width: none; flex-direction: column; flex-wrap: nowrap; gap: 0; margin-inline: calc(-1 * var(--pad)); }
+.card .card-foot > .foot-verbs.verb-list > .btn { margin-left: 0; }
+.card .card-foot > .foot-verbs.verb-list > .btn[data-key] { margin-left: calc(var(--pad) - var(--key-pad)); }
+body.pad .card .card-foot > .foot-verbs.verb-list > .btn[data-key],
+.card-win .card-foot.has-nav > .foot-verbs.verb-list > .inline-ask { margin-left: 0; }
 
 /* No segmented switches: every choice is a dropdown as wide as its words (a role, a dressing mode, a filter, a setting),
    a yes or no is a switch. No control stretches to its pane's width; rows do, up to the 40rem keyline. */
