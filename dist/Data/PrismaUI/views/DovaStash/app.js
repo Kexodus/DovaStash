@@ -4756,6 +4756,66 @@ function CardFor() {
 // it on screen) and sizes in rem (so it scales with the text). A double click on the head puts it back.
 const WIN_MIN = { card: [18, 12], manager: [44, 27], ask: [22, 10] };  // rem: width, height (a card's is style.css's least)
 const RESIZE_H = { manager: true };  // the card and a question grow with their content; their height is a cap only
+const WIN_MAXW = { card: 0.86, ask: 0.86, manager: 1 };  // of the screen's width (style.css's max-width)
+
+// Any edge or corner sizes a window (the user's ask, 2026-12-10): the outer EDGE_PX inside its border, so no grab zone
+// lies outside the window (lint `gutter`), the corners 1rem along each side. A card and a question size in width only,
+// so they have their sides. A scrollbar there stays the scrollbar's. Returns "n", "se", ... or "".
+const EDGE_PX = 5;
+const EDGE_CURSOR = { n: "ns", s: "ns", e: "ew", w: "ew", nw: "nwse", se: "nwse", ne: "nesw", sw: "nesw" };
+function edgeAt(el, kind, x, y, target) {
+	const r = el.getBoundingClientRect();
+	if (x < r.left || x > r.right || y < r.top || y > r.bottom) return "";
+	const W = x - r.left < EDGE_PX, E = r.right - x < EDGE_PX, N = y - r.top < EDGE_PX, S = r.bottom - y < EDGE_PX;
+	let dir = W ? "w" : E ? "e" : "";
+	if (RESIZE_H[kind]) {
+		const c = rootRem();
+		const v = N || ((W || E) && y - r.top < c) ? "n" : S || ((W || E) && r.bottom - y < c) ? "s" : "";
+		const h = W || ((N || S) && x - r.left < c) ? "w" : E || ((N || S) && r.right - x < c) ? "e" : "";
+		dir = v + h;
+	}
+	return dir && !onScrollbar(target, x, y, el) ? dir : "";
+}
+function onScrollbar(target, x, y, stop) {
+	for (let el = target; el && el !== stop && el.nodeType === 1; el = el.parentElement) {
+		const cs = getComputedStyle(el);
+		if (!/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) continue;
+		const r = el.getBoundingClientRect();
+		const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+		const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+		const vx = r.left + bl + el.clientWidth, hy = r.top + bt + el.clientHeight;
+		if (el.offsetWidth - bl - br - el.clientWidth > 0 && x >= vx && x <= r.right - br) return true;
+		if (el.offsetHeight - bt - bb - el.clientHeight > 0 && y >= hy && y <= r.bottom - bb) return true;
+	}
+	return false;
+}
+
+// Toasts keep out of the windows' way (the user's ask, 2026-12-10): the stack stands in the first screen corner (top
+// left, top right, bottom left, bottom right) whose room, 34rem by 9rem or the stack's own size when bigger, no window
+// overlaps; with none free, the one overlapped least, a bottom one on a tie (a window's head and verbs are at its top). A stack showing lines keeps its corner while that stays free, so a
+// line never moves because a window closed or another line came; it is placed again when a window covers it, never
+// while one is dragged or sized. Empty, it goes back to the top left.
+const TOAST_CORNERS = ["tl", "tr", "bl", "br"];
+function placeToasts() {
+	const stack = document.querySelector(".toasts");
+	if (!stack) return;
+	const wins = [...document.querySelectorAll(".win")].filter((w) => !w.matches(".leaving, .behind"));
+	if (wins.some((w) => w.matches(".moving, .sizing"))) return;
+	const shown = stack.children.length > 0;
+	const rem = rootRem();
+	const mx = innerWidth * 0.025, my = innerHeight * 0.03;
+	const w = Math.max(Math.min(34 * rem, innerWidth - 2 * mx), shown ? stack.offsetWidth : 0);
+	const h = Math.max(9 * rem, shown ? stack.offsetHeight : 0);
+	const boxes = wins.map((b) => b.getBoundingClientRect());
+	const cover = (c) => {
+		const l = c[1] === "l" ? mx : innerWidth - mx - w, t = c[0] === "t" ? my : innerHeight - my - h;
+		return boxes.reduce((a, b) => a + Math.max(0, Math.min(l + w, b.right) - Math.max(l, b.left)) * Math.max(0, Math.min(t + h, b.bottom) - Math.max(t, b.top)), 0);
+	};
+	const now = stack.dataset.corner || "tl";
+	const best = shown && cover(now) === 0 ? now
+		: TOAST_CORNERS.find((c) => cover(c) === 0) ?? ["bl", "br", "tl", "tr"].reduce((a, c) => (cover(c) < cover(a) ? c : a));
+	if (now !== best || !stack.dataset.corner) stack.dataset.corner = best;
+}
 
 function rootRem() {
 	return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -4789,7 +4849,7 @@ function winStyle(kind) {
 
 function Win({ kind, leaving, behind, children }) {
 	const ref = useRef(null);
-	const begin = (e, mode) => {
+	const begin = (e, mode, dir = "se") => {
 		if (e.button !== 0 || leaving) return;
 		const el = ref.current;
 		if (!el) return;
@@ -4805,7 +4865,9 @@ function Win({ kind, leaving, behind, children }) {
 		el.style.setProperty("--maxh", `${innerHeight - r.top}px`);
 		if (mode === "size") { el.querySelector(":scope > .card")?.style.removeProperty("min-width"); held.current = null; }
 		el.classList.add(mode === "move" ? "moving" : "sizing");
+		if (mode === "size") document.documentElement.dataset.cursor = EDGE_CURSOR[dir];  // kept while the mouse leaves the edge
 		const [minW, minH] = WIN_MIN[kind];
+		const maxW = innerWidth * (WIN_MAXW[kind] ?? 1);
 		const onMove = (ev) => {
 			const dx = ev.clientX - sx;
 			const dy = ev.clientY - sy;
@@ -4818,10 +4880,19 @@ function Win({ kind, leaving, behind, children }) {
 				el.style.top = `${y}px`;
 				el.style.setProperty("--maxh", `${innerHeight - y}px`);
 			} else {
-				const w = Math.min(Math.max(r.width + dx, minW * rem), innerWidth - r.left);
-				el.style.setProperty("--w", `${w / rem}rem`);
-				if (RESIZE_H[kind]) {
-					const h = Math.min(Math.max(r.height + dy, minH * rem), innerHeight - r.top);
+				// The edge held moves; the opposite one stays where it was.
+				const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+				if (dir.includes("e")) el.style.setProperty("--w", `${clamp(r.width + dx, minW * rem, Math.min(maxW, innerWidth - r.left)) / rem}rem`);
+				else if (dir.includes("w")) {
+					const w = clamp(r.width - dx, minW * rem, Math.min(maxW, r.right));
+					el.style.setProperty("--w", `${w / rem}rem`);
+					el.style.left = `${r.right - w}px`;
+				}
+				if (RESIZE_H[kind] && dir.includes("s")) el.style.setProperty("--h", `${clamp(r.height + dy, minH * rem, innerHeight - r.top) / rem}rem`);
+				else if (RESIZE_H[kind] && dir.includes("n")) {
+					const h = clamp(r.height - dy, minH * rem, r.bottom);
+					el.style.top = `${r.bottom - h}px`;
+					el.style.setProperty("--maxh", `${innerHeight - (r.bottom - h)}px`);
 					el.style.setProperty("--h", `${h / rem}rem`);
 				}
 			}
@@ -4830,6 +4901,7 @@ function Win({ kind, leaving, behind, children }) {
 			document.removeEventListener("mousemove", onMove);
 			document.removeEventListener("mouseup", onUp);
 			el.classList.remove("moving", "sizing");
+			delete document.documentElement.dataset.cursor;
 			if (Math.abs(ev.clientX - sx) < 3 && Math.abs(ev.clientY - sy) < 3) {
 				// A click, not a drag: the frame stays exactly where it was (a lifted picker stays lifted).
 				el.style.cssText = before;
@@ -4838,7 +4910,7 @@ function Win({ kind, leaving, behind, children }) {
 			const n = el.getBoundingClientRect();
 			// A move sets a new resting place (a picker open across it stays where it was dropped); a resize keeps the
 			// resting top, not where an open picker lifted it.
-			const resting = mode === "size" && pin.current !== null ? pin.current : null;
+			const resting = mode === "size" && !dir.includes("n") && pin.current !== null ? pin.current : null;
 			if (mode !== "size") { pin.current = null; lift.current = null; }
 			const entry = { ...(store.layout[kind] ?? {}), x: n.left / innerWidth, y: resting ?? n.top / innerHeight };
 			if (mode === "size") {
@@ -4846,6 +4918,9 @@ function Win({ kind, leaving, behind, children }) {
 				const box = frame.getBoundingClientRect();
 				entry.w = Math.round((box.width / rem) * 4) / 4;
 				if (RESIZE_H[kind]) entry.h = Math.round((box.height / rem) * 4) / 4;
+				// Sized from the left or the top, the size's rounding goes to the edge held, so the opposite one stays put.
+				if (dir.includes("w")) entry.x = Math.max(0, box.right - entry.w * rem) / innerWidth;
+				if (RESIZE_H[kind] && dir.includes("n")) entry.y = Math.max(0, box.bottom - entry.h * rem) / innerHeight;
 			}
 			saveLayout(kind, entry);
 		};
@@ -4924,17 +4999,48 @@ function Win({ kind, leaving, behind, children }) {
 			Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: "auto", transform: "none" });
 			el.style.setProperty("--maxh", `${innerHeight - y}px`);
 		};
+		const refit = () => { fit(); placeToasts(); };  // a window grown by what it shows may now cover the toasts
 		fit();
-		addEventListener("resize", fit);
+		addEventListener("resize", refit);
 		let queued = false;
 		const observer = typeof MutationObserver === "function" ? new MutationObserver(() => {
 			if (queued) return;
 			queued = true;
-			requestAnimationFrame(() => { queued = false; fit(); });
+			requestAnimationFrame(() => { queued = false; refit(); });
 		}) : null;
 		if (ref.current) observer?.observe(ref.current, { childList: true, subtree: true });
-		return () => { removeEventListener("resize", fit); observer?.disconnect(); };
+		return () => { removeEventListener("resize", refit); observer?.disconnect(); };
 	});
+	// Hover on an edge shows its cursor. A press there sizes at once on the window's own surface (its head, a pane); on a
+	// row, a button or a switch it waits for the mouse to move 3 px, so a click still clicks (a rail row's outer pixels
+	// stay the row's) and only a drag sizes, its click then dropped.
+	const onHover = (e) => {
+		const el = ref.current;
+		if (!el || leaving || el.classList.contains("moving") || el.classList.contains("sizing")) return;
+		const dir = edgeAt(el, kind, e.clientX, e.clientY, e.target);
+		const cursor = dir ? EDGE_CURSOR[dir] : "";
+		if ((el.dataset.cursor ?? "") !== cursor) { if (cursor) el.dataset.cursor = cursor; else delete el.dataset.cursor; }
+	};
+	const onLeave = () => { if (ref.current) delete ref.current.dataset.cursor; };
+	const onEdgeDown = (e) => {
+		const el = ref.current;
+		if (!el || leaving || e.button !== 0 || e.target.closest?.(".grip")) return;
+		const dir = edgeAt(el, kind, e.clientX, e.clientY, e.target);
+		if (!dir) return;
+		if (!e.target.closest?.("button, input, textarea, select, a, .chip, [role=switch], [role=option], [role=tab]")) { begin(e, "size", dir); return; }
+		const sx = e.clientX, sy = e.clientY;
+		const stop = () => { document.removeEventListener("mousemove", wait); document.removeEventListener("mouseup", stop); };
+		const wait = (ev) => {
+			if (Math.abs(ev.clientX - sx) < 3 && Math.abs(ev.clientY - sy) < 3) return;
+			stop();
+			const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+			document.addEventListener("click", eat, true);
+			document.addEventListener("mouseup", () => setTimeout(() => document.removeEventListener("click", eat, true), 0), { once: true });
+			begin(e, "size", dir);
+		};
+		document.addEventListener("mousemove", wait);
+		document.addEventListener("mouseup", stop);
+	};
 	const onDown = (e) => {
 		const handle = e.target.closest?.(".card-head, .manager-head, [data-drag]");
 		if (!handle || e.target.closest("button, input, textarea, select, a, .chip")) return;
@@ -4944,7 +5050,7 @@ function Win({ kind, leaving, behind, children }) {
 		if (!e.target.closest?.(".card-head, .manager-head, [data-drag]") || e.target.closest("button, input")) return;
 		if (store.layout[kind]) saveLayout(kind, null);
 	};
-	return html`<div ref=${ref} class=${`win ${kind}-win` + (leaving ? " leaving" : "") + (behind ? " behind" : "")} style=${winStyle(kind)} onMouseDown=${onDown} onDblClick=${onDouble}>
+	return html`<div ref=${ref} class=${`win ${kind}-win` + (leaving ? " leaving" : "") + (behind ? " behind" : "")} style=${winStyle(kind)} onMouseDown=${onDown} onMouseDownCapture=${onEdgeDown} onMouseMove=${onHover} onMouseLeave=${onLeave} onDblClick=${onDouble}>
 		${children}
 		${leaving ? null : html`<div class="grip" aria-hidden="true" onMouseDown=${(e) => begin(e, "size")}></div>`}</div>`;
 }
@@ -5157,6 +5263,7 @@ function App() {
 	const fading = !store.open && performance.now() < fadeUntil.current;
 	// While the page fades out it keeps drawing what it showed: the last view and the last question.
 	const last = useRef({ ask: null, alone: false });
+	useLayoutEffect(() => placeToasts());  // a window opened, closed, dropped or sized, or a line came or went
 	// A question opens at the verb that asked it (InlineAsk); only one with no verb on screen to sit at gets its own window.
 	const ask = store.asks[0] && !inlineAsk() ? store.asks[0] : null;
 	// Should no verb have drawn it (its anchor is not a Btn: a chip's ×, a list row), it gets a window after all.

@@ -467,6 +467,13 @@ function rules() {
 	}
 	// toast: every notification carries an icon (§4.3).
 	for (const t of document.querySelectorAll(".toast")) if (shown(t) && !t.classList.contains("leaving") && !t.querySelector("svg")) add("toast", t, "a notification with no icon");
+	// toast: and none covers a window (the stack stands in a free corner, §4.3).
+	const winBoxes = wins.map((w) => w.getBoundingClientRect());
+	for (const t of document.querySelectorAll(".toast")) {
+		if (!shown(t) || t.classList.contains("leaving")) continue;
+		const r = t.getBoundingClientRect();
+		if (winBoxes.some((b) => r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1)) add("toast", t, "a notification over a window");
+	}
 	return found;
 }
 
@@ -631,18 +638,39 @@ async function resumeCheck(s, p) {
 
 // Gutter, by dragging: a window dragged into a screen corner touches both of that corner's edges, and the manager sized
 // as far as it goes fills the screen (1px for the saved size's quarter-rem rounding). No room is kept round a window.
+// Its edges size it from inside its border: the edge pulled moves, the opposite one stays (a card and a question: their
+// sides; the manager: every edge, here the left and the top). With the window in a corner, no notification covers it.
 async function edgeCheck(s, p, card, head, frame) {
+	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });  // from the default place, not a size an earlier state saved
 	await s.open(card);
 	const found = [];
-	const gaps = () => p.evaluate((sel) => { const r = [...document.querySelectorAll(sel)].pop().getBoundingClientRect();
-		return { left: r.left, top: r.top, right: innerWidth - r.right, bottom: innerHeight - r.bottom }; }, `.win > ${frame}`);
+	const box = () => p.evaluate((sel) => { const r = [...document.querySelectorAll(sel)].find((e) => !e.closest(".ghosts")).getBoundingClientRect();
+		return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, `.win > ${frame}`);
+	const gaps = async () => { const r = await box(); return { left: r.l, top: r.t, right: s.page.viewportSize().width - r.r, bottom: s.page.viewportSize().height - r.b }; };
+	const pull = async (x, y, dx, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200); };
+	for (const side of card === "manager" ? ["left", "top"] : ["left"]) {
+		const a = await box();
+		if (side === "left") await pull(a.l + 2, (a.t + a.b) / 2 + 3, -40, 0); else await pull((a.l + a.r) / 2 + 37, a.t + 2, 0, -40);
+		const b = await box();
+		const moved = side === "left" ? a.l - b.l : a.t - b.t, kept = side === "left" ? Math.abs(b.r - a.r) : Math.abs(b.b - a.b);
+		if (moved < 36 || kept > 2) found.push({ type: "gutter", el: `${card} window`, detail: `its ${side} edge pulled 40px out: it moved ${Math.round(moved)}px, the opposite edge ${Math.round(kept)}px` });
+	}
 	const drag = async (sel, d) => { const b = await p.locator(sel).last().boundingBox(); const x = b.x + Math.min(40, b.width / 2), y = b.y + b.height / 2;
 		await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + d, y + d, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(200); };
 	const check = (g, sides, how, slack) => { for (const side of sides) if (g[side] > slack) found.push({ type: "gutter", el: `${card} window`, detail: `${how}, it stops ${Math.round(g[side])}px from the screen's ${side}` }); };
+	const toasts = async (how) => {
+		await p.evaluate(() => window.previewNotices?.(0, 3));
+		await p.waitForTimeout(350);
+		const over = await p.evaluate(() => { const w = [...document.querySelectorAll(".win")].filter((e) => !e.closest(".ghosts") && !e.matches(".leaving, .behind")).map((e) => e.getBoundingClientRect());
+			return [...document.querySelectorAll(".toasts > .toast")].some((t) => { const r = t.getBoundingClientRect(); return w.some((b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top); }); });
+		if (over) found.push({ type: "toast", el: `${card} window`, detail: `${how}, a notification covers it` });
+	};
 	await drag(`.win ${head}`, -5000);
 	check(await gaps(), ["left", "top"], "dragged to the top left", 0.5);
+	await toasts("dragged to the top left");
 	await drag(`.win ${head}`, 5000);
 	check(await gaps(), ["right", "bottom"], "dragged to the bottom right", 0.5);
+	await toasts("dragged to the bottom right");
 	if (card === "manager") {
 		await drag(`.win ${head}`, -5000);
 		await drag(".win .grip", 5000);
@@ -821,6 +849,8 @@ async function selftest() {
 			<button class="btn iconed" data-tip="Back · Esc">${art("M8 8 L24 24 M24 8 L8 24")}Back</button></div>`);
 		const toasts = document.querySelector(".toasts") ?? document.body;
 		toasts.insertAdjacentHTML("beforeend", `<div class="toast" data-planted>Moved 3 items</div>`);
+		const w = document.querySelector(".win").getBoundingClientRect();
+		toasts.insertAdjacentHTML("beforeend", `<div class="toast" data-planted style="position: fixed; left: ${w.left + 16}px; top: ${w.top + 16}px">${art("M4 16 H28")}<span>Over the card</span></div>`);
 	});
 	await p.waitForTimeout(400);  // past the fade-ins
 	const planted = await p.evaluate(rules);
@@ -833,6 +863,7 @@ async function selftest() {
 	await p.evaluate(() => { document.querySelector(".win .detail").style.paddingLeft = "2.5rem"; });
 	expect("gutter", (await p.evaluate(rules)).filter((x) => /inset/.test(x.detail)));
 	expect("twice", planted.filter((x) => /dragonfly/.test(x.detail)));  // a sub line's piece, past a search's highlight
+	expect("toast", planted.filter((x) => /over a window/.test(x.detail)));  // a notification over the card
 	// Flows: each check run against a page made to break its rule.
 	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
 	await broken("inplace", async () => {}, () => inPlace(p, "planted swap", async () => {
@@ -869,6 +900,18 @@ async function selftest() {
 		s.open = async (c) => { await open(c); await p.addStyleTag({ content: ".win { margin: 8px !important; }" }); };
 		try { return await edgeCheck(s, p, "manager", ".manager-head", ".manager"); } finally { s.open = open; }
 	});
+	{
+		const open = s.open;
+		// An edge that takes no press (the sizing only at the corner grip), and notifications that stay at the top left.
+		s.open = async (c) => { await open(c); await p.evaluate(() => {
+			addEventListener("mousedown", (e) => { const w = document.querySelector(".win:not(.ghost)")?.getBoundingClientRect(); if (w && e.clientX - w.left < 6) e.stopPropagation(); }, true);
+			const t = document.querySelector(".toasts"); new MutationObserver(() => { if (t.dataset.corner !== "tl") t.dataset.corner = "tl"; }).observe(t, { attributes: true }); }); };
+		try {
+			const f = await edgeCheck(s, p, "manager", ".manager-head", ".manager");
+			expect("gutter", f.filter((x) => /edge pulled/.test(x.detail)));
+			expect("toast", f.filter((x) => /covers it/.test(x.detail)));
+		} finally { s.open = open; }
+	}
 	await broken("keep", async () => {}, async () => {
 		const open = s.open;
 		// The old editor: leaving it saved a set with none of the home's rules.

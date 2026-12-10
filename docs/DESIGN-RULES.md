@@ -74,7 +74,8 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
     kind (`memory: inspect-borrowed-art-at-size`).
 19. **Less text, more icons.** A search field is its magnifier, a list's filters are icons in it, add is a +.
     "instead of saying 'add category' this could just be a plus icon". Manual.
-20. **Every notification has an icon.** "consider having relevant icons for every notification". Lint `toast`.
+20. **Every notification has an icon, and none covers a window.** "consider having relevant icons for every
+    notification". The stack takes the first free screen corner (PRISMA-UI.md §4.3). Lint `toast`.
 
 ## Text
 

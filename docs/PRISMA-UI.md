@@ -933,7 +933,13 @@ manager in both directions, a card and a question in width). Each kind remembers
 (`layout`), as fractions of the screen and rem, so another resolution keeps it on screen. A window goes up to every
 edge of the screen, and the manager sizes up to the whole screen (the user's asks: 2026-12-08 the top, 2026-12-10 the
 sides, "there's invisible padding on the sides of the main menu"): no room is kept round a window, its frame (`.win`) is
-its box, and the grip sits inside its corner, so the visible edge is the real one (lint `gutter`). A double click on the head
+its box, and the grip sits inside its corner, so the visible edge is the real one (lint `gutter`). Every edge and corner
+sizes it too (the user's ask, 2026-12-10): the manager's four sides and four corners, a card's and a question's left and
+right sides (their height follows what they show). The grab zone is the outer 5 px inside the border (`edgeAt`), never
+outside it, with its cursor on hover (↕, ↔, the diagonals); the side held moves and the opposite one stays, within the
+minimum and the screen, and a size taken from the left or the top is saved from the side that stayed. A scrollbar on the
+edge stays the scrollbar's; a press on a row, a tab or a button there still clicks it, and only a drag of 3 px sizes
+(the click is then dropped). A double click on the head
 puts one back, both ways; Settings › Menus › Windows puts them all back. A card rests where it was dropped: a search
 picker may lift it for room, sizing it keeps that resting place, and closing the picker brings it back down. Moving or sizing a window leaves an open question open.
 
@@ -947,6 +953,15 @@ only (a mouse click leaves none).
 A stack of up to 3 lines at the top left, drawn while the page is closed too (the view stays shown, unfocused). They
 take no clicks and no focus. Each line lasts 4 s and is as wide as its text (34 rem at most); it slides in (280 ms) and
 fades out (180 ms), and the Size setting scales it. They replace `RE::DebugNotification` while Prisma is active.
+
+A line never covers a window (the user's ask, 2026-12-10; `placeToasts`): the stack stands in the first screen corner,
+top left, top right, bottom left, bottom right, whose room (34 rem by 9 rem, or the stack's own size when bigger) no
+window overlaps (the manager, a card, a question, the spotlight), flush to that corner's sides, and in a bottom corner
+it grows upwards. With no corner free (a manager sized to the whole screen) it takes the one overlapped least, a bottom
+one on a tie, since a window's head and verbs are at its top. It is placed again only when a window comes over it
+(opened, grown, dropped or sized), never while one is dragged, and the lines shown keep their corner as others come and
+when the window closes; an empty stack starts again at the top left. Lint `toast` (a line over a window, at rest and
+with the manager and a card dragged into the corners).
 
 Every line leads with an icon (the user's ask, 2026-12-10: "relevant icons for every notification"), sized and
 placed as a verb's beside its word (§3.2): the icon of what it reports, so Deposit's result shows `deposit`, a sale
