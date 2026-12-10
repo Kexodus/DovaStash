@@ -602,12 +602,12 @@ namespace dova::ui::panel
 			snap->ownChanges = _ownChanges;
 		}
 
-		// Saved setups outside Data (a folder listing): on Full, or when the home changed; otherwise carried over.
+		// The setup's history (DESIGN §6.6; a folder listing): on Full, or when the home changed; otherwise carried over.
 		if (a_refresh == Refresh::Full || !previous || previous->cellId != snap->cellId) {
 			for (auto& b : home::Store::Get().HomeBackups(home->cell)) {
-				// The latest copy is only worth offering when it differs from the setup as it is now (one file read;
+				// A copy is only worth offering when it differs from the setup as it is now (one file read each, five at most;
 				// DESIGN §6.6). Without a setup, or with a broken file, every copy is.
-				const bool same = !b.history && layout && !home->layoutBroken && home::Store::Get().HomeBackupMatches(b.path, *layout);
+				const bool same = layout && !home->layoutBroken && home::Store::Get().HomeBackupMatches(b.path, *layout);
 				snap->backups.push_back(BackupOption{ std::move(b.path), std::move(b.date), b.history, same });
 			}
 		} else {

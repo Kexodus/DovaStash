@@ -41,9 +41,6 @@ namespace dova::autotest
 
 	namespace
 	{
-		constexpr auto kLayoutDir = "Data/SKSE/Plugins/DovaStash/Layouts"sv;
-		constexpr auto kUserTemplateDir = "Data/SKSE/Plugins/DovaStash/Templates/User"sv;
-
 		// --- small helpers ---------------------------------------------------------------------------------
 
 		std::string Text(const Json& a_value)
@@ -386,12 +383,12 @@ namespace dova::autotest
 
 		std::optional<std::filesystem::path> BackupFile(const core::FormRef& a_cell)
 		{
-			const auto& dir = home::Store::BackupDir();
-			if (!dir) {
+			// The newest entry of the layout's history (DESIGN §6.6), what Restore last setup brings back.
+			const auto history = home::Store::History(home::Store::Get().LayoutPath(a_cell));
+			if (history.empty()) {
 				return std::nullopt;
 			}
-			const auto name = core::LayoutFileName(a_cell);
-			return *dir / std::filesystem::path(std::u8string(name.begin(), name.end()));
+			return history.front().path;
 		}
 
 		std::optional<Json> ReadJson(const std::filesystem::path& a_path, std::string& a_error)
@@ -409,15 +406,21 @@ namespace dova::autotest
 			}
 		}
 
+		// "Layouts" (and "Backups": the history lives next to the layouts) and "TemplatesUser" in the run's player data
+		// folder; "Legacy" its legacy Data folder (what MigrateLegacy reads); "DataLayouts" the real Data folder's Layouts,
+		// where nothing may be written any more (DESIGN §6.6).
 		std::filesystem::path DirOf(std::string_view a_name)
 		{
-			if (core::IEquals(a_name, "Backups")) {
-				return home::Store::BackupDir().value_or(std::filesystem::path{});
-			}
 			if (core::IEquals(a_name, "TemplatesUser")) {
-				return std::filesystem::path{ kUserTemplateDir };
+				return home::Store::PlayerFile("Templates/User");
 			}
-			return std::filesystem::path{ kLayoutDir };
+			if (core::IEquals(a_name, "Legacy")) {
+				return home::Store::LegacyDir() / "Layouts";
+			}
+			if (core::IEquals(a_name, "DataLayouts")) {
+				return std::filesystem::path{ home::Store::kRoot } / "Layouts";
+			}
+			return home::Store::PlayerFile("Layouts");
 		}
 
 		// `a_want` is in `a_have`: equal scalars, a substring of a string, an object whose keys all match, or (for
@@ -705,7 +708,7 @@ namespace dova::autotest
 			if (a_kind == "templateFile") {
 				return Check(s, c, [s]() {
 					const auto  name = s.value("name", ""s);
-					const auto  path = std::filesystem::path{ kUserTemplateDir } / std::filesystem::path(std::u8string(name.begin(), name.end()));
+					const auto  path = home::Store::PlayerFile("Templates/User") / std::filesystem::path(std::u8string(name.begin(), name.end()));
 					std::string error;
 					const auto  doc = ReadJson(path, error);
 					return JsonCheck(std::format("template {} {}{}", name, s.value("pointer", ""s), s.contains("eq") ? " == " + s["eq"].dump() : ""), doc, error, s);
@@ -2765,6 +2768,35 @@ namespace dova::autotest
 					out << s.value("text", ""s);
 				}
 				logger::info("AutoTest: {} {}", a_kind, home::Store::PathText(*path));
+				return std::nullopt;
+			}
+			if (a_kind == "writeLegacy") {
+				// A layout of the plan's home in the run's legacy folder (where the player's setups lived under Data before,
+				// DESIGN §6.6), written now: "text", or the newest entry of the layout's history ("from": "history").
+				std::string text = s.value("text", ""s);
+				if (s.value("from", ""s) == "history") {
+					const auto newest = BackupFile(c.home);
+					std::ifstream in(newest.value_or(std::filesystem::path{}), std::ios::binary);
+					if (!newest || !in) {
+						AbortTest(c, a_kind, "the layout has no history to copy");
+						return std::nullopt;
+					}
+					std::stringstream buffer;
+					buffer << in.rdbuf();
+					text = buffer.str();
+				}
+				const auto name = core::LayoutFileName(c.home);
+				const auto path = home::Store::LegacyDir() / "Layouts" / std::filesystem::path(std::u8string(name.begin(), name.end()));
+				std::error_code ec;
+				std::filesystem::create_directories(path.parent_path(), ec);
+				std::ofstream out(path, std::ios::binary | std::ios::trunc);
+				out << text;
+				logger::info("AutoTest: writeLegacy {}", home::Store::PathText(path));
+				return std::nullopt;
+			}
+			if (a_kind == "migrate") {
+				// What a game start does first: bring the legacy files over (Store::MigrateLegacy). Re-enter to see it.
+				home::Store::Get().MigrateLegacy();
 				return std::nullopt;
 			}
 			if (a_kind == "ownCell") {

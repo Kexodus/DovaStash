@@ -230,9 +230,14 @@ namespace dova
 
 		[[nodiscard]] static Settings& GetSingleton() noexcept;
 
-		// Loads kPath (relative to the game's working directory); when it is missing, it is first made from the
+		// Loads kPath (relative to the game's working directory); when it is missing, it is first made from its copy in the
+		// player data folder (DESIGN §6.6: MO2's overwrite folder was cleared, or the mod reinstalled), else from the
 		// shipped DovaStash.ini.default next to it. Logs what it read.
 		void Load();
+		// kPath stays where players and mod lists expect it; every save, and the game start (Store::Load, after the test
+		// harness has redirected the player data folder), copies it to the player data folder, so clearing MO2's
+		// overwrite folder never resets the settings.
+		void KeepCopy() const;
 
 		[[nodiscard]] Values Get() const;
 		// Validates `a_values` (out-of-range values are clamped/reset like on load), makes them current

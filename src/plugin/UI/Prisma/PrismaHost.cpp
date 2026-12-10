@@ -2,6 +2,7 @@
 
 #include "Controller.h"
 #include "Game/FormUtil.h"
+#include "Home/Store.h"
 #include "Input/InputHandler.h"
 #include "Integrations/TypingMode.h"
 #include "Settings.h"
@@ -54,15 +55,14 @@ namespace dova::ui::prisma
 			}
 		}
 
-		// The page's own files: Documents/My Games/<edition>/SKSE/DovaStash, next to the home backups, so they survive a mod
-		// reinstall.
+		// The page's own files: in the player data folder (Documents/My Games/<edition>/SKSE/DovaStash, DESIGN §6.6) with the
+		// player's setups, so they survive a mod reinstall. Not without Documents (they are only conveniences).
 		std::optional<std::filesystem::path> PageFilePath(std::string_view a_file)
 		{
-			auto path = SKSE::log::log_directory();
-			if (!path) {
+			if (!home::Store::PlayerDataOutsideData()) {
 				return std::nullopt;
 			}
-			return *path / "DovaStash" / a_file;
+			return home::Store::PlayerFile(a_file);
 		}
 
 		// PrismaLayout.json: where the player moved and sized each window kind. PrismaView.json: what the player left the
@@ -81,7 +81,7 @@ namespace dova::ui::prisma
 			std::ifstream in(*path, std::ios::binary);
 			auto data = Json::parse(in, nullptr, false);
 			if (data.is_discarded() || !data.is_object()) {
-				logger::warn("Prisma UI: {} is not a JSON object; the menus start as shipped", path->string());
+				logger::warn("Prisma UI: {} is not a JSON object; the menus start as shipped", home::Store::PathText(*path));
 				return Json::object();
 			}
 			return data;
@@ -97,7 +97,7 @@ namespace dova::ui::prisma
 			std::filesystem::create_directories(path->parent_path(), ec);
 			std::ofstream out(*path, std::ios::binary | std::ios::trunc);
 			if (!out) {
-				logger::warn("Prisma UI: could not write {}", path->string());
+				logger::warn("Prisma UI: could not write {}", home::Store::PathText(*path));
 				return;
 			}
 			out << a_data.dump(1, '	');

@@ -1932,7 +1932,7 @@ function SetupCard() {
 	const credit = best && best.author !== "Dova Stash" ? best.author ?? "" : "";
 	const bestButton = useRef(null);
 	const canMaster = ctx?.ref && !(target && !target.available);
-	// The player's own last setup comes first (DESIGN §6.2, "Restore your last setup"); else the best template. The rest
+	// A reset home's last setup comes first (DESIGN §6.2, §6.6); else the best template. The rest
 	// (templates, starting from a chest) are the other ways in, one click deeper.
 	const lead = backup ? null : best;
 	const rest = backup ? templates : others;
@@ -3335,7 +3335,7 @@ const TIPS = {
 	inheritedRules: "Every home's rules (Settings › Keep rules). They apply here after this home's own.",
 	keepInherit: "This home's rules come first; every home's rules cover the rest. Off: only this home's rules.",
 	// Settings › Templates
-	autoEnable: "Sets a home up from its template as soon as you walk in, instead of asking. Not where a saved setup of yours can be restored.",
+	autoEnable: "Sets a home up from its template as soon as you walk in, instead of asking. Not in a home you reset.",
 	saveTemplate: "Saves this home's setup as a template, to bring back after a reset or to share.",
 	catalogue: "Every template in Data/SKSE/Plugins/DovaStash/Templates. One is offered in its home when its plugins are loaded.",
 	homeTemplates: "The templates this home offers, the one in use first. Use, hide or reapply them in Manage home › Home › Templates.",
@@ -3353,7 +3353,7 @@ const TIPS = {
 	foldKeep: "What Deposit leaves in your inventory in this home.",
 	foldDoors: "Doors you marked to restock when used, or never. Mark one with the hotkey at the door; Automatic takes it off this list.",
 	foldSelling: "Sells what is in the sell chest at a merchant's price, only when you choose Sell or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
-	foldFile: "Copies of this home's setup, one per recent session, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups. Restore one or start over.",
+	foldFile: "This home's setup and its last 5 versions, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts. Restore one or start over.",
 	useTemplate: "Sets this home up from this template: master, sell chest and categories. Learned items and keep rules stay; nothing is moved.",
 	reapplyTemplate: "Puts the template's master, sell chest and categories back, undoing your changes to them. Nothing is moved.",
 	hideTemplate: "Stops offering this template in this home. The file stays; Add back undoes it.",
@@ -3482,7 +3482,7 @@ function About({ g, v }) {
 			<div>${g.categoryCount} categories · ${(g.templates ?? []).length} templates</div>
 			${store.home?.cellText ? html`<div>Cell ${store.home.cellText}</div>` : null}
 			${g.editor ? html`<div class="muted">Editor: ${g.editor}</div>` : null}
-			<div class="muted">Log: Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log · backups in SKSE/DovaStash/Backups</div>
+			<div class="muted">Log: Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log · your setups and templates in SKSE/DovaStash</div>
 			<div>By Kexodus · github.com/Kexodus/DovaStash</div>
 			<div class="muted">License GPL-3.0-or-later</div>
 			<div>Credits</div>

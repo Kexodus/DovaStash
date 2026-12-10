@@ -214,7 +214,7 @@ namespace dova::ui::prisma
 		auto& backups = h["backups"] = json::array();
 		for (const auto& b : a_home.backups) {
 			if (!b.same) {
-				backups.push_back({ { "path", b.path.string() }, { "date", b.date }, { "history", b.history } });
+				backups.push_back({ { "path", home::Store::PathText(b.path) }, { "date", b.date }, { "history", b.history } });
 			}
 		}
 		if (!a_home.layoutWarnings.empty()) {

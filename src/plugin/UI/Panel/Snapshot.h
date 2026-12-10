@@ -136,7 +136,7 @@ namespace dova::ui::panel
 		bool         hidden{ false };     // removed from this home (Layout::hiddenTemplates): listed last, with Add back
 	};
 
-	// A copy of this home's setup kept outside Data (Store::HomeBackups, DESIGN §6.6).
+	// An entry of this home's setup history, in the player data folder (Store::HomeBackups, DESIGN §6.6).
 	struct BackupOption
 	{
 		std::filesystem::path path;
@@ -239,8 +239,8 @@ namespace dova::ui::panel
 		std::vector<std::int32_t>           nodeCounts;  // parallel to categories->nodes (pattern "<id>.*")
 		std::shared_ptr<const CategoryTree> categories;
 
-		// The player's filters (DESIGN §7.3), and the state of Filters.json: "" fine, "missing" (no file, a copy
-		// outside Data) or "broken" (errors: never written), with the date of the copy that can be restored.
+		// The player's filters (DESIGN §7.3), and the state of Filters.json: "" fine, "missing" (no file, with a
+		// history) or "broken" (errors: never written), with the date of the history entry that can be restored.
 		std::vector<FilterRow> filters;
 		std::string            filtersProblem;
 		std::string            filtersBackup;

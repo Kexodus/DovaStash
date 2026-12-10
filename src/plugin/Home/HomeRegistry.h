@@ -36,8 +36,9 @@ namespace dova::home
 		core::LayoutResolution      resolution;
 		bool                        layoutBroken{ false };  // a layout file exists but does not parse: never overwrite
 		bool                        dirty{ false };
-		// The latest copy of this home's layout outside Data (Store::LatestHomeBackup): what "Restore your last
-		// setup" brings back when the layout file is gone. Checked on entry and after a reset or restore.
+		// A home without a layout file whose history has a setup (Store::LatestHomeBackup): the player reset it. What
+		// "Restore last setup" brings back; no template is enabled on its own here. Checked on entry and after a reset or
+		// restore.
 		std::optional<Store::HomeBackup> backup;
 		// Activators that open a hidden container (game::FindFronts): activator -> container. Scanned once
 		// the cell is attached.
@@ -150,8 +151,8 @@ namespace dova::home
 		// the player is in the home's main cell and it is attached; the counts are logged once per session. nullptr
 		// when there is no template, or it cannot be judged yet.
 		const core::TemplateFit* BestTemplateFit(Home& a_home);
-		// Writes unsaved changes, backs up the player layout file (timestamped .bak; the copy outside Data moves to
-		// its history with this save, so Saved setups can bring the old setup back), then merges `a_template` over
+		// Writes unsaved changes, keeps the player layout file in its history (DESIGN §6.6, so Saved setups can bring
+		// the old setup back), then merges `a_template` over
 		// the current layout (core::ApplyTemplate keeps the player's learned/keep/ignored/forms data) and saves.
 		// Only the setup changes: no item is moved. Refused (false, nothing changed) when the layout file is
 		// broken or the backup fails.

@@ -441,26 +441,18 @@
     },
     {
       "id": "3.6a",
-      "title": "Setups backed up outside Data: copy written, restored after the layout is lost, broken copy refused",
+      "title": "Setups live outside Data: Reset stays reset (no prompt, no template enabled), Restore last setup, broken copy refused",
       "steps": [
         {
           "do": "useTemplate",
           "source": "Templates/User/AutoTest Proudspire.json"
         },
         {
-          "check": "backupFile",
-          "pointer": "/basedOn",
-          "eq": "Templates/User/AutoTest Proudspire.json@1.0.1",
-          "within": 5
+          "check": "layoutFile",
+          "exists": true
         },
         {
-          "check": "backupFile",
-          "pointer": "/master",
-          "eq": "Skyrim.esm|0x0009DA07",
-          "within": 5
-        },
-        {
-          "do": "deleteLayout"
+          "do": "reset"
         },
         {
           "do": "enter",
@@ -470,8 +462,18 @@
           "do": "enter"
         },
         {
-          "check": "log",
-          "contains": "a backup of its layout can be restored"
+          "check": "home",
+          "layout": false
+        },
+        {
+          "check": "notify",
+          "contains": "can be restored",
+          "absent": true
+        },
+        {
+          "check": "backupFile",
+          "pointer": "/basedOn",
+          "eq": "Templates/User/AutoTest Proudspire.json@1.0.1"
         },
         {
           "do": "restore"
@@ -491,22 +493,15 @@
           "eq": "Templates/User/AutoTest Proudspire.json@1.0.1"
         },
         {
+          "do": "reset"
+        },
+        {
           "do": "wait",
           "seconds": 1
         },
         {
           "do": "writeBackup",
           "text": "{"
-        },
-        {
-          "do": "deleteLayout"
-        },
-        {
-          "do": "enter",
-          "coc": "WhiterunBanneredMare"
-        },
-        {
-          "do": "enter"
         },
         {
           "do": "restore"

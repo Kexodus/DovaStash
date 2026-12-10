@@ -311,7 +311,10 @@ function Save-RunLogs([string]$runDir, [datetime]$since) {
 	$script:logNotes = $notes
 	$summaryFile = Join-Path $runDir 'summary.txt'
 	if ($notes.Count -and (Test-Path $summaryFile)) { try { $notes | Add-Content $summaryFile -Encoding utf8NoBOM } catch {} }
-	if (Test-Path (Join-Path $autoDir 'Backups')) { Copy-Item -Recurse -Force (Join-Path $autoDir 'Backups') (Join-Path $runDir 'Backups') }
+	# The run's player data (setups, templates, their history) and the legacy Data folder it migrated from (DESIGN section 6.6).
+	foreach ($sub in 'PlayerData', 'Legacy') {
+		if (Test-Path (Join-Path $autoDir $sub)) { Copy-Item -Recurse -Force (Join-Path $autoDir $sub) (Join-Path $runDir $sub) }
+	}
 	$crashes = @(Get-ChildItem $skseDir -Filter 'crash-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $since })
 	foreach ($c in $crashes) { Copy-Item -Force $c.FullName $runDir }
 	return $crashes

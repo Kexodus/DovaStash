@@ -256,7 +256,7 @@ namespace dova::ui::prisma
 				}, false, After::Counts } },
 				{ "usePartOf",         { [](const Act& a) { C().UsePartOfTemplate(a.cell); }, false, After::Counts } },
 				{ "setTemplateHidden", { [](const Act& a) { C().SetTemplateHidden(a.cell, a.Str("source"), a.Bool("hidden")); }, false, After::Counts } },
-				{ "restoreBackup",     { [](const Act& a) { C().RestoreBackup(a.cell, std::filesystem::path(a.Str("path"))); }, false, After::Counts } },
+				{ "restoreBackup",     { [](const Act& a) { const auto p = a.Str("path"); C().RestoreBackup(a.cell, std::filesystem::path(std::u8string(p.begin(), p.end()))); }, false, After::Counts } },
 				{ "resetHome",         { [](const Act& a) { C().ResetHome(a.cell); }, false, After::Counts } },
 				{ "exportTemplate",    { &Export, false, After::Counts } },
 				{ "addArea",           { [](const Act& a) { C().AddArea(a.cell, a.Str("label")); }, false, After::Counts } },

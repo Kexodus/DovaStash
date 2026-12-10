@@ -167,11 +167,15 @@
       "title": "Broken backup refused; a good setup restored",
       "steps": [
         {
-          "do": "writeBackup",
-          "text": "{"
+          "do": "reset"
         },
         {
-          "do": "deleteLayout"
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "writeBackup",
+          "text": "{"
         },
         {
           "do": "enter",

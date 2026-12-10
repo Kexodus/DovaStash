@@ -196,7 +196,7 @@ namespace dova
 			};
 			Status                   status{ Status::Failed };
 			std::string              name;      // the template's name (trimmed)
-			std::string              path;      // Data-relative path of the template file
+			std::string              path;      // the template file (UTF-8), in the player data folder (DESIGN §6.6)
 			std::string              source;    // "Templates/User/<stem>.json"
 			std::string              version;   // written, or (Exists) the version it would get
 			std::string              existingVersion;           // Exists: the file's version ("" if unreadable)

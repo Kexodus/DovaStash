@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include "Home/Store.h"
+
 #include <SimpleIni.h>
 
 #include <dova/core/CraftingStorage.h>
@@ -197,6 +199,18 @@ namespace dova
 	{
 		const std::filesystem::path path{ kPath };
 
+		// A missing INI with a copy in the player data folder (DESIGN §6.6): MO2's overwrite folder was cleared, or the mod
+		// reinstalled. The copy brings the player's settings back.
+		if (std::error_code ec; !std::filesystem::exists(path, ec) && home::Store::PlayerDataOutsideData()) {
+			const auto copy = home::Store::PlayerFile("DovaStash.ini");
+			if (std::filesystem::exists(copy, ec)) {
+				if (std::filesystem::copy_file(copy, path, ec)) {
+					logger::info("Settings: {} brought back from its copy {}", kPath, home::Store::PathText(copy));
+				} else {
+					logger::warn("Settings: could not bring {} back from {} ({})", kPath, home::Store::PathText(copy), ec.message());
+				}
+			}
+		}
 		// The release ships DovaStash.ini.default, never DovaStash.ini: the player's file is made from it on the first
 		// load, outside the mod's own files (under MO2: in overwrite), so installing an update never resets it.
 		if (std::error_code ec; !std::filesystem::exists(path, ec)) {
@@ -299,7 +313,39 @@ namespace dova
 			logger::error("Settings: could not write {} (code {})", kPath, static_cast<int>(rc));
 			return false;
 		}
+		KeepCopy();
 		return true;
+	}
+
+	void Settings::KeepCopy() const
+	{
+		if (!home::Store::PlayerDataOutsideData()) {
+			return;
+		}
+		const std::filesystem::path path{ kPath };
+		const auto                  copy = home::Store::PlayerFile("DovaStash.ini");
+		std::error_code             ec;
+		const auto                  written = std::filesystem::last_write_time(path, ec);
+		if (ec) {
+			return;  // no INI yet: nothing to keep
+		}
+		if (const auto kept = std::filesystem::last_write_time(copy, ec); !ec && kept == written) {
+			return;  // the copy is this file (a copy keeps the write time)
+		}
+		std::filesystem::create_directories(copy.parent_path(), ec);
+		auto temp = copy;
+		temp += ".tmp";
+		ec.clear();
+		if (std::filesystem::copy_file(path, temp, std::filesystem::copy_options::overwrite_existing, ec) && !ec) {
+			std::filesystem::rename(temp, copy, ec);
+		}
+		if (ec) {
+			std::error_code ignored;
+			std::filesystem::remove(temp, ignored);
+			logger::warn("Settings: could not copy {} to {} ({})", kPath, home::Store::PathText(copy), ec.message());
+		} else {
+			logger::debug("Settings: copied {} to {}", kPath, home::Store::PathText(copy));
+		}
 	}
 
 	std::vector<std::string> Settings::Update(Values a_values, bool* a_saved)

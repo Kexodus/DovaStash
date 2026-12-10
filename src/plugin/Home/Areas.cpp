@@ -366,7 +366,7 @@ namespace dova::home
 	void Store::LoadHomeCellIndex()
 	{
 		_homeCells.clear();
-		const auto      dir = std::filesystem::path{ kRoot } / "Layouts";
+		const auto      dir = PlayerFile("Layouts");
 		std::error_code ec;
 		std::size_t     extra = 0;
 		for (auto it = std::filesystem::directory_iterator(dir, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {

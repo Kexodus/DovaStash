@@ -1,22 +1,26 @@
 #pragma once
 
+#include <dova/core/PlayerData.h>
+
 // JSON data I/O (DESIGN §6): categories, templates, global keep defaults, player layouts.
 //
+// What the mod ships (read-only), under Data:
 //   Data/SKSE/Plugins/DovaStash/Categories/*.json   merged in file-name order
-//   Data/SKSE/Plugins/DovaStash/Templates/**.json   community / shipped templates (read-only)
+//   Data/SKSE/Plugins/DovaStash/Templates/**.json   community / shipped templates (Templates/User/ there is legacy, below)
 //   Data/SKSE/Plugins/DovaStash/SelfSorting/*.json  homes that sort themselves (DESIGN §9.1), file-name order
-//   Data/SKSE/Plugins/DovaStash/Layouts/<cell>.json player layouts (written by us)
-//   Data/SKSE/Plugins/DovaStash/Settings.json       optional: { "keep": { ...global keep defaults... } }
-//   Data/SKSE/Plugins/DovaStash/Filters.json        the player's filters (DESIGN §7.3; Home/Filters.cpp), loaded
-//                                                   after Categories/, its copy in Backups/Filters.json
 //
-// Home backups (DESIGN §6.6), outside Data, which MO2 does not virtualise (under MO2 everything the game
-// writes below Data lands in the overwrite folder, which a cleanup can empty):
-//   Documents/My Games/<edition>/SKSE/DovaStash/Backups/<cell>.json                   the latest copy
-//   Documents/My Games/<edition>/SKSE/DovaStash/Backups/<cell>.json.<stamp>.bak       history (newest 5)
-// Every layout save also writes the latest copy, on a background thread (atomic, latest wins); the
-// first write of a session per home (and the first after a reset) moves the previous copy to history
-// first. A failed backup never fails the save (warned once in the log).
+// What the mod writes for the player (DESIGN §6.6), in the player data folder PlayerDir(): Documents/My Games/<edition>/
+// SKSE/DovaStash, the log's folder (VR and GOG included). MO2 does not virtualise Documents, so clearing its overwrite
+// folder or reinstalling the mod loses none of it:
+//   Layouts/<cell>.json             player layouts
+//   Templates/User/<name>.json      Save as template (DESIGN §6.5), offered with the templates under Data
+//   Filters.json                    the player's filters (DESIGN §7.3; Home/Filters.cpp)
+//   Settings.json                   optional: { "keep": { ...global keep defaults... } }
+//   <file>.<YYYYMMDD-HHMMSS>.bak    each file's history, next to it: the newest 5, never two alike in a row (KeepInHistory)
+//   Migration.json                  which legacy files were brought over (core/PlayerData.h)
+// Before, these lived under Data/SKSE/Plugins/DovaStash (in MO2's overwrite folder), with copies in DovaStash/Backups.
+// Load() brings them over once (MigrateLegacy): nothing under Data is changed, nothing newer is replaced, and a home the
+// player reset stays reset. Without Documents, everything stays under Data as before.
 //
 // Load() runs once at kDataLoaded (forms must exist for formList resolution). Main thread only.
 
@@ -54,21 +58,55 @@ namespace dova::home
 		[[nodiscard]] const core::Diagnostics& SettingsDiagnostics() const noexcept { return _settingsDiags; }
 		[[nodiscard]] const core::Diagnostics& SelfSortingDiagnostics() const noexcept { return _selfSortingDiags; }
 
-		static constexpr std::size_t kMaxBackups = 5;  // timestamped backups kept per layout file
+		static constexpr std::size_t kMaxBackups = core::kHistoryKept;  // history entries kept per file
+
+		// --- the player data folder (see the header comment; DESIGN §6.6) ------------------------------------------
+		// Documents/My Games/<edition>/SKSE/DovaStash, or kRoot when Documents cannot be found. Any thread.
+		[[nodiscard]] static std::filesystem::path PlayerDir();
+		// Where the player's data was kept before (kRoot): read by MigrateLegacy only.
+		[[nodiscard]] static std::filesystem::path LegacyDir();
+		// The player's data lives outside Data (false only without Documents).
+		[[nodiscard]] static bool PlayerDataOutsideData();
+		// PlayerDir() / `a_relative` ("Templates/User", "Filters.json"; UTF-8, forward slashes).
+		[[nodiscard]] static std::filesystem::path PlayerFile(std::string_view a_relative);
+		// The in-game test harness (AutoTest/AutoTest.h) keeps a test run's data apart from the player's: `a_dir` stands for
+		// PlayerDir() and `a_legacy` for LegacyDir(). Called at plugin load, before anything is written. Nothing else calls it.
+		static void RedirectPlayerData(std::filesystem::path a_dir, std::filesystem::path a_legacy);
+		// Brings the files kept under Data before (and their copies in DovaStash/Backups) over to PlayerDir(), once
+		// (core::DecideMigration): never replacing anything newer, never bringing back a file the player reset. Load()
+		// runs it first; the in-game tests again (AutoTest "migrate").
+		void MigrateLegacy() const;
+
+		// One history entry ("<file>.<YYYYMMDD-HHMMSS>[-n].bak" next to the file) of any file the mod writes.
+		struct HomeBackup
+		{
+			std::filesystem::path path;
+			std::string           date;               // local time its content was saved: "2026-10-12 14:03"
+			std::int64_t          time{ 0 };          // the same, as a time_t
+			bool                  history{ false };   // false only for the newest entry of a home without a setup (Restore last setup)
+		};
+		// The file's history, newest first. Lists the folder.
+		[[nodiscard]] static std::vector<HomeBackup> History(const std::filesystem::path& a_file);
+		// Puts the file's content in its history: a copy, or the file itself with `a_remove` (Reset home). Skipped when the
+		// newest entry has the same bytes (with `a_remove` the file is then just deleted), so a player who saves without
+		// changing anything never piles up copies. The newest kMaxBackups are kept. True when nothing can be lost: no file,
+		// or its content is in the history now.
+		static bool KeepInHistory(const std::filesystem::path& a_file, bool a_remove, std::string_view a_context);
 
 		[[nodiscard]] std::filesystem::path LayoutPath(const core::FormRef& a_cell) const;
 		// `a_broken` is set when a layout file exists but cannot be parsed, or when its existence cannot be
 		// determined (it must then never be overwritten). The returned layout's `cell` is always `a_cell`.
 		[[nodiscard]] std::optional<core::Layout> LoadPlayerLayout(const core::FormRef& a_cell, bool& a_broken) const;
-		// Always writes LayoutPath(a_cell), whatever `a_layout.cell` says (it is forced to `a_cell`).
+		// Always writes LayoutPath(a_cell), whatever `a_layout.cell` says (it is forced to `a_cell`). The first write of
+		// a session for a home (and the first after KeepHomeBackupHistoryNext) keeps the previous file in its history.
+		// A failed write is retried by the next save (the home stays dirty); its content also goes to the legacy folder
+		// under Data, which the next game start brings back (it is newer), so a write that keeps failing loses nothing.
 		bool SavePlayerLayout(const core::FormRef& a_cell, const core::Layout& a_layout) const;
-		// Copies the player layout to "<file>.<YYYYMMDD-HHMMSS>.bak" (the newest kMaxBackups are kept).
-		// True if there is no file or the backup was written.
+		// Keeps the player layout in its history (KeepInHistory). True if there is no file or it is kept.
 		bool BackupPlayerLayout(const core::FormRef& a_cell) const;
-		// Renames the player layout to a timestamped backup (as above). True if nothing is left behind.
+		// Moves the player layout to its history (Reset home). True if nothing is left behind.
 		bool BackupAndRemovePlayerLayout(const core::FormRef& a_cell) const;
-		// Copies any data file (an exported template about to be replaced) to a timestamped backup next to
-		// it, as above. True if there is no file or the backup was written.
+		// KeepInHistory(a_path, copy): any file the mod writes (an exported template about to be replaced, Filters.json).
 		static bool BackupFile(const std::filesystem::path& a_path, std::string_view a_context);
 
 		// --- multi-cell homes (DESIGN §6.7; Home/Areas.cpp) ----------------------------------------------
@@ -79,23 +117,12 @@ namespace dova::home
 		// layout's cells: built by Load(), kept current by every layout load, save and reset.
 		[[nodiscard]] core::CellMembership MembershipOf(const core::FormRef& a_cell) const;
 
-		// --- home backups outside Data (see the header comment) ----------------------------------------
-		struct HomeBackup
-		{
-			std::filesystem::path path;
-			std::string           date;               // local time of its last write: "2026-10-12 14:03"
-			std::int64_t          time{ 0 };          // the same, as a time_t
-			bool                  history{ false };   // a timestamped history copy (false: the latest copy)
-		};
-		// Documents/My Games/<edition>/SKSE/DovaStash/Backups (the log's folder; VR and GOG included), or
-		// nullopt when Documents cannot be found.
-		[[nodiscard]] static const std::optional<std::filesystem::path>& BackupDir();
-		// The in-game test harness (AutoTest/AutoTest.h) keeps a test run's copies apart from the player's: called
-		// at plugin load, before anything asks for BackupDir(). Nothing else calls it.
-		static void RedirectBackups(std::filesystem::path a_dir);
-		// The latest copy of this home's layout, if there is one. Main thread (one file check).
+		// --- a home's setup history (DESIGN §6.6) ---------------------------------------------------------------
+		// The newest entry of this home's layout history, when the home has no layout file (it was reset): what Restore last
+		// setup brings back, and why no template is enabled on its own there. Main thread (lists the folder).
 		[[nodiscard]] std::optional<HomeBackup> LatestHomeBackup(const core::FormRef& a_cell) const;
-		// The latest copy first, then the history copies, newest first. Main thread (lists the folder).
+		// The layout's history, newest first (the newest marked history = false when the home has no layout file). Main
+		// thread (lists the folder).
 		[[nodiscard]] std::vector<HomeBackup> HomeBackups(const core::FormRef& a_cell) const;
 		// Loads a backup with the layout loader (so a broken one is never used: nullopt, logged). The
 		// returned layout's `cell` is `a_cell`.
@@ -104,8 +131,7 @@ namespace dova::home
 		// restoring it would change nothing. False when it cannot be read or parsed (quiet: debug only). One file
 		// read; for the panel's refresh, never per frame.
 		[[nodiscard]] bool HomeBackupMatches(const std::filesystem::path& a_path, const core::Layout& a_layout) const;
-		// The next backup write for this home first moves the latest copy to history (after a reset, so the
-		// setup that was reset survives a new one).
+		// The next layout write for this home first keeps the file there in its history (as the session's first does).
 		void KeepHomeBackupHistoryNext(const core::FormRef& a_cell) const;
 
 		// UTF-8 text of a path for logs and the UI (never throws, unlike path::string() with characters the
@@ -118,21 +144,21 @@ namespace dova::home
 		enum class FiltersState : std::uint8_t
 		{
 			Ok,
-			Missing,  // no Filters.json, but a copy in Backups: offered
-			Broken    // Filters.json does not parse (or has errors): left untouched, never written; its copy offered
+			Missing,  // no Filters.json (deleted by hand), but its history has a copy: offered
+			Broken    // Filters.json does not parse (or has errors): left untouched, never written; its newest copy offered
 		};
 		[[nodiscard]] FiltersState FilterFileState() const noexcept { return _filtersState; }
-		// "2026-12-08 14:03" of the copy outside Data, empty when there is none.
+		// "2026-12-08 14:03" of the newest copy in Filters.json's history, empty when there is none.
 		[[nodiscard]] std::string FiltersBackupDate() const;
 		[[nodiscard]] std::span<const core::CategoryDef> Filters() const noexcept { return _filters; }
-		// Adds the filter, or replaces the one with its id, writes Filters.json and its copy, and recompiles the
-		// categories. The reason when it cannot (a broken file is never overwritten).
+		// Adds the filter, or replaces the one with its id, writes Filters.json (the session's first write keeps the old
+		// file in its history), and recompiles the categories. The reason when it cannot (a broken file is never overwritten).
 		[[nodiscard]] std::optional<std::string> SaveFilter(core::CategoryDef a_filter);
 		[[nodiscard]] std::optional<std::string> DeleteFilter(std::string_view a_id);
 		// The filters a template carries that the player has none of by that id: added (a filter of the player's own
 		// is never replaced). How many were added.
 		std::size_t ImportFilters(std::span<const core::CategoryDef> a_filters);
-		// The copy outside Data back over Filters.json (a broken file is kept as a timestamped .bak first).
+		// The newest copy in its history back over Filters.json (the file there, broken or not, goes to history first).
 		bool RestoreFilters();
 		// Bumps whenever the categories are compiled again (a filter saved, deleted, restored or imported).
 		[[nodiscard]] std::uint64_t CategoriesSerial() const noexcept { return _categoriesSerial; }
@@ -147,11 +173,9 @@ namespace dova::home
 		void LoadTemplates();
 		void LoadGlobalKeep();
 		void LoadSelfSorting();
-		// Queues the latest copy of a saved layout (SavePlayerLayout).
-		void BackupHome(const core::FormRef& a_cell, const core::Layout& a_layout) const;
-		// Load(): copies every layout file that has no copy outside Data yet (setups made before this
-		// feature, or while the backup folder was gone). Never replaces a copy.
-		void BackupExistingLayouts() const;
+		// Load(): deletes the history of files gone for more than core::kRemovedHistoryDays (a home reset, a template
+		// removed by hand), in Layouts/ and Templates/User/.
+		void ExpireRemovedHistory() const;
 		// Load(): reads every Layouts/*.json once for its `cells` (Home/Areas.cpp).
 		void LoadHomeCellIndex();
 		// Records the cells a player layout lists (nullptr: the cell has no layout any more).

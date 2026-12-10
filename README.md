@@ -57,9 +57,9 @@ No ESP is needed.
   missing mod's items are skipped, the rest works); turn on any others with K. Save your own from inside the game
   (hotkey → Manage home → Home → Templates → Save as template), learned items included, to share it or to get the setup back
   after a reset.
-- **Setups backed up outside Data:** every change to a home's setup is also copied to
-  `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups`, which MO2's overwrite cleanup never
-  touches. Enter a home whose setup is gone and the hotkey offers *Restore your last setup*.
+- **Your setups live outside Data:** setups, saved templates and filters are kept in
+  `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash`, with their last 5 versions, so clearing MO2's
+  overwrite folder or reinstalling loses nothing. A home you reset offers *Restore last setup*.
 - **Never lose an item:** it preserves tempering, enchantments, names and stolen flags, and never touches
   quest, equipped or favorited items, or script tokens.
 - **One in-game interface:** the hotkey opens a card for what you look at, and *Manage home* opens a manager of the

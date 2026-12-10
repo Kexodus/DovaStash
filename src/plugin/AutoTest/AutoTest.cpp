@@ -22,7 +22,6 @@ namespace dova::autotest
 	namespace
 	{
 		constexpr auto kPlanDir = "Data/SKSE/Plugins/DovaStash/AutoTest"sv;
-		constexpr auto kUserTemplates = "Data/SKSE/Plugins/DovaStash/Templates/User"sv;
 
 		// Removes the "AutoTest *.json" templates an earlier plan saved (Save as template): a saved copy of a home
 		// outranks its shipped template, so it would decide what a later plan of the same home is offered. Only names
@@ -31,7 +30,7 @@ namespace dova::autotest
 		{
 			std::error_code ec;
 			std::vector<std::filesystem::path> found;
-			for (auto it = std::filesystem::directory_iterator(std::filesystem::path{ kUserTemplates }, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+			for (auto it = std::filesystem::directory_iterator(home::Store::PlayerFile("Templates/User"), ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
 				const auto name = it->path().filename().string();
 				if (it->is_regular_file() && name.starts_with("AutoTest ") && core::IEquals(it->path().extension().string(), ".json")) {
 					found.push_back(it->path());
@@ -571,8 +570,11 @@ namespace dova::autotest
 
 		auto dir = SKSE::log::log_directory();
 		run.outDir = dir ? *dir / "DovaStash" / "AutoTest" : std::filesystem::path{ "DovaStashAutoTest" };
-		std::filesystem::create_directories(run.outDir / "Backups", ec);
-		home::Store::RedirectBackups(run.outDir / "Backups");
+		// A test run's player data (setups, templates, filters, their history) and the legacy Data folder it migrates from
+		// live in the run's folder: the player's own (Documents/.../DovaStash, Data/SKSE/Plugins/DovaStash) are never read
+		// or written (DESIGN §6.6).
+		std::filesystem::create_directories(run.outDir / "PlayerData", ec);
+		home::Store::RedirectPlayerData(run.outDir / "PlayerData", run.outDir / "Legacy");
 		logger::info("AutoTest: {} plan(s) in {}: this is a test run (results: {})", run.files.size(), kPlanDir, home::Store::PathText(run.outDir / "results.json"));
 		WriteResults(false, "starting");
 		return true;

@@ -868,10 +868,10 @@ namespace dova
 			return;
 		}
 		if (home->backup) {
-			// The player's own setup comes first: no template is enabled automatically while it can be restored.
+			// The player reset this home (DESIGN §6.6: a setup file is never lost any other way): it stays reset. No notice
+			// and no template enabled on its own; the hotkey's setup card offers Restore last setup.
 			if (Registry().MarkNotified(home->cellId)) {
-				logger::debug("{}: no setup file, a backup from {} can be restored", home->name, home->backup->date);
-				Notify(ui::Notice::Restore, std::format("Dova Stash: a saved setup for {} can be restored (press {})", home->name, HotkeyName()));
+				logger::debug("{}: reset; its last setup ({}) can be restored from the setup card", home->name, home->backup->date);
 			}
 			return;
 		}
@@ -2991,8 +2991,9 @@ namespace dova
 
 		const auto stem = core::TemplateFileStem(result.name);
 		result.source = std::format("{}{}.json", core::kUserTemplatePrefix, stem);
-		const auto path = std::filesystem::path{ home::Store::kRoot } / "Templates" / "User" / (stem + ".json");
-		result.path = path.generic_string();
+		// The player data folder (DESIGN §6.5, §6.6): out of Data, so clearing MO2's overwrite folder never deletes it.
+		const auto path = home::Store::PlayerFile("Templates/User") / (stem + ".json");
+		result.path = home::Store::PathText(path);
 
 		// A file of that name: read its version (the new one is one patch higher) and whose home it is.
 		std::error_code ec;

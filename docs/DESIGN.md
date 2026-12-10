@@ -196,10 +196,11 @@ live `Home`/`Layout` or settings:
 
 ## 6. Data model & files
 
-Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, menu size). The menu size is
+Settings live in `Data/SKSE/Plugins/DovaStash.ini` (hotkey, auto-enable, logging level, menu size), with a copy in the
+player data folder (§6.6). The menu size is
 `[UI] iMenuSize`, 85–190 %, where 100 is SkyUI's menu size; an older INI's `iMenuScale` (whose 80 drew that size) is
 read once as `iMenuSize` × 1.25, to the step of 5, and written back at once (`core/MenuSize.h`).
-All data paths are under `Data/SKSE/Plugins/DovaStash/`.
+Shipped and add-on data is read from `Data/SKSE/Plugins/DovaStash/`; Dova Stash never writes there.
 
 ```
 Categories/
@@ -210,17 +211,23 @@ SelfSorting/
 Templates/                    community/shipped layouts — read-only from the mod's perspective
   Vanilla/Breezehome.json
   <AnyAuthor>/<AnyName>.json  file names are free-form; identity is inside the file
-  User/<Name>.json            the player's own saved templates ("Save as template", §6.5) — written by the mod
-Layouts/                      player-owned layouts — written by the mod
-  Skyrim.esm_000165A7.json    one file per home, named after its (main) cell (§6.7)
 ```
 
-Outside Data, next to the log, the mod keeps a copy of every layout (§6.6):
+Everything the player makes lives outside Data, next to the log, in the **player data folder** (§6.6), so
+clearing MO2's overwrite folder or reinstalling the mod loses nothing:
 
 ```
-Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/    (VR: My Games/Skyrim VR)
-  Skyrim.esm_000165A7.json                         the latest copy of that home's layout
-  Skyrim.esm_000165A7.json.20261012-140312.bak     history: the copy from an earlier session (newest 5)
+Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/    (VR: My Games/Skyrim VR)
+  Layouts/
+    Skyrim.esm_000165A7.json                       a home's setup, named after its (main) cell (§6.7)
+    Skyrim.esm_000165A7.json.20261012-140312.bak   history: an earlier version (newest 5)
+  Templates/User/<Name>.json   the player's own saved templates ("Save as template", §6.5), listed as
+                               `Templates/User/<Name>.json`
+  Filters.json, Outfits.json   the player's filters (§7.3) and saved mannequin outfits, with their history
+  Settings.json                the default keep rules (§8.3)
+  DovaStash.ini                a copy of the INI, put back when Data's is missing
+  Migration.json               which files under Data were brought over (§6.6)
+  PrismaLayout.json, PrismaView.json   the menus' window and view state
 ```
 
 ### 6.1 Identity: how we refer to forms across load orders
@@ -252,8 +259,8 @@ runtime via `TESDataHandler::LookupForm(localID, plugin)`.
 On entering an eligible cell:
 
 1. `Layouts/<cell>.json` exists → use it (the player's own setup always wins).
-   Without one, a copy of the player's layout outside Data (§6.6) is offered first: the setup card
-   leads with *Restore last setup*, and no template is enabled automatically while it exists.
+   Without one, a home whose layout has a history (it was reset, or the file was deleted; §6.6) offers its
+   last setup first: the setup card leads with *Restore last setup*, and no template is enabled automatically.
    Without one either, a player layout that lists the cell in `cells` makes it part of that home (§6.7):
    that layout is used, and the cell's own templates are not offered.
 2. Otherwise, use every template in `Templates/**` whose `cell` matches:
@@ -284,9 +291,8 @@ On entering an eligible cell:
    in when nothing of the player's is in it (§6.7).
 4. **Switching templates** (the manager's Home tab, `docs/PRISMA-UI.md` §4.2): an enabled home lists every eligible
    template in this order and switches to any of them. Switching is applying (`HomeRegistry::ApplyTemplate`,
-   as *Use template*): unsaved changes are written, the layout file is copied to a timestamped `.bak` and the
-   copy outside Data (§6.6) moves to its history with the save, so *Saved setups* can bring the old setup
-   back; the template is merged over the layout (`core::ApplyTemplate`: the master, sell chest, category bindings
+   as *Use template*): unsaved changes are written and the layout file goes to its history (§6.6), so
+   *Restore backup* can bring the old setup back; the template is merged over the layout (`core::ApplyTemplate`: the master, sell chest, category bindings
    and the entries of the displays it lists come from the template; learned items, keep rules, ignored containers, explicit item bindings, the
    player's own containers and displays stay; names (§6.3) merge, the player's winning for a reference both name; for a container the template makes the sell chest that was not one
    before, the player's learned items, explicit forms and declined suggestions are not carried over, since Deposit
@@ -462,15 +468,16 @@ layout, names included (its `.bak` keeps them).
 
 ### 6.5 Saving a layout as a template
 
-A player layout can be turned into a template from the game, to bring the setup back after a reset or a
-lost `Layouts/` folder, or to share it. The manager's Home tab › Templates has **Save as template**
+A player layout can be turned into a template from the game, to bring the setup back after a reset, or to
+share it. The manager's Home tab › Templates has **Save as template**
 (`docs/PRISMA-UI.md` §4.2): Name, pre-filled with the home's name, with Author and Version folded under Details (both
 may stay empty) and **Include learned items**; it goes through one code path (`Controller::ExportTemplate`,
 `exportTemplate`). Settings › Templates opens the same form in a home.
 
 What is written:
-- `Data/SKSE/Plugins/DovaStash/Templates/User/<name>.json` (under MO2: the overwrite folder). The file
-  name keeps ASCII letters, digits, space, `-`, `_` and `.`; anything else becomes `_`
+- `Templates/User/<name>.json` in the player data folder (§6.6: `Documents/My Games/Skyrim Special
+  Edition/SKSE/DovaStash/`), listed as `Templates/User/<name>.json`. To share it, copy it into a mod's
+  `Data/SKSE/Plugins/DovaStash/Templates/<Author>/`. The file name keeps ASCII letters, digits, space, `-`, `_` and `.`; anything else becomes `_`
   (`core::TemplateFileStem`). A Windows device name before the first `.` (`con`, `con.txt`, `com1`) gets
   a `_` too, since Windows reserves it with any extension.
 - `core::ExportAsTemplate` copies the layout and drops `basedOn`. Everything a template can hold is kept:
@@ -498,7 +505,7 @@ What is written:
   `version` defaults to 1.0.0.
 - A file of that name already there: the form asks first in the question window (the file, its version and the
   version it becomes, and whether it belongs to another home). No writes nothing.
-  Replacing copies the old file to a timestamped `.bak` first (as layouts, newest 5 kept), and an
+  Replacing puts the old file in its history first (as layouts, §6.6), and an
   automatic version is the old file's version with the patch number raised (`core::NextPatchVersion`).
 
 Available at once: after writing, the templates are rescanned (`Store::ReloadTemplates`) and the home is
@@ -511,47 +518,78 @@ that plugin and is not offered in this game; the result says so. The player layo
 changed. HUD: *Dova Stash: saved as template "&lt;name&gt;"* (plus *incl. N learned items* and the warning
 count when there are any).
 
-### 6.6 Home backups outside Data
+### 6.6 The player data folder
 
 Under MO2 every file the game writes below `Data` lands in MO2's `overwrite` folder, and cleaning that
-folder deletes the player's layouts together with their `.bak` files (it happened with a Whitepeak Tower
-setup). Documents is not virtualised by MO2, so `Store` keeps a copy there, in the folder of the log
-(`SKSE::log::log_directory()`: `Documents/My Games/Skyrim Special Edition/SKSE`, `Skyrim VR` and the GOG
-folder picked the same way) under `DovaStash/Backups/`.
+folder deleted the player's layouts together with their `.bak` files (it happened with a Whitepeak Tower
+setup). Documents is not virtualised by MO2 (nor by Vortex, which deploys into Data), so everything the player
+makes lives there, in the folder of the log (`SKSE::log::log_directory()`: `Documents/My Games/Skyrim Special
+Edition/SKSE`, `Skyrim VR` and the GOG folder picked the same way; under Proton, the prefix's Documents) under
+`DovaStash/`: `Store::PlayerDir()`, the file list in §6. Clearing overwrite, reinstalling or updating the mod, or
+switching MO2 profiles loses nothing; the setups are the player's, across playthroughs and profiles, as before
+(§6.4: a profile never had layouts of its own, since overwrite is shared by every profile of an instance).
 
-- **Writing.** `Store::SavePlayerLayout` is the one place layouts are written; after it (also when the
-  write under Data failed) the layout is queued for `Backups/<plugin>_<cell>.json`. One writer thread,
-  started on demand, writes the queue (newest layout per file wins; temp file + rename, `core::SaveLayoutFile`,
-  which retries the rename 3 times about 50 ms apart when a sync client such as OneDrive holds the file; its
-  `a_inPlaceFallback = true` then writes the copy in place, which the backup writer does not use yet),
-  so a save never waits on Documents. The first write of a session for a home, and the first after a
-  **Reset home**, first moves the existing copy to history (`<file>.json.<YYYYMMDD-HHMMSS>.bak`, the newest 5
-  kept, the same naming and pruning as layout backups; a copy keeps the time its setup was saved). A
-  failed backup never fails the save: it is warned once in the log, then logged at debug. Without a
-  Documents folder there are no copies (logged once).
-- **Existing setups.** At game start (`Store::Load`) every `Layouts/*.json` without a copy is copied
-  there, so setups made before this feature are protected at once. An existing copy is never replaced.
-- **Offering it.** On entering a home without a layout file, `HomeRegistry` looks for the latest copy
-  (`Home::backup`, one file check; again after a reset or a restore). If there is one:
-  - a one-time HUD line per session (instead of the template notice): *Dova Stash: a saved setup for
-    &lt;home&gt; can be restored (press &lt;key&gt;)*, and `bAutoEnableTemplates` does not enable a template;
-  - the setup card (hotkey at a container, or at nothing in such a home) leads with **Restore last setup** (its
-    date on a second line);
-  - on an enabled home the manager's Home tab › Setup file has **Restore backup**, each copy by date; each asks
-    first (*&lt;date&gt; · replaces your setup*; the current setup is backed up first (.bak); no items are moved). A
-    broken layout file can be replaced the same way.
-  - Only meaningful restores are offered: when the latest copy says the same as the home's setup as it is
-    now (`core::SameSetup`: what both serialize to, formatting and `cell` aside; unsaved edits count), it is not
-    offered, and the older copies stay listed. Worked out when the snapshot is rebuilt or the home changes (`Store::HomeBackupMatches`,
-    one file read), never per frame. Without a setup, or with a broken file, every copy is offered: there is
-    nothing to compare against.
+- **What lives there.** Layouts, the player's own templates (`Templates/User/`, still listed by the source
+  `Templates/User/<name>.json`, so `basedOn`, `hiddenTemplates` and the setup card's choices are unchanged),
+  `Filters.json` (§7.3), `Outfits.json`, `Settings.json` (the default keep rules, §8.3), the menus' state
+  (`PrismaLayout.json`, `PrismaView.json`) and a copy of the INI. Shipped and other mods' categories and templates
+  stay in Data, read-only: nothing of the mod's writes there. `Templates/User/` under Data is not listed any more
+  (its files were brought over, below); a template meant for a mod is copied from the player data folder into that
+  mod's `Templates/<Author>/`.
+- **The INI stays in Data** (`Data/SKSE/Plugins/DovaStash.ini`, where players and modlists expect it), and
+  `Settings::KeepCopy` keeps `DovaStash/DovaStash.ini` the same (after each save, and at game start when they
+  differ). When Data's INI is missing (overwrite cleared), the copy is put back before `.default` is used.
+- **Writing.** `Store::SavePlayerLayout` is the one place layouts are written: on the main thread, as before
+  (one file, temp file + rename, `core::SaveLayoutFile`, which retries the rename 3 times about 50 ms apart
+  when a sync client such as OneDrive holds the file). There is no second copy to queue. A failed write leaves
+  the home's setup unsaved in the game (the next change tries again) and writes it to the legacy folder under
+  Data meanwhile, which the next start brings back (below, as the newer file). Without a Documents folder the
+  player data folder is `Data/SKSE/Plugins/DovaStash` itself (logged once at warn), as before this folder existed.
+- **History.** Before a file is replaced for the first time in a session, before a reset, a restore, a switch
+  of template or an overwritten template, the file goes to its history beside it:
+  `<file>.json.<YYYYMMDD-HHMMSS>.bak` (`-n` when two fall in one second), the **newest 5** kept per file
+  (`core::kHistoryKept`, `core::HistoryToPrune`). One set per file, in this folder only. An entry that has the
+  same bytes as the newest one is not added (a session that changed nothing adds nothing). A copy keeps the
+  time its content was saved, which is the date the menus show.
+- **Removed files.** A reset or a hand-deleted layout leaves its history: that is what *Restore last setup*
+  offers. When a file has been gone for more than **30 days** (`core::kRemovedHistoryDays`, by the stamp of its
+  newest entry, `core::ExpiredHistory`), its history is deleted at the next start, and the home behaves as one
+  never set up (its template is offered, and enabled by `bAutoEnableTemplates`). A file that exists keeps its 5.
+  Worst case: 6 files a home (2–25 KB each: 30 homes, 180 files, under 5 MB), plus 6 for each template,
+  `Filters.json` and `Outfits.json`.
+- **Bringing the old files over** (`Store::MigrateLegacy`, at game start before anything is read). Under Data
+  (`Layouts/`, `Templates/User/**`, `Filters.json`, `Outfits.json`, `Settings.json`) is the legacy folder; it is
+  read, never changed or deleted, so an older Dova Stash still finds its files. `Migration.json` records each
+  legacy file's write time once it has been looked at. A legacy file is brought over when it was not looked at
+  yet, or changed since, **and** it is newer than both the file and its newest history entry
+  (`core::DecideMigration`); a file already there goes to its history first. So a reset stays reset (its
+  history entry is as new as the Data file), a deleted layout is not brought back, and an older DLL's newer
+  save is. The earlier copies in `DovaStash/Backups/` (the previous scheme) are used when the Data file is
+  gone and has no `.bak` beside it (MO2's overwrite folder was cleared; `core::PickLegacySource`), and the
+  folder is then taken in: its `.bak` files join their file's history, a latest copy that differs from the
+  file joins it too, and the folder goes when empty. Log: *Player data: &lt;file&gt; brought over from &lt;path&gt;*,
+  and a one-line summary.
+- **Offering it.** On entering a home without a layout file whose history has an entry (a reset or a lost
+  file), `HomeRegistry` sets `Home::backup` to the newest one (one folder listing; again after a reset or a
+  restore). Then `bAutoEnableTemplates` does not enable a template and there is no HUD notice; the setup card
+  (hotkey at a container, or at nothing in such a home) leads with **Restore last setup** (its date on a second
+  line), with the templates under *Other ways*. The manager's Home tab › Setup file lists the history,
+  **Restore backup**, each entry by date; on an enabled home each asks first (*&lt;date&gt; · replaces your setup*;
+  no items are moved). A broken layout file can be replaced the same way.
+  - Only meaningful restores are offered: an entry that says the same as the home's setup as it is now
+    (`core::SameSetup`: what both serialize to, formatting and `cell` aside; unsaved edits count) is not listed.
+    Worked out when the snapshot is rebuilt or the home changes (`Store::HomeBackupMatches`, one file read),
+    never per frame. Without a setup, or with a broken file, every entry is offered.
 - **Restoring** (`Controller::RestoreBackup` → `HomeRegistry::RestoreBackup`). Only a file from
-  `Store::HomeBackups` for this home is accepted. It is loaded with the layout loader first: a copy that
+  `Store::HomeBackups` for this home is accepted. It is loaded with the layout loader first: an entry that
   does not parse is never used (HUD: *that saved setup is broken (see DovaStash.log)*; the file stays).
-  Unsaved changes are written, the current layout file (if any, broken or not) is copied to a timestamped
-  `.bak`, then the copy becomes the layout and is saved (`cell` is always the home's). HUD: *Dova Stash:
-  &lt;home&gt; restored*.
-- A copy is not tied to an MO2 profile: another profile without a layout for that home is offered it too.
+  Unsaved changes are written, the current layout file (if any, broken or not) goes to the history, then the
+  entry becomes the layout and is saved (`cell` is always the home's). HUD: *Dova Stash: &lt;home&gt; restored*.
+- **Several MO2 instances or modlists** on one Windows account share `Documents/My Games`, so they share the
+  player data folder (and the log). A home's file is per cell, so two modlists with different setups for one home
+  see the last one saved; the other is in its history.
+- **Test runs** (§9.3 of `docs/TESTING.md`) point the player data folder and the legacy folder into the run's own
+  folder (`Store::RedirectPlayerData`), so a run never reads or writes the player's files.
 
 ### 6.7 Homes that span several cells
 
@@ -642,7 +680,7 @@ keep, ignored, item bindings, labels or added containers). A setup made from an 
 joins too when nothing of the player's is in it, checked by structure because the old file is gone: nothing
 learned or declined, no template removed, keep and master as the template has them, and every container and
 display one of the template's with its label and ignored/sell flags and no explicit items. The plugin backs that
-file up (`.bak`; the copy outside Data moves to history with the next write, the Reset path), removes it and
+file up (to its history, the Reset path), removes it and
 rebuilds the areas. Log: *&lt;home&gt;: took in &lt;area&gt; (untouched template setup)*. No item is moved.
 Anything of the player's in it, or an unreadable file, keeps it a home of its own.
 **Decided: each multi-cell home ships as one template whose `cells` lists its cellar, grounds or gallery.** A
@@ -961,8 +999,8 @@ categories. It writes a category to the player's filter file, loaded after the s
 same schema:
 
 ```
-Data/SKSE/Plugins/DovaStash/Filters.json                          written by the mod, beside Layouts/ (MO2: Overwrite)
-Documents/My Games/<edition>/SKSE/DovaStash/Backups/Filters.json  the latest copy, as for layouts (§6.6)
+Documents/My Games/<edition>/SKSE/DovaStash/Filters.json         written by the mod, in the player data folder (§6.6)
+Documents/My Games/<edition>/SKSE/DovaStash/Filters.json.<stamp>.bak   its history, as for layouts
 ```
 
 If `Filters.json` is missing or broken, the backup is offered, as a broken layout's is. A binding to a filter that
@@ -1049,10 +1087,10 @@ design above:
   Each filter row has a pencil (shown on hover or focus) that opens it; display choices never list filters.
 - **Delete** unbinds the filter from the current home only. Other homes keep the binding, which then moves
   nothing (as any unresolvable category), until the player removes it.
-- **The file:** `Filters.json` accepts only `user.*` ids. Saving writes the file (temp file, then rename), the
-  copy in Backups, and on the first write of a session the previous copy into the backup history (newest 5). A
-  broken file is never overwritten: saving is refused until **Restore** (in the builder) brings the copy back; a
-  missing file with a copy is offered the same way.
+- **The file:** `Filters.json` accepts only `user.*` ids. Saving writes the file (temp file, then rename), and on
+  the first write of a session the previous file goes to its history (newest 5). A broken file is never
+  overwritten: saving is refused until **Restore** (in the builder) brings the newest history entry back; a
+  missing file with a history is offered the same way.
 - **Names** are case-folded for ASCII and two-byte UTF-8 (Latin-1, Latin Extended-A, Greek, Cyrillic); the
   game's names are compared as the bytes it hands over.
 - **Preview** counts the movable stacks the filter takes in the player's inventory and, in the home's cell, its
@@ -2524,7 +2562,7 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 - **Nameless items** (empty base name, usually script tokens that mods track state with) are never
   moved, learned or counted: they are invisible in container menus.
 - **Applying a template over a player layout** first writes a timestamped backup
-  (`<file>.json.<YYYYMMDD-HHMMSS>.bak`, newest 5 kept; Reset uses the same scheme). Only category
+  (the layout's history, `<file>.json.<YYYYMMDD-HHMMSS>.bak`, newest 5 kept, §6.6; Reset uses it too). Only category
   bindings come from the template; learned destinations, keep rules, ignored flags, explicit forms,
   labels, unknown keys, unparsed entries and containers the template does not list (kept without
   categories) are preserved (see `Template.h`).

@@ -13,7 +13,7 @@ For the most useful log, set the log detail to [b]Trace[/b] (Settings > Troubles
 [*][b]The home[/b]: its name, and the mod it comes from if it isn't vanilla. Say whether you used a template or set it up by hand.
 [*][b]UI[/b]: your Prisma UI version and UI skin. Mention QuickLoot IE and Skyrim Souls if you use them.
 [*][b]Steps[/b]: what you did, what you expected, and what happened instead.
-[*][b]For missing or misplaced items[/b]: the item's name, where it was before, and where you expected it to go. If you can, attach the home's setup file from [i]Data/SKSE/Plugins/DovaStash/Layouts/[/i] (MO2: the [b]overwrite[/b] folder; a copy is in [i]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/[/i]).
+[*][b]For missing or misplaced items[/b]: the item's name, where it was before, and where you expected it to go. If you can, attach the home's setup file from [i]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts/[/i].
 [/list]
 
 [spoiler=Copy-paste template]

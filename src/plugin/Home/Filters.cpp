@@ -1,12 +1,13 @@
-// The player's filters (DESIGN §7.3): Data/SKSE/Plugins/DovaStash/Filters.json, a categories file of "user.*"
-// categories written by the category picker's Advanced builder, and its copy outside Data
-// (Documents/My Games/<edition>/SKSE/DovaStash/Backups/Filters.json, history as "Filters.json.<stamp>.bak").
+// The player's filters (DESIGN §7.3): Filters.json in the player data folder (Documents/My Games/<edition>/SKSE/
+// DovaStash, DESIGN §6.6), a categories file of "user.*" categories written by the category picker's Advanced builder,
+// with its history next to it ("Filters.json.<stamp>.bak").
 //
-// - Missing with a copy outside Data, or broken: the copy is offered (the picker's Advanced head, RestoreFilters).
+// - Missing (deleted by hand) with a history, or broken: the newest copy is offered (the picker's Advanced head,
+//   RestoreFilters).
 // - A broken file (it does not parse, or an entry has errors) is never written: its good entries still load, and
-//   saving a filter is refused until it is fixed or the copy restored (the broken file is kept as a .bak first).
-// - Every write replaces the file atomically and writes the copy; the first write of a session moves the previous
-//   copy to history (newest Store::kMaxBackups kept).
+//   saving a filter is refused until it is fixed or the copy restored (the broken file goes to history first).
+// - Every write replaces the file atomically; the first write of a session keeps the previous file in its history
+//   (Store::KeepInHistory: newest Store::kMaxBackups, never two alike in a row).
 
 #include "Home/Store.h"
 
@@ -22,13 +23,14 @@ namespace dova::home
 	{
 		std::filesystem::path FiltersPath()
 		{
-			return std::filesystem::path{ Store::kRoot } / std::string(core::kFiltersFileName);
+			return Store::PlayerFile(core::kFiltersFileName);
 		}
 
+		// The newest copy in Filters.json's history.
 		std::optional<std::filesystem::path> FiltersCopyPath()
 		{
-			const auto& dir = Store::BackupDir();
-			return dir ? std::optional(*dir / std::string(core::kFiltersFileName)) : std::nullopt;
+			const auto history = Store::History(FiltersPath());
+			return history.empty() ? std::nullopt : std::optional(history.front().path);
 		}
 
 		std::optional<std::string> ReadText(const std::filesystem::path& a_path)
@@ -96,7 +98,7 @@ namespace dova::home
 		if (!Exists(path)) {
 			if (copy && Exists(*copy)) {
 				_filtersState = FiltersState::Missing;
-				logger::warn("Filters: {} is missing; its copy in {} is offered in the category picker", path.generic_string(), PathText(*copy));
+				logger::warn("Filters: {} is missing; its copy {} is offered in the category picker", PathText(path), PathText(*copy));
 			}
 			return;
 		}
@@ -110,14 +112,10 @@ namespace dova::home
 			// Never written again until fixed or restored; what parsed still works.
 			_filtersState = FiltersState::Broken;
 			logger::error("Filters: {} {}; it is left untouched and filters cannot be saved until it is fixed or its copy restored",
-				path.generic_string(), text ? "has errors" : "cannot be read");
+				PathText(path), text ? "has errors" : "cannot be read");
 			return;
 		}
 		logger::info("Filters: {} loaded", _filters.size());
-		// A file from before this copy existed (or after the copy was lost): copy it once.
-		if (copy && !Exists(*copy) && !WriteText(*copy, *text)) {
-			logger::warn("Filters: could not write the copy {}", PathText(*copy));
-		}
 	}
 
 	std::string Store::FiltersBackupDate() const
@@ -145,18 +143,13 @@ namespace dova::home
 	bool Store::WriteFilters(std::vector<core::CategoryDef> a_filters)
 	{
 		const auto text = core::SerializeFilters(a_filters);
-		if (!WriteText(FiltersPath(), text)) {
-			logger::error("Filters: could not write {}", FiltersPath().generic_string());
-			return false;
-		}
-		if (const auto copy = FiltersCopyPath()) {
-			if (!_filtersBackedUp && Exists(*copy)) {
-				BackupFile(*copy, "Filters backup");  // this session's first write keeps the previous copy in history
-			}
+		if (!_filtersBackedUp) {
+			BackupFile(FiltersPath(), "Filters backup");  // this session's first write keeps the previous file in its history
 			_filtersBackedUp = true;
-			if (!WriteText(*copy, text)) {
-				logger::warn("Filters: could not write the copy {}", PathText(*copy));
-			}
+		}
+		if (!WriteText(FiltersPath(), text)) {
+			logger::error("Filters: could not write {}", PathText(FiltersPath()));
+			return false;
 		}
 		_filters = std::move(a_filters);
 		_filtersState = FiltersState::Ok;
@@ -250,7 +243,7 @@ namespace dova::home
 			return false;  // the file there now is kept before anything replaces it
 		}
 		if (!WriteText(path, *text)) {
-			logger::error("Filters: could not write {}", path.generic_string());
+			logger::error("Filters: could not write {}", PathText(path));
 			return false;
 		}
 		LoadFilters();

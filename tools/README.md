@@ -107,8 +107,8 @@ and the header has the cell's `grid` (its square in the worldspace).
 ## Writing a template (workflow)
 
 The quickest start is the game itself: set the home up, then choose **Save as template...** in the hotkey
-menu (or the panel's Template tab). Dova Stash writes `Data/SKSE/Plugins/DovaStash/Templates/User/<name>.json`
-(MO2: `overwrite`) with `cell`, `requires` and everything filled in (DESIGN §6.5). Learned items become
+menu (or the panel's Template tab). Dova Stash writes `Templates/User/<name>.json` in the player data folder
+(`Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/`) with `cell`, `requires` and everything filled in (DESIGN §6.5). Learned items become
 `forms` (fixed item bindings) of the containers they were learned for, so they go to the same containers
 for everyone; for a template you share, untick *Include where you put things by hand* in the panel's Template tab, or delete
 those `forms` by hand. Polish the labels and notes by hand and run `check` (step 5) before you share it.

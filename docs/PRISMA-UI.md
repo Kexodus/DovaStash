@@ -566,8 +566,8 @@ Breezehome
 2 Other ways
 ```
 
-With a saved setup of the player's own the card leads with **Restore last setup** (its date on a second line; DESIGN
-§6.2, "Restore your last setup"), and every template is under Other ways. Otherwise the best template leads: it reads
+In a home the player reset (its layout has a history and no file; DESIGN §6.2, §6.6) the card leads with **Restore
+last setup** (its date on a second line), and every template is under Other ways. Otherwise the best template leads: it reads
 **Use template** when it carries the home's own name, otherwise **Use <name>**, with its author's name on a second
 line unless it is one of ours (Dova Stash).
 **Other ways** (a chevron in its icon slot, so its word lines up with the verb above) opens the other templates for the home, each named ("Use Breezehome"; credited by author; the first
@@ -937,7 +937,7 @@ HUD as plain text, prefix included.
 | `master` | ‹container› is now the master (of ‹area›) |
 | `template` | ‹home› is set up, setup available, setup may not fit, part of ‹home›; set it up in ‹room› |
 | `home` | press ‹hotkey› at a container to set up ‹home› |
-| `restore`, `reset` | a saved setup can be restored, ‹home› restored; ‹home› reset, keep rules reset |
+| `restore`, `reset` | ‹home› restored; ‹home› reset, keep rules reset |
 | `add`, `remove` | an area added, managed again, now takes ‹category›, a template added back; an area removed, categories cleared, removed from setup, forgot learned items, nothing to forget |
 | `rename` | renamed, area renamed, master container is now ‹name› |
 | `off` | now ignored, no longer the sell chest, ‹display› won't be filled anymore |

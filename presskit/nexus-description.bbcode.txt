@@ -68,8 +68,8 @@ Not required: PapyrusUtil, KID, or any patch.
 
 [list]
 [*][b]Install:[/b] install with your mod manager and launch through SKSE. No ESP/ESL/ESM.
-[*][b]MO2 overwrite:[/b] your home setups are saved to [font=Courier New]SKSE/Plugins/DovaStash/Layouts/[/font] (move them to a dedicated mod once set up). Every change is also backed up to [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/[/font], so clearing overwrite never loses them — press [b]K[/b] and choose [b]Restore your last setup[/b].
-[*][b]Update:[/b] install over the old version. Your [font=Courier New]Layouts/[/font] and [font=Courier New]DovaStash.ini[/font] (generated from [font=Courier New]DovaStash.ini.default[/font] on first run) are never overwritten.
+[*][b]MO2 overwrite:[/b] your setups, saved templates and filters live in [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/[/font], with their last 5 versions, so clearing overwrite never loses them. Setups from an older version under [font=Courier New]SKSE/Plugins/DovaStash/[/font] are brought over on the first start.
+[*][b]Update:[/b] install over the old version. Your setups and [font=Courier New]DovaStash.ini[/font] (generated from [font=Courier New]DovaStash.ini.default[/font] on first run, with a copy kept next to your setups) are never overwritten.
 [*][b]Uninstall:[/b] remove at any time, mid-playthrough too. Sorted items stay in their containers.
 [/list]
 

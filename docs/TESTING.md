@@ -39,11 +39,10 @@ QuickLoot IE, KID.
    §3.6 step 4 turns it back on.
 3. Open the log while you play:
    `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log`.
-4. Player layouts are written to `Data/SKSE/Plugins/DovaStash/Layouts/`. Under MO2 they appear in
-   the **overwrite** folder. Delete `Skyrim.esm_000165A8.json` there to start Breezehome from scratch,
-   and also its copies in `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/`
-   (`Skyrim.esm_000165A8.json*`): otherwise the home offers *Restore your last setup* (§3.6a) instead of
-   the template notice, and the setup card leads with it. "A clean Breezehome" below means both.
+4. Player layouts are written to `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts/` (§3.6a).
+   Delete `Skyrim.esm_000165A8.json` there, with its history (`Skyrim.esm_000165A8.json.*.bak`), to start
+   Breezehome from scratch: otherwise the home offers *Restore last setup* (§3.6a) instead of the template
+   notice, and the setup card leads with it. "A clean Breezehome" below means both.
 
 The default hotkey is **K** (`iHotkey = 37`).
 
@@ -60,10 +59,10 @@ FormUtil: <n> full + <m> light plugins loaded
 Icons: SkyUI item icons '...', category icons '...', item icon colours on
 Categories: 46 loaded (0 errors, 0 warnings)
 Templates: 32 loaded (0 errors, <w> warnings)
-Keep defaults: built-in (no Data/SKSE/Plugins/DovaStash/Settings.json)
+Player data: C:/Users/<you>/Documents/My Games/Skyrim Special Edition/SKSE/DovaStash
+Keep defaults: built-in (no C:/Users/<you>/Documents/.../DovaStash/Settings.json)
 Homes that sort themselves: 14 listed, <k> apply in this game (0 errors, 0 warnings)
   Clockwork (Clockwork.esp): its cells are left alone                    (one line per entry whose plugin is loaded)
-Home backup: copies go to C:/Users/<you>/Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups
 Prisma UI: API v2 ready
 UI: in-world menus are Prisma UI                                         (without Prisma UI: an [error] line, "Dova Stash's menus need it")
 Events: container-changed and cell-loaded sinks registered
@@ -345,7 +344,7 @@ Settings › Learning, live).
    categories, one ignored container, a rack with categories, a mannequin with an armor set, a keep
    rule, some learned items): Manage home → Home → Templates → **Save as template**. Name shows *Breezehome*;
    type *My Breezehome* and save. HUD: *Dova Stash: saved as template "My Breezehome" (incl. N learned
-   items)*. The file `Templates/User/My Breezehome.json` (MO2: `overwrite/SKSE/Plugins/DovaStash/`) has
+   items)*. The file `Templates/User/My Breezehome.json` (in `Documents/.../SKSE/DovaStash/`) has
    your character's name as `author`, `"version": "1.0.0"`, the Breezehome `cell`, no `learned` and no
    `basedOn`, the master, containers, displays (with `set`) and `keep`; each learned item is in the
    `forms` of the container it was learned for (none for the master or an ignored container), and
@@ -366,36 +365,42 @@ Settings › Learning, live).
    the template has no such `forms`, and learned-only items go to the master until you teach them again.)
 9. Cancel (or Esc) in the save form saves nothing.
 
-### 3.6a Setups backed up outside Data (DESIGN §6.6)
+### 3.6a Player data outside Data (DESIGN §6.6)
 
-The folder is `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/` (VR: `Skyrim VR`), next
-to `DovaStash.log`; MO2 never puts it in `overwrite`.
+The player data folder is `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/` (VR: `Skyrim VR`), next
+to `DovaStash.log`; MO2 never puts it in `overwrite`. Layouts are in its `Layouts/`, with their history
+(`<file>.json.<YYYYMMDD-HHMMSS>.bak`, newest 5) beside them.
 
-1. **Startup.** Start the game with existing layouts. Log: *Home backup: copies go to ...*, and (first
-   time only) *Home backup: N setup file(s) that had no copy yet copied to ...*. Each
-   `Layouts/<file>.json` now has a `Backups/<file>.json` with the same content and file time.
-2. **Every save.** In Breezehome, bind a category (or teach an item and close the container). Debug log:
-   *Home backup: wrote .../Backups/Skyrim.esm_000165A8.json*; the file matches the layout. The first save
-   of the session first logs *Home backup: Skyrim.esm_000165A8.json backed up to ...json.<stamp>.bak*
-   (history; never more than 5). No hitch when closing the container.
-3. **Lost setup (the MO2 case).** Quit, delete `overwrite/SKSE/Plugins/DovaStash/` in MO2 (or just the
-   home's file in `Layouts/`), start the game and enter Breezehome. Log: *a backup of its layout can be
-   restored: ... (date)*. HUD once: *Dova Stash: a saved setup for Breezehome can be restored (press K)*
-   (not the template notice; with `bAutoEnableTemplates = true` no template is turned on).
-4. Press K at a container (or at nothing). The setup card leads with **Restore last setup** (the copy's time on a
-   second line); the templates and *Make ... the master* are under **Other ways**. Choose it. HUD: *Dova Stash:
-   Breezehome restored*; the layout file is back with the same master, categories, learned items and displays;
-   Deposit sorts as before.
-5. **Reset keeps it.** Manage home → Home → Setup file → **Reset setup**. The layout goes to a `.bak` as before;
-   the copy in `Backups/` stays, and the hotkey offers *Restore last setup* again. Set the home up
-   anew (Make master): the copy from before the reset moves to history first (log line as in 2).
-6. **Broken copy.** Break `Backups/Skyrim.esm_000165A8.json` (delete a brace) and delete the layout file.
-   Choosing *Restore last setup* gives *Dova Stash: that saved setup is broken (see DovaStash.log)*;
-   the log says *could not be parsed; it is not used*. Nothing is written; the home stays not set up.
-7. **No Documents access** (make `Backups` read-only): saving still works; the log warns once
-   (*Home backup: could not write ...*), then only at debug.
-8. Manage home → Home → Setup file → **Restore backup** lists each copy by date; each asks first. When the latest
-   copy is the setup as it is now, it is not offered.
+1. **First start (migration).** With setups made by an older Dova Stash (in MO2's `overwrite/SKSE/Plugins/DovaStash/`,
+   copies in `DovaStash/Backups/`), start the game. Log: *Player data: C:/Users/.../DovaStash*, one *Player data:
+   Layouts/<file>.json brought over from ...* per file (templates under `Templates/User/`, `Filters.json` too), and
+   the summary *N file(s) brought over ..., M backup(s) moved into their history*. The files under Data are left
+   as they were; `Backups/` is gone (its `.bak` files are in `Layouts/`), and `Migration.json` lists the Data
+   files. Start again: nothing is brought over.
+2. **Every save.** In Breezehome, bind a category (or teach an item and close the container). Log: *Saved layout
+   .../DovaStash/Layouts/Skyrim.esm_000165A8.json*. The first save of the session first logs *Backup:
+   Skyrim.esm_000165A8.json backed up to ...json.<stamp>.bak* (never more than 5), or, when the newest entry says
+   the same, *is the same as its newest backup; no new one* (debug). No hitch when closing the container.
+3. **Clearing overwrite (the MO2 case).** Quit, delete `overwrite/SKSE/Plugins/DovaStash/` and
+   `overwrite/SKSE/Plugins/DovaStash.ini` in MO2, start the game and enter Breezehome (or Whitepeak Tower). The
+   setup is there, as it was; nothing is offered. `DovaStash.ini` is back in overwrite (log: *Settings: Data/SKSE/Plugins/DovaStash.ini
+   brought back from its copy ...*), with your settings.
+4. **Reset stays reset.** Manage home → Home → Setup file → **Reset setup**. The layout goes to its history; leave
+   and enter again: no HUD line, no template turned on (`bAutoEnableTemplates = true` too). Press K at a container
+   (or at nothing): the setup card leads with **Restore last setup** (its time on a second line); the templates
+   and *Make ... the master* are under **Other ways**. Quit and start again: still reset (the old file under
+   Data is not brought back).
+5. **Restore.** Choose *Restore last setup*. HUD: *Dova Stash: Breezehome restored*; the layout file is back with
+   the same master, categories, learned items and displays; Deposit sorts as before.
+6. **Broken entry.** Reset, then break the newest `Layouts/Skyrim.esm_000165A8.json.<stamp>.bak` (delete a brace).
+   Choosing *Restore last setup* gives *Dova Stash: that saved setup is broken (see DovaStash.log)*; the log
+   says *could not be parsed; it is not used*. Nothing is written; the home stays not set up.
+7. **Saving fails** (make `Layouts/` read-only): the log has *Saving ... failed* and *Saved ... under Data
+   instead*; the next start brings that file over (it is newer).
+8. Manage home → Home → Setup file → **Restore backup** lists each history entry by date; each asks first. An
+   entry that is the setup as it is now is not offered.
+9. **Removed homes.** A reset home's history is deleted 30 days after the reset, at a game start (log: *Deleted
+   ...: its file was reset or removed more than 30 days ago*); the home is then offered its template again.
 
 ### 3.6b Other home mods: homes that sort themselves, rebuilt homes (DESIGN §9.1)
 
@@ -1052,8 +1057,8 @@ your normal skin.
 ## 7. What to send back
 
 - `DovaStash.log` from the session, at `iLogLevel = 1`.
-- The layout file(s) from MO2 `overwrite/SKSE/Plugins/DovaStash/Layouts/` (for a restore problem, also
-  the home's files in `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups/`).
+- The layout file(s) from `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts/` (for a restore
+  problem, also the home's `.bak` files there).
 - Each failed step: the table row number, what you saw, and what was in the inventory or container before and after.
 
 ## 8. Dova Stash Editor (no game needed)
@@ -1248,8 +1253,9 @@ crash log: &lt;name&gt;|none; Windows event: &lt;faulting module&gt;|none[; dump
 that second run off. A header of a run that did not finish ends *(results last said: &lt;state&gt;)*. It starts the game again (up to three times) if it ended before the tests
 began (MO2 sometimes drops its virtual file system when `skse64_loader` exits before the game is up). `-Focus` brings
 the game window to the front once (not needed so far). Everything goes to `build/autotest/<date-time>/`: `results.json`, `DovaStash.log`, `Papyrus.0.log`, the
-run's home backups and, under `written/`, the files the run created in MO2's `overwrite` folder (layouts,
-exported templates; moved out, so other profiles never see them). It prints only the tests that did not pass (fail,
+run's player data (`PlayerData/`: layouts, exported templates, their history; `Legacy/`: the old Data folder the
+migration steps read) and, under `written/`, the files the run created in MO2's `overwrite` folder (moved out, so
+other profiles never see them). It prints only the tests that did not pass (fail,
 xfail, xpass, skip, manual, with their notes and failed checks), the blocked plans and the counts; `-ListAll` prints
 every test. The full summary, every test included, is in `<run folder>\summary.txt`; its first line is `Plans: all`
 or `Plans: -Only '<regex>'`. When plans ran in an extra
@@ -1274,10 +1280,9 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
 `src/plugin/AutoTest/` (AutoTest.h has the design). Inert in normal play: without a plan in
 `Data/SKSE/Plugins/DovaStash/AutoTest/` it does one directory check at startup and nothing else. With plans:
 
-- **Isolation.** Home backups go to `SKSE/DovaStash/AutoTest/Backups` instead of the player's `Backups`; a plan
-  whose home already has a layout file (the player's own, which MO2's overwrite folder shows to every profile) is
-  refused (its tests are `blocked`, with that reason; the summary counts them), so a run only ever changes setups
-  it made itself.
+- **Isolation.** The player data folder (§3.6a) is `SKSE/DovaStash/AutoTest/PlayerData` and the legacy Data
+  folder `SKSE/DovaStash/AutoTest/Legacy` (`Store::RedirectPlayerData`; the runner clears `AutoTest/` before a
+  run), so a run never reads or writes the player's setups, templates or filters, and starts with none.
 - **Start.** At the main menu it waits a few seconds, then `coc <home>` (the console command, through `RE::Script`)
   starts a game in the plan's home. Plans run one after the other in file-name order.
 - **Drive.** Steps call the Controller as the menus do (Make master, Use template, Deposit, Sort all, Retrieve,
@@ -1396,7 +1401,8 @@ plan:
 | `learnMany` (`to`, `count`: 130 by default) | learned items in bulk (paging tests) |
 | `bindHotkey` (`target`: `keyboard` / `gamepad`; `code`, `cancel` or `clear`), `panelVisible` (`page`), `setCategories` (`ref`, `categories`) | the panel (`bindHotkey` logs `Hotkey capture (test): ...`) |
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
-| `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write), `clearContainer` | the plan's own home |
+| `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write; the backup is the newest entry of the layout's history, so the plan resets first), `clearContainer` | the plan's own home |
+| `writeLegacy` (`text`, or `"from": "history"`: the newest history entry), `migrate` | a layout of the plan's home in the run's legacy Data folder, written now; `migrate` does what a game start does first (`Store::MigrateLegacy`, DESIGN §6.6) |
 | `console`, `snapshot`, `wait`, `waitIdle` | |
 | `saveGame`, `loadGame` (`name`; `timeout`: 60 / 120 s) | a save in the profile's own saves (`LocalSaves`, never the player's): `saveGame` waits for the file to stop growing, `loadGame` for the loading screen to close and the player to stand in a cell; the runner survives the load (it lives in the DLL) |
 | `savedName` (`ref`, `name`) | puts a name on the reference as a save from an older Dova Stash carries it (a player-set `ExtraTextDisplayData`), for the import into the layout (DESIGN §6.4) |

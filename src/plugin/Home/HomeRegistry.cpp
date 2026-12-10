@@ -16,8 +16,8 @@ namespace dova::home
 	{
 		// Whole-home templates (DESIGN §6.7): a cell the home's layout lists whose own setup is only what a template
 		// made by itself (auto-enable on the first visit: Lakeview Manor Cellar; core::AbsorbableCells) joins the
-		// home. Its file is backed up and removed, the Reset path (.bak next to it; the copy outside Data moves to
-		// history with the next write). Anything of the player's in it, or a file that cannot be read, keeps it a
+		// home. Its file moves to its history, the Reset path (DESIGN §6.6). Anything of the player's in it, or a file
+		// that cannot be read, keeps it a
 		// home of its own. Only the setup changes: no item is moved. The number of cells taken in.
 		std::size_t TakeInUntouchedCells(const Home& a_home)
 		{
@@ -368,7 +368,9 @@ namespace dova::home
 			h.resolution.kind == core::LayoutResolution::Kind::Template ? "template available"s :
 			                                                                  "no layout"s);
 		if (!h.layout && h.backup) {
-			logger::info("  a backup of its layout can be restored: {} ({})", Store::PathText(h.backup->path), h.backup->date);
+			// Only a reset leaves a home without its file and with a history (DESIGN §6.6): it stays reset; Restore last
+			// setup can bring it back.
+			logger::info("  reset; its last setup ({}) can be restored: {}", h.backup->date, Store::PathText(h.backup->path));
 		}
 	}
 
@@ -486,8 +488,8 @@ namespace dova::home
 			logger::error("Not applying template {} to {}: the existing layout file could not be parsed", a_template.source, a_home.name);
 			return false;
 		}
-		// What is there now is kept: unsaved changes are written, then the file is copied to a .bak, and the copy
-		// outside Data (DESIGN §6.6) goes to its history with the next write, so Saved setups can bring it back.
+		// What is there now is kept: unsaved changes are written, then the file goes to its history (DESIGN §6.6), so
+		// Saved setups can bring it back.
 		if (a_home.layout && a_home.dirty) {
 			Save(a_home);
 		}
@@ -578,7 +580,7 @@ namespace dova::home
 		a_home.layout.reset();
 		a_home.layoutBroken = false;
 		a_home.dirty = false;
-		// The copy outside Data stays (Restore your last setup); a new setup saved later moves it to history first.
+		// The setup is the newest entry of its history now (Restore last setup); nothing brings it back on its own.
 		Store::Get().KeepHomeBackupHistoryNext(a_home.cell);
 		a_home.backup = Store::Get().LatestHomeBackup(a_home.cell);
 		RebuildAreasIfChanged(a_home);  // only the main cell is left
