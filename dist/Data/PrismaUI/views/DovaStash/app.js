@@ -1546,6 +1546,7 @@ function ContainerCard({ row, inManager, railArea }) {
 	useEffect(() => { if (learnedOpen && !row.learned) setLearnedOpen(false); if (routingOpen && !row.declined?.length) setRoutingOpen(false); });
 	const learnedButton = useRef(null);
 	useLayer(learnedOpen && !!row.learned, () => { setLearnedOpen(false); focusAfterRender(learnedButton); });
+	const learnedItems = learnedOpen ? (home?.learned ?? []).filter((l) => l.container === ref) : [];
 	// Remove, Forget and Clear all ask in place at their verb (InlineAsk; the user's rule: a destructive verb always asks).
 	// Terse: the verb already says what happens; the detail is what goes (or what stays).
 	const items = row.items ?? 0;
@@ -1646,9 +1647,11 @@ function ContainerCard({ row, inManager, railArea }) {
 		${showCategories && r ? html`<${Categories} patterns=${row.patterns} onClear=${() => act("clearCategories", { ref })} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Cancel" : "Done"}
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }}
 			onApply=${(add, remove) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("changeCategories", { ref, add, remove }); }} />` : null}
-		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
+		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" data-learned="" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>
-			${learnedOpen ? html`<div class="line">${row.learnedText ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
+			${learnedOpen && learnedItems.length ? html`<div class="list learned-items">${learnedItems.map((l) => html`<div key=${l.item} class="list-row" data-item=${l.item}>
+				<span class="grow">${l.name}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</div>`)}</div>` : null}
+			${learnedOpen ? html`<div class="line">${row.learnedText && !learnedItems.length ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
 				<${Btn} tip=${TIPS.forgetLearned} icon="forget" onClick=${forgetLearned}>Forget<//></div>` : null}` : null}
 		${inManager && r && row.forms && !row.declined?.length ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && row.declined?.length ? html`<button ref=${routingButton} class="btn disclosure" aria-expanded=${routingOpen} onClick=${() => setRoutingOpen(!routingOpen)}>
@@ -2480,6 +2483,18 @@ function displayState(row, why) {
 	return { state: "partial", tip: used(slots > 1 ? count : ["partly filled", count].filter(Boolean).join(" · ")) };
 }
 
+// Why a display can't fill, for its state: a row from the plugin says where it stands, one from an older snapshot counts as
+// here, loaded and available.
+const displayWhy = (row) => dressWhy({ ...row, here: row.here ?? true, loaded: row.loaded ?? true, available: row.available ?? true });
+// A display's mark (SHOW) and its tooltip, as the Displays rail and every search result show it (StateMark).
+function displayRing(row) {
+	const s = displayState(row, row.used && !row.full ? displayWhy(row) : "");
+	return { state: s.state, icon: SHOW.find((o) => o.value === s.state).uiIcon, tip: s.tip };
+}
+function StateMark({ ring, warn }) {
+	return html`<span class=${"row-status" + (warn ? " warn" : "")} role="img" aria-label=${ring.tip} data-tip=${ring.tip}><${UiIcon} name=${ring.icon} /></span>`;
+}
+
 // The Kind and Status filters keep a set of choices (none is All); a value saved when they took one is that one.
 const NO_CHOICE = [];
 const choiceSet = (v) => (Array.isArray(v) ? v : v && v !== "all" ? [v] : NO_CHOICE);
@@ -2601,13 +2616,8 @@ function DisplaysTab() {
 	const caseOf = new Map([...entries.filter((e) => e.isCase).flatMap((e) => e.slots.map((r) => [r.ref, e.ref])),
 		...entries.filter((e) => e.plaque).flatMap((e) => (e.slots ?? []).filter((s) => s !== e.ref).map((s) => [s, e.ref]))]);
 	if (caseOf.has(store.sel)) store.sel = caseOf.get(store.sel);  // a slot was selected: its case or plaque is listed
-	const whyNot = (row) => dressWhy({ ...row, here: row.here ?? true, loaded: row.loaded ?? true, available: row.available ?? true });
-	// Each display's state, as its ring shows it and the Status filter takes it (SHOW, displayState).
-	const stateOf = (row) => displayState(row, row.used && !row.full ? whyNot(row) : "").state;
-	const ringOf = (row) => {
-		const s = displayState(row, row.used && !row.full ? whyNot(row) : "");
-		return { icon: SHOW.find((o) => o.value === s.state).uiIcon, tip: s.tip };
-	};
+	// Each display's state, as its ring shows it and the Status filter takes it (SHOW, displayRing).
+	const stateOf = (row) => displayRing(row).state;
 	const nameOf = (row) => displayName(row, entries);
 	const textHit = (row) => !q || [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
 	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what Uniques only
@@ -2640,7 +2650,7 @@ function DisplaysTab() {
 				? row.holdsNames.map((n, i) => ({ name: n, p: row.holdsCategories?.[i] ? row.holdsCategories[i] + ".*" : null, icon: row.holdsIcons?.[i] ?? -1 })) : null;
 			const books = row.kind === "bookshelf" && !row.empty ? heldCount(row) : 0;
 			const aimed = displays.rows[displays.aimedRow]?.ref;
-			groups.get(kind).push({ ref: row.ref, name: nameOf(row), warn: row.used && !row.available, aimed: (caseOf.get(aimed) ?? aimed) === row.ref, sub: displayStatus(row, q), ring: ringOf(row), pills, books });
+			groups.get(kind).push({ ref: row.ref, name: nameOf(row), warn: row.used && !row.available, aimed: (caseOf.get(aimed) ?? aimed) === row.ref, sub: displayStatus(row, q), ring: displayRing(row), pills, books });
 		}
 	}
 	const groupLabel = (kind) => FILL_KINDS.find((k) => k.kind === kind)?.label ?? "Other";
@@ -2674,7 +2684,7 @@ function DisplaysTab() {
 					: html`<span class="name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`}
 					${it.books ? html`<span class="num muted">${it.books}</span>` : null}
 					${it.sub && !it.pills?.some((x) => x.name === it.sub) ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
-					<span class=${"row-status" + (it.warn ? " warn" : "")} role="img" aria-label=${it.ring.tip} data-tip=${it.ring.tip}><${UiIcon} name=${it.ring.icon} /></span></button>`)}</div>`)}
+					<${StateMark} ring=${it.ring} warn=${it.warn} /></button>`)}</div>`)}
 				${!groups.size ? html`<div class="rail-empty"><div class="empty">No matching displays</div>
 					<${Btn} icon="close" onClick=${() => { setFilter(""); setShow(NO_CHOICE); setKindFilter(NO_CHOICE); }}>Clear<//></div>` : null}</div></div>`}
 		<div class=${"detail" + (store.detailSolo ? " solo" : "")}>
@@ -3320,6 +3330,7 @@ const TIPS = {
 	problems: "What went wrong loading categories, templates and settings, mods that sort homes themselves, and this home's warnings.",
 	logLevel: "How much goes into Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log. Trace logs everything, for a bug report.",
 	resetSettings: "Puts every setting back to its default. Your hotkeys, quick keys and keep rules stay.",
+	spotLand: "Go to it in Dova Stash",
 	// Home tab
 	foldTemplates: "Templates made for this home. Using one sets the master, sell chest and categories; learned items and keep rules stay, and nothing is moved.",
 	foldAreas: "The cells this home spans. Containers in another area are used while it is loaded or when persistent; displays fill only in the area you are in.",
@@ -3650,8 +3661,11 @@ function searchIndex() {
 				const held = heldNames(row);
 				const kind = FILL_KINDS.find((k) => k.kind === row.kind);
 				const first = row.isCase ? row.slots[0] : row;
-				add({ group: SEARCH_GROUPS.displays, tab: "displays", key: "d:" + row.ref, label: name,
-					sub: [row.kindName ?? kind?.label, held.length ? (held.length > 2 ? `${held.slice(0, 2).join(", ")} +${held.length - 2}` : held.join(", ")) : row.used ? "" : "Unused"].filter(Boolean).join(" · "),
+				const kindWord = row.kindName ?? kind?.label ?? "";
+				const shownHeld = held.filter((h) => h.toLowerCase() !== name.toLowerCase());
+				add({ group: SEARCH_GROUPS.displays, tab: "displays", key: "d:" + row.ref, label: name, ring: displayRing(row),
+					sub: [name.toLowerCase().includes(kindWord.toLowerCase()) ? "" : kindWord,
+						shownHeld.length > 2 ? `${shownHeld.slice(0, 2).join(", ")} +${shownHeld.length - 2}` : shownHeld.join(", ")].filter(Boolean).join(" · "),
 					terms: [row.kindName, kind?.label, row.area, ...held, ...(row.categories ?? []).map(patternName), row.categoriesText, ...(row.madeFor ?? [])],
 					nav: { tab: "displays", sel: row.ref },
 					card: { kind: first.kind === "mannequin" || first.mannequin ? "mannequin" : "display", ref: first.ref, label: name, displayKind: first.kind, plaque: !!first.plaque },
@@ -3867,6 +3881,7 @@ function searchGo(e) {
 	if (n.tab === "containers") savePref("containers.search", n.rail ?? "", "");
 	if (n.tab === "displays") { savePref("displays.search", "", ""); savePref("displays.show", NO_CHOICE, NO_CHOICE); savePref("displays.kind", NO_CHOICE, NO_CHOICE); }
 	if (n.tab === "learned") savePref("learned.search", "", "");
+	if (n.learned) savePref(`card.learned.${n.learned}`, true, false);
 	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
 	if (n.catalogue) savePref("settings.catalogue", true, false);  // a template found in it: the catalogue opens
 	if (n.part) patch.openPart = n.part;  // HomeTab opens it as it mounts (as the home card's Restock does)
@@ -3877,11 +3892,15 @@ function searchGo(e) {
 function searchFocus(e) {
 	const n = e.nav;
 	let el = null;
+	// A landing (the spotlight's hotkey + Enter): the row where the result is kept, scrolled to and marked.
+	const landing = n.land?.();
+	if (landing) { landAt(landing.el, landing.focus); return; }
 	if (n.row) {
 		const want = n.row.toLowerCase();
 		const pane = document.querySelector(".detail.settings");
-		el = [...(pane?.querySelectorAll(".setting") ?? [])].find((x) => (x.querySelector(":scope > .grow")?.textContent ?? "").trim().toLowerCase() === want) ?? null;
-		if (el && !el.matches("button")) el = el.querySelector("button:not([disabled])");
+		const row = [...(pane?.querySelectorAll(".setting") ?? [])].find((x) => (x.querySelector(":scope > .grow")?.textContent ?? "").trim().toLowerCase() === want) ?? null;
+		el = row && !row.matches("button") ? row.querySelector("button:not([disabled])") : row;
+		if (row && n.mark) { landAt(row, el); return; }
 		el ??= focusables(pane)[0] ?? null;
 	} else if (n.part) el = document.querySelector(`.fold > [data-fold="${n.part}"]`);
 	else if (n.item) el = document.querySelector(`.learned-list [data-gs="l:${n.item}"] button`);
@@ -3946,14 +3965,115 @@ function ManagerSearch() {
 			<div class="search-filters"><button class="search-filter" aria-label="Close search" data-tip="Close search · Esc" onClick=${closeManagerSearch}><${UiIcon} name="close" /></button></div></div>
 		${listOpen ? html`<div class="dropdown-list gs-list" role="listbox" aria-label="Suggestions">${sugs.map((e, i) => html`<button key=${e.key} role="option" tabIndex="-1"
 			aria-selected=${i === at} class=${i === at ? "on" : ""} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => pick(e)}>
-			<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${whereOf(e)}</span></button>`)}</div>` : null}</div>`;
+			<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${whereOf(e)}</span>${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`)}</div>` : null}</div>`;
+}
+
+// ---- Key art: the player's own button art -----------------------------------------------------------------------------
+// SkyUI's ButtonArt as the player's UI skin draws it, sent by the plugin (global.keyArt: SKSE code -> SVG); without it the
+// key's name in plain text, as the game names keys without SkyUI (docs/PRISMA-UI.md §4.5).
+const keyArtUrls = new Map();  // svg -> its data URI
+function KeyArt({ code }) {
+	const svg = store.global?.keyArt?.[code];
+	if (!svg) return html`<span class="key-name">${keyName(code)}</span>`;
+	let url = keyArtUrls.get(svg);
+	if (!url) {
+		if (keyArtUrls.size > 32) keyArtUrls.clear();
+		url = "data:image/svg+xml," + encodeURIComponent(svg);
+		keyArtUrls.set(svg, url);
+	}
+	return html`<img class="key-art" src=${url} alt=${keyName(code)} />`;
+}
+
+// ---- Landing: where Dova Stash keeps a result ---------------------------------------------------------------------
+// The spotlight's hotkey + Enter (§4.5) goes to the thing itself in the manager, not to a search there: a container's or a
+// display's detail; a learned item's row in its container's Learned list (opened); a category's chip on the container
+// Sort all sends it to (the master when none takes it); a setting's row; a Home part's or a Settings section's entry.
+function landingOf(e) {
+	const n = { ...e.nav, mark: true };
+	const home = store.home;
+	const cut = e.key.indexOf(":");
+	const kind = e.key.slice(0, cut), id = e.key.slice(cut + 1);
+	const inDetail = (sel, test) => [...document.querySelectorAll(`.manager .detail ${sel}`)].find(test) ?? null;
+	if (kind === "l") {
+		const l = home?.learned?.find((x) => x.item === id);
+		const row = l && home.containers.find((c) => c.ref === l.container);
+		if (!row) return n;  // learned for a container outside this home's list: its Learned tab row
+		return { tab: "containers", sel: row.ref, rail: "", learned: row.ref, mark: true,
+			land: () => { const el = inDetail(".learned-items [data-item]", (x) => x.dataset.item === id); return el && { el, focus: document.querySelector(".manager .detail [data-learned]") }; } };
+	}
+	if (kind === "k" && home?.containers) {
+		const best = takerOf(home, id);
+		const row = best?.row ?? home.containers[home.masterRow];
+		if (!row) return n;
+		return { tab: "containers", sel: row.ref, rail: "", mark: true,
+			land: () => {
+				const remove = best && `Remove ${patternName(best.chip)} category`;
+				const el = best && inDetail(".chip", (x) => x.dataset.pattern === best.chip || x.querySelector(".x")?.getAttribute("aria-label") === remove);
+				return el && { el, focus: el.querySelector(".chip-open") ?? el };
+			} };
+	}
+	if (/^(t|a|door|keep|quota|cat)$/.test(kind)) {
+		const want = e.label.toLowerCase();
+		n.land = () => {
+			const root = n.part ? document.querySelector(`.fold > [data-fold="${n.part}"]`)?.closest(".fold") : document.querySelector(".detail.settings");
+			const hits = [...(root?.querySelectorAll(".list-row, .line, .setting, .chip, .btn") ?? [])]
+				.filter((x) => x.offsetParent !== null && !x.matches("[data-fold]") && x.textContent.trim().toLowerCase().startsWith(want));
+			const el = hits.sort((a, b) => a.textContent.length - b.textContent.length)[0];
+			// Focus never lands on a verb inside the row (its Remove is one Enter away): the row's fold, else its section.
+			return el && { el, focus: el.matches("button:not(.x)") && !el.closest(".chip") ? el
+				: n.part ? root.querySelector(":scope > [data-fold]") : document.querySelector(".sections .item.on") };
+		};
+	}
+	return n;
+}
+
+// The container Sort all sends a category to: the one whose route names it most narrowly (Skill books over Books over
+// Everything), the first of equals; `chip` is the chip its card shows for that route (a wider one of its own covers it).
+function takerOf(home, id) {
+	let best = null;
+	for (const row of home.containers) {
+		if (row.ignored || row.master) continue;
+		for (const p of row.patterns ?? []) {
+			if (!patternMatches(p, id)) continue;
+			const rank = p === "*" ? 0 : p.endsWith(".*") ? 1 + p.split(".").length : 100 + p.split(".").length;
+			if (!best || rank > best.rank) best = { row, rank, pattern: p };
+		}
+	}
+	if (best) best.chip = uncovered(best.row.patterns).find((q) => q === best.pattern || covers(q, best.pattern)) ?? best.pattern;
+	return best;
+}
+
+// Goes to a landing's row: the panes' remembered scroll gives way, the row is scrolled to the middle and marked until the
+// next key, click or button; `focus` (else the row) takes the focus.
+let landedEl = null;
+function landAt(el, focus) {
+	for (const pane of document.querySelectorAll(SCROLL_PANES.join(","))) { const k = paneKey(pane); if (k) scrollRestored.set(pane, k); }
+	document.querySelector(".manager .rail-list .item.on")?.scrollIntoView?.({ block: "nearest" });
+	(focus ?? el).focus?.();
+	el.scrollIntoView?.({ block: "center" });
+	unmarkLanded();
+	landedEl = el;
+	el.classList.add("landed");
+}
+function unmarkLanded() {
+	const el = landedEl;
+	landedEl = null;
+	if (!el) return;
+	el.classList.replace("landed", "landed-out");
+	setTimeout(() => el.classList.remove("landed-out"), 400);
+}
+for (const type of ["keydown", "mousedown", "wheel"]) window.addEventListener(type, (e) => { if (landedEl && !e.repeat) unmarkLanded(); }, true);
+window.prismaUi?.controls?.addEventListener("gamepadbuttondown", () => unmarkLanded());
+
+function spotLand(e) {
+	searchGo({ ...e, nav: landingOf(e) });
 }
 
 // ---- Spotlight: the search chord over the game ---------------------------------------------------------------------
 // One field near the top third of the screen and, under it, the matches as they come, grouped by kind (the best group
 // first), each with its mark and a count with its unit; the last row opens the manager with the same search. Arrows (the
-// d-pad) move, Enter (A) opens the thing (a container's or a display's card, anything else in the manager), Ctrl+Enter
-// opens the manager, Esc (B) closes.
+// d-pad) move, Enter (A) opens the thing (a container's or a display's card, anything else in the manager), the Dova Stash
+// hotkey held with Enter (its gamepad button with A) goes to it in the manager (landingOf), Esc (B) closes.
 let spot = null;  // the open spotlight's moves, for the gamepad
 const SPOT_PER_GROUP = 5;
 
@@ -3980,6 +4100,100 @@ function spotOpenManager(q) {
 	requestAnimationFrame(() => document.querySelector(".gs-field input")?.focus());
 }
 
+// The Dova Stash hotkey held in the spotlight chords Enter (its gamepad button, A). A hotkey on a key with a menu job
+// (Esc, Tab, Enter, Space, an arrow; the d-pad, A, B) keeps that job and chords nothing.
+const MENU_KEYS = new Set([1, 15, 28, 57, 156, 200, 203, 205, 208, 266, 267, 268, 269, 276, 277]);
+function chordKeys() {
+	const input = store.global?.settings?.input;
+	const key = input?.hotkey ?? store.init?.hotkey?.code ?? -1;
+	const pad = input?.gamepadHotkey ?? store.init?.gamepadHotkey ?? -1;
+	return { key: key > 0 && !MENU_KEYS.has(key) ? key : -1, pad: pad > 0 && !MENU_KEYS.has(pad) ? pad : -1 };
+}
+// Held: the hotkey's key (or mouse button) and gamepad button. Its key types nothing while held: its character (K is a
+// letter) is typed on release, or before the next character when typing runs on ("ki"), unless it chorded.
+const held = { key: false, pad: false, typed: null, at: 0 };
+const isHotkey = (e) => { const k = chordKeys().key; return k > 0 && k <= 255 && e.code === DX[k]; };
+// The hotkey let go: its key, or its mouse button.
+const hotkeyUp = (e) => (e.type === "mouseup" ? MOUSE_DX[e.button] != null && MOUSE_DX[e.button] === chordKeys().key : isHotkey(e));
+function typeInto(f, ch) {
+	const from = f.selectionStart, to = f.selectionEnd;
+	if (from == null) f.value += ch;  // a number field has no caret to read
+	else { f.value = f.value.slice(0, from) + ch + f.value.slice(to); f.setSelectionRange(from + 1, from + 1); }
+	f.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function typeHeld() {
+	const ch = held.typed;
+	held.typed = null;
+	const f = document.querySelector(".spot-field input");
+	if (ch && f && store.view === "spotlight") typeInto(f, ch);
+}
+window.addEventListener("keyup", (e) => { if (!isHotkey(e)) return; held.key = false; typeHeld(); }, true);
+// A mouse-button hotkey: held, it keeps the focus in the field (Enter must still reach it).
+window.addEventListener("mousedown", (e) => {
+	if (MOUSE_DX[e.button] == null || MOUSE_DX[e.button] !== chordKeys().key) return;
+	held.key = true;
+	held.at = performance.now();
+	if (store.view === "spotlight") e.preventDefault();
+}, true);
+window.addEventListener("mouseup", (e) => { if (MOUSE_DX[e.button] != null && MOUSE_DX[e.button] === chordKeys().key) held.key = false; }, true);
+window.addEventListener("blur", () => { held.key = held.pad = false; held.typed = null; });
+
+// A chord typed into a text field fires only on purpose: its key goes down and up while the modifier is still held (the
+// hotkey held, the search key tapped). Typing rolls over: the modifier let go first ("breakfast": k up before f up), the
+// key down right after the modifier, or another key down before the key is let go. Then the key types (or does its own
+// job), in order. Shift's job is capitals, so a Shift modifier needs a longer lead: a typed "F" brings Shift in just before.
+// The keys are the player's (settings.input), read when pressed. After the hotkey's keyup above, so its letter types first.
+const ROLL_MS = 30, SHIFT_LEAD_MS = 200;
+let pending = null;  // the chord's key, held back: { code, ch, el, isMod(e), fire(), roll() }
+const inField = (el) => !!el?.matches?.(TEXT_FIELD);
+// Holds the key back as a chord, unless it came too soon after the modifier to be one (false: it types).
+function holdChord(e, since, lead, chord) {
+	if (performance.now() - since < lead) return false;
+	e.preventDefault();
+	e.stopPropagation();
+	pending = { code: e.code, ch: e.key.length === 1 ? e.key : null, el: e.target, ...chord };
+	return true;
+}
+function rollChord() {
+	const p = pending;
+	pending = null;
+	typeHeld();  // the hotkey's letter came first ("kfa" in the spotlight)
+	if (p.ch && p.el.isConnected) typeInto(p.el, p.ch);
+	p.roll?.();
+}
+window.addEventListener("keydown", (e) => {
+	if (!pending) return;
+	if (e.code === pending.code) { if (e.repeat) { e.preventDefault(); e.stopPropagation(); } return; }
+	if (!e.repeat && !pending.isMod(e)) rollChord();
+}, true);
+window.addEventListener("keyup", (e) => {
+	if (!pending) return;
+	if (e.code === pending.code) { const p = pending; pending = null; p.fire(); } else if (pending.isMod(e)) rollChord();
+}, true);
+window.addEventListener("mouseup", (e) => { if (pending?.isMod(e)) rollChord(); }, true);
+window.addEventListener("blur", () => { pending = null; });
+window.prismaUi?.controls?.addEventListener("gamepadbuttonup", (e) => { if (PAD[e.detail?.w3cButtonIndex] === chordKeys().pad) held.pad = false; });
+
+// What Enter does with a result: a container or a display opens its card, a setting, a section or a Home part is gone to,
+// anything else is shown in the manager (its tab, its list). `land`: the hotkey + Enter goes somewhere else (landingOf).
+function spotVerbs(e) {
+	const kind = e.key.slice(0, e.key.indexOf(":"));
+	if (kind === "s" || kind === "sec" || kind === "part") return { enter: "Go to", land: false };
+	return { enter: e.card ? "Open" : "Show", land: true };
+}
+// The chosen row's keys, in the player's button art: Enter and its verb, then the hotkey + Enter where it differs (with a
+// gamepad: A, and its button + A). `e` null: the "Open in Dova Stash" row, whose label is its verb. A click on a key does it.
+function SpotHint({ e, onRun, onLand }) {
+	const { key, pad } = chordKeys();
+	const v = e ? spotVerbs(e) : { enter: "", land: false };
+	const step = (cls, codes, verb, go, tip) => html`<span class=${"hint-step " + cls} data-tip=${tip} onClick=${(ev) => { ev.stopPropagation(); go(); }}>
+		${codes.map((c) => html`<${KeyArt} key=${c} code=${c} />`)}${verb ? html`<span class="hint-verb">${verb}</span>` : null}</span>`;
+	return html`<span class="spot-hint" onMouseDown=${(ev) => ev.preventDefault()}>
+		${step("chord-kb", [28], v.enter, onRun)}${step("chord-pad", [276], v.enter, onRun)}
+		${v.land && key > 0 ? step("chord-kb", [key, 28], "Go to", onLand, TIPS.spotLand) : null}
+		${v.land && pad > 0 ? step("chord-pad", [pad, 276], "Go to", onLand, TIPS.spotLand) : null}</span>`;
+}
+
 function Spotlight() {
 	const [q, setQ] = useState("");
 	const [active, setActive] = useState(0);
@@ -3997,19 +4211,32 @@ function Spotlight() {
 	const ghost = searchGhost(q, r);
 	useLayoutEffect(() => { list.current?.querySelector(".spot-row.on")?.scrollIntoView?.({ block: "nearest" }); }, [at, q]);
 	const run = (i) => (i >= rows.length ? spotOpenManager(q) : spotAct(rows[i]));
+	const land = (i) => (i >= rows.length ? spotOpenManager(q) : spotLand(rows[i]));
 	const step = (d) => { if (total) setActive((at + d + total) % total); };
-	spot = { move: step, act: () => { if (total) run(at); } };
+	spot = { move: step, act: () => { if (total) run(at); }, land: () => land(total ? at : rows.length) };
 	const onKey = (ev) => {
 		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
+		if (isHotkey(ev)) {  // held: no typing, no repeats (typeHeld types it on release)
+			ev.preventDefault(); ev.stopPropagation();
+			if (!ev.repeat) { held.key = true; held.at = performance.now(); held.typed = ev.key.length === 1 ? ev.key : null; }
+			return;
+		}
 		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); ev.stopPropagation(); step(ev.key === "ArrowDown" ? 1 : -1); }
 		else if (((ev.key === "Tab" && !ev.shiftKey) || (ev.key === "ArrowRight" && end)) && ghost) { ev.preventDefault(); ev.stopPropagation(); setQ(q + ghost); setActive(0); }
 		else if (ev.key === "Tab") { ev.preventDefault(); ev.stopPropagation(); }
-		else if (ev.key === "Enter" && !ev.repeat) { ev.preventDefault(); ev.stopPropagation(); if (ev.ctrlKey) spotOpenManager(q); else if (total) run(at); }
+		else if (ev.key === "Enter" && !ev.repeat) {
+			ev.preventDefault(); ev.stopPropagation();
+			// The hotkey held: Enter lands, on purpose only (holdChord); typed on ("k" then Enter) it is a plain Enter.
+			const plain = () => { typeHeld(); setTimeout(() => spot?.act()); };  // after the letter's render
+			if (!held.key) { if (total) run(at); }
+			else if (!holdChord(ev, held.at, ROLL_MS, { isMod: hotkeyUp, fire: () => { held.typed = null; spot?.land(); }, roll: plain })) plain();
+		}
 	};
 	const row = (e, i) => html`<button key=${e.key} role="option" tabIndex="-1" aria-selected=${i === at} class=${"spot-row" + (i === at ? " on" : "")}
 		onMouseMove=${() => i !== at && setActive(i)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => run(i)}>
 		<${ResultIcon} e=${e} /><span class="spot-label">${hi(e.label, r)}</span>${e.sub ? html`<span class="spot-sub">${e.sub}</span>` : null}
-		${e.value ? html`<span class="spot-value num">${e.value}</span>` : null}</button>`;
+		${e.value ? html`<span class="spot-value num">${e.value}</span>` : null}
+		${i === at ? html`<${SpotHint} e=${e} onRun=${() => run(i)} onLand=${() => land(i)} />` : null}${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`;
 	return html`<div class="win spotlight-win"><div class="spotlight" role="dialog" aria-label="Search">
 		<label class="spot-field"><${UiIcon} name="search" />
 			<span class="spot-input"><span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${q}</span>${ghost}</span>
@@ -4023,17 +4250,34 @@ function Spotlight() {
 				${!rows.length ? html`<div class="spot-empty">No matches</div>` : null}</div>
 			<button role="option" tabIndex="-1" aria-selected=${at === rows.length} class=${"spot-row spot-open" + (at === rows.length ? " on" : "")}
 				onMouseMove=${() => at !== rows.length && setActive(rows.length)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => spotOpenManager(q)}>
-				<span class="icon-slot" aria-hidden="true"><${UiIcon} name="home" /></span><span class="spot-label">Open in Dova Stash</span><kbd class="spot-key">Ctrl Enter</kbd></button></div>` : null}
+				<span class="icon-slot" aria-hidden="true"><${UiIcon} name="home" /></span><span class="spot-label">Open in Dova Stash</span>
+				${at === rows.length ? html`<${SpotHint} e=${null} onRun=${() => spotOpenManager(q)} />` : null}</button></div>` : null}
 	</div></div>`;
 }
 
 // The search chord inside the page: the quick-key modifier held, then the search key ([Input] iQuickSearch). Over the
 // game the plugin reads it (the spotlight); while the page has the keys the page does, wherever it is.
 const chordDown = new Set();
-let chordUndo = null;  // the field and its text before the modifier's own key typed into it (K is a letter)
+let chordAt = 0;  // when the modifier went down
+let chordUndo = null;  // the field and its text before the modifier's own key typed into it (the hotkey's letter)
 function chordModifierHeld(e, mod) {
 	const side = sideless(mod);
 	return side === 42 ? e.shiftKey : side === 29 ? e.ctrlKey : side === 56 ? e.altKey : chordDown.has(DX[mod]);
+}
+// The modifier's own key (Shift, Ctrl and Alt on either side).
+function isModifier(e, mod) {
+	const side = sideless(mod);
+	return side === 42 ? e.key === "Shift" : side === 29 ? e.key === "Control" : side === 56 ? e.key === "Alt" : e.code === DX[mod];
+}
+function searchChord() {
+	held.typed = null;  // the hotkey as the modifier: its letter chorded
+	const undo = chordUndo;
+	chordUndo = null;
+	if (undo?.el.isConnected && undo.el.value !== undo.value) { undo.el.value = undo.value; undo.el.dispatchEvent(new Event("input", { bubbles: true })); }
+	if (store.asks.length && !inlineAsk()) return;  // a question window has the keys
+	if (store.view === "spotlight") { const f = document.querySelector(".spot-field input"); f?.focus(); f?.select(); return; }
+	if (store.view === "manager" && managerBusy()) return;
+	openManagerSearch();
 }
 window.addEventListener("keyup", (e) => chordDown.delete(e.code), true);
 window.addEventListener("blur", () => chordDown.clear());
@@ -4042,21 +4286,26 @@ window.addEventListener("keydown", (e) => {
 	if (!store.open || capture || !input) return;
 	const mod = modifierKey(input);
 	if (mod < 0 || !(input.quickSearch >= 0)) return;
-	if (e.code === DX[mod]) {
-		if (!e.repeat) { chordDown.add(e.code); chordUndo = e.target instanceof HTMLInputElement ? { el: e.target, value: e.target.value } : null; }
+	if (isModifier(e, mod)) {
+		if (!e.repeat) { chordDown.add(e.code); chordAt = performance.now(); chordUndo = e.target instanceof HTMLInputElement ? { el: e.target, value: e.target.value } : null; }
 		return;
 	}
 	if (e.code !== DX[input.quickSearch] || !chordModifierHeld(e, mod)) return;
+	if (inField(e.target)) {  // typing there: on purpose only
+		if (!e.repeat) holdChord(e, chordAt, sideless(mod) === 42 ? SHIFT_LEAD_MS : ROLL_MS, { isMod: (x) => isModifier(x, mod), fire: searchChord });
+		return;
+	}
 	e.preventDefault();
 	e.stopPropagation();
-	if (e.repeat) return;
-	const undo = chordUndo;
-	chordUndo = null;
-	if (undo?.el.isConnected && undo.el.value !== undo.value) { undo.el.value = undo.value; undo.el.dispatchEvent(new Event("input", { bubbles: true })); }
-	if (store.asks.length && !inlineAsk()) return;  // a question window has the keys
-	if (store.view === "spotlight") { const f = document.querySelector(".spot-field input"); f?.focus(); f?.select(); return; }
-	if (store.view === "manager" && managerBusy()) return;
-	openManagerSearch();
+	if (!e.repeat) searchChord();
+}, true);
+
+// The hotkey held in the spotlight and another key: a chord (Enter, the search key, an arrow) drops the hotkey's letter;
+// typing that runs on ("ki") types it first, so the letters keep their order. After the search chord's listener above.
+window.addEventListener("keydown", (e) => {
+	if (!held.key || e.repeat || isHotkey(e) || pending?.code === e.code || e.key === "Enter") return;  // a held-back chord settles it
+	if (held.typed && !e.defaultPrevented && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) typeHeld();
+	else held.typed = null;
 }, true);
 
 const TABS = [
@@ -4890,9 +5139,11 @@ window.prismaUi?.controls?.addEventListener("gamepadbuttondown", (e) => {
 		else if (!capture.pad && action === "cancel") capture.done(null);
 		return;
 	}
-	// The spotlight keeps the focus in its field: A opens the chosen result, the d-pad's up and down choose (§4.5).
+	// The spotlight keeps the focus in its field: A opens the chosen result, the d-pad's up and down choose; the hotkey's
+	// button held with A goes to it in the manager (§4.5).
+	if (store.view === "spotlight" && b != null && PAD[b] === chordKeys().pad) { held.pad = true; return; }
 	if (store.view === "spotlight" && spot && !store.asks.length && (action === "accept" || b === 12 || b === 13)) {
-		if (action === "accept") spot.act(); else spot.move(b === 12 ? -1 : 1);
+		if (action === "accept") { if (held.pad) spot.land(); else spot.act(); } else spot.move(b === 12 ? -1 : 1);
 		return;
 	}
 	if (action === "accept") {

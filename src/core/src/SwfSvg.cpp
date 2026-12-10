@@ -639,6 +639,7 @@ namespace dova::core
 			kDefineBitsLossless2 = 36,
 			kDefineEditText = 37,
 			kDefineSprite = 39,
+			kExportAssets = 56,
 			kFrameLabel = 43,
 			kDefineMorphShape = 46,
 			kPlaceObject3 = 70,
@@ -830,6 +831,8 @@ namespace dova::core
 		std::unordered_map<std::uint16_t, Character>       characters;
 		std::vector<std::pair<std::string, DisplayList>>   frames;  // labelled root frames, timeline order
 		double                                             fps{ 24.0 };  // the movie's frame rate: animated sprites' clock
+		std::vector<std::pair<std::string, std::uint16_t>> exports;  // ExportAssets: name -> character id, file order
+		std::unordered_map<std::uint16_t, std::vector<std::uint8_t>> timelines;  // exported sprites' tag streams (SymbolFrameSvg)
 	};
 
 	namespace
@@ -965,6 +968,8 @@ namespace dova::core
 			[[nodiscard]] bool               Visible() const noexcept { return _visible; }
 			[[nodiscard]] const std::string& Defs() const noexcept { return _defs; }
 			[[nodiscard]] const std::string& Body() const noexcept { return _body; }
+			// What the drawn paths cover, in px (clip masks left out; strokes padded by half their width): xmin, ymin, xmax, ymax.
+			[[nodiscard]] std::optional<std::array<double, 4>> Bounds() const noexcept { return _bounds; }
 
 		private:
 			void Fail(std::string a_why)
@@ -1081,11 +1086,22 @@ namespace dova::core
 				}
 			}
 
-			void PathData(const std::vector<Contour>& a_contours, const Matrix& a_m, bool a_close, std::string& a_out) const
+			void PathData(const std::vector<Contour>& a_contours, const Matrix& a_m, bool a_close, std::string& a_out, double a_measure = -1)
 			{
 				const auto put = [&](Point p) {
 					const double x = (a_m.a * p.x + a_m.c * p.y + a_m.tx) / 20.0;
 					const double y = (a_m.b * p.x + a_m.d * p.y + a_m.ty) / 20.0;
+					if (a_measure >= 0 && std::isfinite(x) && std::isfinite(y)) {  // a curve's control point bounds it too
+						auto& b = _bounds;
+						if (!b) {
+							b = std::array<double, 4>{ x - a_measure, y - a_measure, x + a_measure, y + a_measure };
+						} else {
+							(*b)[0] = std::min((*b)[0], x - a_measure);
+							(*b)[1] = std::min((*b)[1], y - a_measure);
+							(*b)[2] = std::max((*b)[2], x + a_measure);
+							(*b)[3] = std::max((*b)[3], y + a_measure);
+						}
+					}
 					AppendFixed(a_out, x);
 					a_out.push_back(' ');
 					AppendFixed(a_out, y);
@@ -1213,7 +1229,7 @@ namespace dova::core
 							continue;
 						}
 						a_out += "<path d=\"";
-						PathData(path.contours, a_m, true, a_out);
+						PathData(path.contours, a_m, true, a_out, 0);
 						a_out += "\" ";
 						a_out += paint;
 						a_out += "/>";
@@ -1239,7 +1255,7 @@ namespace dova::core
 						constexpr std::array<const char*, 4> kCap{ "round", "butt", "square", "round" };
 						constexpr std::array<const char*, 4> kJoin{ "round", "bevel", "miter", "round" };
 						a_out += "<path fill=\"none\" d=\"";
-						PathData(path.contours, a_m, false, a_out);
+						PathData(path.contours, a_m, false, a_out, std::max(width, 0.01) / 2);
 						a_out += "\" ";
 						a_out += paint;
 						a_out += " stroke-width=\"";
@@ -1259,6 +1275,7 @@ namespace dova::core
 			std::size_t                  _uid{ 0 };
 			std::size_t                  _placements{ 0 };
 			bool                         _visible{ false };
+			std::optional<std::array<double, 4>> _bounds;
 		};
 	}
 
@@ -1309,6 +1326,29 @@ namespace dova::core
 		}
 		for (const auto& tag : tags) {
 			Define(*movie, tag);
+			if (tag.code == kExportAssets) {
+				try {
+					Bits       b(tag.data);
+					const auto count = b.U16();
+					for (std::uint16_t i = 0; i < count && !b.AtEnd(); ++i) {
+						const auto id = b.U16();
+						movie->exports.emplace_back(b.CStr(), id);
+					}
+				} catch (const Malformed&) {
+					// What was read stays.
+				}
+			}
+		}
+		// An exported sprite keeps its tag stream, so any of its frames can be drawn later (SymbolFrameSvg).
+		for (const auto& tag : tags) {
+			if (tag.code != kDefineSprite || tag.data.size() < 4) {
+				continue;
+			}
+			const auto id = static_cast<std::uint16_t>(tag.data[0] | (tag.data[1] << 8));
+			if (std::ranges::any_of(movie->exports, [&](const auto& e) { return e.second == id; })) {
+				const auto stream = tag.data.subspan(4);
+				movie->timelines.insert_or_assign(id, std::vector<std::uint8_t>(stream.begin(), stream.end()));
+			}
 		}
 		RunTimeline(tags, [&](const std::vector<std::string>& a_labels, const DisplayList& a_list) {
 			for (const auto& label : a_labels) {
@@ -1331,6 +1371,36 @@ namespace dova::core
 			out.push_back(label);
 		}
 		return out;
+	}
+
+	namespace
+	{
+		// The <svg> document around what a Renderer drew, its viewBox (and size) x y w h in px.
+		template <class R>
+		std::string WrapSvg(const R& a_drawn, double x, double y, double w, double h)
+		{
+			std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"";
+			AppendFixed(svg, x);
+			svg.push_back(' ');
+			AppendFixed(svg, y);
+			svg.push_back(' ');
+			AppendFixed(svg, w);
+			svg.push_back(' ');
+			AppendFixed(svg, h);
+			svg += "\" width=\"";
+			AppendFixed(svg, w);
+			svg += "\" height=\"";
+			AppendFixed(svg, h);
+			svg += "\" fill-rule=\"evenodd\" clip-rule=\"evenodd\">";
+			if (!a_drawn.Defs().empty()) {
+				svg += "<defs>";
+				svg += a_drawn.Defs();
+				svg += "</defs>";
+			}
+			svg += a_drawn.Body();
+			svg += "</svg>";
+			return svg;
+		}
 	}
 
 	std::optional<std::string> SwfMovie::FrameSvg(std::string_view a_label, std::optional<std::uint32_t> a_tint, std::string* a_why) const
@@ -1379,27 +1449,62 @@ namespace dova::core
 			x = y = 0;
 			w = h = 128;
 		}
-		std::string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"";
-		AppendFixed(svg, x);
-		svg.push_back(' ');
-		AppendFixed(svg, y);
-		svg.push_back(' ');
-		AppendFixed(svg, w);
-		svg.push_back(' ');
-		AppendFixed(svg, h);
-		svg += "\" width=\"";
-		AppendFixed(svg, w);
-		svg += "\" height=\"";
-		AppendFixed(svg, h);
-		svg += "\" fill-rule=\"evenodd\" clip-rule=\"evenodd\">";
-		if (!renderer.Defs().empty()) {
-			svg += "<defs>";
-			svg += renderer.Defs();
-			svg += "</defs>";
+		return WrapSvg(renderer, x, y, w, h);
+	}
+
+	std::optional<std::string> SwfMovie::SymbolFrameSvg(std::string_view a_symbol, std::uint32_t a_frame, std::string* a_why) const
+	{
+		const auto fail = [&](std::string a_text) -> std::optional<std::string> {
+			if (a_why) {
+				*a_why = std::move(a_text);
+			}
+			return std::nullopt;
+		};
+		const auto& exports = _impl->exports;
+		auto        found = std::ranges::find_if(exports, [&](const auto& e) { return e.first == a_symbol; });
+		if (found == exports.end()) {
+			found = std::ranges::find_if(exports, [&](const auto& e) { return IEquals(e.first, a_symbol); });
 		}
-		svg += renderer.Body();
-		svg += "</svg>";
-		return svg;
+		if (found == exports.end()) {
+			return fail(std::format("no symbol '{}'", a_symbol));
+		}
+		const auto timeline = _impl->timelines.find(found->second);
+		if (timeline == _impl->timelines.end()) {
+			return fail(std::format("symbol '{}' is not a sprite", a_symbol));
+		}
+		if (a_frame == 0) {
+			return fail("frames count from 1");
+		}
+		const auto                 tags = ReadTags(timeline->second, 0);
+		std::optional<DisplayList> list;
+		std::uint32_t              shown = 0;
+		RunTimeline(tags, [&](const std::vector<std::string>&, const DisplayList& a_list) {
+			if (++shown == a_frame) {
+				list = a_list;
+				return false;
+			}
+			return true;
+		});
+		if (!list) {
+			return fail(std::format("symbol '{}' has {} frames", a_symbol, shown));
+		}
+		Renderer renderer(*_impl, std::nullopt, false);
+		try {
+			if (!renderer.Draw(*list)) {
+				return fail(renderer.Why());
+			}
+		} catch (const std::exception& e) {
+			return fail(e.what());
+		}
+		const auto bounds = renderer.Bounds();
+		if (!renderer.Visible() || !bounds) {
+			return fail("the frame draws nothing");
+		}
+		const auto [x0, y0, x1, y1] = *bounds;
+		if (!(x1 > x0 && y1 > y0 && x1 - x0 < 100000 && y1 - y0 < 100000)) {
+			return fail("the frame draws nothing");
+		}
+		return WrapSvg(renderer, x0, y0, x1 - x0, y1 - y0);
 	}
 	namespace
 	{

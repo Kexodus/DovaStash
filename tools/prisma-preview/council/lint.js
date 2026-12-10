@@ -246,6 +246,19 @@ function rules() {
 	const isVerb = (b) => b.matches(".btn") && !b.matches(".disclosure, .setting, .dropdown-trigger, .close-x, .icon, .category-trigger, .opt-foot, .sale, .quota-name, [role=switch], [role=tab], [role=option]")
 		&& !b.closest(".keybind, .stepper, .dropdown-list, .tabs, nav");
 
+	// A row's parts: its words by the element that says them, a search's highlight (mark.hit, .typed) counted in its word's.
+	const units = (row) => {
+		const out = new Map();
+		const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+		for (let n; (n = walker.nextNode());) {
+			let el = n.parentElement;
+			if (!el || el.closest(SKIP) || el.closest(".hover-tip") || !shown(el)) continue;
+			while (el !== row && el.matches("mark.hit, .typed")) el = el.parentElement;
+			out.set(el, (out.get(el) ?? "") + n.textContent);
+		}
+		return [...out].map(([el, text]) => ({ el, text }));
+	};
+	const twice = new Set();
 	for (const w of wins) {
 		// twice: one row (or a head) says the same words twice, in two places.
 		for (const row of w.querySelectorAll(ROW)) {
@@ -254,8 +267,22 @@ function rules() {
 			for (const l of leaves(row)) {
 				if (l.text.length < 3 || /^[\d\s,.:·%+\-×/]+$/.test(l.text) || l.el.closest(".hover-tip, .dropdown-list, mark.hit, .typed")) continue;  // a search's highlight is part of a word
 				const prev = seen.get(l.text);
-				if (prev && prev !== l.el && !prev.contains(l.el) && !l.el.contains(prev)) { add("twice", row, `"${l.text}" shown twice`); break; }
+				if (prev && prev !== l.el && !prev.contains(l.el) && !l.el.contains(prev)) { add("twice", row, `"${l.text}" shown twice`); twice.add(row); break; }
 				seen.set(l.text, l.el);
+			}
+		}
+		// twice, in pieces: a part's words with a search's highlight joined back in ("Dragonfly in a <mark>Jar</mark>"), each
+		// " · " piece apart, so a sub line that repeats the name ("Plaque · Dragonfly in a Jar") counts (a search result's).
+		for (const row of w.querySelectorAll(ROW)) {
+			if (twice.has(row) || !shown(row)) continue;
+			const seen = new Map();
+			for (const u of units(row)) {
+				for (const piece of u.text.split("·").map(norm)) {
+					if (piece.length < 3 || /^[\d\s,.:%+\-×/]+$/.test(piece)) continue;
+					const prev = seen.get(piece);
+					if (prev && prev !== u.el && !prev.contains(u.el) && !u.el.contains(prev)) { add("twice", row, `"${piece}" shown twice`); break; }
+					seen.set(piece, u.el);
+				}
 			}
 		}
 		// echo: an icon whose tooltip names it, and beside it in the same row the same name in words.
@@ -647,6 +674,7 @@ async function selftest() {
 		const art = (d) => `<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="${d}" /></svg>`;
 		body.insertAdjacentHTML("beforeend", `<div data-planted>
 			<div class="line"><span class="label">Ebony Sword</span><span class="grow muted">Ebony Sword</span></div>
+			<button class="spot-row"><span class="spot-label">Dragonfly in a <mark class="hit">Jar</mark></span><span class="spot-sub">Plaque · Dragonfly in a Jar</span></button>
 			<button class="item"><span class="name">Satchel</span><span class="muted">Sell</span><span data-tip="Sell chest">${art("M4 4 H28 V28 H4 Z")}</span></button>
 			<button class="btn iconed" data-tip="Deposit">${art("M5 5 L27 27")}Deposit</button>
 			<button class="btn">Sort now</button>
@@ -668,6 +696,7 @@ async function selftest() {
 	const planted = await p.evaluate(rules);
 	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back"]) expect(t, planted);
 	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
+	expect("twice", planted.filter((x) => /dragonfly/.test(x.detail)));  // a sub line's piece, past a search's highlight
 	// Flows: each check run against a page made to break its rule.
 	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
 	await broken("inplace", async () => {}, () => inPlace(p, "planted swap", async () => {

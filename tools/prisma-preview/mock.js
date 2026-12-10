@@ -212,7 +212,8 @@
 	window.dovaSend = (text) => {
 		const m = JSON.parse(text);
 		console.log("dovaSend", m);
-		document.getElementById("log").textContent = text;
+		const log = document.getElementById("log");
+		if (log) log.textContent = text;
 		if (m.t === "layout") { try { localStorage.setItem("dovaLayout", JSON.stringify(m.layout)); } catch (e) { /* a file:// page may have none */ } return; }
 		if (m.t === "refresh" && m.what === "sets") {
 			sets.all = !!m.all;
@@ -414,10 +415,15 @@
 			font: { family: "Arial Narrow, sans-serif", scale: 1.04 },
 		},
 	};
+	// The player's button art (docs/PRISMA-UI.md §4.5): SkyUI's, or that of a skin replacing it (keyart.js); ?keyart=0 has none.
+	const keyArtFor = (id) => (new URLSearchParams(location.search).get("keyart") === "0" ? {}
+		: window.PREVIEW_KEYART?.[id === "nordic" || id === "dragonborn" ? id : "skyui"] ?? {});
+	global.keyArt = keyArtFor("default");
 	let activeThemeData = themes.default;
 	window.previewTheme = (id) => {
 		activeThemeData = themes[id] ?? themes.default;
 		global.settings.ui.matchGameUI = id !== "default";
+		global.keyArt = keyArtFor(id);
 		deliver({ t: "global", data: global });
 		deliver({ t: "theme", data: activeThemeData });
 	};

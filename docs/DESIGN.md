@@ -2365,7 +2365,9 @@ debug:
   mouse and gamepad input, and Dova Stash's Esc and key binding (§11 *Binding*), do not go through that call.
 - **Without Typing Mode** nothing is hooked, registered or opened, and the page's `typing` changes nothing. Dova Stash's
   own keys already stand down while its page is open (§10.1b): the page reads tab letters, digits and F2 only outside
-  a text field; only the search chord works inside one (the modifier's own letter is taken back out of the field).
+  a text field; only the search chord works inside one, and only on purpose: its key pressed and let go while the
+  modifier is still held, so fast typing that rolls over ("breakfast") types (the modifier's own letter is taken back
+  out of the field when it chords; PRISMA-UI §4.5).
 
 ---
 

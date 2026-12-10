@@ -3,7 +3,8 @@
 // One frame of an icon SWF as SVG (docs/PRISMA-UI.md §3.2): the Prisma page shows the player's own SkyUI / I4 icons
 // (core::IconRef) instead of colour dots, converted at runtime from the SWFs the player already has.
 //
-// Scope is what icon SWFs use: AS2 movies whose root frame labels each place a few shapes and sprites.
+// Scope is what icon SWFs use: AS2 movies whose root frame labels each place a few shapes and sprites, and an exported
+// sprite's numbered frames (SkyUI's button art, SymbolFrameSvg).
 // - Tags: DefineShape 1-4, DefineSprite, PlaceObject 1-3, RemoveObject 1-2, FrameLabel, ShowFrame. A frame that
 //   places anything else (bitmaps, text, morph shapes, buttons, an undefined id) or fills with a bitmap has no SVG:
 //   the caller falls back (the page's dot). Filters and blend modes are ignored.
@@ -66,6 +67,12 @@ namespace dova::core
 		// it. Without SMIL the first frame shows; an animation over the output cap is drawn as that still frame.
 		[[nodiscard]] std::optional<std::string> FrameSvg(std::string_view a_label, std::optional<std::uint32_t> a_tint = std::nullopt,
 			std::string* a_why = nullptr) const;
+
+		// Frame `a_frame` (1-based, as gotoAndStop counts) of the sprite exported as `a_symbol` (ExportAssets: the exact
+		// name, then any case), drawn still, its viewBox fitted to what it draws (strokes included). SkyUI's button art
+		// is one: "ButtonArt" in skyui/buttonart.swf, whose frame n is the key with SKSE code n. nullopt when the symbol
+		// is missing or not a sprite, the frame is past its end or draws nothing, or it uses what FrameSvg cannot draw.
+		[[nodiscard]] std::optional<std::string> SymbolFrameSvg(std::string_view a_symbol, std::uint32_t a_frame, std::string* a_why = nullptr) const;
 
 		struct Impl;
 

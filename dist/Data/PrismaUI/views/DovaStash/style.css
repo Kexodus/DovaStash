@@ -916,7 +916,29 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
 .spot-value { flex: none; margin-left: auto; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
 .spot-empty { padding: 0.5rem 0.625rem; color: var(--muted); }
 .spot-row.spot-open { border-top: 1px solid var(--line); border-radius: 0; min-height: 2.5rem; padding-inline: 0.875rem; }
-.spot-key { flex: none; margin-left: auto; color: var(--muted); font: inherit; font-size: calc(0.8125rem * var(--font-scale)); }
+/* The chosen row's keys (§4.5): Enter and what it does, the hotkey + Enter where it goes elsewhere, in the player's own
+   button art (a gamepad's A and button + A while one is in use); then a display's state mark, as on the Displays rail, at
+   the row's right edge. The first of value, keys and mark takes the row's spare room. */
+.spot-row .row-status, .gs-list .row-status { flex: none; display: inline-flex; color: var(--muted); }
+.spot-row .row-status > .ui-icon, .gs-list .row-status > .ui-icon { width: 1.375rem; height: 1.375rem; stroke-width: 2; }
+.spot-row .row-status, .spot-hint { margin-left: auto; }
+.spot-value + .row-status, .spot-value + .spot-hint, .spot-hint + .row-status { margin-left: 0; }
+.spot-hint { flex: none; display: inline-flex; align-items: center; gap: 0.75rem; animation: fade-in 120ms var(--ease); }
+.hint-step { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }
+.hint-verb { margin-left: 0.125rem; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.spot-row.on .hint-step:hover .hint-verb { color: var(--accent); }
+.spot-hint > .chord-pad, body.pad .spot-hint > .chord-kb { display: none; }
+body.pad .spot-hint > .chord-pad { display: inline-flex; }
+/* Key art keeps the skin's own proportions at a line's height; a key without art is named in plain text. */
+.key-art { display: block; flex: none; height: 1.375rem; width: auto; }
+.key-name { color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.key-name + .key-name::before, .key-art + .key-name::before { content: "+"; margin-right: 0.25rem; }
+
+/* A landing (§4.5): the row where the result is kept, lit until the next key, click or button, then fading. */
+.landed { background-color: var(--bg3) !important; transition: background-color 150ms var(--ease); }
+.landed-out { transition: background-color 400ms var(--ease); }
+/* A container's Learned list: eight rows, then it scrolls. */
+.learned-items { max-height: calc(8 * var(--control)); overflow-y: auto; overflow-x: hidden; }
 
 /* A verb that can't run yet says why (PRISMA-UI §2): dimmed like a disabled one, but pressable; pressed, the field that is
    missing gets the warning border and its reason, a short muted line under it, fading in. */

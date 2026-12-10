@@ -83,4 +83,10 @@ namespace dova::icons
 	// has no SVG. nullopt when the SWF or the label is missing or the frame is not plain vector art (bitmaps):
 	// the page shows its dot then. Cached per (source, label, colour); each failure is logged once, at debug.
 	[[nodiscard]] std::optional<std::string> Svg(const core::IconRef& a_icon);
+
+	// The player's button art for a key, as SVG (docs/PRISMA-UI.md §4.5): frame `a_code` (an SKSE key code: keyboard,
+	// mouse or gamepad) of the "ButtonArt" sprite in Interface/skyui/buttonart.swf, the file SkyUI's menus and QuickLoot
+	// IE import, so whatever UI skin replaces it (loose or in an archive) draws it. nullopt without that file or frame:
+	// the page names the key in plain text then, as the game does without SkyUI. Cached per code.
+	[[nodiscard]] std::optional<std::string> KeyArtSvg(std::int32_t a_code);
 }

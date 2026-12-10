@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -305,6 +306,15 @@ namespace
 	}
 
 	std::vector<std::uint8_t> ShowFrame() { return Tag(1, {}); }
+
+	std::vector<std::uint8_t> Export(std::uint16_t a_id, std::string_view a_name)
+	{
+		Writer w;
+		w.U16(1);
+		w.U16(a_id);
+		w.Str(a_name);
+		return Tag(56, w.bytes);
+	}
 	std::vector<std::uint8_t> Remove(std::uint16_t a_depth)
 	{
 		Writer w;
@@ -644,6 +654,50 @@ TEST_CASE("Truncated and corrupted input never crashes", "[swf]")
 
 // Not run by default: converts every label of the uncompressed SWF bodies in DOVA_SWF_SAMPLES (a folder of *.body files,
 // the bytes after the 8-byte header of real icon SWFs) into DOVA_SWF_SAMPLES/svg, to compare against the game's icons.
+TEST_CASE("An exported sprite's numbered frame is drawn on a viewBox fitted to it", "[swf]")
+{
+	// SkyUI's button art: one sprite, "ButtonArt", whose frame n is the key with SKSE code n.
+	auto stroked = ShapeWriter().Fills({}).Lines({ { 40, kBlue } }).Bits();
+	stroked.Move(0, 0, -1, -1, 1).Line(400, 0);
+	const auto movie = Movie({ ShapeWriter().Fills({ kRed }).Lines({}).Bits().Square(0, 0, 200, -1, 1).Define(1), stroked.Define(3),
+		Sprite(2, { Place({ .depth = 1, .id = 1, .matrix = true, .tx = 100, .ty = 60 }), ShowFrame(),         // frame 1
+					   Remove(1), Place({ .depth = 1, .id = 1, .matrix = true, .tx = 0, .ty = 0, .scale = 2.0 }), ShowFrame(),  // 2
+					   Remove(1), Place({ .depth = 1, .id = 3, .matrix = true, .tx = 20, .ty = 20 }), ShowFrame() }),  // 3
+		Export(2, "ButtonArt"), ShowFrame() });
+
+	std::string why;
+	const auto  first = movie.SymbolFrameSvg("ButtonArt", 1, &why);
+	INFO(why);
+	REQUIRE(first);
+	CHECK(first->starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"5 3 10 10\" width=\"10\" height=\"10\""));
+	CHECK(Has(*first, "M5 3L15 3L15 13L5 13Z"));
+	const auto second = movie.SymbolFrameSvg("buttonart", 2);  // any case
+	REQUIRE(second);
+	CHECK(Has(*second, "viewBox=\"0 0 20 20\""));
+	const auto third = movie.SymbolFrameSvg("ButtonArt", 3);  // a stroke counts half its width beyond its path
+	REQUIRE(third);
+	CHECK(Has(*third, "viewBox=\"0 0 22 2\""));
+
+	CHECK_FALSE(movie.SymbolFrameSvg("ButtonArt", 4, &why));
+	CHECK(Has(why, "has 3 frames"));
+	CHECK_FALSE(movie.SymbolFrameSvg("ButtonArt", 0));
+	CHECK_FALSE(movie.SymbolFrameSvg("KeyArt", 1, &why));
+	CHECK(Has(why, "no symbol"));
+}
+
+TEST_CASE("A symbol that is no sprite, or a frame of nothing, has no SVG", "[swf]")
+{
+	const auto movie = Movie({ ShapeWriter().Fills({ kRed }).Lines({}).Bits().Square(0, 0, 200, -1, 1).Define(1),
+		Sprite(2, { ShowFrame(), Place({ .depth = 1, .id = 1, .alphaMul = 0 }), ShowFrame() }), Export(1, "Shape"), Export(2, "Empty"), ShowFrame() });
+	std::string why;
+	CHECK_FALSE(movie.SymbolFrameSvg("Shape", 1, &why));
+	CHECK(Has(why, "not a sprite"));
+	CHECK_FALSE(movie.SymbolFrameSvg("Empty", 1, &why));
+	CHECK(Has(why, "draws nothing"));
+	CHECK_FALSE(movie.SymbolFrameSvg("Empty", 2, &why));  // the invisible hit box only
+	CHECK(Has(why, "draws nothing"));
+}
+
 TEST_CASE("Local icon SWFs convert", "[.swf-local]")
 {
 	std::string dir;
@@ -684,6 +738,15 @@ TEST_CASE("Local icon SWFs convert", "[.swf-local]")
 			} else {
 				++failed;
 				log << label << ": " << why << "\n";
+			}
+		}
+		// SkyUI's button art: the keys Dova Stash shows (Enter, K, F, the gamepad's A and LB), by SKSE code.
+		for (const std::uint32_t code : { 1u, 28u, 37u, 33u, 42u, 29u, 57u, 156u, 258u, 276u, 274u, 280u }) {
+			std::string why;
+			if (const auto svg = movie->SymbolFrameSvg("ButtonArt", code, &why)) {
+				std::ofstream(root / "svg" / std::format("{}__key{}.svg", entry.path().stem().string(), code), std::ios::binary) << *svg;
+			} else if (why.find("no symbol") == std::string::npos) {
+				log << "key " << code << ": " << why << "\n";
 			}
 		}
 		log << ok << " converted, " << failed << " failed\n";

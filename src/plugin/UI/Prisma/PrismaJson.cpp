@@ -478,6 +478,16 @@ namespace dova::ui::prisma
 		if (input.gamepadHotkey != Settings::kNoKey) {
 			PutIf(g, "gamepadClash", panel::key_capture::Clash(panel::key_capture::Target::Gamepad, input.gamepadHotkey));
 		}
+		// The player's button art for the keys the page shows (the spotlight's hotkey + Enter): SKSE code -> SVG; a key
+		// without art is left out and the page names it instead.
+		auto& keyArt = g["keyArt"] = json::object();
+		for (const auto code : { input.hotkey, input.gamepadHotkey, 28, 276 }) {  // 28 Enter, 276 the gamepad's A
+			if (code > 0 && !keyArt.contains(std::to_string(code))) {
+				if (auto svg = icons::KeyArtSvg(code)) {
+					keyArt[std::to_string(code)] = std::move(*svg);
+				}
+			}
+		}
 		auto& templates = g["templates"] = json::array();
 		for (const auto& t : a_global.templates) {
 			json entry{ { "source", t.source }, { "name", t.name }, { "author", t.author }, { "version", t.version }, { "cell", t.cellName },

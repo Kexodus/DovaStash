@@ -532,6 +532,36 @@ namespace dova::icons
 		return cache.svgs.emplace(key, std::move(svg)).first->second;
 	}
 
+	std::optional<std::string> KeyArtSvg(std::int32_t a_code)
+	{
+		// SkyUI's button art: frame n of the "ButtonArt" sprite is the key with SKSE code n (keyboard 1-255, mouse 256-265,
+		// gamepad 266-281), the file QuickLoot IE and SkyUI's menus import; a UI skin replaces the file, so its art wins.
+		constexpr auto kButtonArt = "skyui/buttonart.swf"sv;
+		if (a_code <= 0 || a_code > 0xFFFF) {
+			return std::nullopt;
+		}
+		auto&            cache = Svgs();
+		std::scoped_lock guard(cache.lock);
+		const auto       source = std::string(kButtonArt);
+		const auto       key = std::format("{}|#{}", source, a_code);
+		if (const auto it = cache.svgs.find(key); it != cache.svgs.end()) {
+			return it->second;
+		}
+		auto movie = cache.movies.find(source);
+		if (movie == cache.movies.end()) {
+			movie = cache.movies.emplace(source, LoadMovie(source)).first;
+		}
+		std::optional<std::string> svg;
+		if (movie->second) {
+			std::string why;
+			svg = movie->second->SymbolFrameSvg("ButtonArt", static_cast<std::uint32_t>(a_code), &why);
+			if (!svg) {
+				logger::debug("Icons: key {} has no button art in Interface/{}; the page names it: {}", a_code, kButtonArt, why);
+			}
+		}
+		return cache.svgs.emplace(key, std::move(svg)).first->second;
+	}
+
 	core::IconRef MasterIcon()
 	{
 		// 64 px with mips (tools/logo_icon_dds.py): tools/logo.dds is 256 px and aliases when shrunk to an icon.

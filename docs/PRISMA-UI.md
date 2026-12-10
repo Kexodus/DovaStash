@@ -203,7 +203,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `theme` | `enabled`, `colors {isLight, bg, bg1, bg2, bg3, line, text, muted, dim, accent, onAccent, onAccentMuted, onAccentLine, warn, err, scrim}`, `font {name, scale, regular, medium?}` | DOM ready and when `bMatchGameUI` changes |
 | `home` | HomeSnapshot (§4) | serial changed |
 | `displays` | DisplaysSnapshot | serial changed |
-| `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
+| `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes; `keyArt {"<SKSE code>": svg}`: the player's button art for the hotkey, the gamepad hotkey, Enter and A (§4.5) | built and after a settings change |
 | `icons` | `svgs[]` (each distinct icon once) and `of {"<category id>" \| "*": index}` (§3.2) | once per page load, before the first snapshot |
 | `sets` | armor sets with coverage, plugin and piece names | mannequin card or manager open |
 | `open` | `ctx {kind, cell, ref?, area?, template?}`; kind `spotlight` is the search over the game (§4.5) | hotkey, search chord |
@@ -696,7 +696,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
   hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The tab row ends
   in a search icon (outside a home, the head holds it before the X): the manager's search, §4.5. The detail adds what the card leaves out:
-  **Learned** is a folded row with its count ("Learned · 12 items ›"), opening what it learned and **Forget**;
+  **Learned** is a folded row with its count ("Learned · 12 items ›"), opening a list of what it learned (a row per item,
+  with why one no longer resolves; eight rows, then it scrolls) and **Forget**;
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
   count is a plain line ("Items 3"). The rails mark the row the
   player looks at ("· looking at"), and the detail's meta leaves out an area the rail heads it with. Every display row
@@ -1025,9 +1026,37 @@ DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaSt
 as the other menus do (the game pauses only with `bPauseGame`, §3): one field near the top third of the screen with the same completion, and under it the matches
 as they come, grouped by kind (the best group first, five each with the group's count), each with its mark (the
 category's icon, the display kind's, the master's logo), a line saying where or what it is, and a count with its unit.
+A display's result carries its state mark, the one the Displays rail shows (`StateMark`, `displayRing`: full, partly
+filled, empty, not used, off, can't fill, with the same tooltip), in the manager's suggestions too; its line says each
+thing once: no state word (the mark says it), its kind only when the name doesn't (*Weapon Rack 1* has none), what it
+holds without the name it is called by (a plaque named for its item).
 Arrows (d-pad) move, Enter (A) opens the thing: a container's or a display's card in place of the spotlight, anything
-else in the manager, as above. The last row, **Open in Dova Stash** (Ctrl+Enter), opens the manager with the same search
-on the tab of the best match. Esc (B) closes. Outside a home you set up the chord still works and the spotlight searches
+else in the manager, as above. **The Dova Stash hotkey held with Enter** (the gamepad hotkey held with A) goes to where
+Dova Stash keeps the result instead of running a search there (`landingOf`): a container or a display, its detail; a
+learned item, its row in its container's Learned list (opened, scrolled to); a category, its chip on the container
+Sort all sends it to (the master when none takes it); a keep rule, template, area or door, its row in its Home fold; a
+setting, its row, focused. The row lands lit (`.landed`) until the next key, click or button, and focus never lands on
+a verb inside it (a stray Enter must not remove a keep rule). The chosen row (the one under the mouse) ends in its keys,
+in the player's own button art: Enter and what it does (*Open* a card, *Show* in the manager, *Go to* a setting, a
+section or a Home part), then the hotkey + Enter and *Go to* where that goes elsewhere; with a gamepad in use, A and
+the gamepad hotkey + A. A click on a key does it. The last row, **Open in Dova Stash**, shows Enter alone and opens
+the manager with the same search on the tab of the best match. Esc (B) closes, or first folds what a landing opened.
+
+*The keys are the player's.* The hotkey, the gamepad hotkey, the quick-key modifier and the search key are read from
+the settings when pressed; a hotkey on a key with a menu job (Esc, Tab, Enter, Space, an arrow; the d-pad, A, B) chords
+nothing. Held, the hotkey types nothing into the field: a letter hotkey's character is typed when it is let go, or
+before the next character when typing runs on, unless it chorded. *Chords on purpose:* in a text field (the spotlight's,
+the manager's search, a rail's filter, a rename) a chord, the search chord and the hotkey + Enter alike, fires only when
+its key goes down and up while the modifier is still held. Typing rolls over: the modifier let go first ("breakfast",
+k up before f up), the key down within 30 ms of the modifier, or another key down before the key is let go; then the
+key types, in order. A Shift modifier needs 200 ms of Shift first, as a typed capital brings Shift in just before its
+letter. Outside a text field a chord fires on the key's press, as before.
+
+*Key art* is SkyUI's `Interface/skyui/buttonart.swf`, sprite `ButtonArt`, whose frame N draws SKSE key code N (keyboard
+1–255, mouse 256–265, gamepad 266–281), so the art is whichever skin's copy of that file wins (SkyUI's grey caps, Nordic
+UI's plates, Dragonborn's frames). The plugin draws the frames as SVG (`core::SwfSvg::SymbolFrameSvg`,
+`IconService::KeyArtSvg`) into `global.keyArt`; a key with none is named in plain text ("K+Enter"), as the game names
+keys without SkyUI. Outside a home you set up the chord still works and the spotlight searches
 Settings alone, with a muted *Settings* at the field's end saying so; Open in Dova Stash opens Settings.
 
 ## 5. Feature parity map
