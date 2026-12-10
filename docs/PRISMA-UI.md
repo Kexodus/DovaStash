@@ -37,20 +37,26 @@ These rules come before anything else in this document.
    When something needs a reason, it is one muted line that appears only when that is the case: "Out of reach",
    "Respawns". Every question shows inside the card or pane that asked, never as a window of its own (§4.4).
 3. **State is a control, not a sentence. No buttons unless needed** (the user's rule, 2026-12-08): choosing among
-   options, a filter or a setting with three or more choices, is one dropdown (`Dropdown`: "Kind  All", the list opens
-   under it, the page's own since Ultralight draws no `<select>` popup, and never scrolls sideways: a row too wide for it
-   ellipsizes), never a row of buttons. Buttons are for verbs,
-   and for the two controls whose choice is the action itself on a card (a container's role, a mannequin's dressing).
-   - A container's role is one segmented control: Sorted · Master · Sell · Off. A container not in the setup reads
-     Off (it sorts nothing), and Sorted or Sell sets it up. A segmented control's first focus is the chosen option,
-     never another one (a focus ring reads as a selection).
+   options, a filter, a setting, a container's role or a mannequin's dressing, is one dropdown (`Dropdown`: "Kind  All",
+   the list opens under it, the page's own since Ultralight draws no `<select>` popup, and never scrolls sideways: a row
+   too wide for it ellipsizes; each choice is a row, `--control` tall), never a row of buttons, however few the choices; a yes or no is a switch. Buttons are for
+   verbs. There are no segmented switches (the user's ask, 2026-12-10: "I thought we fully retired the unnecessary wide
+   buttons").
+   - **Controls size to their content.** A dropdown, a switch, a stepper, a key binding is as wide as its words (or its
+     set field width), never its pane's: on a card a choice sits on the rows' keyline as wide as "Role  Storage". Rows
+     (list rows, verb rows, disclosures) span their list, and a manager pane's card ends on the 40 rem keyline Home and
+     Settings keep, however wide the manager is dragged. The lint's `stretch` finding catches a control over 2.5× its
+     content's width.
+   - A container's role is one dropdown, "Role  Storage": Storage · Master · Sell chest · Off, each offered only when
+     it can be picked (two to four). A container not in the setup reads Off (it sorts nothing), and Storage or Sell
+     chest sets it up. The role (and a mannequin's dressing) is the card's first focus, its trigger, never an open list.
    - Its categories are chips you remove with ×, and one **+** adds more.
    - A display in use is a switch.
    - Counts are plain numbers.
    - **Verb icons** (the user's rule, 2026-12-08: less text, more icons): every verb shows its own icon before its
      word, never instead of it (`Btn`'s `icon`, `ConfirmActions`' yes-verb, a question's answers by their word:
      `answerIcon`). One icon per action concept, the same everywhere (list in §3.2). States are not verbs: a
-     segmented control's choices (a role, a dressing mode), switches and folds get none. Never a borrowed
+     dropdown's choices (a role, a dressing mode), switches and folds get none. Never a borrowed
      prompt or interaction glyph (Oblivion Interaction Icons were tried on the verbs and rejected).
 4. **A menu opens the way it was left** (the user's rule, 2026-12-08). The manager's tab (the hotkey's long press
    opens the last one), each tab's search, the Displays *Kind* and *Show* filters and folded kinds, the Settings section
@@ -74,9 +80,9 @@ These rules come before anything else in this document.
      menu, from the manager too. Gamepad B goes back one step (from the manager, to the card it opened from).
      In game the plugin forwards Esc (`{t: "escape"}`; Prisma UI's focus menu keeps the key from the page), and the
      page ignores its own Esc key there; a browser preview uses the key.
-   - Hover help: any control with `data-tip` (Toggle, Seg option, Row, Btn, KeyBind, Fold take a `tip`) shows it in one
+   - Hover help: any control with `data-tip` (Toggle, a Dropdown choice, Row, Btn, KeyBind, Fold take a `tip`) shows it in one
      floating label after 350 ms, kept inside the window; mouse only, never on a gamepad. Every setting, every choice of a
-     segmented control and the setup controls (roles, fill modes, folds, template and keep-rule verbs) have one, held in
+     role or dressing dropdown and the setup controls (roles, fill modes, folds, template and keep-rule verbs) have one, held in
      one `TIPS` table. A tip says what the control does and when it applies, never the label again; buttons whose label
      says it all (Remove, Rename, Back) have none.
    - Gamepad A/B map to accept/cancel (Prisma's `controls` events), and the d-pad moves focus.
@@ -311,7 +317,7 @@ minimum is 22 rem. The cards leave the crosshair and the thing the player looks 
 
 ```
 End Table                                  Upstairs
-[ Storage | Master | Sell chest | Off ]
+[Role  Storage ⌄]                 (Storage · Master · Sell chest · Off: what can be picked)
 ● Potions ×   ● Poisons ×   +
 ─────────────────────────────────────────────
 1 Open  2 Rename                       Manage home
@@ -379,8 +385,8 @@ End Table                                  Upstairs
   as a count, item bindings as "3 item routes"); declined
   suggestions count too ("1 declined suggestion"), for Master, Change master and Remove alike. **Sell** asks
   there only with timed selling on ("Auto-sell after 24 h"); otherwise nothing is sold until **Sell**, which
-  asks, so the role applies at once. While it asks the card shows only the title and the question (the role control returns with Cancel, focused on
-  the role that asked), and one question is open at a time.
+  asks, so the role applies at once. While it asks the card shows only the title and the question (the role dropdown returns with Cancel, focused,
+  still reading the role it had), and one question is open at a time.
 - Rename edits the title in place with **Save name** (disabled while the field is blank), **Restore name** (once renamed: the snapshot's `gameName` is
   the base object's name, since the rename is written onto the reference) and **Cancel**. **Storage** from Off or Sell
   clears the sell flag Off keeps underneath, so a sell chest set Off never comes back as one. **Remove from setup**
@@ -496,7 +502,7 @@ Takes), and an empty slot has no Holds line.
 ```
 Mannequin                                     Hall
 Auto-fill                                     [on]
-[ By category |  Set  | Outfit ]
+[Dressing  Set ⌄]                              (By category · Set · Outfit)
 Armor set                              Ebony ›   (Set mode only)
 Wears
   [cuirass icon]  Ebony Cuirass
@@ -507,10 +513,10 @@ Saved outfit   Daedric Armor, Daedric Boots   (3 or more: "Saved outfit · 4 pie
 Redress   Dress by hand   Return to stash   Manage home
 ```
 
-The segments always name the mode. In Set mode an **Armor set** row under them names the chosen set, and it (or the
-**Set** segment again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
+The **Dressing** dropdown always names the mode. In Set mode an **Armor set** row under it names the chosen set, and it (or
+**Set** picked again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
 player's inventory shows for it (`holdsIcons`, §3.2: a cuirass, boots, gauntlets), unfolded. While it is open nothing else on the
-card shows; **Back** or Esc returns to the segment, and picking the set already chosen changes nothing. A set
+card shows; **Back** or Esc returns to the dropdown, and picking the set already chosen changes nothing. A set
 clears the mannequin's categories and saved outfit (`ArmorSetMenu`), so picking one with either asks first, the
 picker kept behind it: "Clears routing: Heavy armor · Use Elven · Cancel" (or "Clears saved outfit"); Cancel returns to
 that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
@@ -774,7 +780,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Retrieve by category | lists, panel | The master's card in the manager, Retrieve row ✓ ("Retrieve · 10,005 items": what is stored); not on the hotkey card (2026-12-08) |
 | Sell now / Buy back | home menu, container menu, panel | Home card ✓; sell chest card ✓; manager Home tab ✓ |
 | Browse a container | Advanced › Browse, panel | Container card Open ✓; manager rail |
-| Container role (master, sell, ignore, remove) | Container setup list | Segmented role + Remove ✓ |
+| Container role (master, sell, ignore, remove) | Container setup list | Role dropdown + Remove ✓ |
 | Categories (2-level picker, `*`) | lists, panel | Chips + picker ✓ |
 | Rename / restore name | UIExt text box, panel | Inline title edit ✓ |
 | Learned per container | lists, panel | Card Learned row ✓; manager Learned tab |

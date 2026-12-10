@@ -23,7 +23,8 @@ node lint.js         # LINT SCORE n (0 is clean), writes build/council/lint/lint
 ```
 
 It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 22rem minimum,
-and with each dropdown and filter list open in turn, 88 states in all. It counts:
+with each dropdown and filter list open in turn, and with the manager dragged as wide as the screen, 96 states in all.
+It counts:
 - clipped text (no ellipsis);
 - text past the window's edge;
 - a sideways scrollbar or the risk of one: the window, an open list or a scrolling box wider inside than out, or a box
@@ -33,7 +34,10 @@ and with each dropdown and filter list open in turn, 88 states in all. It counts
 - overlapping text (not text an open list covers);
 - a window off screen;
 - WCAG AA contrast over the real backdrop;
-- controls under 24×24 px;
+- controls under 24×24 px, an open list's rows included;
+- a control (a button, a dropdown, a switch) over 2.5× the width of what it holds, stretched by its pane (rows that
+  span their list are not controls here; a field's own set width is no stretch). It flags the old role switch's two
+  half-pane buttons;
 - keyboard focus that starts outside a window or shows no visible change;
 - console errors.
 

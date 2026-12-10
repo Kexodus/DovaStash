@@ -135,16 +135,8 @@ body.pad .verb-list > .btn[data-key] { margin-left: 0; }
 body.pad .card-body > .btn[data-key], body.pad .setup-template > .btn[data-key], body.pad .setup-ways > .btn[data-key] { margin-left: calc(-1 * var(--pad)); }
 body.pad .card-win .card-foot.has-nav > .foot-verbs { margin-left: calc(-1 * var(--pad)); }
 
-.seg { display: flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.seg button { flex: 1; height: var(--control); background: var(--bg2); border: 0; border-right: 1px solid var(--line); cursor: pointer; color: var(--muted); }
-.seg button:last-child { border-right: 0; }
-/* The chosen state: paper text on the hover gray with a 2 px underline (never a fill). */
-.seg button.on { background: var(--bg3); color: var(--accent); border-bottom: 2px solid var(--accent); padding-top: 2px; }
-.seg button:hover:not(.on) { background: var(--bg3); color: var(--text); }
-.seg button:focus:not(.on) { color: var(--muted); }
-.seg button:focus { outline: 1px solid var(--accent); outline-offset: -2px; }
-.seg button[disabled] { color: var(--dim); cursor: default; }
-/* What Default or Auto resolves to: a quiet 1 px underline under the chosen option's 2 px one. */
+/* No segmented switches: every choice is a dropdown as wide as its words (a role, a dressing mode, a filter, a setting),
+   a yes or no is a switch. No control stretches to its pane's width; rows do, up to the 40rem keyline. */
 
 
 .switch { width: 2.75rem; height: 1.5rem; border-radius: 0.75rem; background: var(--bg3); border: 1px solid var(--line); position: relative; cursor: pointer; flex: none; }
@@ -303,7 +295,12 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .item .sub.warn { color: var(--warn); }
 .item .sub { color: var(--muted); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .detail { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: var(--inset); }
-.detail .card { position: static; width: auto; max-width: none; max-height: none; background: transparent; border: 0; --inset: 0rem; }
+/* A pane's card ends on the 40rem keyline Home and Settings keep, however wide the manager is: no row or switch runs out
+   across a wide pane. A choice on a card (a container's role, a mannequin's dressing) is as wide as its words. */
+.detail .card { position: static; width: auto; max-width: 40rem; max-height: none; background: transparent; border: 0; --inset: 0rem; }
+.card-body > .dropdown { flex: none; align-self: flex-start; max-width: 100%; }
+.card-body > .dropdown > .dropdown-trigger { width: auto; max-width: 100%; }
+.card-body > .dropdown > .dropdown-trigger > .chevron { margin-left: 0.25rem; }
 .detail .card-head { padding-bottom: 1rem; }
 .detail .card-body { padding-bottom: 1rem; overflow: visible; }
 .list { display: flex; flex-direction: column; }
@@ -366,7 +363,7 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .picker, .confirm-row, .sale-lines, .title-edit { animation: reveal 180ms var(--ease); }
 .toast { animation: toast-in 280ms var(--ease); transition: opacity 180ms ease-in, transform 180ms ease-in; }
 .toast.leaving { opacity: 0; transform: translateY(-0.375rem); }
-.btn, .chip, .item, .tab, .seg button, .opt, .field, .search, .switch { transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease); }
+.btn, .chip, .item, .tab, .opt, .field, .search, .switch { transition: background-color 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease); }
 .switch::after { transition: transform 120ms var(--ease), background-color 120ms var(--ease); }
 .chevron { transition: transform 180ms var(--ease); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -422,9 +419,7 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 
 .settings { display: flex; flex-direction: column; gap: 0.5rem; }
 .settings > * { flex: none; }  /* a tall list scrolls; nothing in it shrinks (the mode picker clips to 0 otherwise) */
-.line.setting > .seg { flex: none; }
 .line.setting { flex-wrap: wrap; }
-.line.setting > .seg button { flex: 1 1 auto; padding: 0 1rem; }
 body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .settings .section:first-child, .detail > .section:first-child { margin-top: 0; }
 .btn.disclosure.setting { background: transparent; border-color: transparent; padding-inline: 0.75rem; margin-inline: -0.75rem; width: calc(100% + 1.5rem); }
@@ -456,8 +451,6 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .sub-line { display: block; font-size: calc(1rem * var(--font-scale)); overflow-wrap: break-word; }
 .sell-block { display: flex; flex-direction: column; gap: 0.25rem; }
 .aimed { color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
-.rail-search .seg { margin-top: 0.5rem; }
-.rail-search .seg button { font-size: calc(1rem * var(--font-scale)); flex: 1 1 auto; padding: 0 0.75rem; }
 .inherited { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem 0 0; border-top: 1px solid var(--bg3); }
 .btn.quota-name { justify-content: flex-start; padding-inline: 0; min-width: 0; white-space: normal; height: auto; min-height: var(--control); text-align: left; }
 .home-head { display: flex; flex-direction: column; gap: 0.25rem; padding-bottom: 0.25rem; }
@@ -537,7 +530,7 @@ body.pad .hover-tip { display: none; }
    UI's) and then draws a horizontal scrollbar under it, so the list clips on x and a row's words ellipsize instead. */
 .dropdown-list { position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; min-width: 100%; max-height: 50vh; overflow-y: auto; overflow-x: hidden;
 	display: flex; flex-direction: column; padding: 0.25rem; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--r); }
-.dropdown-list button { display: flex; flex: none; align-items: center; gap: 0.75rem; min-width: 0; min-height: 2rem; padding: 0 0.625rem; font: inherit; font-size: calc(1rem * var(--font-scale));
+.dropdown-list button { display: flex; flex: none; align-items: center; gap: 0.75rem; min-width: 0; min-height: var(--control); padding: 0 0.625rem; font: inherit; font-size: calc(1rem * var(--font-scale));
 	color: var(--text); text-align: left; white-space: nowrap; background: transparent; border: 0; border-radius: var(--r); cursor: pointer; }
 .dropdown-list button > .grow { overflow: hidden; text-overflow: ellipsis; }
 .dropdown-list button:hover, .dropdown-list button:focus { background: var(--bg3); outline: none; }
@@ -606,7 +599,6 @@ body.mouse .btn:focus:not(:hover):not(.disclosure), body.mouse .item:focus:not(:
 	body.mouse .tab:focus:not(:hover) { background: transparent; }
 body.mouse button.chip:focus, body.mouse .keybind .btn.framed:focus { border-color: var(--line); }
 body.mouse .btn.disclosure.setting:focus:not(:hover) { background: transparent; }
-body.mouse .seg button:focus { outline: none; }
 body.mouse .list-row.btn:focus { border-bottom-color: var(--bg3); }  /* a list row keeps its divider under a mouse focus */
 .upkeep { display: flex; flex-direction: column; gap: 0.25rem; animation: reveal 180ms var(--ease); }
 .upkeep > .save-row:first-child { margin-top: 0.25rem; }
@@ -617,7 +609,6 @@ body.mouse .list-row.btn:focus { border-bottom-color: var(--bg3); }  /* a list r
 .fold-body { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem 0 0.75rem; animation: reveal 180ms var(--ease); }
 .fold + .fold { margin-top: 0.25rem; }
 body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
-.line.setting > .seg { flex-wrap: wrap; max-width: 100%; }
 .ask-row > .grow { flex: 1 1 100%; min-width: 0; max-width: 32rem; }
 .ask-row > .confirm-row { flex: 0 0 auto; }
 .opt:disabled { cursor: default; }
@@ -635,9 +626,6 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .ask-row > .confirm-row { flex: 0 1 auto; min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .ask-row > .grow + .confirm-row { flex-basis: 100%; }
 .confirm-row .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-.rail-search .seg button, .line.setting > .seg button { min-width: 0; height: auto; min-height: var(--control); padding: 0.25rem 0.5rem; white-space: normal; line-height: 1.2; }
-.line.setting > .seg { flex-wrap: nowrap; }
-.line.setting > .seg button { flex: 1 1 0; }
 .btn.inline-more { height: auto; padding: 0; margin: 0; }
 .category-control .options { max-height: 23rem; }
 .settings > .line.setting, .settings > .btn.disclosure.setting, .settings > .filters, .settings > .list, .save-template { max-width: 40rem; }
@@ -645,13 +633,11 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .quota-list > .btn.category-trigger { align-self: flex-start; }
 .fold-title { display: flex; align-items: center; min-height: var(--control); color: var(--text); }
 .btn.inline-more + .sub-line { display: block; margin-top: 0.25rem; }
-.line.setting > .seg { flex: 0 1 26rem; min-width: 0; }
 .detail .ask-row > .grow { flex: 1 1 100%; min-width: 0; max-width: 32rem; }
 .opt.covered { padding-left: 2rem; }
 .list-row.btn.backup { justify-content: flex-start; text-align: left; padding-left: 0; padding-right: 0; }
 /* Keyboard focus draws around the row, not on its text: the row reaches half a step past the keyline each side. */
 .change-list > .list-row, .list-row.btn.backup { padding-inline: 0.5rem; margin-inline: -0.5rem; width: calc(100% + 1rem); }
-.seg button .chevron { display: inline-block; margin: 0 0 0.125rem 0.625rem; vertical-align: middle; }
 .opt .box.some { border-color: var(--text); }
 .opt .box.some::after { background: var(--text); }
 .wears-list { padding: 0 0 0.25rem; }
@@ -690,16 +676,10 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .quota-row .dot, .quota-row .icon-slot { display: inline-block; vertical-align: middle; margin: 0 0.5rem 0.125rem 0; }
 .quota-row .icon-slot > .dot { margin: 0.5rem; }
 .line.quota-edit { flex-wrap: wrap; gap: 0.5rem; padding: 0.25rem 0 0.5rem; }
-.seg[aria-label="Dressing mode"] button { flex: 1 1 0; min-width: 0; height: auto; min-height: var(--control); padding: 0.25rem 0.375rem; line-height: 1.2; overflow-wrap: break-word; }
-.seg[aria-label="Dressing mode"] button.on { padding-top: calc(0.25rem + 2px); }
 .rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
 .rail .search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem - 1px); }
 .change-list > .list-row { flex-wrap: wrap; }
 .name-why { margin: -0.25rem 0 0 6rem; }
-.line > .seg[aria-label="fillDisplays"] > button:nth-child(2) { flex-grow: 1.5; }
-.line.setting > .seg[aria-label="Menu mode"] { flex-basis: 34rem; }
-.line.setting > .seg[aria-label="Materials"] { flex: 0 1 30rem; }
-.line.setting > .seg[aria-label="Materials"] > button { flex: 1 1 auto; }
 .stepper .field.amount { width: 4.5rem; text-align: center; padding-inline: 0.25rem; }
 .tree-row.flat > .opt { padding-left: 0.75rem; }
 .change-list > .list-row { height: auto; min-height: 2.5rem; padding-block: 0.375rem; row-gap: 0.125rem; }
@@ -724,7 +704,6 @@ body.mouse .twist:focus { outline: none; }
 .item.match .sub { order: 3; flex: 1 0 100%; max-width: none; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .picker + .btn.disclosure.setting { margin-top: 0.5rem; }
 .card-foot.nav-only { border-top: 0; padding-top: 0; }
-.settings .line.setting > .seg[aria-label="fillDisplays"] { flex-grow: 1; }
 .settings > .fold-body > .line.setting { max-width: 40rem; }
 .settings > .fold-body > .btn.disclosure.setting { max-width: 41.5rem; }
 .keep .line > .label { width: 8rem; min-width: 0; white-space: nowrap; flex: none; }
@@ -737,7 +716,6 @@ body.mouse .twist:focus { outline: none; }
 .detail.solo .set-picker-body:not([hidden]) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
 .detail.solo .set-picker-body > .picker { flex: 0 1 auto; min-height: 0; }
 .detail.solo .set-picker-body > .btn.setting { flex: none; }
-.seg[aria-label="Container role"] button { min-width: 0; height: auto; min-height: var(--control); padding-inline: 0.25rem; white-space: normal; line-height: 1.2; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist .chevron { display: none; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist::after { content: "\2192"; font-size: calc(0.9375rem * var(--font-scale)); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r); padding: 0 0.25rem; line-height: 1.25; }
 body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="true"]::after { content: "\2190"; }
@@ -750,7 +728,6 @@ body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="
 .detail > .list { max-width: 40rem; }  /* the Learned list ends on the detail's keyline, Forget beside its name */
 .tree-row > .opt.only.in-tree { padding-left: 0.25rem; }
 .tree-row.bare > .opt { padding-left: 0.75rem; }
-.seg[aria-label="Container role"] button[data-value="sell"] { min-width: max-content; white-space: nowrap; }  /* equal widths; Sell chest takes its word's room when four share a narrow card */
 .opt.via .chevron { flex: none; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover):not(:focus) { background: transparent; border-color: transparent; }
 .retrieve > .btn.disclosure[aria-expanded="true"]:hover:not(:focus) { border-color: transparent; }
@@ -816,5 +793,3 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .filter-rows > .filter-foot { grid-column: 3 / -1; padding: 0; margin-left: 0.25rem; }
 /* A form's verbs (Save as template, Cancel) start on its text's keyline, as a question's answers do. */
 .save-template > .save-verbs > .btn:first-child { margin-left: calc(-1 * var(--pad)); }
-/* Dressing mode: equal thirds; By category takes its words' room on a narrow card, so it never breaks over two lines. */
-.seg[aria-label="Dressing mode"] button[data-value="auto"] { min-width: max-content; white-space: nowrap; }

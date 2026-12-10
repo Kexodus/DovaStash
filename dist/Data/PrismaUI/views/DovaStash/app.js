@@ -437,20 +437,14 @@ function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, butt
 		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${icon ? html`<${UiIcon} name=${icon} />` : null}${children}</button>`;
 }
 
-// The first focus goes to the chosen option (a focus ring on another read as a selection); `first` only when none is.
-function Seg({ label, value, options, onChange, disabled }) {
-	const resolved = options.find((x) => x.inherited);
-	const chosen = options.some((x) => x.value === value && !x.disabled);
-	return html`<div class="seg" role="group" aria-label=${label}>${options.map((o) => html`
-		<button key=${o.value} ref=${o.buttonRef} data-value=${o.value} data-first=${(chosen ? value === o.value : o.first) ? "" : undefined} data-tip=${o.tip} class=${value === o.value ? "on" : ""} aria-pressed=${value === o.value} disabled=${disabled || o.disabled}
-			onClick=${() => (value !== o.value ? onChange(o.value) : o.onReselect?.())}>${o.label}${value === o.value && resolved && resolved !== o ? html` <span class="muted">· ${resolved.label}</span>` : null}</button>`)}</div>`;
-}
-
-// A filter is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
-// <select> popup, so the list is the page's own). Esc or a click elsewhere closes it; the d-pad moves through it.
-function Dropdown({ label, value, options, onChange, tip, shown = true, icon }) {
+// Every choice is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
+// <select> popup, so the list is the page's own). Esc or a click elsewhere closes it; the d-pad moves through it. It is as
+// wide as its words, never its pane's width. `first`: the card's first focus (a container's role, a mannequin's dressing).
+// `buttonRef`: the trigger, for focus to return to. A choice's `onReselect` runs when the chosen one is picked again.
+function Dropdown({ label, value, options, onChange, tip, shown = true, icon, first, buttonRef }) {
 	const [open, setOpen] = useState(false);
-	const trigger = useRef(null);
+	const ownTrigger = useRef(null);
+	const trigger = buttonRef ?? ownTrigger;
 	const list = useRef(null);
 	const close = () => { setOpen(false); focusAfterRender(trigger); };
 	useLayer(open, close);
@@ -464,14 +458,16 @@ function Dropdown({ label, value, options, onChange, tip, shown = true, icon }) 
 	}, [open]);
 	const current = options.find((o) => o.value === value) ?? options[0];
 	const iconed = options.some((o) => o.icon);  // a choice without an icon keeps the slot, so the names line up
-	// Auto says what it comes to ("Auto · Prisma"), as the segmented control did.
+	// Auto says what it comes to ("Auto · Prisma").
 	const resolved = options.find((o) => o.inherited);
+	// A pick puts focus back on the trigger at once, so whatever the choice opens (a picker, a question) takes it after.
+	const pick = (o) => { setOpen(false); trigger.current?.focus(); if (o.value !== value) onChange(o.value); else o.onReselect?.(); };
 	return html`<div class="dropdown">
-		<button ref=${trigger} class="dropdown-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label || undefined} data-tip=${tip ?? (icon ? label : undefined)} onClick=${() => setOpen(!open)}>
+		<button ref=${trigger} class="dropdown-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${label || undefined} data-first=${first ? "" : undefined} data-tip=${tip ?? (icon ? label : undefined)} onClick=${() => setOpen(!open)}>
 			${icon ? html`<span class="trigger-icon"><${UiIcon} name=${icon} /></span>` : shown ? html`<span class="muted">${label}</span>` : null}<span class="grow">${current?.label}${resolved && resolved !== current ? html` <span class="muted">· ${resolved.label}</span>` : null}</span>
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
-			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => { close(); if (o.value !== value) onChange(o.value); }}>
+			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => pick(o)}>
 			${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
 }
 
@@ -510,7 +506,7 @@ let openConfirm = null;
 let swallowClick = false;
 window.addEventListener("mousedown", (e) => {
 	const row = openConfirm?.row.current;
-	if (!row || (row.closest(".ask-row") ?? row).contains(e.target) || e.target.closest?.(".seg, .grip")) return;
+	if (!row || (row.closest(".ask-row") ?? row).contains(e.target) || e.target.closest?.(".dropdown, .grip")) return;
 	if (e.target.closest?.(".card-head, .manager-head, [data-drag]") && !e.target.closest("button, input")) return;
 	e.preventDefault();
 	e.stopPropagation();
@@ -1234,8 +1230,7 @@ function ContainerCard({ row, inManager, railArea }) {
 	const [categoriesOpen, setCategoriesOpen] = useState(false);
 	const [ask, setAsk] = useState(null);  // the one role question open: "master" or "sell"
 	const [pending, setPending] = useState(false);  // Storage chosen on a container with nothing to route: it is set up by its first category
-	const masterButton = useRef(null);
-	const sellButton = useRef(null);
+	const roleButton = useRef(null);  // the role dropdown: a question about a role returns focus to it
 	const renameButton = useRef(null);
 	const nameField = useRef(null);
 	const closeRename = () => { setRenaming(false); focusAfterRender(renameButton); };
@@ -1335,16 +1330,16 @@ function ContainerCard({ row, inManager, railArea }) {
 	const sellTaken = home?.containers?.some((c) => c.ref !== ref && c.sell && !c.ignored && !c.master && (c.extraArea ?? null) === (row.extraArea ?? null));
 	// A container not in the setup sorts nothing: it reads Off (the user's ask), and Storage or Sell chest sets it up.
 	// A role picked but not yet saved (Storage waiting for its first category) shows as the chosen one.
-	const roleSeg = html`<${Seg} label="Container role" value=${pending ? "sorted" : role ?? "off"} onChange=${setRole} options=${[
+	const roleControl = html`<${Dropdown} label="Role" first=${true} buttonRef=${roleButton} value=${pending ? "sorted" : role ?? "off"} onChange=${setRole} options=${[
 		{ value: "sorted", label: "Storage", tip: TIPS.roleSorted },
-		...(masterTaken && role !== "master" ? [] : [{ value: "master", label: "Master", buttonRef: masterButton, tip: TIPS.roleMaster }]),
-		...(sellTaken && role !== "sell" ? [] : [{ value: "sell", label: "Sell chest", buttonRef: sellButton, tip: TIPS.roleSell }]),
+		...(masterTaken && role !== "master" ? [] : [{ value: "master", label: "Master", tip: TIPS.roleMaster }]),
+		...(sellTaken && role !== "sell" ? [] : [{ value: "sell", label: "Sell chest", tip: TIPS.roleSell }]),
 		{ value: "off", label: "Off", tip: TIPS.roleOff }]} />`;
 	if (ask) return html`<${Card} titleNode=${titleNode}>
 		${ask === "master" ? html`<div class="ask-row"><span class="muted grow">${lossText(row)}${row.warning || row.note ? html`<span class=${"reason" + (lossText(row) ? " sub-line" : "")}>${row.warning || row.note}</span>` : null}</span>
-			<${ConfirmActions} label=${masterNow && masterNow.ref !== ref ? `Replace ${masterNow.label} as master` : "Make master"} icon="master" danger=${!!lossText(row)} onYes=${makeMaster} onCancel=${() => { setAsk(null); focusAfterRender(masterButton); }} /></div>`
-			: html`<div class="ask-row"><span class="muted grow">${sellHours() ? `Auto-sell after ${sellHours()} h` : "Sells what goes in"}</span><${ConfirmActions} label="Make sell chest" icon="sell" onYes=${() => { setAsk(null); setCategoriesOpen(false); focusAfterRender(sellButton); act("setSell", { ref, on: true }); }}
-				onCancel=${() => { setAsk(null); focusAfterRender(sellButton); }} /></div>`}<//>`;
+			<${ConfirmActions} label=${masterNow && masterNow.ref !== ref ? `Replace ${masterNow.label} as master` : "Make master"} icon="master" danger=${!!lossText(row)} onYes=${makeMaster} onCancel=${() => { setAsk(null); focusAfterRender(roleButton); }} /></div>`
+			: html`<div class="ask-row"><span class="muted grow">${sellHours() ? `Auto-sell after ${sellHours()} h` : "Sells what goes in"}</span><${ConfirmActions} label="Make sell chest" icon="sell" onYes=${() => { setAsk(null); setCategoriesOpen(false); focusAfterRender(roleButton); act("setSell", { ref, on: true }); }}
+				onCancel=${() => { setAsk(null); focusAfterRender(roleButton); }} /></div>`}<//>`;
 	const r = true;
 	const changeMaster = row.master && inManager && r && masterCandidates(home, row).length
 		? html`<${Btn} kind="head-action change-master" icon="swap" onClick=${() => set({ changingMaster: true })}>Change master<//>` : null;
@@ -1354,7 +1349,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.master && inManager && !unavailable ? html`<${HomeVerbs} retrieve=${true} />` : null}
 		${row.warning && r ? html`<div class="reason">${row.warning}</div>` : null}
 			${row.note && r && !inManager && !unavailable && role !== null && row.note !== row.warning ? html`<div class="reason">${row.note}</div>` : null}
-		${!row.master && !unavailable ? roleSeg : null}
+		${!row.master && !unavailable ? roleControl : null}
 		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Back" : "Done"}
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }} />` : null}
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
@@ -1901,7 +1896,7 @@ function MannequinCard({ ctx, inManager }) {
 	const [pendingAuto, setPendingAuto] = useState(false);  // By category chosen, not applied until a category is
 	const setCats = (on) => { setCatsNow(on); if (!on) setPendingAuto(false); };
 	const setButton = useRef(null);
-	const setSeg = useRef(null);
+	const modeButton = useRef(null);
 	const opener = useRef(null);
 	const ref = d.ref;
 	const mode = d.hasSet ? "set" : d.outfit ? "outfit" : "auto";
@@ -1911,7 +1906,7 @@ function MannequinCard({ ctx, inManager }) {
 	const setMode = (m) => {
 		// Back to the mode in force: close what is open, change nothing (Outfit again would re-save the outfit).
 		if (m === mode) { setPicker(false); setCats(false); return; }
-		if (m === "set") { setCats(false); opener.current = setSeg; setPicker(true); return; }
+		if (m === "set") { setCats(false); opener.current = modeButton; setPicker(true); return; }
 		setPicker(false);
 		setCats(false);
 		if (m === "outfit") { if (routingLoss || setLoss) setOutfitAsk(true); else act("rememberOutfit", { ref }); }
@@ -1919,7 +1914,7 @@ function MannequinCard({ ctx, inManager }) {
 		else applyAuto();
 	};
 	const applyAuto = () => { setPendingAuto(false); if (mode === "set") act("chooseSet", { ref, set: null }); else if (mode !== "auto") act("clearMode", { ref }); };
-	const closeSet = () => { setPicker(false); focusAfterRender(opener.current ?? setSeg); };
+	const closeSet = () => { setPicker(false); focusAfterRender(opener.current ?? modeButton); };
 	const [setAsk, setSetAsk] = useState(null);  // the set asked about
 	const routingLoss = d.categories.length ? `Clears routing: ${routesText(d.categories, (p) => choiceLabel(d.choices.find((x) => x.pattern === p) ?? { pattern: p, label: patternName(p) }))}` : "";
 	const outfitLoss = d.only && !d.hasSet && d.madeFor.length ? "Clears saved outfit" : "";
@@ -1929,9 +1924,8 @@ function MannequinCard({ ctx, inManager }) {
 	const [outfitAsk, setOutfitAsk] = useState(false);
 	const [stashAsk, setStashAsk] = useState(false);  // Return to stash asks first (the user's ask): it undresses the mannequin
 	useSolo(inManager && (outfitAsk || stashAsk));  // the question has the card to itself; pickers and lists open in place
-	const outfitSeg = useRef(null);
 	const [catAsk, setCatAsk] = useState(null);
-	const useSet = (id) => { setSetAsk(null); setPicker(false); focusAfterRender(setSeg); act("chooseSet", { ref, set: id }); };
+	const useSet = (id) => { setSetAsk(null); setPicker(false); focusAfterRender(modeButton); act("chooseSet", { ref, set: id }); };
 	const chooseSet = (id) => { if (id === d.set) { closeSet(); return; } if (setLoses) setSetAsk(id); else useSet(id); };
 	const cancelSet = () => { const id = setAsk; setSetAsk(null); requestAnimationFrame(() => document.querySelector(`.picker .opt[data-set="${CSS.escape(id)}"]`)?.focus()); };
 	const why = dressWhy(d);
@@ -1966,8 +1960,8 @@ function MannequinCard({ ctx, inManager }) {
 				onCancel=${() => setStashAsk(false)} /></div><//>`;
 	}
 	if (outfitAsk) return html`<${Card} title=${d.name} wide=${true}><div class="ask-row"><span class="muted grow">${routingLoss || setLoss}</span>
-		<${ConfirmActions} label="Use outfit" icon="remember" onYes=${() => { setOutfitAsk(false); focusAfterRender(outfitSeg); act("rememberOutfit", { ref }); }}
-			onCancel=${() => { setOutfitAsk(false); focusAfterRender(outfitSeg); }} /></div><//>`;
+		<${ConfirmActions} label="Use outfit" icon="remember" onYes=${() => { setOutfitAsk(false); focusAfterRender(modeButton); act("rememberOutfit", { ref }); }}
+			onCancel=${() => { setOutfitAsk(false); focusAfterRender(modeButton); }} /></div><//>`;
 	// By category picked from Set or Outfit: the category picker opens under the dressing mode, and the first category
 	// applies it (asking first when it clears a set or a saved outfit).
 	const pickCat = (pattern) => { setCatAsk(null); setPendingAuto(false); act("toggleDisplayCategory", { ref, pattern });
@@ -1976,7 +1970,7 @@ function MannequinCard({ ctx, inManager }) {
 	const pendingCats = cats && pendingAuto && d.choices.length ? html`
 		${catAsk ? html`<div class="ask-row"><span class="muted grow">${mode === "set" ? setLoss : outfitLoss}</span><${ConfirmActions} label=${`Use ${choiceLabel(d.choices.find((x) => x.pattern === catAsk) ?? { pattern: catAsk, label: patternName(catAsk) })}`} icon="dress"
 			onYes=${() => pickCat(catAsk)} onCancel=${cancelCat} /></div>` : null}
-		<div hidden=${!!catAsk}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'[aria-label="Dressing mode"] button'}
+		<div hidden=${!!catAsk}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
 		onToggle=${(pattern) => { if ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss)) setCatAsk(pattern); else pickCat(pattern); }} /></div>` : null;
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
@@ -1984,11 +1978,11 @@ function MannequinCard({ ctx, inManager }) {
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
 			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used ? html`
-			<${Seg} label="Dressing mode" value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
-				{ value: "set", label: "Set", buttonRef: setSeg, tip: TIPS.dressSet,
-					onReselect: () => { opener.current = setSeg; setPicker(true); } },
-				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", buttonRef: outfitSeg, tip: TIPS.dressOutfit }] : []]} />
-			${shownMode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = setSeg; setPicker(true); }}>
+			<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
+				{ value: "set", label: "Set", tip: TIPS.dressSet,
+					onReselect: () => { opener.current = modeButton; setPicker(true); } },
+				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit }] : []]} />
+			${shownMode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = modeButton; setPicker(true); }}>
 				<span class="grow">Armor set</span><span class="num">${d.setName || "Chosen set"}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 			${setBlock}${pendingCats}
 			${shownMode === "outfit" && !sameOutfit ? (saved.length >= 3 ? html`<button ref=${savedButton} class="btn disclosure" aria-expanded=${savedOpen} onClick=${() => setSavedOpen(!savedOpen)}>
@@ -3649,7 +3643,7 @@ function twistFocused(open) {
 function refocusCard(selector) {
 	requestAnimationFrame(() => {
 		const root = document.querySelector(".manager .detail") ?? document.querySelector(".win:not(.behind) .card");
-		const target = (selector && root?.querySelector(selector)) ?? root?.querySelector(".btn.category-trigger, .chip-open") ?? root?.querySelector(".seg button.on, .seg button[data-first]");
+		const target = (selector && root?.querySelector(selector)) ?? root?.querySelector(".btn.category-trigger, .chip-open") ?? root?.querySelector(".dropdown-trigger[data-first]");
 		if (target) target.focus();
 		else focusFirst();
 	});
@@ -3673,7 +3667,7 @@ function focusFirst() {
 	primary?.focus();
 }
 
-const ROWS = ".seg, .chips, .card-foot, .tabs, .verbs";
+const ROWS = ".chips, .card-foot, .tabs, .verbs";
 
 function move(dir, sideways, rows) {
 	const root = scope();
@@ -3691,7 +3685,7 @@ function move(dir, sideways, rows) {
 		if (k !== i && next) { next.focus(); next.scrollIntoView?.({ block: "nearest" }); return; }
 	}
 	if (sideways && active) {
-		const group = active.closest(".seg, .chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
+		const group = active.closest(".chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
 		if (group) list = focusables(group);
 		// The chips wrap over lines: Right on the last (Add category) stays put rather than jump back to the first chip's ×.
 		if (group?.matches(".chips")) { const i = list.indexOf(active); if (i + dir < 0 || i + dir >= list.length) return; }
@@ -3839,7 +3833,7 @@ function crossPanes(el, right) {
 		return false;
 	}
 	if (!right && el.closest(".manager .detail")) {
-		const group = el.closest(".seg, .chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
+		const group = el.closest(".chips, .verbs, .tabs, .card-foot, .confirm-row, .line");
 		if (!group || focusables(group)[0] === el) {
 			const back = document.querySelector(".manager .rail-list .item.on");
 			if (back) { back.focus(); return true; }

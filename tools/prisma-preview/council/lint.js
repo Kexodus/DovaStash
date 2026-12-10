@@ -10,6 +10,7 @@
 //   offscreen a window not wholly on screen
 //   contrast  text below WCAG AA over its real background (4.5:1, or 3:1 at 24px / 18.7px bold)
 //   target    a control smaller than 24x24 px (WCAG 2.2 AA target size)
+//   stretch   a control (a button, a dropdown, a switch) over 2.5x the width of what it holds: stretched by its pane
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
 // Usage: node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
@@ -18,7 +19,7 @@ const path = require("path");
 const fs = require("fs");
 const kit = require("./kit.js");
 
-const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1 };
+const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3 };
 const out = process.argv[2] ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
 
 // Runs inside the page: returns the findings for what is on screen now.
@@ -130,6 +131,18 @@ function audit() {
 			const r = c.getBoundingClientRect();
 			if (r.width < 24 || r.height < 24) add("target", c, `${Math.round(r.width)}x${Math.round(r.height)}px`);
 		}
+		// stretch: a control far wider than what it holds, stretched by a wide pane (the old role switch's two half-pane
+		// buttons). Rows span their list on purpose (list and rail rows, verb rows, disclosures, a list's options, tabs).
+		const ROWLIKE = ".item, .opt, .tab, .chip, .list-row, .btn.disclosure, .verb-list, .setup-ways, .btn.sale, .opt-foot, .tree-row, .group, .dropdown-list, [role=option]";
+		for (const c of w.querySelectorAll("button, .seg, [role=switch]")) {
+			if (!shown(c) || c.closest(ROWLIKE)) continue;
+			const r = c.getBoundingClientRect();
+			const was = c.style.cssText;
+			c.style.cssText += ";width:max-content!important;max-width:none!important;flex:none!important";  // its own min-width stays: a field's set width (a key binding's) is no stretch
+			const natural = c.getBoundingClientRect().width;
+			c.style.cssText = was;
+			if (r.width > 2.5 * natural && r.width - natural > 48) add("stretch", c, `${Math.round(r.width)}px wide for ${Math.round(natural)}px of content`);
+		}
 	}
 	return found;
 }
@@ -176,14 +189,14 @@ async function focusCheck(page) {
 	for (const [w, h] of [[1920, 1080], [1280, 720]]) {
 		const s = await kit.start({ out, width: w, height: h });
 		const p = s.page;
-		const run = async (label, fn, { focus = false, skip = [] } = {}) => {
+		const run = async (label, fn, { focus = false } = {}) => {
 			const before = s.errors().length;
 			try { await fn(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
 			await p.waitForTimeout(250);
 			const f = await p.evaluate(audit);
 			if (focus) f.push(...await focusCheck(p));
 			for (const e of s.errors().slice(before)) f.push({ type: "error", el: "(console)", detail: e.slice(0, 160) });
-			for (const x of f) if (!skip.includes(x.type)) all.push({ state: `${w}x${h} ${label}`, ...x });
+			for (const x of f) all.push({ state: `${w}x${h} ${label}`, ...x });
 			states.push(`${w}x${h} ${label}`);
 		};
 		for (const c of kit.CARDS) {
@@ -196,9 +209,15 @@ async function focusCheck(page) {
 		// Retrieve lives on the master's card in Manage home, not on the home card.
 		await run("master retrieve", async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: "Containers" }).first().click();
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
-		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click(".card .seg button.on"); });
+		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
+			await p.click(".card .dropdown-list [aria-selected='true']"); });  // Set again opens the set picker
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
+		// The manager dragged as wide as the screen (a player's own size): nothing may stretch with it.
+		for (const t of ["Containers", "Displays"])
+			await run("manager wide " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click();
+				const b = await p.locator(".win .grip").last().boundingBox();
+				await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.mouse.move(b.x + 3000, b.y + 3000, { steps: 12 }); await p.mouse.up(); });
 		// Every dropdown and filter list, open, in the states that have them (and at a card's minimum width), for layout:
 		// list rows are 2rem, under 24px at 720p, which the target count leaves to a design pass of its own.
 		const TRIGGERS = ".win [aria-haspopup='listbox']";
@@ -209,7 +228,7 @@ async function focusCheck(page) {
 				const t = p.locator(TRIGGERS).nth(i);
 				if (!(await t.isVisible())) continue;
 				const tag = ((await t.getAttribute("aria-label")) ?? (await t.innerText())).trim().replace(/\s+/g, " ").slice(0, 30);
-				await run(`${label} open ${tag}`, () => t.click(), { skip: ["target"] });
+				await run(`${label} open ${tag}`, () => t.click());
 				if (await t.getAttribute("aria-expanded") === "true") await p.evaluate(() => window.dovaReceive({ t: "escape" }));
 				await p.waitForTimeout(200);
 			}
