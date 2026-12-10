@@ -18,7 +18,7 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 [list]
 [*][b]Works in any player home.[/b] Vanilla, Hearthfire, Creation Club or mod-added. No whitelist: any owned, player-house or unowned safe interior qualifies.
 [*][b]32 ready-made templates (multi-cell included).[/b] Every vanilla, Hearthfire, Dragonborn and Creation Club home plus 13 mod homes come pre-configured — cellars, galleries and exterior grounds included. Add any extra area to a home by walking outside and pressing [b]K[/b].
-[*][b]One-key Deposit & Restock.[/b] [b]Deposit[/b] routes loot across 39 JSON keyword categories (KID-friendly) and leaves unmatched items in the master chest. [b]Retrieve[/b] (in Manage home, on the master) pulls a category or everything back out. Mark a keep quota [b]Restock[/b] (e.g. 10 health potions, 50 arrows) and Deposit, or leaving the home (or any door you mark), tops you back up from storage.
+[*][b]One-key Deposit & Restock.[/b] [b]Deposit[/b] routes loot across 39 JSON keyword categories (KID-friendly; 79 finer ones with Object Categorization Framework) and leaves unmatched items in the master chest. [b]Retrieve[/b] (in Manage home, on the master) pulls a category or everything back out. Mark a keep quota [b]Restock[/b] (e.g. 10 health potions, 50 arrows) and Deposit, or leaving the home (or any door you mark), tops you back up from storage.
 [*][b]Learns as you go.[/b] Put an item into a container by hand once and Dova Stash remembers where it belongs (enchanted variants follow their base item). Press [b]K[/b] within a few seconds to undo. After 3 items of one kind, it offers to bind the whole category.
 [*][b]Fills displays & dresses mannequins.[/b] Press [b]K[/b] at a weapon rack, mannequin, bookshelf or unique plaque to enable it and pick what it takes. Mannequins wear your best matching armor set or any set you pick from your load order (modded sets included). Pick which kinds fill: racks, mannequins, plaques, cases and bookshelves, any mix. Or [b]Uniques only[/b]: every plaque and case made for its own item fills in any home, no setup needed, and you dress the rest. Nothing is ever taken down.
 [*][b]Materials at the workbench.[/b] At a home's forge, smelter, tanning rack, cooking pot or alchemy lab, craft directly from stored materials with zero lag on sit/stand. Enchanters pull your filled soul gems and return the rest. Works with modded recipes.
@@ -60,6 +60,7 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 [*][url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url] (or VR Address Library for SKSEVR)
 [*][url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url] — every Dova Stash menu and setting. Without it, Dova Stash tells you so; quick keys and sorting still work.
 [*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/120075]QuickLoot IE[/url] — category icons, destination tags and Stash button.
+[*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/81469]Object Categorization Framework[/url] — 79 finer categories (spell tomes by school, journals, letters, maps...), already included.
 [/list]
 Not required: PapyrusUtil, KID, or any patch.
 

@@ -32,6 +32,11 @@
 //   "parent" names the group it shows under in the pickers; "overLearned": true puts it before learned destinations.
 // - Name tests ("nameContains", "nameNone") compare case-folded text (FoldName): ASCII and the UTF-8 Latin-1, Latin
 //   Extended-A, Greek and Cyrillic letters.
+// - "categories" (player filters only, DESIGN §7.3): the item's primary category (Classify) is one of these ids or sits
+//   below one ("books.notes" takes "books.notes.journals"). A shipped category can't use it and a filter can't name a
+//   filter ("user.*"), so a test never recurses: an error skips the category.
+// - Optional "requires" (DESIGN §7.2): plugin files, any one of which must be loaded ("OCF.esp"). DropUnmetRequirements
+//   leaves the category out when none is, so a set made for a mod is neither matched nor shown without it.
 // - "any" / "all" / "not" (a match object or a list of them) nest: at least one / every one / none of them must match,
 //   ANDed with the rest of the match like any other predicate.
 // - Optional "icon" (DESIGN §7.1, §10.3): a SkyUI icon label or {"label","source","color"} (see
@@ -95,6 +100,7 @@ namespace dova::core
 		std::optional<std::vector<AmmoKind>>     ammo;
 		std::optional<std::vector<std::string>>  nameContains;  // any of these in the item's name (case-insensitive)
 		std::optional<std::vector<std::string>>  nameNone;      // none of these in the item's name
+		std::optional<std::vector<std::string>>  categories;    // primary category is one of these or below one (filters only)
 		std::vector<CategoryMatch>               any;   // at least one matches (empty: absent)
 		std::vector<CategoryMatch>               all;   // every one matches
 		std::vector<CategoryMatch>               none;  // JSON "not": none matches
@@ -113,6 +119,7 @@ namespace dova::core
 		std::string   source;  // file it came from (for diagnostics/UI)
 		std::string   parent;  // "parent": the group a player filter shows under ("books"); empty: none
 		bool          overLearned{ false };  // "overLearned": checked before learned destinations (DESIGN §7.3)
+		std::vector<std::string> requiresPlugins;  // "requires": any one of these plugins must be loaded (empty: none)
 
 		std::optional<IconRef> icon;  // container icon for this category (SkyUI icon SWFs by default)
 	};
@@ -140,6 +147,12 @@ namespace dova::core
 	// One category entry as written in a categories file (inverse of ParseCategoryDocument; keys in
 	// the order id, name, priority, icon, match). Comment keys and "description" are not kept.
 	[[nodiscard]] nlohmann::ordered_json CategoryToJson(const CategoryDef& a_def);
+
+	// Does the match (nested ones included) test "categories"?
+	[[nodiscard]] bool UsesCategories(const CategoryMatch& a_match) noexcept;
+
+	// Leaves out every category whose "requires" names no plugin `a_loaded` knows (DESIGN §7.2). Returns how many went.
+	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded);
 
 	// Merges files in the given order; later ids replace earlier ones in place.
 	[[nodiscard]] std::vector<CategoryDef> MergeCategoryFiles(std::span<const std::vector<CategoryDef>> a_files, Diagnostics& a_diags);
@@ -219,6 +232,7 @@ namespace dova::core
 			std::optional<std::vector<AmmoKind>>     ammo;
 			std::optional<std::vector<std::string>>  nameContains;  // folded
 			std::optional<std::vector<std::string>>  nameNone;      // folded
+			std::optional<std::vector<std::string>>  categories;    // lower-cased ids
 			std::vector<CompiledMatch>               any;
 			std::vector<CompiledMatch>               all;
 			std::vector<CompiledMatch>               none;
@@ -230,14 +244,18 @@ namespace dova::core
 			bool          user{ false };
 			CompiledMatch match;
 		};
-		// What one evaluation computes once per item: lower-cased keywords and the folded name.
+		// What one evaluation computes once per item: lower-cased keywords, the folded name, and (on first need, for a
+		// filter's "categories") the primary category.
 		struct ItemKeys
 		{
 			std::vector<std::string> keywords;
 			std::string              name;
+			const CategorySet*       set{ nullptr };
+			mutable std::optional<const std::string*> primary;  // set once asked; nullptr: homeless
 		};
 
-		[[nodiscard]] static ItemKeys KeysOf(const ItemInfo& a_item);
+		[[nodiscard]] ItemKeys           KeysOf(const ItemInfo& a_item) const;
+		[[nodiscard]] const std::string* PrimaryOf(const ItemInfo& a_item, const ItemKeys& a_keys) const;
 		[[nodiscard]] static bool     Evaluate(const Compiled& a_category, const ItemInfo& a_item, const ItemKeys& a_keys);
 		[[nodiscard]] static bool     EvaluateMatch(const CompiledMatch& a_match, const ItemInfo& a_item, const ItemKeys& a_keys);
 

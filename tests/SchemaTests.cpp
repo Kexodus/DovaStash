@@ -16,8 +16,8 @@
 
 #include "TestHelpers.h"
 
-#if !defined(DOVA_DIST_DIR) || !defined(DOVA_OPTIONAL_DIR) || !defined(DOVA_SCHEMA_DIR)
-#	error "DOVA_DIST_DIR, DOVA_OPTIONAL_DIR and DOVA_SCHEMA_DIR must be defined by tests/CMakeLists.txt"
+#if !defined(DOVA_DIST_DIR) || !defined(DOVA_SCHEMA_DIR)
+#	error "DOVA_DIST_DIR and DOVA_SCHEMA_DIR must be defined by tests/CMakeLists.txt"
 #endif
 
 namespace
@@ -211,7 +211,6 @@ TEST_CASE("Shipped categories validate against the categories schema", "[dist][s
 	Validator   v(ReadJson(kSchemas / "dovastash-categories-1.schema.json"));
 	std::size_t count = 0;
 	ValidateAll(v, std::filesystem::path(DOVA_DIST_DIR) / "Categories", count);
-	ValidateAll(v, DOVA_OPTIONAL_DIR, count);
 	CHECK(count >= 2);
 }
 

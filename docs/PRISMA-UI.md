@@ -36,6 +36,11 @@ These rules come before anything else in this document.
    paragraphs, no "this will...", no tooltips restating the click, no "Dova Stash:" prefixes, and no "...".
    When something needs a reason, it is one muted line that appears only when that is the case: "Out of reach",
    "Respawns". Every question shows inside the card or pane that asked, never as a window of its own (§4.4).
+   - **A disabled action says why** (the user's rule, 2026-12-10: "give feedback when a user cannot save something.
+     tell them what's missing."). A Save or confirm that can't run yet is dimmed (`Btn`'s `blocked`: `aria-disabled`,
+     still pressable), and the reason is its tooltip ("Name the filter first"). Pressing it focuses the first missing
+     field and marks it (the warning outline and one short muted line under it, fading in) until it is fixed
+     (`useBlocked`, `FlagReason`). Used by the filter builder's Save and Save as template.
 3. **State is a control, not a sentence. No buttons unless needed** (the user's rule, 2026-12-08): choosing among
    options, a filter, a setting or a mannequin's dressing, is one dropdown (`Dropdown`: "Kind  All",
    the list opens under it, the page's own since Ultralight draws no `<select>` popup, and never scrolls sideways: a row
@@ -189,7 +194,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `close` | — | the game closed it (load, cell change) |
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
-| `filterPreview` | `seq`, `items`, `names[]` (the first few) | answer to `previewFilter` (§6): what the filter being built takes in this home |
+| `filterPreview` | `seq`, `items`, `names[]` (the first few); with a `ref`: `lines[] {name, count, from, comes, icon, why?, beats?}` (at most 50), `icons[]` (SVGs, `icon` indexes them), `comes`, `stays`, `more` | answer to `previewFilter` (§6): what the filter being built takes in this home, and the backtest for that container |
 
 JS → C++: `window.dovaSend(json)`
 
@@ -281,6 +286,10 @@ of ours:
   `core::ComposeBadgeSvg`; "Sell chest"). Marks beside
   their name (chips, pickers, lists) show none. A keep rule naming an item shows the icon of its category (the plugin
   classifies it: home `keepCategories`).
+- **A player's filter** shows the icon most of its items wear in their inventory (DESIGN §7.3): the I4 icon
+  (`icons::ForInventoryItem`, the player's `InventoryInjector/*.json` rules over `ForItem`) of a strict majority of the
+  stacks it takes, worked out when the menu opens and after a filter is saved or deleted (`sort::RefreshFilterIcons`),
+  else its group's.
 
 ### 3.3 Adaptive UI skin theming and font
 
@@ -394,16 +403,25 @@ Storage                                        (●)   (on: Storage; off: Off)
   It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
   "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
   `previewFilter`), the lit sliders go back to the tree. Under it the rows, each a phrase: field and operator as quiet
-  dropdown words (Type, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type; is / is not, contains / excludes for
-  Name), the value in its box (a dropdown, or text for Name, Keyword and Plugin, where commas list several), a minus to
+  dropdown words (Category, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type, Record type; is / is not,
+  contains / excludes for Name), the value in its box (for Category the shipped tree as a list that stays open while
+  ticking, several allowed; a dropdown; or text for Name, Keyword and Plugin, where commas list several), a minus to
   take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the
   operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
   switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
-  verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon; off without
-  a name and one filled row): it saves, binds a new filter to this container, applies the picker's other ticks and
-  closes the picker (Delete applies them too, less the filter deleted). A new filter starts
-  from the container's type and an empty Name row. Saved filters show in the tree under their group (Books ›
-  Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Esc
+  verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon;
+  blocked, §2, without a name, with a name another filter has, or without one filled row): it saves, binds a new
+  filter to this container, applies the picker's other ticks and closes the picker (Delete applies them too, less the
+  filter deleted). A new filter starts from the picker's ticks, the unapplied ones included (one Category row
+  listing them, a ticked group as itself; *Category is Books* when none), then an empty Name row with the focus in it;
+  its Save binds the filter in place of the unapplied ticks it was seeded from. The count is a button: it unfolds the
+  backtest under the name (folded by default), one line per stack Sort all and Deposit would bring here with the filter
+  bound (its inventory icon, name, count, *from <container>* or *from you*), muted when a learned or hand-set route
+  keeps it where it is (the reason its tooltip, the pin when Beats learned would bring it); eight lines, then it
+  scrolls, *and N more* past 50. Saved filters show in the tree under their group (Books ›
+  Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Every
+  category chip has the same pencil (*Edit*, before its ×, same size, shown on hover or focus, its room kept): a
+  filter's opens the builder, a shipped category's the picker scrolled to it with its groups unfolded. Esc
   closes an open list, then a delete question, then the builder (back to the tree), then the picker. When
   `Filters.json` is broken or missing the builder says so with **Restore** (the backup copy); Save stays off while it is
   broken.
@@ -968,8 +986,8 @@ Each action maps one to one onto a Controller call, with the cell checked there:
 - `makeMaster`, `makeAreaMaster {area}`, `setIgnored {on}`, `setSell {on}`, `remove`;
 - `toggleCategory {pattern}`, `clearCategories`, `setLabel {label}`, `browse`;
 - `saveFilter {filter, ref?}` (`filter`: `{id, name, overLearned, groups: [{any, conditions: [{field, op: is|not, value}]}]}`,
-  `id` empty for a new one, bound to `ref`), `deleteFilter {id}`, `restoreFilters`, `previewFilter {filter, seq}`
-  (answered by `filterPreview`, §3.1); the home snapshot carries `filters [{id, name, parent?, spec?}]`,
+  `id` empty for a new one, bound to `ref`), `deleteFilter {id}`, `restoreFilters`, `previewFilter {filter, seq, ref?}`
+  (answered by `filterPreview`, §3.1; with `ref` the backtest for that container, `sort::PreviewFilter`, nothing moves); the home snapshot carries `filters [{id, name, parent?, spec?}]`,
   `filtersProblem` (`missing` \| `broken`) and `filtersBackup` (the copy's date);
 - `forgetLearned`, `removeLearned {item}`, `forgetStale`;
 - `acceptSuggestion` / `declineSuggestion` / `clearDeclined {category}`;

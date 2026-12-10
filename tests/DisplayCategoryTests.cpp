@@ -24,14 +24,13 @@ namespace
 		return std::string(std::istreambuf_iterator<char>(in), {});
 	}
 
-	// The shipped default set, with the optional OCF set next to it when asked.
+	// The shipped default set, with the OCF set next to it when asked (as with OCF.esp loaded).
 	CategorySet Installed(bool a_withOcf = false)
 	{
 		TempDir dir;
 		dir.Write("00_Default.json", ReadFile(std::filesystem::path(DOVA_DIST_DIR) / "Categories" / "00_Default.json"));
 		if (a_withOcf) {
-			dir.Write("50_OCF.json", ReadFile(std::filesystem::path(DOVA_OPTIONAL_DIR) / "OCF" / "Data" / "SKSE" / "Plugins" / "DovaStash" / "Categories" /
-			                                  "50_OCF.json"));
+			dir.Write("50_OCF.json", ReadFile(std::filesystem::path(DOVA_DIST_DIR) / "Categories" / "50_OCF.json"));
 		}
 		Diagnostics diags;
 		auto        set = CategorySet::Compile(LoadCategoryDirectory(dir.Path(), diags), {}, diags);

@@ -131,6 +131,16 @@ namespace dova::home
 			logger::error("Categories: failed to load: {}", e.what());
 			_shippedCategories.clear();
 		}
+		// A set made for a mod (50_OCF.json: "requires": "OCF.esp") is left out without it: never matched, never shown
+		// in a picker (DESIGN §7.2).
+		const auto loaded = [](std::string_view a_plugin) {
+			return std::ranges::any_of(game::LoadedPlugins(), [&](const std::string& p) {
+				return std::ranges::equal(p, a_plugin, [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+			});
+		};
+		if (const auto dropped = core::DropUnmetRequirements(_shippedCategories, loaded); dropped > 0) {
+			logger::info("Categories: {} left out (the plugins they require are not loaded)", dropped);
+		}
 		LoadFilters();
 		try {
 			auto defs = _shippedCategories;

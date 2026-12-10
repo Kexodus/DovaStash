@@ -48,6 +48,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -137,4 +138,9 @@ namespace dova::core
 		struct Impl;
 		std::unique_ptr<Impl> _impl;
 	};
+
+	// The icon most of a filter's items wear (DESIGN §7.3, §10.3): one icon per matched stack, in any order. The icon more
+	// than half of them share (a strict majority: a plurality of 3 in 10 is no "most"), or nullopt (none, a tie, no
+	// majority): the filter then shows its group's icon. Badges count as part of the icon.
+	[[nodiscard]] std::optional<IconRef> DominantIcon(std::span<const IconRef> a_icons);
 }

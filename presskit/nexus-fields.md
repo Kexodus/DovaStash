@@ -151,7 +151,7 @@ Interface/DovaStash/logo-icon.dds                (the master's icon over contain
 PrismaUI/views/DovaStash/*                       (the menus: index.html, app.js, style.css, img/, fonts)
 SKSE/Plugins/DovaStash.dll, DovaStash.pdb
 SKSE/Plugins/DovaStash.ini.default             (the plugin creates DovaStash.ini from it on the first start)
-SKSE/Plugins/DovaStash/Categories/00_Default.json
+SKSE/Plugins/DovaStash/Categories/00_Default.json, 50_OCF.json   (50_OCF: only with OCF.esp loaded)
 SKSE/Plugins/DovaStash/SelfSorting/00_Default.json
 SKSE/Plugins/DovaStash/Templates/Vanilla/*.json        (10 files: 7 vanilla and Dragonborn, 3 Hearthfire)
 SKSE/Plugins/DovaStash/Templates/CreationClub/*.json   (9 files)
@@ -159,8 +159,8 @@ SKSE/Plugins/DovaStash/Templates/Mods/*.json           (13 files)
 ```
 
 The Dova Stash Editor is not part of this release: the zip has no `Tools/` folder, and no text or image of the
-page mentions it. The OCF category set stays in the repository (`dist/Optional/OCF/`) for anyone who asks; it is
-not uploaded.
+page mentions it. The OCF category set is in the zip (`Categories/50_OCF.json`): it loads only with OCF.esp (or
+KIT.esp) in the load order.
 
 ## 6. Images
 

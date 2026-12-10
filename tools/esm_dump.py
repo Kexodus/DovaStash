@@ -1453,7 +1453,7 @@ ENUMS = {
 }
 MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms", "formLists", "plugins",
               "weaponTypes", "armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo",
-              "nameContains", "nameNone", "any", "all", "not"}  # the last five: player filters (DESIGN 7.3)
+              "nameContains", "nameNone", "categories", "any", "all", "not"}  # the last six: player filters (DESIGN 7.3)
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
@@ -2262,9 +2262,10 @@ def cmd_check(lo, args):
             docs.append((f, None, f"invalid JSON: {e}"))
     kid_paths = list(args.kid or [])
     if not kid_paths and any(f.name.lower() == "50_ocf.json" for f in files):
-        default = Path(__file__).resolve().parents[1] / "tests" / "data" / "ocf_keywords.txt"
-        if default.exists():
-            kid_paths.append(default)
+        for name in ("ocf_keywords.txt", "kit_keywords.txt"):  # 50_OCF.json uses OCF's keywords and two of KIT's
+            default = Path(__file__).resolve().parents[1] / "tests" / "data" / name
+            if default.exists():
+                kid_paths.append(default)
     # KID also reads *_KID.ini from the Data folder itself.
     kid_paths += sorted(Path(lo.data_dir).glob("*_KID.ini")) if getattr(lo, "data_dir", None) else []
     kid_keywords = read_kid_keywords(kid_paths)

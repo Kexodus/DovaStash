@@ -1,8 +1,11 @@
-// The optional Object Categorization Framework category set (dist/Optional/OCF/.../50_OCF.json, DESIGN §7.2).
+// The Object Categorization Framework category set (dist/Data/.../Categories/50_OCF.json, DESIGN §7.2), shipped in the
+// main install and left out by the plugin when OCF.esp (or, for the two KIT-aware ones, KIT.esp) is not loaded.
 //
 // - loads next to 00_Default.json with no errors and no warnings (in particular: no default id overridden);
-// - every keyword it uses is one OCF 6.1 really distributes, to the record types the category matches
-//   (tests/data/ocf_keywords.txt, generated from OCF's KID files by tools/datagen/gen_ocf_categories.py);
+// - every keyword it uses is one OCF 6.1 (or Kome's Inventory Tweaks) really distributes, to the record types the
+//   category matches (tests/data/ocf_keywords.txt and kit_keywords.txt, generated from the mods' KID files by
+//   tools/datagen/gen_ocf_categories.py);
+// - every category requires OCF.esp, so without it the set leaves exactly the defaults;
 // - without OCF keywords it changes nothing: every item classifies exactly as with the defaults alone;
 // - with OCF keywords items land in the subcategories, and a layout that binds the default parent id
 //   exactly still receives them.
@@ -26,15 +29,16 @@
 using namespace dova::core;
 using namespace dova::test;
 
-#if !defined(DOVA_DIST_DIR) || !defined(DOVA_OPTIONAL_DIR) || !defined(DOVA_TEST_DATA_DIR)
-#	error "DOVA_DIST_DIR, DOVA_OPTIONAL_DIR and DOVA_TEST_DATA_DIR must be defined by tests/CMakeLists.txt"
+#if !defined(DOVA_DIST_DIR) || !defined(DOVA_TEST_DATA_DIR)
+#	error "DOVA_DIST_DIR and DOVA_TEST_DATA_DIR must be defined by tests/CMakeLists.txt"
 #endif
 
 namespace
 {
 	const std::filesystem::path kDefaultFile = std::filesystem::path(DOVA_DIST_DIR) / "Categories" / "00_Default.json";
-	const std::filesystem::path kOcfFile = std::filesystem::path(DOVA_OPTIONAL_DIR) / "OCF" / "Data" / "SKSE" / "Plugins" / "DovaStash" / "Categories" / "50_OCF.json";
+	const std::filesystem::path kOcfFile = std::filesystem::path(DOVA_DIST_DIR) / "Categories" / "50_OCF.json";
 	const std::filesystem::path kOcfKeywords = std::filesystem::path(DOVA_TEST_DATA_DIR) / "ocf_keywords.txt";
+	const std::filesystem::path kKitKeywords = std::filesystem::path(DOVA_TEST_DATA_DIR) / "kit_keywords.txt";
 
 	std::string ReadFile(const std::filesystem::path& a_path)
 	{
@@ -51,10 +55,10 @@ namespace
 	}
 
 	// keyword (lower-cased) -> record signatures OCF distributes it to
-	std::map<std::string, std::set<std::string>> LoadOcfKeywords()
+	std::map<std::string, std::set<std::string>> LoadOcfKeywords(const std::filesystem::path& a_file = kOcfKeywords)
 	{
 		std::map<std::string, std::set<std::string>> out;
-		std::istringstream                            in(ReadFile(kOcfKeywords));
+		std::istringstream                            in(ReadFile(a_file));
 		for (std::string line; std::getline(in, line);) {
 			if (!line.empty() && line.back() == '\r') {
 				line.pop_back();
@@ -226,8 +230,9 @@ TEST_CASE("OCF category set loads next to the defaults with no errors or warning
 
 TEST_CASE("OCF categories only use keywords OCF 6.1 distributes to the matched record types", "[dist][ocf]")
 {
-	const auto known = LoadOcfKeywords();
+	auto known = LoadOcfKeywords();
 	REQUIRE(known.size() > 500);
+	known.merge(LoadOcfKeywords(kKitKeywords));
 
 	Diagnostics diags;
 	const auto  ocf = ParseCategoryText(ReadFile(kOcfFile), "50_OCF.json", diags);
@@ -252,12 +257,19 @@ TEST_CASE("OCF categories only use keywords OCF 6.1 distributes to the matched r
 				used.insert(used.end(), list->begin(), list->end());
 			}
 		}
+		CHECK(std::ranges::any_of(*m.keywordsAny, [](const std::string& kw) { return kw.starts_with("OCF_"); }));
+		const bool kit = std::ranges::any_of(*m.keywordsAny, [](const std::string& kw) { return kw.starts_with("KIT_"); });
 		for (const auto& kw : *m.keywordsAny) {
 			INFO(kw);
-			CHECK(kw.starts_with("OCF_"));
+			CHECK((kw.starts_with("OCF_") || kw.starts_with("KIT_")));
 		}
+		// Gate: OCF.esp, and KIT.esp as an alternative only where KIT's own keyword is in the list.
+		CHECK(c.requiresPlugins == (kit ? std::vector<std::string>{ "OCF.esp", "KIT.esp" } : std::vector<std::string>{ "OCF.esp" }));
 		for (const auto& kw : used) {
 			INFO(kw);
+			if (!kw.starts_with("OCF_") && !kw.starts_with("KIT_")) {
+				continue;  // a vanilla keyword (ArmorShield)
+			}
 			const auto it = known.find(ToLower(kw));
 			REQUIRE(it != known.end());
 			CHECK(std::ranges::any_of(sigs, [&](const std::string& s) { return it->second.contains(s); }));
@@ -317,6 +329,36 @@ TEST_CASE("OCF keywords refine items into subcategories", "[dist][ocf]")
 	CHECK(c.Classify(Of(ItemType::Misc, { "OCF_MiscTableware" })) == "misc.clutter.tableware");
 
 	CHECK(c.Classify(Of(ItemType::Key, { "OCF_KeyPlayerHome" })) == "keys.homes");
+
+	// The gaps closed on 2026-12-10: what an OCF or KIT inventory calls Note, Journal, Map...
+	CHECK(c.Classify(Book(BookTeaches::None, { "KIT_Book_Note" })) == "books.notes.letters");
+	CHECK(c.Classify(Book(BookTeaches::None, { "OCF_BookTextMissive" })) == "books.notes.letters");
+	CHECK(c.Classify(Book(BookTeaches::None, { "KIT_Book_Journal" })) == "books.notes.journals");
+	CHECK(c.Classify(Book(BookTeaches::None, { "OCF_BookTextDocument" })) == "books.notes.documents");
+	CHECK(c.Classify(Book(BookTeaches::None, { "OCF_BookTextMap" })) == "books.notes.maps");
+	CHECK(c.Classify(Book(BookTeaches::None, { "VendorItemBook", "OCF_BookTextSong" })) == "books.other.songs");
+	CHECK(c.Classify(Book(BookTeaches::None, { "OCF_ArtifactDaedric_BlackBook" })) == "books.artifacts");
+	CHECK(c.Classify(Of(ItemType::Misc, { "OCF_SlgmPiece" })) == "soulgems.fragments");
+	CHECK(c.Classify(Of(ItemType::Misc, { "OCF_MiscPainting" })) == "misc.clutter.paintings");
+	CHECK(c.Classify(With(Weapon(Sk(0x5004), WeaponType::TwoHandSword), { "OCF_WeapTypeKatana2H" })) == "weapons.katanas");
+	CHECK(c.Classify(Armor(ArmorType::Clothing, { "OCF_BodyTypeCloak" })) == "armor.accessories");
+}
+
+TEST_CASE("Without OCF.esp the plugin leaves the whole set out; KIT alone keeps its two", "[dist][ocf]")
+{
+	Diagnostics diags;
+	auto        ocf = ParseCategoryText(ReadFile(kOcfFile), "50_OCF.json", diags);
+	REQUIRE(diags.Items().empty());
+	const auto total = ocf.size();
+	auto       kit = ocf;
+	CHECK(DropUnmetRequirements(ocf, [](std::string_view) { return false; }) == total);
+	CHECK(ocf.empty());
+	DropUnmetRequirements(kit, [](std::string_view p) { return p == "KIT.esp"; });
+	std::vector<std::string> ids;
+	for (const auto& c : kit) {
+		ids.push_back(c.id);
+	}
+	CHECK(ids == std::vector<std::string>{ "books.notes.journals", "books.notes.letters" });
 }
 
 TEST_CASE("Layouts binding the default parent id still receive OCF-refined items", "[dist][ocf][planner]")

@@ -11,6 +11,9 @@
 #include "Hooks/QuietHooks.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
+#include "Icons/IconService.h"
+#include "dova/core/Filter.h"
+#include "dova/core/Preview.h"
 
 namespace dova::sort
 {
@@ -757,9 +760,6 @@ namespace dova::sort
 		return result;
 	}
 
-	std::map<std::string, std::int32_t> LearnedByCategory(const core::Layout& a_layout, const core::FormRef& a_container)
-	{
-		std::map<std::string, std::int32_t> out;
 	namespace
 	{
 		// What a container holds that a move may take: its own stock, never a quest item or an unplayable token.
@@ -841,6 +841,9 @@ namespace dova::sort
 		return result;
 	}
 
+	std::map<std::string, std::int32_t> LearnedByCategory(const core::Layout& a_layout, const core::FormRef& a_container)
+	{
+		std::map<std::string, std::int32_t> out;
 		const auto&                         categories = home::Store::Get().Categories();
 		for (const auto& [item, container] : a_layout.learned) {
 			if (!(container == a_container)) {
@@ -887,37 +890,145 @@ namespace dova::sort
 		return counts;
 	}
 
-	FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, std::size_t a_names)
+	namespace
+	{
+		// Every category the planner knows with the filter being built in it as "user.preview" (`a_replaces`: the saved
+		// filter it edits, left out so its old form doesn't answer for it).
+		core::CategorySet WithPreviewFilter(const core::CategoryDef& a_filter, std::string_view a_replaces)
+		{
+			std::vector<core::CategoryDef> defs;
+			for (const auto& c : home::Store::Get().Categories().Categories()) {
+				if (!core::IEquals(c.id, a_replaces)) {
+					defs.push_back(core::CategoryDefOf(c));
+				}
+			}
+			auto def = a_filter;
+			def.id = "user.preview";
+			defs.push_back(std::move(def));
+			core::Diagnostics diags;
+			return core::CategorySet::Compile(std::move(defs), {}, diags);  // shipped sets use forms, not formLists
+		}
+
+		std::string ContainerName(const core::Layout& a_layout, const core::FormRef& a_ref)
+		{
+			if (const auto it = std::ranges::find_if(a_layout.containers, [&](const core::ContainerBinding& c) { return c.ref == a_ref; });
+				it != a_layout.containers.end() && !it->label.empty()) {
+				return it->label;
+			}
+			auto* ref = game::LookupRef(a_ref);
+			return ref ? game::RefName(ref) : a_ref.ToString();
+		}
+	}
+
+	FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, const std::optional<core::FormRef>& a_target, std::string_view a_replaces,
+		std::size_t a_names, std::size_t a_lines)
 	{
 		FilterPreview preview;
 		auto*         player = game::Player();
 		if (!player) {
 			return preview;
 		}
-		core::Diagnostics diags;
-		auto              def = a_filter;
-		def.id = "user.preview";
-		const auto set = core::CategorySet::Compile({ def }, {}, diags);
+		const auto       set = WithPreviewFilter(a_filter, a_replaces);
 		game::StackTable stacks;
-		const auto       count = [&](const std::vector<core::ItemInfo>& a_items) {
-            for (const auto& item : a_items) {
-                if (!core::SortPlanner::CanMove(item) || !set.ItemMatches("user.preview", item)) {
-                    continue;
-                }
-                preview.items += item.count;
-                if (preview.names.size() < a_names && std::ranges::find(preview.names, item.name) == preview.names.end()) {
-                    preview.names.push_back(item.name);
-                }
-            }
-		};
-		count(game::SnapshotInventory(player, stacks));
-		auto* cell = player->GetParentCell();
+		std::vector<core::FilterBacktestSource> sources;
+		sources.push_back({ core::ContainerRef::Player(), game::SnapshotInventory(player, stacks) });
+		auto*                       cell = player->GetParentCell();
+		std::optional<Availability> available;
 		if (a_home.layout && cell && cell->GetFormID() == a_home.cellId) {
-			Availability available(a_home, true);
-			for (const auto& contents : SnapshotManaged(*a_home.layout, available, stacks)) {
-				count(contents.items);
+			available.emplace(a_home, true);
+			for (auto& contents : SnapshotManaged(*a_home.layout, *available, stacks)) {
+				sources.push_back({ core::ContainerRef(contents.ref), std::move(contents.items) });
 			}
 		}
+		for (const auto& source : sources) {
+			for (const auto& item : source.items) {
+				if (!core::SortPlanner::CanMove(item) || !set.ItemMatches("user.preview", item)) {
+					continue;
+				}
+				preview.items += item.count;
+				if (preview.names.size() < a_names && std::ranges::find(preview.names, item.name) == preview.names.end()) {
+					preview.names.push_back(item.name);
+				}
+			}
+		}
+		// What Sort all and Deposit would do with it bound to the container the builder is for (nothing moves).
+		if (!a_target || !a_home.layout) {
+			return preview;
+		}
+		core::ContainerAvailability availableFn;
+		if (available) {
+			availableFn = [&](const core::FormRef& a_ref) { return (*available)(a_ref); };
+		}
+		for (const auto& line : core::BacktestFilter(*a_home.layout, set, "user.preview", *a_target, sources, availableFn)) {
+			const auto& source = sources[line.source];
+			const auto& item = source.items[line.item];
+			(line.comes ? preview.comes : preview.stays) += line.count;
+			if (preview.lines.size() >= a_lines) {
+				++preview.more;
+				continue;
+			}
+			FilterPreviewLine row;
+			row.name = item.name;
+			row.count = line.count;
+			row.from = source.from.IsPlayer() ? std::string() : ContainerName(*a_home.layout, source.from.Ref());
+			row.comes = line.comes;
+			row.icon = icons::ForInventoryItem(item);
+			if (!line.comes) {
+				using R = core::Destination::Reason;
+				const auto where = line.elsewhere ? ContainerName(*a_home.layout, *line.elsewhere) : row.from.empty() ? "you"s : row.from;
+				row.why = line.reason == R::Learned ? std::format("Learned: stays in {}", where) :
+				          line.reason == R::Explicit ? std::format("Set by hand: stays in {}", where) :
+				                                       std::format("Goes to {}", where);
+				row.beatsLearned = line.beatsLearned;
+			}
+			preview.lines.push_back(std::move(row));
+		}
 		return preview;
+	}
+
+	bool RefreshFilterIcons(home::Home* a_home)
+	{
+		const auto& categories = home::Store::Get().Categories();
+		std::vector<const core::CategorySet::Category*> filters;
+		for (const auto& c : categories.Categories()) {
+			if (c.user) {
+				filters.push_back(&c);
+			}
+		}
+		auto* player = game::Player();
+		if (!player) {
+			return false;
+		}
+		game::StackTable                   stacks;
+		std::vector<std::vector<core::ItemInfo>> piles;
+		if (!filters.empty()) {
+			piles.push_back(game::SnapshotInventory(player, stacks));
+			auto* cell = player->GetParentCell();
+			if (a_home && a_home->layout && cell && cell->GetFormID() == a_home->cellId) {
+				Availability available(*a_home, true);
+				for (auto& contents : SnapshotManaged(*a_home->layout, available, stacks)) {
+					piles.push_back(std::move(contents.items));
+				}
+			}
+		}
+		std::unordered_map<std::string, core::IconRef> out;
+		for (const auto* filter : filters) {
+			std::vector<core::IconRef> worn;
+			for (const auto& pile : piles) {
+				for (const auto& item : pile) {
+					if (core::SortPlanner::CanMove(item) && categories.ItemMatches(filter->id, item)) {
+						worn.push_back(icons::ForInventoryItem(item));
+					}
+				}
+			}
+			if (auto icon = core::DominantIcon(worn)) {
+				const auto share = std::ranges::count(worn, *icon);
+				logger::debug("Filter icons: {} wears {} ({} of {} stacks)", filter->id, icon->label, share, worn.size());
+				out.emplace(filter->id, std::move(*icon));
+			} else if (!worn.empty()) {
+				logger::debug("Filter icons: {} has no icon most of its {} stacks wear; its group's stands", filter->id, worn.size());
+			}
+		}
+		return icons::SetFilterIcons(std::move(out));
 	}
 }

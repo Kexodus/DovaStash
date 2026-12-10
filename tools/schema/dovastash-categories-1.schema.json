@@ -31,6 +31,7 @@
         "parent": {"type": "string", "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$", "description": "Player filters (user.*): the group it shows under in the pickers (DESIGN 7.3)."},
         "priority": {"type": "integer", "description": "Higher wins when an item matches several categories."},
         "overLearned": {"type": "boolean", "description": "Player filters: checked before learned destinations (Beats learned, DESIGN 7.3)."},
+        "requires": {"$ref": "#/$defs/strings", "description": "Plugin files, any one of which must be loaded, else the category is left out (DESIGN 7.2)."},
         "icon": {
           "description": "A SkyUI icon label, or {label, source, color} (DESIGN 10.3).",
           "anyOf": [
@@ -68,6 +69,7 @@
         "ammo": {"$ref": "#/$defs/ammo"},
         "nameContains": {"$ref": "#/$defs/strings", "description": "Any of these in the item's name, case-insensitive (DESIGN 7.3)."},
         "nameNone": {"$ref": "#/$defs/strings", "description": "None of these in the item's name, case-insensitive."},
+        "categories": {"$ref": "#/$defs/strings", "description": "Player filters only: the item's primary category is one of these shipped ids or below one (DESIGN 7.3)."},
         "any": {"$ref": "#/$defs/matches", "description": "At least one of these matches."},
         "all": {"$ref": "#/$defs/matches", "description": "Every one of these matches."},
         "not": {"$ref": "#/$defs/matches", "description": "None of these matches."}

@@ -432,11 +432,13 @@ function actionKey(n) {
 
 // A button is a list row (style.css, the button set): no frame, no fill. One with a number key is marked .framed and
 // its key sits in its top left corner. `icon`: the verb's icon (UI_ICONS), drawn before its word in the button's own colour.
-function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first, tip, icon }) {
+// `blocked`: why it can't run yet (a disabled action says why, PRISMA-UI §2): dimmed, the reason its tooltip, and still
+// pressable, so its onClick can show what is missing (useBlocked).
+function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first, tip, icon, blocked }) {
 	const hotkey = actionKey(n);
 	const framed = hotkey && !/\b(primary|framed)\b/.test(kind) ? " framed" : "";
-	return html`<button ref=${buttonRef} class=${"btn " + kind + framed + (icon ? " iconed" : "")} data-key=${hotkey} disabled=${disabled} aria-label=${ariaLabel} data-tip=${tip}
-		data-first=${first ? "" : undefined} aria-expanded=${expanded} onClick=${onClick}>
+	return html`<button ref=${buttonRef} class=${"btn " + kind + framed + (icon ? " iconed" : "") + (blocked ? " blocked" : "")} data-key=${hotkey} disabled=${disabled}
+		aria-disabled=${blocked ? "true" : undefined} aria-label=${ariaLabel} data-tip=${blocked || tip} data-first=${first ? "" : undefined} aria-expanded=${expanded} onClick=${onClick}>
 		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${icon ? html`<${UiIcon} name=${icon} />` : null}${children}</button>`;
 }
 
@@ -472,6 +474,25 @@ function Dropdown({ label, value, options, onChange, tip, shown = true, icon, fi
 		${open ? html`<div class="dropdown-list" role="listbox" aria-label=${label} ref=${list}>${options.map((o) => html`<button key=${String(o.value)} role="option"
 			aria-selected=${o.value === value} class=${o.value === value ? "on" : ""} data-tip=${o.tip} onClick=${() => pick(o)}>
 			${o.icon ? html`<${KindIcon} kind=${o.icon} />` : iconed ? html`<span class="kind-tile blank" aria-hidden="true"></span>` : null}<span class="grow">${o.label}</span>${o.count != null ? html`<span class="muted num">${grouped(o.count)}</span>` : null}</button>`)}</div>` : null}</div>`;
+}
+
+// What keeps a verb from running, shown when it is pressed anyway (PRISMA-UI §2: a disabled action says why). `reason`:
+// {key, text, focus} for the first thing missing, or null. `stop()` (first thing in the verb) returns true when it can't run:
+// it focuses what is missing and marks it (`flag`, the reason drawn by FlagReason) until the reason changes.
+function useBlocked(reason) {
+	const [flag, setFlag] = useState(null);
+	useEffect(() => { if (flag && (flag.key !== reason?.key || flag.text !== reason?.text || flag.row !== reason?.row)) setFlag(null); }, [reason?.key, reason?.text, reason?.row]);
+	const stop = () => {
+		if (!reason) return false;
+		setFlag(reason);
+		requestAnimationFrame(() => reason.focus?.());
+		return true;
+	};
+	return [flag, stop];
+}
+// The reason under the field it marks: a short muted line in the warning colour, fading in.
+function FlagReason({ flag, cls = "" }) {
+	return flag ? html`<div class=${"flag-reason " + cls} role="alert">${flag.text}</div>` : null;
 }
 
 // An open list that would run past the foot of the card's body (a short card: the filter builder's Type) makes the body
@@ -777,9 +798,11 @@ const FILTER_TYPES = [{ value: "WEAP", label: "Weapon" }, { value: "ARMO", label
 	{ value: "ALCH", label: "Potion or food" }, { value: "INGR", label: "Ingredient" }, { value: "BOOK", label: "Book" }, { value: "SCRL", label: "Scroll" },
 	{ value: "SLGM", label: "Soul gem" }, { value: "MISC", label: "Misc item" }, { value: "KEYM", label: "Key" }, { value: "LIGH", label: "Torch" }];
 const IS_OPS = [{ value: "is", label: "is" }, { value: "not", label: "is not" }];
-// `text`: typed, and a comma lists several ("journal, diary": any of them; with "excludes", none of them).
+// `text`: typed, and a comma lists several ("journal, diary": any of them; with "excludes", none of them). `multi`: picked
+// from a list, several held the same way ("books.notes, misc.gems"). Category (a shipped category and what lies below it)
+// comes first; "Record type" is the game's record (Book, Misc item), kept for filters made with it.
 const FILTER_FIELDS = [
-	{ value: "type", label: "Type", choices: FILTER_TYPES },
+	{ value: "category", label: "Category", multi: true },
 	{ value: "name", label: "Name", text: true, ops: [{ value: "is", label: "contains" }, { value: "not", label: "excludes" }] },
 	{ value: "keyword", label: "Keyword", text: true },
 	{ value: "plugin", label: "Plugin", text: true },
@@ -789,11 +812,14 @@ const FILTER_FIELDS = [
 		{ value: "TwoHandAxe", label: "Battleaxe or warhammer" }, { value: "Bow", label: "Bow" }, { value: "Crossbow", label: "Crossbow" },
 		{ value: "Staff", label: "Staff" }, { value: "HandToHand", label: "Hand to hand" }] },
 	{ value: "armorType", label: "Armor type", choices: [{ value: "Light", label: "Light" }, { value: "Heavy", label: "Heavy" }, { value: "Clothing", label: "Clothing" }] },
+	{ value: "type", label: "Record type", choices: FILTER_TYPES },
 ];
 const filterField = (f) => FILTER_FIELDS.find((x) => x.value === f) ?? FILTER_FIELDS[0];
+const listedField = (f) => !!(filterField(f).text || filterField(f).multi);  // a comma in its value lists several
+const listValues = (v) => String(v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const MATCH_OPTIONS = [{ value: "all", label: "All" }, { value: "any", label: "Any" }];
 const FILTER_TIPS = {
-	open: "Your own filter: by type, name, keyword or plugin",
+	open: "Your own filter: by category, name, keyword or plugin",
 	name: "Filter name",
 	values: "Several: separate with commas",
 	match: "All conditions, or any one of them",
@@ -801,31 +827,29 @@ const FILTER_TIPS = {
 	beats: "Beats learned: what it takes comes here even when another container learned it",
 	remove: "Remove condition",
 	del: "Delete filter",
+	category: "Category, with what lies below it",
 };
 
-// The type a new filter starts from: the container's own (a Books chest: Book).
-const ROOT_TYPES = { weapons: "WEAP", armor: "ARMO", ammo: "AMMO", alchemy: "ALCH", "alchemy.ingredients": "INGR", books: "BOOK", scrolls: "SCRL",
-	soulgems: "SLGM", misc: "MISC", keys: "KEYM" };
-function startType(patterns) {
-	for (const p of patterns) {
-		const id = isFilterId(p) ? filterGroup(p) : p.replace(/\.\*$/, "");
-		const type = ROOT_TYPES[id] ?? ROOT_TYPES[id.split(".")[0]];
-		if (type) return type;
-	}
-	return "BOOK";
+// The categories a new filter starts from: what the picker has ticked, its draft included (Notes & recipes; a group as the
+// group, "books.*" as Books). Never Everything or a filter (a filter tests shipped categories only). None: Books.
+function seedCategories(patterns) {
+	return [...new Set(patterns.filter((p) => p !== "*" && !isFilterId(p)).map((p) => p.replace(/\.\*$/, "")))];
 }
 
 // The builder's draft: one list of rows, All or Any, a text row's commas standing for several values. `extra`: the
-// groups of a saved filter that don't fold into that (written by hand), kept and shown as they are.
+// groups of a saved filter that don't fold into that (written by hand), kept and shown as they are. `seeded`: the
+// categories a new one took from the picker's ticks (Save puts the filter in their place, Categories' apply).
 function newDraft(patterns) {
-	return { id: "", name: "", overLearned: false, any: false, rows: [{ field: "type", op: "is", value: startType(patterns) }, { field: "name", op: "is", value: "" }], extra: [] };
+	const seeded = seedCategories(patterns);
+	return { id: "", name: "", overLearned: false, any: false, seeded,
+		rows: [{ field: "category", op: "is", value: (seeded.length ? seeded : ["books"]).join(", ") }, { field: "name", op: "is", value: "" }], extra: [] };
 }
 function draftOf(spec) {
 	const [first = { any: false, conditions: [] }, ...rest] = spec.groups;
 	const any = !!first.any;
 	const rows = [];
 	// Rows of one text field that one comma row says: positive ones under Any, negative ones under All.
-	const merges = (c) => filterField(c.field).text && (any ? c.op === "is" : c.op === "not");
+	const merges = (c) => listedField(c.field) && (any ? c.op === "is" : c.op === "not");
 	for (const c of first.conditions) {
 		const same = merges(c) && rows.find((r) => r.field === c.field && r.op === c.op);
 		if (same) same.value += ", " + c.value; else rows.push({ ...c });
@@ -833,7 +857,7 @@ function draftOf(spec) {
 	const extra = [];
 	for (const g of rest) {
 		const c0 = g.conditions[0];
-		if (!any && g.any && c0 && filterField(c0.field).text && g.conditions.every((c) => c.field === c0.field && c.op === "is")) {
+		if (!any && g.any && c0 && listedField(c0.field) && g.conditions.every((c) => c.field === c0.field && c.op === "is")) {
 			rows.push({ field: c0.field, op: "is", value: g.conditions.map((c) => c.value).join(", ") });
 		} else {
 			extra.push(JSON.parse(JSON.stringify(g)));
@@ -851,7 +875,7 @@ function filterSpec(draft) {
 	const main = [];
 	const groups = [];
 	for (const r of draft.rows) {
-		const values = filterField(r.field).text ? String(r.value ?? "").split(",").map((v) => v.trim()).filter(Boolean) : [String(r.value ?? "").trim()].filter(Boolean);
+		const values = listedField(r.field) ? listValues(r.value) : [String(r.value ?? "").trim()].filter(Boolean);
 		const rows = values.map((value) => ({ field: r.field, op: r.op, value }));
 		if (values.length > 1 && !draft.any && r.op === "is") groups.push({ any: true, conditions: rows }); else main.push(...rows);
 	}
@@ -863,28 +887,82 @@ function filterSpec(draft) {
 // What the filter being built takes in this home, asked of the plugin a moment after the last change
 // ({t: "filterPreview", seq, items, names}); the last answer stays up while the next is on its way.
 let filterPreviewSeq = 0;
-function useFilterPreview(spec) {
+// `ref`: the container the filter is for: the answer then carries the backtest (FilterPreviewList).
+function useFilterPreview(spec, ref) {
 	const from = useRef(filterPreviewSeq);
-	const key = JSON.stringify(spec.groups);
+	const key = JSON.stringify([spec.groups, spec.overLearned]);
 	useEffect(() => {
 		if (!spec.groups.length) return undefined;
-		const timer = setTimeout(() => act("previewFilter", { filter: spec, seq: ++filterPreviewSeq }), 250);
+		const timer = setTimeout(() => act("previewFilter", { filter: spec, seq: ++filterPreviewSeq, ...(ref ? { ref } : {}) }), 250);
 		return () => clearTimeout(timer);
 	}, [key]);
 	const p = store.filterPreview;
 	return spec.groups.length && p && p.seq > from.current ? p : null;
 }
 
+// The backtest under the builder's name: what Sort all and Deposit would bring to this container with the filter bound
+// here, one line per stack (its inventory icon, name, count, where it is), and muted what stays where it is (a learned or
+// hand-set route beats the filter), why in its tooltip. Scrolls past eight lines; the plugin sends the first 50.
+function FilterPreviewList({ preview, pinned }) {
+	const urls = (preview.icons ?? []).map((svg) => "data:image/svg+xml," + encodeURIComponent(svg));
+	const lines = preview.lines ?? [];
+	const tipOf = (l) => (l.comes ? undefined : l.why + (l.beats && !pinned ? " · Beats learned brings it" : ""));
+	return html`<div class="filter-preview" role="list" aria-label="What would move here">
+		${!lines.length ? html`<div class="filter-preview-empty muted">Nothing would move</div>` : null}
+		${lines.map((l, i) => html`<div key=${i} role="listitem" class=${"filter-preview-line" + (l.comes ? "" : " stays")} data-tip=${tipOf(l)}>
+			<span class="icon-slot" aria-hidden="true">${l.icon >= 0 && urls[l.icon] ? html`<img src=${urls[l.icon]} alt="" />` : null}</span>
+			<span class="grow name">${l.name}</span><span class="num">${grouped(l.count)}</span>
+			<span class="muted from">${l.comes ? (l.from ? `from ${l.from}` : "from you") : l.beats && !pinned ? html`<${UiIcon} name="beats" />` : "stays"}</span></div>`)}
+		${preview.more ? html`<div class="filter-preview-more muted">and ${grouped(preview.more)} more</div>` : null}</div>`;
+}
+
+// A Category row's value: the shipped tree (never the filters), indented, each with its mark; several can be ticked and
+// the list stays open while ticking (any of them). The trigger names them. Esc or a click away closes it.
+function CategoryValue({ value, onChange, flagged }) {
+	const [open, setOpen] = useState(false);
+	const trigger = useRef(null);
+	const list = useRef(null);
+	const close = () => { setOpen(false); focusAfterRender(trigger); };
+	useLayer(open, close);
+	useLayoutEffect(() => roomFor(open && list.current), [open]);
+	useLayoutEffect(() => { if (open) (list.current?.querySelector("[aria-selected='true']") ?? list.current?.querySelector("button"))?.focus(); }, [open]);
+	useEffect(() => {
+		if (!open) return undefined;
+		const away = (e) => { if (!list.current?.contains(e.target) && !trigger.current?.contains(e.target)) setOpen(false); };
+		window.addEventListener("mousedown", away, true);
+		return () => window.removeEventListener("mousedown", away, true);
+	}, [open]);
+	const tree = categoryTree();
+	const chosen = listValues(value);
+	const rows = [];
+	const visit = (node, depth) => {
+		if (isFilterId(node.id) || node.id === "user") return;
+		rows.push({ id: node.id, name: node.name, depth });
+		for (const i of node.children ?? []) visit(tree.nodes[i], depth + 1);
+	};
+	for (const root of tree?.roots ?? []) visit(root, 0);
+	const toggle = (id) => onChange((chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]).join(", "));
+	const names = chosen.map((id) => tree?.byId.get(id)?.name ?? id).join(", ");
+	return html`<div class="dropdown category-value">
+		<button ref=${trigger} class=${"dropdown-trigger" + (flagged ? " flagged" : "")} aria-haspopup="listbox" aria-expanded=${open} aria-label="Category" data-tip=${names || FILTER_TIPS.category}
+			onClick=${() => setOpen(!open)}><span class="grow">${names || html`<span class="muted">Choose</span>`}</span><span class="chevron" aria-hidden="true"></span></button>
+		${open ? html`<div class="dropdown-list filter-list" role="listbox" aria-multiselectable="true" aria-label="Category" ref=${list}>${rows.map((r) => html`<button key=${r.id} role="option"
+			aria-selected=${chosen.includes(r.id)} class=${chosen.includes(r.id) ? "on" : ""} style=${r.depth ? { paddingLeft: `${0.75 + r.depth * 1.25}rem` } : null} onClick=${() => toggle(r.id)}>
+			<span class=${"box" + (chosen.includes(r.id) ? " on" : "")} aria-hidden="true"></span><${Mark} p=${r.id} /><span class="grow">${r.name}</span></button>`)}</div>` : null}</div>`;
+}
+
 // One condition as a phrase: field and operator as quiet words, the value in its box, a minus to take it out. Four grid cells.
-function FilterRow({ c, onChange, onRemove }) {
+// `flagged`: its value is what keeps Save from running (useBlocked).
+function FilterRow({ c, onChange, onRemove, flagged }) {
 	const f = filterField(c.field);
 	const setField = (field) => {
 		const next = filterField(field);
-		onChange({ field, op: "is", value: next.text ? (f.text ? c.value : "") : field === "type" ? "BOOK" : next.choices[0].value });
+		onChange({ field, op: "is", value: next.text ? (f.text ? c.value : "") : next.multi ? "" : field === "type" ? "BOOK" : next.choices[0].value });
 	};
 	return html`<div class="filter-field"><${Dropdown} label="Field" shown=${false} value=${c.field} options=${FILTER_FIELDS} onChange=${setField} /></div>
 		<div class="filter-op"><${Dropdown} label="Operator" shown=${false} value=${c.op} options=${f.ops ?? IS_OPS} onChange=${(op) => onChange({ op })} /></div>
-		<div class="filter-value">${f.text ? html`<input class="field" value=${c.value} aria-label=${f.label} data-tip=${FILTER_TIPS.values} onInput=${(e) => onChange({ value: e.target.value })} />`
+		<div class="filter-value">${f.text ? html`<input class=${"field" + (flagged ? " flagged" : "")} value=${c.value} aria-label=${f.label} data-tip=${FILTER_TIPS.values} onInput=${(e) => onChange({ value: e.target.value })} />`
+			: f.multi ? html`<${CategoryValue} value=${c.value} flagged=${flagged} onChange=${(value) => onChange({ value })} />`
 			: html`<${Dropdown} label=${f.label} shown=${false} value=${c.value} options=${f.choices} onChange=${(value) => onChange({ value })} />`}</div>
 		<${IconBtn} cls="filter-x" icon="remove" label=${`${FILTER_TIPS.remove}: ${f.label}`} tip=${FILTER_TIPS.remove} onClick=${onRemove} />`;
 }
@@ -907,9 +985,12 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 	useLayer(ready, onClose);
 	const box = useRef(null);
 	const nameField = useRef(null);
-	useLayoutEffect(() => { nameField.current?.focus(); }, []);
+	// Seeded from the picker's ticks: straight into the blank Name row (what narrows them); else the filter's name.
+	useLayoutEffect(() => { (draft.seeded?.length ? box.current?.querySelectorAll(".filter-value")[1]?.querySelector("input") : null)?.focus() ?? nameField.current?.focus(); }, []);
 	const spec = filterSpec(draft);
-	const preview = useFilterPreview(spec);
+	const preview = useFilterPreview(spec, filterRef ?? null);
+	// The count unfolds what Sort all and Deposit would do with the filter bound here (the backtest), folded at first.
+	const [showing, setShowing] = useState(false);
 	const problem = store.home?.filtersProblem;
 	const backup = store.home?.filtersBackup;
 	const setRows = (change) => setDraft((d) => ({ ...d, rows: change(d.rows) }));
@@ -920,11 +1001,23 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 	});
 	const remove = (i) => { setRows((rows) => rows.filter((_, j) => j !== i)); focusRow(i, draft.rows.length > 1 ? "row" : "add"); };
 	const add = () => { setRows((rows) => [...rows, { field: "name", op: "is", value: "" }]); focusRow(draft.rows.length, "row"); };
-	const canSave = !!spec.name && spec.groups.length > 0 && problem !== "broken";
+	// What keeps Save from running, first thing first. Empty value rows are left out on save (the blank Name row a new
+	// filter opens with), so one only stops it when no condition is left.
+	const clash = spec.name && (store.home?.filters ?? []).find((f) => f.id !== saved?.id && f.name.trim().toLowerCase() === spec.name.toLowerCase());
+	const emptyRow = Math.max(0, draft.rows.findIndex((r) => !String(r.value ?? "").trim()));
+	const toName = () => nameField.current?.focus();
+	const reason = problem === "broken" ? { key: "file", text: "Restore Filters.json first", focus: () => box.current?.querySelector(".filter-problem .btn")?.focus() }
+		: !spec.name ? { key: "name", text: "Name the filter first", focus: toName }
+		: clash ? { key: "name", text: `A filter named ${clash.name} already exists`, focus: toName }
+		: !spec.groups.length ? (draft.rows.length ? { key: "row", row: emptyRow, text: "Fill in the empty value", focus: () => focusRow(emptyRow, "row") }
+			: { key: "add", text: "Add a condition", focus: () => focusRow(0, "add") })
+		: null;
+	const [flag, stop] = useBlocked(reason);
 	const save = () => {
-		if (!canSave) return;
+		if (stop()) return;
 		act("saveFilter", saved ? { filter: spec } : { filter: { ...spec, id: "" }, ref: filterRef });
-		onDone();
+		// A new filter takes the place of the ticks it was seeded from (not yet applied): the container takes it, not them.
+		onDone(undefined, saved ? [] : draft.seeded ?? []);
 	};
 	// Delete asks in place of the card's body (Question); Cancel brings the builder back as it was.
 	const del = () => confirmBox(`Delete ${saved.name}?\nThis home's containers stop taking it. No items move.`, "Delete",
@@ -934,13 +1027,17 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
 		onRemove=${() => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.filter((_, l) => l !== ci) })).filter((x) => x.conditions.length) }))} />`);
 	return html`<div class="filter-builder" ref=${box} onKeyDown=${(e) => { if (e.target.tagName === "INPUT" && e.key === "Enter" && !e.repeat) save(); }}>
-		<div class="search-box" style="--filters: 1"><label data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
+		<div class="search-box" style="--filters: 1"><label class=${flag?.key === "name" ? "flagged" : ""} data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
 			onInput=${(e) => { const name = e.target.value; setDraft((d) => ({ ...d, name })); }} />
-			${preview ? html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>` : null}</label><div class="search-filters"><${FilterToggle} open=${true} buttonRef=${toggleRef} onClick=${onClose} /></div></div>
+			${preview ? (preview.lines ? html`<button class="filter-count num" aria-expanded=${showing} data-tip=${showing ? "Hide what would move" : "What would move here"}
+				onClick=${(e) => { e.preventDefault(); setShowing(!showing); }}>${grouped(items)} ${items === 1 ? "item" : "items"}<span class="chevron" aria-hidden="true"></span></button>`
+				: html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>`) : null}</label><div class="search-filters"><${FilterToggle} open=${true} buttonRef=${toggleRef} onClick=${onClose} /></div></div>
+		${flag?.key === "name" ? html`<${FlagReason} flag=${flag} cls="under-search" />` : null}
 		${problem ? html`<div class="line filter-problem"><span class="reason err grow">${problem === "broken" ? "Filters.json can't be read" : "Filters.json is missing"}</span>
 			${backup ? html`<${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreFilters")}>Restore<//>` : null}</div>` : null}
-		<div class="filter-rows">${draft.rows.map((c, i) => html`<${FilterRow} key=${i} c=${c} onChange=${(patch) => setRows((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))}
-			onRemove=${() => remove(i)} />`)}
+		${showing && preview?.lines ? html`<${FilterPreviewList} preview=${preview} pinned=${draft.overLearned} />` : null}
+		<div class="filter-rows">${draft.rows.map((c, i) => html`<${FilterRow} key=${i} c=${c} flagged=${flag?.key === "row" && flag.row === i} onChange=${(patch) => setRows((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))}
+			onRemove=${() => remove(i)} />${flag?.key === "row" && flag.row === i ? html`<${FlagReason} key=${"flag" + i} flag=${flag} />` : null}`)}
 			${draft.extra.map((g, gi) => html`<div key=${"sep" + gi} class="filter-sep" data-tip=${g.any ? "And any of" : "And all of"}></div>${extraRows(gi, g)}`)}
 			<div key="add" class="filter-add-cell"><${IconBtn} cls="filter-add" icon="add" label=${FILTER_TIPS.add} onClick=${add} /></div>
 			<div key="match" class="filter-match">${draft.rows.length > 1 ? html`<${Dropdown} label="Match" shown=${false} tip=${FILTER_TIPS.match} value=${draft.any ? "any" : "all"} options=${MATCH_OPTIONS}
@@ -950,13 +1047,15 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 				onClick=${() => setDraft((d) => ({ ...d, overLearned: !d.overLearned }))} />
 			<span class="grow"></span>
 			${saved ? html`<${IconBtn} cls="filter-delete" icon="trash" label=${FILTER_TIPS.del} onClick=${del} />` : null}
-			<${Btn} kind="primary" icon="done" disabled=${!canSave} onClick=${save}>Save<//></div></div></div>`;
+			${flag && flag.key !== "name" && flag.key !== "row" ? html`<${FlagReason} flag=${flag} cls="in-foot" />` : null}
+			<${Btn} kind="primary" icon="done" blocked=${reason?.text} onClick=${save}>Save<//></div></div></div>`;
 }
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
-function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = true, learnedBy, filterRef, edit, exit }) {
+// `focus`: a chip's pencil opened it on this category (its pattern): the groups above it unfold, it takes the focus.
+function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = true, learnedBy, filterRef, edit, exit, focus }) {
 	const [query, setQuery] = useState("");
-	const [open, toggleOne] = useFolds();
+	const [open, toggleOne] = useFolds(focus ? focus.replace(/\.\*$/, "").split(".").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join(".")) : undefined);
 	const toggle = foldOne(open, toggleOne);
 	// The Advanced builder in place of the tree: {id} of the filter changed, {id: null} for a new one.
 	const [advanced, setAdvanced] = useState(() => (filterRef && edit ? { id: edit } : null));
@@ -969,6 +1068,11 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	const box = useRef(null);
 	const all = everything && patterns.includes("*");
 	useLayoutEffect(() => { if (all) only.current?.focus(); }, [all]);
+	useLayoutEffect(() => {
+		const id = focus?.replace(/\.\*$/, "");
+		const row = focus && !advanced ? [focus, id + ".*", id].map((p) => box.current?.querySelector(`.opt[data-pattern="${p}"]`)).find(Boolean) : null;
+		if (row) { row.focus(); row.scrollIntoView?.({ block: "nearest" }); }
+	}, []);
 	const tree = categoryTree();
 	if (!tree) return null;
 	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef}
@@ -1110,7 +1214,8 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 	const trigger = useRef(null);
 	const shown = open && !disabled;
 	const [editing, setEditing] = useState(null);  // the filter whose chip opened the picker, straight into its builder
-	useEffect(() => { if (!shown) setEditing(null); }, [shown]);
+	const [focusing, setFocusing] = useState(null);  // the category whose chip's pencil opened the picker, focused in its tree
+	useEffect(() => { if (!shown) { setEditing(null); setFocusing(null); } }, [shown]);
 	const close = () => { setOpen(false); if (headDone) refocusCard(refocus); else focusAfterRender(trigger); };
 	const [draft, setDraft] = useState(NO_DRAFT);  // the open picker's ticks, not yet applied (NO_DRAFT above)
 	useEffect(() => { if (!shown) setDraft(NO_DRAFT); }, [shown]);
@@ -1122,8 +1227,9 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		: patterns.includes(p) ? { ...d, remove: [...d.remove, p] } : { ...d, add: [...d.add, p] }));
 	// ✓: the whole draft in one action, then the picker closes. `gone`: a filter just deleted (the builder), never added.
 	// onApply returning false keeps the picker (and its draft) behind a question (a mannequin's set or outfit).
-	const apply = (gone) => {
-		const add = draft.add.filter((p) => p !== gone && !patterns.includes(p));
+	// `replaced`: the categories a new filter was seeded from (FilterBuilder): ticked but not yet applied, they give way to it.
+	const apply = (gone, replaced = []) => {
+		const add = draft.add.filter((p) => p !== gone && !patterns.includes(p) && !replaced.includes(p.replace(/\.\*$/, "")));
 		const remove = draft.remove.filter((p) => patterns.includes(p));
 		if ((add.length || remove.length) && onApply?.(add, remove) === false) return;
 		close();
@@ -1146,17 +1252,22 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
 			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
+			// The pencil (on hover or focus; its room is always kept, so the chip never changes width): a filter's builder, else
+			// the picker on this category.
+			const filterChip = !choices && !!filterRef && !!filterOf(pattern)?.spec;
+			const edit = () => { if (filterChip) setEditing(pattern); else if (!choices && pattern !== "*") setFocusing(pattern); setOpen(true); };
+			const pencil = html`<button class="chip-edit" aria-label=${`Edit ${name}`} data-tip="Edit" onClick=${edit}><${UiIcon} name="rename" /></button>`;
 			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
-				onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button><button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
+				onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button>${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 			// A filter's chip opens its builder; × still takes it off the container.
-			if (!choices && !disabled && filterRef && filterOf(pattern)?.spec) return html`<span key=${pattern} class="chip split"><button class="chip-open" aria-label=${`Edit ${name}`}
-				onClick=${() => { setEditing(pattern); setOpen(true); }}>${content}</button><button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
+			if (!disabled && filterChip) return html`<span key=${pattern} class="chip split"><button class="chip-open" aria-label=${`Edit ${name}`}
+				onClick=${edit}>${content}</button>${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
-				: html`<span key=${pattern} class="chip removable">${content}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
+				: html`<span key=${pattern} class="chip removable">${content}${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}</div>`}
-		${shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} exit=${exit} />` : null}
+		${shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} focus=${focusing} exit=${exit} />` : null}
 	</div>`;
 }
 
@@ -2736,21 +2847,24 @@ function SaveTemplate({ home, onCancel }) {
 	const detailsButton = useRef(null);
 	useLayer(details, () => { setDetails(false); focusAfterRender(detailsButton); });
 	const file = name.trim().replace(/[<>:"/\\|?*]/g, "").replace(/^[ .]+|[ .]+$/g, "");
-	const save = () => file && act("exportTemplate", { name: name.trim(), author: author.trim(), version: version.trim(), learnedAsForms: forms });
-	const enterSaves = (e) => { if (e.key === "Enter" && !e.repeat) save(); };
 	const nameField = useRef(null);
+	// No file name to save under: Save says why and, pressed, marks the name (useBlocked).
+	const why = file ? null : name.trim() ? "Use letters or numbers in the name" : "Name the template first";
+	const [flag, stop] = useBlocked(why ? { key: "name", text: why, focus: () => nameField.current?.focus() } : null);
+	const save = () => !stop() && act("exportTemplate", { name: name.trim(), author: author.trim(), version: version.trim(), learnedAsForms: forms });
+	const enterSaves = (e) => { if (e.key === "Enter" && !e.repeat) save(); };
 	useLayoutEffect(() => { nameField.current?.focus(); nameField.current?.select(); nameField.current?.scrollIntoView?.({ block: "nearest" }); }, []);
 	return html`<div class="save-template">
-		<div class="line"><span class="label">Name</span><input ref=${nameField} class="field grow" value=${name} aria-label="Template name" aria-invalid=${!!name.trim() && !file}
+		<div class="line"><span class="label">Name</span><input ref=${nameField} class=${"field grow" + (flag ? " flagged" : "")} value=${name} aria-label="Template name" aria-invalid=${!!name.trim() && !file}
 				onInput=${(e) => setName(e.target.value)} onKeyDown=${enterSaves} /></div>
-			${name.trim() && !file ? html`<div class="reason note name-why">Use letters or numbers</div>` : null}
+			${flag ? html`<${FlagReason} flag=${flag} cls="name-why" />` : name.trim() && !file ? html`<div class="reason note name-why">Use letters or numbers</div>` : null}
 		<button ref=${detailsButton} class="btn disclosure" aria-expanded=${details} onClick=${() => setDetails(!details)}><span class="grow">Details</span>
 			${details ? null : html`<span class="muted num">${[author.trim(), version.trim() && version.trim() !== "1.0.0" && "v" + version.trim()].filter(Boolean).join(" · ")}</span>`}<span class="chevron" aria-hidden="true"></span></button>
 		${details ? html`<div class="line"><span class="label">Author</span><input class="field grow" value=${author} aria-label="Author" placeholder="You" onInput=${(e) => setAuthor(e.target.value)} onKeyDown=${enterSaves} />
 			<span class="label short">Version</span><input class="field version" value=${version} aria-label="Version" onInput=${(e) => setVersion(e.target.value)} onKeyDown=${enterSaves} /></div>` : null}
 		${home.containers.some((r) => r.learned) ? html`<${Toggle} label="Include learned items" on=${forms} tip=${TIPS.exportLearned} onChange=${setForms} />` : null}
 		<div class="line save-verbs">
-			<${Btn} kind="primary" icon="share" disabled=${!file} onClick=${save}>Save as template<//>
+			<${Btn} kind="primary" icon="share" blocked=${why ?? undefined} onClick=${save}>Save as template<//>
 			<${Btn} icon="close" onClick=${onCancel}>Cancel<//></div></div>`;
 }
 

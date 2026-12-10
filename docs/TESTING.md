@@ -31,9 +31,9 @@ QuickLoot IE, KID.
    0x00017489), which start disabled while the hall's persistent master covers the cellar, are the info
    `areaMastersBuiltLater`, not a warning. Without `--profile` the check reads
    the plain Data folder: each of the 13 `Templates/Mods` files then also warns *required plugins not in the load order,
-   refs not verified*, and their refs are not checked. The optional
-   OCF set too: `python -I tools/esm_dump.py check dist/Optional/OCF/Data/SKSE/Plugins/DovaStash` (`"ok": true`; its
-   KID keywords come from `tests/data/ocf_keywords.txt`, or `--kid <folder>` for OCF's own `*_KID.ini`).
+   refs not verified*, and their refs are not checked. The OCF
+   set (`Categories/50_OCF.json`) is checked with the rest: its KID keywords come from `tests/data/ocf_keywords.txt`
+   and `kit_keywords.txt`, or `--kid <folder>` for OCF's own `*_KID.ini`.
 2. Set `iLogLevel = 1` (debug) in `DovaStash.ini` to log one line per moved stack, and
    `bAutoEnableTemplates = false` (on by default) so the template notice and *Use template* can be tested;
    §3.6 step 4 turns it back on.

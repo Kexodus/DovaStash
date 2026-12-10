@@ -10,6 +10,7 @@
 // formLists, say: it still works, it just isn't editable in the builder).
 //
 // Rows (field, operator, value) and what they write:
+//   Category is / is not <id>     categories / not {categories}     (a shipped category and what lies below it: "books.notes")
 //   Type is / is not <REC>        formTypes / not {formTypes}       (values are record signatures: "BOOK")
 //   Name contains / doesn't <s>   nameContains / nameNone           (case-insensitive)
 //   Keyword is / is not <EDID>    keywordsAll (keywordsAny in an Any group) / keywordsNone
@@ -36,6 +37,7 @@ namespace dova::core
 
 	enum class FilterField : std::uint8_t
 	{
+		Category,
 		Type,
 		Name,
 		Keyword,
@@ -45,7 +47,7 @@ namespace dova::core
 		ArmorType
 	};
 
-	// "type", "name", "keyword", "plugin", "enchanted", "weaponType", "armorType" (the page's names).
+	// "category", "type", "name", "keyword", "plugin", "enchanted", "weaponType", "armorType" (the page's names).
 	[[nodiscard]] std::string_view           ToString(FilterField a_field) noexcept;
 	[[nodiscard]] std::optional<FilterField> ParseFilterField(std::string_view a_name);
 
@@ -53,7 +55,7 @@ namespace dova::core
 	{
 		FilterField field{ FilterField::Type };
 		bool        negate{ false };  // is not / doesn't contain
-		std::string value;            // "BOOK", "journal", "VendorItemGem", "Skyrim.esm", "true", "Bow", "Heavy"
+		std::string value;            // "books.notes", "BOOK", "journal", "VendorItemGem", "Skyrim.esm", "true", "Bow", "Heavy"
 
 		bool operator==(const FilterCondition&) const = default;
 	};
@@ -79,8 +81,8 @@ namespace dova::core
 	// Why the builder's filter cannot be saved (no name, no condition, an unknown value), or nullopt.
 	[[nodiscard]] std::optional<std::string> FilterProblem(const FilterSpec& a_spec);
 
-	// The group a filter shows under: the group of its first "Type is" (Book -> "books"), or of a weapon or armor type,
-	// when `a_categories` has it; else empty.
+	// The group a filter shows under: the group of its first "Category is" (books.notes -> "books") or "Type is" (Book ->
+	// "books"), or of a weapon or armor type, when `a_categories` has it; else empty.
 	[[nodiscard]] std::string FilterParent(const FilterSpec& a_spec, const CategorySet& a_categories);
 
 	// The category the builder's filter is (`a_spec.id` must be set). Its parent is FilterParent's.

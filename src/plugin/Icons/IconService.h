@@ -41,6 +41,12 @@ namespace dova::icons
 	// sword), from the item SWF their SkyUI is configured with, uncoloured when they turned item colours off. I4 rules
 	// are not applied.
 	[[nodiscard]] core::IconRef ForItem(const core::ItemInfo& a_item);
+	// The same with the player's I4 rules applied (Data/SKSE/Plugins/InventoryInjector/*.json, read at Load()): the icon
+	// their inventory shows ("Note"'s scroll). ForItem when they have none.
+	[[nodiscard]] core::IconRef ForInventoryItem(const core::ItemInfo& a_item);
+	// Player filters' own icons (DESIGN §7.3): the icon most of a filter's items wear (sort::RefreshFilterIcons). ForCategory
+	// gives a filter's before its group's. True when anything changed (the page's icons are then sent again).
+	bool SetFilterIcons(std::unordered_map<std::string, core::IconRef> a_icons);
 
 	// Icon for a container, stable for as long as its layout entry does not change (DESIGN §10.3):
 	// master -> the Dova Stash logo (MasterIcon); sell chest -> SkyUI's "All" category icon; bound -> the first bound pattern's category icon ("*" ->

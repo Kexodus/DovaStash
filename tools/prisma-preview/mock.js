@@ -161,9 +161,16 @@
 		}
 		return tree;
 	};
+	// As CategorySet::Classify, roughly: the category each mock item lands in (a Category row takes it and everything below).
+	const categoryOf = (item) => (item.type === "BOOK" ? (/journal/i.test(item.name) ? "books.notes.journals" : /letter|note/i.test(item.name) ? "books.notes.letters" : "books.other")
+		: item.type === "WEAP" ? (item.weaponType === "OneHandDagger" ? "weapons.daggers" : "weapons.swords")
+		: item.type === "ARMO" ? ((item.keywords ?? []).includes("ArmorJewelry") ? "armor.jewelry" : item.armorType === "Heavy" ? "armor.heavy" : "armor.clothing")
+		: item.type === "MISC" ? "misc.clutter" : filterRoots[item.type] ?? "misc");
 	const rowTakes = (c, item) => {
 		const v = c.value.toLowerCase();
-		const yes = c.field === "type" ? item.type === c.value : c.field === "name" ? item.name.toLowerCase().includes(v)
+		const cat = categoryOf(item);
+		const yes = c.field === "category" ? c.value.split(",").some((id) => cat === id || cat.startsWith(id + "."))
+			: c.field === "type" ? item.type === c.value : c.field === "name" ? item.name.toLowerCase().includes(v)
 			: c.field === "keyword" ? (item.keywords ?? []).some((k) => k.toLowerCase() === v) : c.field === "plugin" ? (item.plugin ?? "Skyrim.esm").toLowerCase() === v
 			: c.field === "enchanted" ? !!item.enchanted === (c.value === "true") : c.field === "weaponType" ? item.weaponType === c.value : item.armorType === c.value;
 		return c.op === "not" ? !yes : yes;
@@ -219,16 +226,34 @@
 		case "setIgnored": r.ignored = m.on; r.managed = true; break;
 		case "previewFilter": {
 			const taken = homeItems.filter((i) => filterTakes(m.filter, i));
-			deliver({ t: "filterPreview", seq: m.seq, items: taken.length, names: taken.slice(0, 3).map((i) => i.name) });
+			const out = { t: "filterPreview", seq: m.seq, items: taken.length, names: taken.slice(0, 3).map((i) => i.name) };
+			// The backtest (SortEngine::PreviewFilter with a container): where each stack is and whether a learned or hand-set
+			// route keeps it there. Never moves anything.
+			if (m.ref) {
+				const of = window.PREVIEW_ICONS?.of ?? {};
+				const iconOf = (cat) => { for (let id = cat; id; id = id.includes(".") ? id.slice(0, id.lastIndexOf(".")) : "") if (of[id] !== undefined) return of[id]; return -1; };
+				const where = ["", "Chest", "", "End Table", "", "Satchel"].filter((w) => w !== r?.label);  // never the container itself
+				const lines = taken.map((i, n) => {
+					const line = { name: i.name, count: 1 + (n % 3), icon: iconOf(categoryOf(i)) };
+					if (i.plugin === "Dawnguard.esm") return { ...line, from: "Bookshelf", comes: false, why: "Learned: stays in Bookshelf", beats: true };
+					if (i.enchanted) return { ...line, from: "Weapon Rack", comes: false, why: "Set by hand: stays in Weapon Rack", beats: false };
+					return { ...line, from: where[n % where.length], comes: true };
+				});
+				Object.assign(out, { icons: window.PREVIEW_ICONS?.svgs ?? [], lines, comes: lines.filter((l) => l.comes).length, stays: lines.filter((l) => !l.comes).length, more: 0 });
+			}
+			deliver(out);
 			return;
 		}
 		case "saveFilter": {
 			const spec = m.filter;
-			const type = spec.groups.flatMap((g) => g.conditions).find((c) => c.field === "type" && c.op === "is");
+			// As core::FilterParent: the group of the first Category is row ("books.notes" > "books"), else of the first Record type.
+			const rows = spec.groups.flatMap((g) => g.conditions);
+			const category = rows.find((c) => c.field === "category" && c.op === "is");
+			const type = rows.find((c) => c.field === "type" && c.op === "is");
 			const old = filters.find((f) => f.id === spec.id);
 			let id = spec.id;
 			if (!old) { id = "user." + slug(spec.name); for (let n = 2; filters.some((f) => f.id === id); n++) id = `user.${slug(spec.name)}-${n}`; }
-			const f = { id, name: spec.name, parent: type ? filterRoots[type.value] : undefined, spec: { ...spec, id } };
+			const f = { id, name: spec.name, parent: category ? category.value.split(",")[0].split(".")[0] : type ? filterRoots[type.value] : undefined, spec: { ...spec, id } };
 			if (old) filters.splice(filters.indexOf(old), 1, f); else filters.push(f);
 			if (!old && r) { r.patterns.push(id); r.managed = true; }
 			syncFilters();

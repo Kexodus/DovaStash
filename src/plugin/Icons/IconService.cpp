@@ -324,6 +324,62 @@ namespace dova::icons
 		}
 	}
 
+	namespace
+	{
+		// The player's I4 rules (Data/SKSE/Plugins/InventoryInjector/*.json, in file-name order as I4 reads them), read at
+		// Load(); a filter's icon is the one most of its items wear with them (DESIGN §7.3). Any thread reads.
+		std::atomic<std::shared_ptr<const core::IconRules>>& ItemRules()
+		{
+			static std::atomic<std::shared_ptr<const core::IconRules>> rules;
+			return rules;
+		}
+
+		void LoadItemRules(const State& a_state)
+		{
+			auto            rules = std::make_shared<core::IconRules>();
+			core::Diagnostics diags;
+			rules->SetDefaultItemSource(a_state.itemSource);
+			rules->SetNoIconColors(a_state.noColor);
+			std::error_code          ec;
+			std::vector<std::filesystem::path> files;
+			for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path("Data") / "SKSE" / "Plugins" / "InventoryInjector", ec)) {
+				if (entry.is_regular_file(ec) && core::IEquals(entry.path().extension().string(), ".json")) {
+					files.push_back(entry.path());
+				}
+			}
+			std::ranges::sort(files, [](const auto& a, const auto& b) { return core::ToLower(a.filename().string()) < core::ToLower(b.filename().string()); });
+			for (const auto& f : files) {
+				std::ifstream      in(f, std::ios::binary);
+				std::ostringstream ss;
+				ss << in.rdbuf();
+				rules->AddFileText(ss.str(), f.filename().string(), diags);
+			}
+			logger::info("Icons: {} I4 rules from {} file(s) (for filter icons; {} warnings)", rules->Size(), files.size(), diags.WarningCount() + diags.ErrorCount());
+			ItemRules().store(rules->Size() ? std::shared_ptr<const core::IconRules>(std::move(rules)) : nullptr);
+		}
+
+		std::mutex                                     g_filterIconsLock;
+		std::unordered_map<std::string, core::IconRef> g_filterIcons;  // user.<slug> -> what most of its items wear
+	}
+
+	core::IconRef ForInventoryItem(const core::ItemInfo& a_item)
+	{
+		if (const auto rules = ItemRules().load()) {
+			return WithPlayerSources(rules->Resolve(a_item));
+		}
+		return ForItem(a_item);
+	}
+
+	bool SetFilterIcons(std::unordered_map<std::string, core::IconRef> a_icons)
+	{
+		std::scoped_lock lock(g_filterIconsLock);
+		if (a_icons == g_filterIcons) {
+			return false;
+		}
+		g_filterIcons = std::move(a_icons);
+		return true;
+	}
+
 	void Load()
 	{
 		g_fromConfig = State{};
@@ -338,6 +394,7 @@ namespace dova::icons
 		Current().store(std::make_shared<const State>(g_fromConfig));
 		logger::info("Icons: SkyUI config.txt: item icons '{}', category icons '{}', item icon colours {}", g_fromConfig.itemSource,
 			g_fromConfig.categorySource, g_fromConfig.noColor ? "off" : "on");
+		LoadItemRules(g_fromConfig);
 	}
 
 	bool Refresh(std::string_view a_why)
@@ -370,6 +427,12 @@ namespace dova::icons
 	{
 		const auto& categories = home::Store::Get().Categories();
 		auto        id = core::ToLower(PatternCategory(a_categoryId));
+		if (core::IsUserCategoryId(id)) {
+			std::scoped_lock lock(g_filterIconsLock);
+			if (const auto it = g_filterIcons.find(id); it != g_filterIcons.end()) {
+				return it->second;  // what most of its items wear (SetFilterIcons), else its group's below
+			}
+		}
 		while (!id.empty()) {
 			const auto* category = categories.Find(id);
 			if (category && category->icon && !category->icon->Empty()) {

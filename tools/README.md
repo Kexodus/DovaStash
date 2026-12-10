@@ -196,8 +196,8 @@ format.) To write one from scratch:
      as in game (DESIGN §7.2). Keywords that KID creates at runtime are known with `--kid <path>` (a `*_KID.ini`
      file, a folder searched for them, or a list with one keyword per line, such as `tests/data/ocf_keywords.txt`;
      repeatable). `*_KID.ini` files in the Data folder are read by themselves, and a `50_OCF.json` is checked
-     against `tests/data/ocf_keywords.txt` when no `--kid` is given. The optional OCF set must pass:
-     `python -I tools/esm_dump.py check dist/Optional --kid tests/data/ocf_keywords.txt` (exit 0).
+     against `tests/data/ocf_keywords.txt` and `kit_keywords.txt` when no `--kid` is given. The OCF set
+     (`dist/Data/SKSE/Plugins/DovaStash/Categories/50_OCF.json`) passes with the rest of `dist/Data`.
 
 ### Editing the files by hand: JSON Schemas
 
@@ -281,8 +281,9 @@ The scripts that produce the shipped data:
   file, and update `tests/data/shipped_templates.txt` and the in-game plans that name it. The output is laid out by
   `datagen/jsonfmt.py` (`align=True`): one line per container, fields lined up in columns, like the files the
   DLL writes. `CONFLICTS` in it lists the mods that rebuild a home (the templates' `conflicts`).
-- `datagen/gen_ocf_categories.py --ocf "<OCF mod folder>"` writes the optional OCF set,
-  `dist/Optional/OCF/Data/SKSE/Plugins/DovaStash/Categories/50_OCF.json`, and `tests/data/ocf_keywords.txt`. It
-  reads OCF's `*_KID.ini` files and fails if a category uses a keyword that OCF doesn't put on that record type.
+- `datagen/gen_ocf_categories.py --ocf "<OCF mod folder>" [--kit "<KIT mod folder>"]` writes the OCF set,
+  `dist/Data/SKSE/Plugins/DovaStash/Categories/50_OCF.json` (every category `requires` OCF.esp; journals and
+  letters OCF.esp or KIT.esp), `tests/data/ocf_keywords.txt` and, with `--kit`, `tests/data/kit_keywords.txt`. It
+  reads OCF's `*_KID.ini` files and fails if a category uses a keyword that OCF (or KIT) doesn't put on that record type.
 
 Run the scripts again after changing a binding, then run `check` on `dist/Data/SKSE/Plugins/DovaStash`.

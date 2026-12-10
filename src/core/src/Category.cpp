@@ -99,8 +99,21 @@ namespace dova::core
 	bool CategoryMatch::Empty() const noexcept
 	{
 		return !formTypes && !keywordsAny && !keywordsAll && !keywordsNone && !forms && !formLists && !plugins && !weaponTypes &&
-		       !armorTypes && !bookTeaches && !alchemy && !soulGem && !enchanted && !ammo && !nameContains && !nameNone && any.empty() &&
-		       all.empty() && none.empty();
+		       !armorTypes && !bookTeaches && !alchemy && !soulGem && !enchanted && !ammo && !nameContains && !nameNone && !categories &&
+		       any.empty() && all.empty() && none.empty();
+	}
+
+	bool UsesCategories(const CategoryMatch& a_match) noexcept
+	{
+		const auto nested = [](const std::vector<CategoryMatch>& a_list) { return std::ranges::any_of(a_list, [](const CategoryMatch& m) { return UsesCategories(m); }); };
+		return a_match.categories.has_value() || nested(a_match.any) || nested(a_match.all) || nested(a_match.none);
+	}
+
+	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded)
+	{
+		return std::erase_if(a_defs, [&](const CategoryDef& d) {
+			return !d.requiresPlugins.empty() && std::ranges::none_of(d.requiresPlugins, [&](const std::string& p) { return a_loaded && a_loaded(p); });
+		});
 	}
 
 	std::size_t CategoryMatch::Conditions() const noexcept
@@ -123,6 +136,7 @@ namespace dova::core
 		count(ammo);
 		count(nameContains);
 		count(nameNone);
+		count(categories);
 		for (const auto* list : { &any, &all, &none }) {
 			for (const auto& m : *list) {
 				n += m.Conditions();
@@ -262,6 +276,31 @@ namespace dova::core
 			return names;
 		}
 
+		// "categories": shipped category ids, "x" or "x.*" (both take x and what lies below it), lower-cased. A player
+		// filter's id is an error: a filter never tests a filter.
+		std::optional<std::vector<std::string>> ReadCategoryList(Ctx& a_ctx, const json& a_value, const std::string& a_where)
+		{
+			auto names = ReadKeywordList(a_ctx, a_value, a_where, true);
+			if (!names) {
+				return std::nullopt;
+			}
+			std::vector<std::string> out;
+			for (auto name : *names) {
+				name = ToLower(name);
+				if (name.size() > 2 && name.ends_with(".*")) {
+					name.resize(name.size() - 2);
+				}
+				if (!IsValidCategoryId(name)) {
+					a_ctx.Error(a_where + ": invalid category id \"" + name + "\"");
+				} else if (IsUserCategoryId(name)) {
+					a_ctx.Error(a_where + ": \"" + name + "\" is a filter; a filter tests shipped categories only");
+				} else if (std::ranges::find(out, name) == out.end()) {
+					out.push_back(std::move(name));
+				}
+			}
+			return out;
+		}
+
 		std::optional<std::vector<FormRef>> ReadFormList(Ctx& a_ctx, const json& a_value, const std::string& a_where)
 		{
 			auto names = detail::ReadStringList(a_value, a_ctx.source, a_where, a_ctx.diags);
@@ -346,6 +385,8 @@ namespace dova::core
 					m.nameContains = ReadKeywordList(a_ctx, value, where, true);
 				} else if (key == "nameNone") {
 					m.nameNone = ReadKeywordList(a_ctx, value, where, false);
+				} else if (key == "categories") {
+					m.categories = ReadCategoryList(a_ctx, value, where);
 				} else if (key == "any") {
 					m.any = ReadNested(a_ctx, value, where);
 				} else if (key == "all") {
@@ -362,9 +403,9 @@ namespace dova::core
 					// comment-style keys
 				} else {
 					a_ctx.Error(where + ": unknown predicate \"" + key + "\" (one of formTypes, keywordsAny, keywordsAll, keywordsNone, forms, formLists, plugins, " +
-								"weaponTypes, armorTypes, bookTeaches, alchemy, soulGem, enchanted, ammo, nameContains, nameNone, any, all, not)" +
+								"weaponTypes, armorTypes, bookTeaches, alchemy, soulGem, enchanted, ammo, nameContains, nameNone, categories, any, all, not)" +
 								detail::DidYouMean(key, { "formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms", "formLists", "plugins", "weaponTypes",
-															"armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo", "nameContains", "nameNone", "any", "all", "not" }));
+															"armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo", "nameContains", "nameNone", "categories", "any", "all", "not" }));
 				}
 			}
 			if (m.forms && m.forms->empty() && !m.formLists) {
@@ -429,6 +470,10 @@ namespace dova::core
 					} else {
 						a_ctx.Error(where + ".overLearned: expected true or false, got " + detail::TypeName(value));
 					}
+				} else if (key == "requires") {
+					if (auto plugins = ReadKeywordList(a_ctx, value, where + ".requires", false)) {
+						def.requiresPlugins = std::move(*plugins);
+					}
 				} else if (key == "icon") {
 					// Cosmetic: problems are warnings and only drop the icon, never the category.
 					Diagnostics iconDiags;
@@ -440,8 +485,11 @@ namespace dova::core
 					// documentation only
 				} else {
 					a_ctx.Warn(where + ": unknown field \"" + key + "\" (ignored)" +
-							   detail::DidYouMean(key, { "id", "name", "parent", "priority", "overLearned", "match", "icon", "description" }));
+							   detail::DidYouMean(key, { "id", "name", "parent", "priority", "overLearned", "requires", "match", "icon", "description" }));
 				}
+			}
+			if (UsesCategories(def.match) && !IsUserCategoryId(def.id)) {
+				a_ctx.Error(where + ".match.categories: only a filter (user.*) can test categories");
 			}
 			if (def.name.empty()) {
 				def.name = def.id;
@@ -583,6 +631,9 @@ namespace dova::core
 			if (m.nameNone) {
 				match["nameNone"] = strings(*m.nameNone);
 			}
+			if (m.categories) {
+				match["categories"] = strings(*m.categories);
+			}
 			if (!m.any.empty()) {
 				match["any"] = nested(m.any);
 			}
@@ -612,6 +663,9 @@ namespace dova::core
 		}
 		if (a_def.overLearned) {
 			out["overLearned"] = true;
+		}
+		if (!a_def.requiresPlugins.empty()) {
+			out["requires"] = a_def.requiresPlugins.size() == 1 ? ojson(a_def.requiresPlugins.front()) : ojson(a_def.requiresPlugins);
 		}
 		if (a_def.icon) {
 			out["icon"] = ojson::parse(IconRefToJson(*a_def.icon).dump());
@@ -798,6 +852,9 @@ namespace dova::core
 				c.ammo = m.ammo;
 				c.nameContains = FoldAll(m.nameContains);
 				c.nameNone = FoldAll(m.nameNone);
+				if (m.categories) {
+					c.categories = LowerAll(*m.categories);
+				}
 				for (const auto& sub : m.any) {
 					c.any.push_back(compile(sub));
 				}
@@ -850,9 +907,20 @@ namespace dova::core
 		return set;
 	}
 
-	CategorySet::ItemKeys CategorySet::KeysOf(const ItemInfo& a_item)
+	CategorySet::ItemKeys CategorySet::KeysOf(const ItemInfo& a_item) const
 	{
-		return ItemKeys{ LowerAll(a_item.keywords), FoldName(a_item.name) };
+		return ItemKeys{ LowerAll(a_item.keywords), FoldName(a_item.name), this, std::nullopt };
+	}
+
+	// Only shipped categories count, and none of them tests "categories" (ParseCategory), so this never recurses.
+	const std::string* CategorySet::PrimaryOf(const ItemInfo& a_item, const ItemKeys& a_keys) const
+	{
+		for (const auto& c : _ranked) {
+			if (!c.user && Evaluate(c, a_item, a_keys)) {
+				return &_info[c.info].id;
+			}
+		}
+		return nullptr;
 	}
 
 	bool CategorySet::Evaluate(const Compiled& a_c, const ItemInfo& a_item, const ItemKeys& a_keys)
@@ -909,6 +977,15 @@ namespace dova::core
 		if (a_c.nameNone && std::ranges::any_of(*a_c.nameNone, inName)) {
 			return false;
 		}
+		if (a_c.categories) {
+			if (!a_keys.primary) {
+				a_keys.primary = a_keys.set ? a_keys.set->PrimaryOf(a_item, a_keys) : nullptr;
+			}
+			const auto* primary = *a_keys.primary;
+			if (!primary || std::ranges::none_of(*a_c.categories, [&](const std::string& id) { return IsSelfOrDescendant(id, *primary); })) {
+				return false;
+			}
+		}
 		const auto holds = [&](const CompiledMatch& m) { return EvaluateMatch(m, a_item, a_keys); };
 		if (!a_c.any.empty() && std::ranges::none_of(a_c.any, holds)) {
 			return false;
@@ -924,13 +1001,8 @@ namespace dova::core
 
 	std::optional<std::string> CategorySet::Classify(const ItemInfo& a_item) const
 	{
-		const auto keys = KeysOf(a_item);
-		for (const auto& c : _ranked) {
-			if (!c.user && Evaluate(c, a_item, keys)) {
-				return _info[c.info].id;
-			}
-		}
-		return std::nullopt;
+		const auto* primary = PrimaryOf(a_item, KeysOf(a_item));
+		return primary ? std::optional<std::string>(*primary) : std::nullopt;
 	}
 
 	std::vector<std::string> CategorySet::MatchAll(const ItemInfo& a_item) const

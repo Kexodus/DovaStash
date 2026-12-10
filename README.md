@@ -13,6 +13,8 @@ No ESP is needed.
 ## Features
 - **Any home:** eligibility comes from runtime safety checks (ownership, respawning containers), not a whitelist.
 - **Category sorting:** 39 default categories in 7 groups (the log counts 46: groups included) defined in JSON, driven by keywords, so items distributed by KID sort correctly.
+  With Object Categorization Framework installed, 79 finer ones appear by themselves (spell tomes by school, journals,
+  letters, maps...). Your own filters (a category, a name, a keyword...) are built in the category picker.
 - **Learns as you go:** put an item in a chest once, and that chest becomes its home. Enchanted variants
   count as the item they are made from; a learn can be undone for a few seconds; and after a few learned
   items of one kind, Dova Stash asks once whether the whole category should go there.

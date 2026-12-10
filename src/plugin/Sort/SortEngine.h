@@ -69,13 +69,36 @@ namespace dova::sort
 	[[nodiscard]] std::map<std::string, std::int32_t> CountByCategory(home::Home& a_home);
 
 	// What a filter being built would take in this home (the category picker's Advanced builder, DESIGN §7.3): the
-	// items it matches in the managed containers and on the player, and the first `a_names` distinct names.
+	// items it matches in the managed containers and on the player, and the first `a_names` distinct names. With
+	// `a_target` (the container it is for), the backtest too (core::BacktestFilter): what Sort all and Deposit would bring
+	// there, and what stays where it is and why, the first `a_lines` stacks of it. `a_replaces`: the saved filter it edits.
+	// Nothing moves.
+	struct FilterPreviewLine
+	{
+		std::string   name;
+		std::int32_t  count{ 0 };
+		std::string   from;  // the container it is in ("" = the player)
+		bool          comes{ false };
+		std::string   why;  // not coming: "Learned: stays in Journals"
+		bool          beatsLearned{ false };  // Beats learned would bring it
+		core::IconRef icon;  // the player's inventory icon (I4 rules applied)
+	};
 	struct FilterPreview
 	{
-		std::int32_t             items{ 0 };
-		std::vector<std::string> names;
+		std::int32_t                   items{ 0 };
+		std::vector<std::string>       names;
+		std::vector<FilterPreviewLine> lines;
+		std::int32_t                   comes{ 0 };  // copies, all lines (not only the first a_lines)
+		std::int32_t                   stays{ 0 };
+		std::int32_t                   more{ 0 };  // stacks past a_lines
 	};
-	[[nodiscard]] FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, std::size_t a_names = 3);
+	[[nodiscard]] FilterPreview PreviewFilter(home::Home& a_home, const core::CategoryDef& a_filter, const std::optional<core::FormRef>& a_target = std::nullopt,
+		std::string_view a_replaces = {}, std::size_t a_names = 3, std::size_t a_lines = 50);
+
+	// Player filters' icons (DESIGN §7.3): for each filter, the icon most of the stacks it takes wear (core::DominantIcon over
+	// the player's inventory and, in `a_home`'s cell, its managed containers), into icons::SetFilterIcons. When the page
+	// opens and a filter is saved, never per frame. True when they changed.
+	bool RefreshFilterIcons(home::Home* a_home);
 
 	// Learned destinations pointing at `a_container`, counted per primary category id of the item (items
 	// that resolve to no category are left out). The category picker and the learned-only icon use it.

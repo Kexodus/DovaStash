@@ -86,4 +86,46 @@ namespace dova::core
 		}
 		return out;
 	}
+
+	std::vector<FilterBacktestLine> BacktestFilter(const Layout& a_layout, const CategorySet& a_categories, std::string_view a_filterId,
+		const FormRef& a_target, std::span<const FilterBacktestSource> a_sources, ContainerAvailability a_available)
+	{
+		std::vector<FilterBacktestLine> out;
+		Layout                          bound = a_layout;
+		const auto                      it = std::ranges::find_if(bound.containers, [&](const ContainerBinding& c) { return c.ref == a_target; });
+		if (it == bound.containers.end()) {
+			return out;
+		}
+		if (std::ranges::find(it->categories, a_filterId) == it->categories.end()) {
+			it->categories.emplace_back(a_filterId);
+		}
+		const auto* filter = a_categories.Find(a_filterId);
+		const bool  overLearned = filter && filter->overLearned;
+		SortPlanner planner(bound, a_categories, std::move(a_available));
+		for (std::size_t s = 0; s < a_sources.size(); ++s) {
+			const auto& source = a_sources[s];
+			if (!source.from.IsPlayer() && source.from.Ref() == a_target) {
+				continue;  // already there
+			}
+			for (std::size_t i = 0; i < source.items.size(); ++i) {
+				const auto& item = source.items[i];
+				if (!SortPlanner::CanMove(item) || !a_categories.ItemMatches(a_filterId, item)) {
+					continue;
+				}
+				FilterBacktestLine line{ s, i, item.count };
+				const auto         dest = planner.ResolveDestination(item);
+				if (dest && dest->container == a_target) {
+					line.comes = true;
+				} else if (dest) {
+					line.reason = dest->reason;
+					if (source.from.IsPlayer() || dest->container != source.from.Ref()) {
+						line.elsewhere = dest->container;
+					}
+					line.beatsLearned = dest->reason == Destination::Reason::Learned && !overLearned;
+				}
+				out.push_back(std::move(line));
+			}
+		}
+		return out;
+	}
 }

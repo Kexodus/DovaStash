@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 
 #include "TestHelpers.h"
+#include "dova/core/Icons.h"
+#include "dova/core/Preview.h"
 
 using namespace dova::core;
 using namespace dova::test;
@@ -347,7 +349,7 @@ TEST_CASE("Filters.json is a categories file", "[filters]")
 	const auto text = SerializeFilters(defs);
 	Diagnostics diags;
 	const auto parsed = ParseCategoryText(text, "Filters.json", diags);
-	CHECK(diags.Empty());
+	CHECK(diags.Items().empty());
 	REQUIRE(parsed.size() == 1);
 	CHECK(parsed[0].id == "user.journals");
 	CHECK(parsed[0].parent == "books");
@@ -388,4 +390,159 @@ TEST_CASE("Templates carry the filters they use", "[filters][templates]")
 	Diagnostics warn;
 	CHECK(CarriedFilters(bad, "t", warn).size() == 1);
 	CHECK(warn.WarningCount() == 1);
+}
+
+TEST_CASE("A filter tests the item's primary category and what lies below it", "[filters][categories]")
+{
+	const auto set = WithFilters({
+		R"({ "id": "user.notes", "name": "My notes", "priority": 150, "match": { "categories": "books.notes", "nameContains": "bounty" } })",
+		R"({ "id": "user.books", "name": "All books", "priority": 150, "match": { "categories": ["books.*"] } })",
+		R"({ "id": "user.unread", "name": "Not notes", "priority": 150, "match": { "formTypes": "BOOK", "not": { "categories": "books.notes" } } })",
+	});
+	REQUIRE(set.Size() == 8);
+	const auto bounty = Book("Bounty for Crowstooth", 0x100, true);  // books.notes
+	const auto lore = Book("The Bounty of Old", 0x101);              // books.other
+	CHECK(set.ItemMatches("user.notes", bounty));
+	CHECK_FALSE(set.ItemMatches("user.notes", lore));  // a bounty in the name, but not a note
+	CHECK(set.ItemMatches("user.books", bounty));
+	CHECK(set.ItemMatches("user.books", lore));
+	CHECK_FALSE(set.ItemMatches("user.books", Weapon(Sk(0x200), WeaponType::Bow)));
+	CHECK_FALSE(set.ItemMatches("user.unread", bounty));
+	CHECK(set.ItemMatches("user.unread", lore));
+	// The primary category is still the shipped one, and MatchFilters sees the category tests.
+	CHECK(set.Classify(bounty) == "books.notes");
+	CHECK(set.MatchFilters(bounty) == std::vector<std::string>{ "user.notes", "user.books" });
+	CHECK(set.MatchFilters(Misc(Sk(0x300))).empty());
+}
+
+TEST_CASE("Only a filter can test categories, and never a filter", "[filters][categories]")
+{
+	Diagnostics diags;
+	const auto  set = CompileCategories(R"({ "$schema": "dovastash-categories-1", "categories": [
+		{ "id": "books", "name": "Books" },
+		{ "id": "books.other", "priority": 90, "match": { "formTypes": "BOOK" } },
+		{ "id": "books.loop", "priority": 100, "match": { "categories": "books.other" } },
+		{ "id": "user.a", "priority": 150, "match": { "categories": "user.b" } },
+		{ "id": "user.b", "priority": 150, "match": { "any": { "categories": "user.*" } } },
+		{ "id": "user.c", "priority": 150, "match": { "categories": "books.other.*" } }
+	] })", diags);
+	CHECK(diags.HasErrors());
+	CHECK_FALSE(set.Find("books.loop"));
+	CHECK_FALSE(set.Find("user.a"));
+	CHECK_FALSE(set.Find("user.b"));
+	REQUIRE(set.Find("user.c"));
+	CHECK(set.Find("user.c")->match.categories == std::vector<std::string>{ "books.other" });  // "x.*" is read as "x"
+	CHECK(set.ItemMatches("user.c", Book("Any book")));
+}
+
+TEST_CASE("Builder: Category rows write categories, read back and name the group", "[filters][builder]")
+{
+	const auto set = CompileCategories(kBooks);
+	FilterSpec spec;
+	spec.id = "user.bounties";
+	spec.name = "Bounties";
+	spec.groups.push_back(FilterGroup{ false, { { FilterField::Category, false, "books.notes.*" }, { FilterField::Name, false, "bounty" } } });
+	CHECK_FALSE(FilterProblem(spec));
+	const auto def = FilterToCategory(spec, set);
+	CHECK(def.parent == "books");
+	CHECK(nlohmann::json::parse(CategoryToJson(def).dump()) == nlohmann::json::parse(R"({ "id": "user.bounties", "name": "Bounties", "parent": "books",
+		"priority": 150, "match": { "nameContains": ["bounty"], "categories": ["books.notes"] } })"));
+	const auto back = FilterFromCategory(def);
+	REQUIRE(back);
+	REQUIRE(back->groups.size() == 1);
+	CHECK(back->groups[0].conditions[0] == FilterCondition{ FilterField::Category, false, "books.notes" });
+
+	// Several categories under Any are one list; "is not" nests; a filter's id is not a value it can have.
+	FilterSpec any;
+	any.id = "user.any";
+	any.name = "Any";
+	any.groups.push_back(FilterGroup{ true, { { FilterField::Category, false, "books.notes" }, { FilterField::Category, false, "misc" } } });
+	any.groups.push_back(FilterGroup{ false, { { FilterField::Category, true, "books.other" } } });
+	const auto anyDef = FilterToCategory(any, set);
+	CHECK(anyDef.match.categories == std::vector<std::string>{ "books.notes", "misc" });
+	REQUIRE(anyDef.match.none.size() == 1);
+	CHECK(anyDef.match.none[0].categories == std::vector<std::string>{ "books.other" });
+	const auto anyBack = FilterFromCategory(anyDef);
+	REQUIRE(anyBack);
+	CHECK(nlohmann::json::parse(CategoryToJson(FilterToCategory(*anyBack, set)).dump()) == nlohmann::json::parse(CategoryToJson(anyDef).dump()));
+	any.groups[1].conditions[0].value = "user.journals";
+	CHECK(FilterProblem(any));
+	CHECK(FilterSpecFromJson(nlohmann::json::parse(R"({ "name": "x", "groups": [ { "conditions": [ { "field": "category", "value": "books" } ] } ] })"))->groups[0].conditions[0].field == FilterField::Category);
+}
+
+TEST_CASE("Categories that require a plugin are left out without it", "[categories]")
+{
+	Diagnostics diags;
+	auto        defs = ParseCategoryText(R"({ "$schema": "dovastash-categories-1", "categories": [
+		{ "id": "books.notes.journals", "requires": "OCF.esp", "priority": 110, "match": { "formTypes": "BOOK", "keywordsAny": "OCF_BookTextJournal" } },
+		{ "id": "books.notes.letters", "requires": ["OCF.esp", "KIT.esp"], "priority": 110, "match": { "formTypes": "BOOK", "keywordsAny": "OCF_BookTextMissive" } },
+		{ "id": "books.other", "priority": 100, "match": { "formTypes": "BOOK" } }
+	] })", "t.json", diags);
+	CHECK(diags.Items().empty());
+	REQUIRE(defs.size() == 3);
+	CHECK(defs[1].requiresPlugins == std::vector<std::string>{ "OCF.esp", "KIT.esp" });
+	CHECK(nlohmann::json::parse(CategoryToJson(defs[0]).dump())["requires"] == "OCF.esp");
+
+	auto kitOnly = defs;
+	CHECK(DropUnmetRequirements(kitOnly, [](std::string_view p) { return p == "KIT.esp"; }) == 1);
+	REQUIRE(kitOnly.size() == 2);
+	CHECK(kitOnly[0].id == "books.notes.letters");  // any one of its plugins will do
+	auto none = defs;
+	CHECK(DropUnmetRequirements(none, {}) == 2);
+	auto all = defs;
+	CHECK(DropUnmetRequirements(all, [](std::string_view) { return true; }) == 0);
+}
+
+TEST_CASE("Backtest: what a filter bound to a container would bring, and what stays", "[filters][planner][preview]")
+{
+	Layout layout;
+	layout.cell = Sk(0x165A7);
+	layout.master = kMaster;
+	layout.containers.push_back({ .ref = kNotes, .label = "Notes", .categories = { "books.notes" } });
+	layout.containers.push_back({ .ref = kJournalChest, .label = "Journals", .categories = {} });
+	layout.containers.push_back({ .ref = kShelf, .label = "Shelf", .categories = { "books.*" } });
+	const auto journal = Book("Old Journal", 0x100, true);
+	const auto learnedJournal = Book("Learned Journal", 0x101, true);
+	const auto lore = Book("The Lusty Argonian Maid", 0x102);
+	const auto inChest = Book("Kept Journal", 0x103);
+	layout.learned[learnedJournal.form] = kShelf;
+
+	const std::vector<FilterBacktestSource> sources{
+		{ ContainerRef::Player(), { journal, lore } },
+		{ ContainerRef(kShelf), { learnedJournal } },
+		{ ContainerRef(kJournalChest), { inChest } },
+	};
+	{
+		const auto set = WithFilters({ kJournals });
+		const auto lines = BacktestFilter(layout, set, "user.journals", kJournalChest, sources);
+		REQUIRE(lines.size() == 2);  // the maid is not a journal; the chest's own journal is there already
+		CHECK(lines[0].source == 0);
+		CHECK(lines[0].comes);
+		CHECK_FALSE(lines[1].comes);  // learned elsewhere: it stays on the shelf
+		CHECK_FALSE(lines[1].elsewhere);
+		CHECK(lines[1].reason == Destination::Reason::Learned);
+		CHECK(lines[1].beatsLearned);  // Beats learned would bring it
+		CHECK(layout.containers[1].categories.empty());  // the layout itself is untouched
+	}
+	{
+		const auto set = WithFilters({ R"({ "id": "user.journals", "priority": 150, "overLearned": true, "match": { "formTypes": "BOOK", "nameContains": "journal" } })" });
+		const auto lines = BacktestFilter(layout, set, "user.journals", kJournalChest, sources);
+		REQUIRE(lines.size() == 2);
+		CHECK(lines[1].comes);
+	}
+}
+
+TEST_CASE("A filter's icon: the one most of its stacks wear, else none", "[filters][icons]")
+{
+	const IconRef note{ "skyui/icons_item_psychosteve.swf", "book_note", std::nullopt };
+	const IconRef tome{ "skyui/icons_item_psychosteve.swf", "book_tome", std::nullopt };
+	const IconRef scroll{ "I4/books.swf", "scroll", 0xCBBF9A };
+	CHECK(DominantIcon(std::vector{ note, note, tome }) == note);
+	CHECK_FALSE(DominantIcon(std::vector{ note, tome }));  // a tie
+	CHECK_FALSE(DominantIcon(std::vector{ note, note, tome, tome, scroll }));  // the most, but not most of them
+	CHECK_FALSE(DominantIcon(std::vector<IconRef>{}));
+	CHECK(DominantIcon(std::vector{ scroll, IconRef{}, IconRef{} }) == scroll);  // stacks with no icon don't count
+	auto other = scroll;
+	other.color = 0x112233;
+	CHECK_FALSE(DominantIcon(std::vector{ scroll, other }));  // a colour makes it another icon
 }

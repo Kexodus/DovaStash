@@ -2185,4 +2185,28 @@ namespace dova::core
 		}
 		return ToIconRef(e, impl.defaultSource);
 	}
+
+	std::optional<IconRef> DominantIcon(std::span<const IconRef> a_icons)
+	{
+		std::vector<std::pair<const IconRef*, std::size_t>> tally;
+		std::size_t                                          total = 0;
+		for (const auto& icon : a_icons) {
+			if (icon.Empty()) {
+				continue;
+			}
+			++total;
+			const auto it = std::ranges::find_if(tally, [&](const auto& t) { return *t.first == icon; });
+			if (it == tally.end()) {
+				tally.emplace_back(&icon, 1);
+			} else {
+				++it->second;
+			}
+		}
+		for (const auto& [icon, n] : tally) {
+			if (n * 2 > total) {
+				return *icon;
+			}
+		}
+		return std::nullopt;
+	}
 }

@@ -3,6 +3,7 @@
 #include "Controller.h"
 #include "Input/InputHandler.h"
 #include "Settings.h"
+#include "Sort/SortEngine.h"
 #include "UI/Panel/ArmorSetsModel.h"
 #include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/ModelEvents.h"
@@ -253,6 +254,10 @@ namespace dova::ui::prisma
 		}
 		if (!panel::PanelModel::Get().Global()) {
 			panel::PanelModel::Get().BuildGlobal();  // the Settings tab's data, built once (then on every settings change)
+		}
+		// A filter's icon is what most of its items wear (DESIGN §7.3): worked out on open, never per frame.
+		if (sort::RefreshFilterIcons(home::HomeRegistry::Get().Current())) {
+			_iconsSent = false;
 		}
 		PushAll();
 		_lastOpen = a_context;

@@ -108,6 +108,11 @@ namespace dova::editor::home
 			}
 		}
 		out.defs = core::MergeCategoryFiles(parsed, diags);
+		// As the plugin does (DESIGN §7.1 `requires`): a category whose plugins are not in the profile is left out.
+		const auto active = a_ws.ActivePlugins();
+		core::DropUnmetRequirements(out.defs, [&](std::string_view a_plugin) {
+			return std::ranges::any_of(active, [&](const std::string& p) { return core::IEquals(p, a_plugin); });
+		});
 		if (!out.defs.empty()) {
 			out.set = core::CategorySet::Compile(out.defs, [](const core::FormRef&) { return std::vector<core::FormRef>{}; }, diags);
 		}

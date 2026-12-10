@@ -13,6 +13,8 @@ namespace dova::core
 	std::string_view ToString(FilterField a_field) noexcept
 	{
 		switch (a_field) {
+		case FilterField::Category:
+			return "category";
 		case FilterField::Type:
 			return "type";
 		case FilterField::Name:
@@ -33,7 +35,7 @@ namespace dova::core
 
 	std::optional<FilterField> ParseFilterField(std::string_view a_name)
 	{
-		for (const auto f : { FilterField::Type, FilterField::Name, FilterField::Keyword, FilterField::Plugin, FilterField::Enchanted,
+		for (const auto f : { FilterField::Category, FilterField::Type, FilterField::Name, FilterField::Keyword, FilterField::Plugin, FilterField::Enchanted,
 				 FilterField::WeaponType, FilterField::ArmorType }) {
 			if (IEquals(ToString(f), a_name)) {
 				return f;
@@ -70,6 +72,15 @@ namespace dova::core
 		{
 			const auto value = Trim(a_c.value);
 			switch (a_c.field) {
+			case FilterField::Category:
+				{
+					// "books.notes" or "books.notes.*" (the picker's group pattern); never a filter (no filter tests a filter).
+					auto id = ToLower(value);
+					if (id.size() > 2 && id.ends_with(".*")) {
+						id.resize(id.size() - 2);
+					}
+					return IsValidCategoryId(id) && !IsUserCategoryId(id) ? id : std::string();
+				}
 			case FilterField::Type:
 				if (const auto t = ParseItemType(value)) {
 					return std::string(ToString(*t));
@@ -105,6 +116,9 @@ namespace dova::core
 			const auto    value = Canonical(a_c);
 			CategoryMatch positive;
 			switch (a_c.field) {
+			case FilterField::Category:
+				positive.categories = std::vector{ value };
+				break;
 			case FilterField::Type:
 				positive.formTypes = std::vector{ *ParseItemType(value) };
 				break;
@@ -163,6 +177,9 @@ namespace dova::core
 				}
 			}
 			switch (a_c.field) {
+			case FilterField::Category:
+				merged = fits(a_top.categories, value);
+				break;
 			case FilterField::Type:
 				merged = fits(a_top.formTypes, *ParseItemType(value));
 				break;
@@ -215,6 +232,9 @@ namespace dova::core
 					}
 				};
 				switch (field) {
+				case FilterField::Category:
+					add(m.categories, value);
+					break;
 				case FilterField::Type:
 					add(m.formTypes, *ParseItemType(value));
 					break;
@@ -254,7 +274,7 @@ namespace dova::core
 				return true;
 			};
 			CategoryMatch probe = a_top;
-			if (!move(probe.formTypes, a_list.formTypes) || !move(probe.weaponTypes, a_list.weaponTypes) || !move(probe.armorTypes, a_list.armorTypes) ||
+			if (!move(probe.categories, a_list.categories) || !move(probe.formTypes, a_list.formTypes) || !move(probe.weaponTypes, a_list.weaponTypes) || !move(probe.armorTypes, a_list.armorTypes) ||
 				!move(probe.plugins, a_list.plugins) || !move(probe.nameContains, a_list.nameContains) || !move(probe.keywordsAny, a_list.keywordsAny)) {
 				return false;
 			}
@@ -331,6 +351,9 @@ namespace dova::core
 		{
 			if (a_m.forms || a_m.formLists || a_m.bookTeaches || a_m.alchemy || a_m.soulGem || a_m.ammo) {
 				return false;  // no row for these
+			}
+			if (a_m.categories) {
+				ListRows(FilterField::Category, *a_m.categories, a_out);
 			}
 			if (a_m.formTypes) {
 				ListRows(FilterField::Type, Names(*a_m.formTypes), a_out);
@@ -448,13 +471,19 @@ namespace dova::core
 
 	std::string FilterParent(const FilterSpec& a_spec, const CategorySet& a_categories)
 	{
+		std::string      root;  // a Category row's group ("books" of "books.notes")
 		std::string_view group;
 		for (const auto& g : a_spec.groups) {
 			for (const auto& c : g.conditions) {
 				if (c.negate || !group.empty()) {
 					continue;
 				}
-				if (c.field == FilterField::Type) {
+				if (c.field == FilterField::Category) {
+					if (const auto id = Canonical(c); !id.empty()) {
+						root = id.substr(0, id.find('.'));
+						group = root;
+					}
+				} else if (c.field == FilterField::Type) {
 					if (const auto t = ParseItemType(Trim(c.value))) {
 						group = GroupOf(*t);
 					}

@@ -4,6 +4,7 @@
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
 #include "Home/Store.h"
+#include "Icons/IconService.h"
 #include "Sort/SortEngine.h"
 #include "UI/ArmorSetMenu.h"
 #include "UI/Overlay.h"
@@ -141,7 +142,9 @@ namespace dova::ui::prisma
 			return spec;
 		}
 
-		// What the filter being built takes in this home: {t: "filterPreview", seq, items, names} back to the page.
+		// What the filter being built takes in this home: {t: "filterPreview", seq, items, names} back to the page; with the
+		// container it is for (`ref`), the backtest too: {comes, stays, more, icons: [svg], lines: [{name, count, from, comes,
+		// why, beats, icon}]} (sort::PreviewFilter; nothing moves).
 		void PreviewFilter(const Act& a)
 		{
 			const auto spec = FilterFrom(a);
@@ -150,11 +153,47 @@ namespace dova::ui::prisma
 			if (spec && home) {
 				auto preview = *spec;
 				preview.id = "user.preview";
-				const auto result = sort::PreviewFilter(*home, core::FilterToCategory(preview, home::Store::Get().Categories()));
+				const auto result = sort::PreviewFilter(*home, core::FilterToCategory(preview, home::Store::Get().Categories()), a.ref, spec->id);
 				out["items"] = result.items;
 				out["names"] = result.names;
+				if (a.ref) {
+					auto&                      icons = out["icons"] = json::array();
+					std::map<std::string, int> index;
+					auto&                      lines = out["lines"] = json::array();
+					for (const auto& l : result.lines) {
+						int icon = -1;
+						if (!l.icon.Empty()) {
+							const auto key = std::format("{}|{}|{}", l.icon.source, l.icon.label, l.icon.color.value_or(0x1000000u));
+							if (const auto it = index.find(key); it != index.end()) {
+								icon = it->second;
+							} else if (auto svg = icons::Svg(l.icon)) {
+								icon = index[key] = static_cast<int>(icons.size());
+								icons.push_back(std::move(*svg));
+							} else {
+								index[key] = -1;
+							}
+						}
+						json row{ { "name", l.name }, { "count", l.count }, { "from", l.from }, { "comes", l.comes }, { "icon", icon } };
+						if (!l.comes) {
+							row["why"] = l.why;
+							row["beats"] = l.beatsLearned;
+						}
+						lines.push_back(std::move(row));
+					}
+					out["comes"] = result.comes;
+					out["stays"] = result.stays;
+					out["more"] = result.more;
+				}
 			}
 			Host::Get().Send(out);
+		}
+
+		// A filter saved or deleted: its icon is what most of its items wear now (sort::RefreshFilterIcons).
+		void FilterIconsAfter(RE::FormID a_cell)
+		{
+			if (sort::RefreshFilterIcons(home::HomeRegistry::Get().CurrentIf(a_cell))) {
+				Host::Get().IconsChanged();
+			}
 		}
 
 		void RunExport(RE::FormID a_cell, Controller::ExportRequest a_request)
@@ -286,9 +325,10 @@ namespace dova::ui::prisma
 				{ "saveFilter",     { [](const Act& a) {
 					if (auto spec = FilterFrom(a)) {
 						C().SaveFilter(a.cell, a.ref, std::move(*spec));
+						FilterIconsAfter(a.cell);
 					}
 				}, false, After::Counts } },
-				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); }, false, After::Counts } },
+				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); FilterIconsAfter(a.cell); }, false, After::Counts } },
 				{ "restoreFilters", { [](const Act&) { C().RestoreFilters(); }, false, After::Counts } },
 				{ "previewFilter",  { &PreviewFilter, false, After::None } },
 				{ "setLabel",        { [](const Act& a) { C().SetLabel(a.cell, *a.ref, a.Str("label")); }, true, After::Home } },
