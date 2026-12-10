@@ -11,6 +11,7 @@
 
 #include "Home/HomeRegistry.h"
 #include "UI/DisplayMenu.h"
+#include "UI/MessageBox.h"
 
 namespace dova::ui
 {
@@ -47,9 +48,9 @@ namespace dova::ui
 		void OpenDisplayMenu(const DisplayMenu& a_menu);
 		// A door of a set-up home (DESIGN §8.7): its mark, Restock when used, Never or Automatic.
 		void OpenDoorMenu(home::Home& a_home, RE::TESObjectREFR* a_door);
-		// A toast on the page (with or without the input); the HUD without Prisma UI. `a_failed`: the action did not
-		// happen (shown red).
-		void Notify(std::string_view a_message, bool a_failed = false);
+		// A toast on the page (with or without the input), led by the icon of what it is about (`a_icon`, MessageBox.h);
+		// the HUD without Prisma UI, plain text. `a_outcome` Failed: the action did not happen (the warning mark, a red rule).
+		void Notify(std::string_view a_message, Notice a_icon, Outcome a_outcome = Outcome::Done);
 		// The current home or its layout may have changed outside the page (cell change, learned items).
 		void OnHomeChanged();
 		// The template list was scanned again (a template was saved).

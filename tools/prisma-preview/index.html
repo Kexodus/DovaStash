@@ -35,6 +35,12 @@
 			b.onclick = () => window.previewOpen(name);
 			bar.appendChild(b);
 		}
+		// Notices: each click shows the next three kinds of toast (mock.js PREVIEW_NOTICES).
+		const notices = document.createElement("button");
+		let nextNotice = 0;
+		notices.textContent = "notices";
+		notices.onclick = () => { window.previewNotices(nextNotice, 3); nextNotice = (nextNotice + 3) % window.PREVIEW_NOTICES.length; };
+		bar.appendChild(notices);
 		const sel = document.createElement("select");
 		sel.title = "Preview skin theme";
 		for (const [id, label] of [["default", "Theme: Default"], ["nordic", "Nordic UI"], ["dragonborn", "Dragonborn UI"],

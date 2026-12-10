@@ -257,9 +257,14 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 
 /* ---- Toasts ----------------------------------------------------------------------------------------------- */
 
-.toasts { position: fixed; left: 2.5vw; top: 3vh; z-index: 2; display: flex; flex-direction: column; gap: 0.5rem; max-width: 34rem; }
-.toast { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 0.5rem 0.75rem; font-size: calc(1rem * var(--font-scale)); }
+.toasts { position: fixed; left: 2.5vw; top: 3vh; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; max-width: 34rem; pointer-events: none; }
+/* The icon of what it is about leads the line, as a verb's leads its word: the same size and stroke, centred on the first line. */
+.toast { display: flex; align-items: flex-start; gap: var(--gap); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 0.5rem 0.75rem;
+	font-size: calc(1rem * var(--font-scale)); overflow-wrap: anywhere; }
+.toast > .ui-icon { stroke-width: 2; margin-top: calc(0.675em - 0.625rem); margin-left: -0.125rem; }
+.toast.idle > .ui-icon { color: var(--dim); }
 .toast.failed { border-color: var(--err); }
+.toast.failed > .ui-icon { color: var(--err); }
 
 /* ---- Question --------------------------------------------------------------------------------------------- */
 

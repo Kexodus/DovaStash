@@ -19,4 +19,49 @@ namespace dova::ui
 
 	// HUD notification (top-left), one line.
 	void ShowNotification(std::string_view a_message);
+
+	// What a notice is about: the icon its toast shows before the text (docs/PRISMA-UI.md §4.3), the page's UI_ICONS of
+	// the verb that made it (Deposit's lines the deposit icon). The HUD line without Prisma UI stays plain text.
+	enum class Notice : std::uint8_t
+	{
+		Info,  // nothing more fitting: a hint
+		Warn,  // a warning that is not a failure (a failure always shows the warning mark)
+		Deposit,
+		Retrieve,
+		Sort,
+		Restock,
+		Sell,
+		Undo,  // buy back, undo a learn
+		Master,
+		Home,
+		Template,
+		Share,  // saved as a template
+		Restore,
+		Reset,
+		Add,
+		Remove,
+		Rename,
+		Off,
+		Fill,
+		Dress,
+		Remember,  // learned items and outfits
+		Hide,
+		Done  // saved
+	};
+	// How it went: Done; Nothing (nothing to do, the icon dimmed: "Nothing to deposit"); Failed (the warning mark and a
+	// red rule, whatever the icon).
+	enum class Outcome : std::uint8_t
+	{
+		Done,
+		Nothing,
+		Failed
+	};
+	// The page's UI_ICONS name.
+	[[nodiscard]] constexpr std::string_view NoticeIcon(Notice a_notice) noexcept
+	{
+		constexpr std::string_view names[]{ "info", "warn", "deposit", "retrieve", "sort", "restock", "sell", "undo", "master", "home", "template",
+			"share", "restore", "reset", "add", "remove", "rename", "off", "fill", "dress", "remember", "hide", "done" };
+		const auto i = static_cast<std::size_t>(a_notice);
+		return i < std::size(names) ? names[i] : names[0];
+	}
 }

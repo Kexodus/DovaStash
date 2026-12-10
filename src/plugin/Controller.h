@@ -204,8 +204,11 @@ namespace dova
 
 		[[nodiscard]] static std::string HotkeyName();
 
-		// A line for the player: a toast on Prisma UI's page, the HUD without Prisma UI. Main thread. `a_failed`: the
-		// action did not happen (shown red). Logged as "Notify: <text>".
+		// A line for the player: a toast on Prisma UI's page led by the icon of what it is about (`a_icon`, ui::Notice), the
+		// HUD without Prisma UI. Main thread. `a_outcome`: Nothing dims the icon (nothing to do); Failed, the action did not
+		// happen (the warning mark, shown red). Logged as "Notify: <text>".
+		void Notify(ui::Notice a_icon, std::string_view a_message, ui::Outcome a_outcome = ui::Outcome::Done);
+		// A failure (`a_failed`: the warning mark) or a hint (the info mark).
 		void Notify(std::string_view a_message, bool a_failed = false);
 
 		// Settings page (main thread): validates, applies and saves to the INI. Everything takes effect

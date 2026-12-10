@@ -99,7 +99,7 @@ namespace dova::ui
 		const bool inCell = ref && ref->GetParentCell() && ref->GetParentCell()->GetFormID() == a_cellId;
 		if (!binding->set) {
 			logger::info("Mannequin {} in {}: picks its own set (Auto)", game::Describe(ref), home->name);
-			Controller::Get().Notify(std::format("Dova Stash: {} picks its own set", name));
+			Controller::Get().Notify(Notice::Dress, std::format("Dova Stash: {} picks its own set", name));
 			if (inCell) {
 				Controller::Get().RedressMannequin(a_cellId, a_mannequin);
 			}
@@ -107,7 +107,7 @@ namespace dova::ui
 		}
 		const auto setName = game::SetName(*index, *binding->set);
 		logger::info("Mannequin {} in {}: wears {} ({})", game::Describe(ref), home->name, setName, binding->set->ToString());
-		Controller::Get().Notify(std::format("Dova Stash: {} wears {}", name, setName));
+		Controller::Get().Notify(Notice::Dress, std::format("Dova Stash: {} wears {}", name, setName));
 		if (inCell) {
 			Controller::Get().RedressMannequin(a_cellId, a_mannequin);
 		}

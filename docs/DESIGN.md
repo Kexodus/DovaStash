@@ -2097,7 +2097,7 @@ Principle 6 in practice. The menus are our Prisma UI page, which takes the skin'
 | Learning next to QuickLoot IE | Nothing to learn from a loot menu (it only takes). What it takes is a hand retrieval, not a script handing an item back: the container-changed sink checks `LootMenu` (§8.6) | — | Vanilla sink only |
 | Retrieving items | **The real `ContainerMenu`** of the bound container, opened by us. We never draw our own item lists | SkyUI 6 lists, I4/I5 item icons, sorting and search | Same (vanilla menu) |
 | Menus: cards, the manager, questions, toasts | **Prisma UI**, our page (`docs/PRISMA-UI.md`) | The skin's colours and font (PRISMA-UI §3.3); the player's SkyUI icon SWFs, converted to SVG | None: without Prisma UI, *Dova Stash needs Prisma UI* (§10.1) |
-| Feedback | Toasts on the Prisma page; `RE::DebugNotification` without Prisma UI. No sounds: moves are silent (§8.2) | HUD skin | — |
+| Feedback | Toasts on the Prisma page, each led by the icon of the verb it reports (dimmed when nothing was done, the warning mark when it failed; PRISMA-UI §4.3); `RE::DebugNotification` without Prisma UI, plain text. No sounds: moves are silent (§8.2) | The skin's colours and font on the page; HUD skin without it | — |
 | Floating container icons (off by default) | Empty clips on the vanilla HUD movie: `loadMovie` the player's icon SWF, `gotoAndStop` the label. No art of ours | The player's SkyUI category/item icon SWFs (and packs replacing them) | Off on VR (activate prompt covers it) |
 | Text | `Interface/Translations/DovaStash_<LANG>.txt` (`$DOVA_*` keys) | Game language, translations | English |
 

@@ -10,6 +10,8 @@
 //
 // Main thread only. Messages sent before the page's DOM is ready wait in a queue.
 
+#include "UI/MessageBox.h"
+
 #include <nlohmann/json.hpp>
 
 namespace dova::ui::prisma
@@ -34,8 +36,9 @@ namespace dova::ui::prisma
 		// Esc while the page is open: Prisma UI's focus menu keeps the key from the page, so the input sink forwards it
 		// and the page runs its Esc (a picker or question first, then the whole menu).
 		void Escape();
-		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too).
-		void Toast(std::string_view a_text, bool a_failed);
+		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too), led by
+		// the icon of what it is about (`a_icon`; a failure shows the warning mark, nothing done dims it).
+		void Toast(std::string_view a_text, Notice a_icon, Outcome a_outcome = Outcome::Done);
 		// A question with buttons (native message boxes are retired, docs/PRISMA-UI.md §4.4). `a_answer` gets the index
 		// of the button, or nullopt when the player closed it without one. False when the view is not there.
 		bool Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer);

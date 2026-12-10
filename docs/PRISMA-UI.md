@@ -180,7 +180,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `sets` | armor sets with coverage, plugin and piece names | mannequin card or manager open |
 | `open` | `ctx {kind, cell, ref?, area?, template?}` | hotkey |
 | `close` | — | the game closed it (load, cell change) |
-| `toast` | `text`, `failed` | every `Notify` |
+| `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
 | `filterPreview` | `seq`, `items`, `names[]` (the first few) | answer to `previewFilter` (§6): what the filter being built takes in this home |
 
@@ -256,6 +256,9 @@ of ours:
     `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off); the builder's
     row out is `remove`, its row in `add`, its Save `done`, its tree pencil `rename`. Alone (no word) they are icon
     buttons (`IconBtn`, `.btn.icon`: square, a row high, named by their tooltip).
+  - toasts (§4.3) lead with the icon of the verb they report, from this list; two state marks are theirs only, never
+    on a verb: `warn` (the mark in a triangle): every failure, and a warning; `info` (i in a ring): a notice with
+    nothing more fitting.
 - **Protocol:** the host sends `{t: "icons"}` once per page load (`PrismaJson::IconsJson`), each distinct SVG once.
   The page keeps each as an `<img>` data URI. Ultralight draws SVG images, and an image keeps its gradient and clip
   ids to itself.
@@ -780,9 +783,44 @@ only (a mouse click leaves none).
 
 ### 4.3 Toasts
 
-A stack of up to 3 lines at the top left, drawn while the page is closed too (the view stays shown, unfocused).
-Each line lasts 4 s, and a failure is marked with a red rule. They replace `RE::DebugNotification` while Prisma is
-active.
+A stack of up to 3 lines at the top left, drawn while the page is closed too (the view stays shown, unfocused). They
+take no clicks and no focus. Each line lasts 4 s and is as wide as its text (34 rem at most); it slides in (280 ms) and
+fades out (180 ms), and the Size setting scales it. They replace `RE::DebugNotification` while Prisma is active.
+
+Every line leads with an icon (the user's ask, 2026-12-10: "relevant icons for every notification"), sized and
+placed as a verb's beside its word (§3.2): the icon of what it reports, so Deposit's result shows `deposit`, a sale
+`sell`, a display filled `fill`. The Controller names it with each line (`Controller::Notify(ui::Notice, text,
+ui::Outcome)`, `UI/MessageBox.h`); a sort, fill or sale takes its verb's (`NoticeOf`) and its outcome from the result
+(`OutcomeOf`). Three outcomes:
+- **done**: the icon in the text's colour;
+- **nothing** (nothing to deposit, everything already in place, nothing to sell or forget, a display already full):
+  the same icon dimmed (`--dim`), so it reads as "nothing happened" before the words;
+- **failed**: the `warn` mark in `--err` and a red rule, whatever the verb (a warning that is not a failure, such as
+  what a saved template lacks, takes `warn` in the text's colour).
+A line that names no icon (`Notify(text, failed)`) shows `warn` when it failed and `info` otherwise. The text keeps
+the HUD wording minus the "Dova Stash: " prefix (`Host::Toast` drops it). Without Prisma UI the same line goes to the
+HUD as plain text, prefix included.
+
+| Icon | Notices |
+|---|---|
+| `deposit` | Deposit's result, nothing to deposit, nothing deposited (n left: …), Return to stash's result, mannequin has no armor to stash, a crafting session's "put n back" |
+| `sort` | Sort all's result, a master's Distribute when it closes, everything is already in place |
+| `retrieve` | Retrieve's result, nothing to retrieve, "n materials at hand" at a crafting station |
+| `restock` | Restock's result, nothing to restock, no keep quota restocks, restocked on leaving and at a door marked *When used* |
+| `sell` | sold n for gold (Sell, a timed sale), nothing to sell, ‹chest› is now the sell chest |
+| `undo` | bought back, undone (a learn) |
+| `master` | ‹container› is now the master (of ‹area›) |
+| `template` | ‹home› is set up, setup available, setup may not fit, part of ‹home›; set it up in ‹room› |
+| `home` | press ‹hotkey› at a container to set up ‹home› |
+| `restore`, `reset` | a saved setup can be restored, ‹home› restored; ‹home› reset, keep rules reset |
+| `add`, `remove` | an area added, managed again, now takes ‹category›, a template added back; an area removed, categories cleared, removed from setup, forgot learned items, nothing to forget |
+| `rename` | renamed, area renamed, master container is now ‹name› |
+| `off` | now ignored, no longer the sell chest, ‹display› won't be filled anymore |
+| `fill` | put n items on display, ‹display› is used now / is full, n displays used now, the home's *Displays to fill* |
+| `dress` | ‹mannequin› wears ‹set›, picks its own set, Redress's result |
+| `remember` | ‹item› now goes to ‹container› (learned), outfit learned, remembered outfit |
+| `hide`, `share`, `done` | a template removed from the home; saved as template; keep rules saved |
+| `warn` | every failure (no master here, setup file broken, no longer in that home, can't use…, not saved…), a saved template's warnings |
 
 ### 4.4 Questions
 

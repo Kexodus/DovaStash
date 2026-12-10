@@ -168,7 +168,7 @@ namespace dova::ui::prisma
 				logger::info("Prisma UI: template {}: {}", result.name, warning);
 			}
 			if (!result.warnings.empty()) {
-				Host::Get().Toast(result.warnings.size() == 1 ? result.warnings.front() : std::format("{} ({} more in DovaStash.log)", result.warnings.front(), result.warnings.size() - 1), false);
+				Host::Get().Toast(result.warnings.size() == 1 ? result.warnings.front() : std::format("{} ({} more in DovaStash.log)", result.warnings.front(), result.warnings.size() - 1), Notice::Warn);
 			}
 		}
 

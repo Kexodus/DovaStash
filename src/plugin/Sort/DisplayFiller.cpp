@@ -790,7 +790,7 @@ namespace dova::display
 					} else if (_errors > 0) {
 						message += std::format(" ({} failed, see DovaStash.log)", _errors);
 					}
-					Controller::Get().Notify(message);
+					Controller::Get().Notify(ui::Notice::Fill, message, _placed > 0 ? ui::Outcome::Done : ui::Outcome::Failed);
 				}
 			}
 

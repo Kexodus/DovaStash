@@ -301,7 +301,7 @@ namespace dova::ui::prisma
 		Handle({ { "t", "close" } });
 	}
 
-	void Host::Toast(std::string_view a_text, bool a_failed)
+	void Host::Toast(std::string_view a_text, Notice a_icon, Outcome a_outcome)
 	{
 		if (a_text.empty()) {
 			return;
@@ -312,7 +312,8 @@ namespace dova::ui::prisma
 			text.erase(0, 12);
 			Capitalise(text);
 		}
-		Send({ { "t", "toast" }, { "text", std::move(text) }, { "failed", a_failed } });
+		Send({ { "t", "toast" }, { "text", std::move(text) }, { "icon", NoticeIcon(a_icon) }, { "failed", a_outcome == Outcome::Failed },
+			{ "idle", a_outcome == Outcome::Nothing } });
 	}
 
 	bool Host::Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer)

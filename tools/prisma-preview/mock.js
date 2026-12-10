@@ -180,7 +180,8 @@
 	const push = () => { home.serial++; deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
 	const row = (ref) => home.containers.find((r) => r.ref === ref);
 	const drow = (ref) => displays.rows.find((r) => r.ref === ref);
-	const say = (text, failed = false) => deliver({ t: "toast", text, failed });
+	// As Host::Toast: the text, the icon of what it is about, failed (the warning mark) or idle (nothing done: the icon dimmed).
+	const say = (text, icon, { failed = false, idle = false } = {}) => deliver({ t: "toast", text, icon, failed, idle });
 
 	// As DisplaysModel: Uniques only (32) uses every unique display the setup does not list (`auto`), and Use all leaves them out.
 	const syncUniques = () => {
@@ -238,7 +239,7 @@
 			syncFilters();
 			break;
 		}
-		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored"); break;
+		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored", "restore"); break;
 		case "setSell": r.sell = m.on; if (m.on) { r.ignored = false; if (!r.patterns.length && !r.forms && !r.learned) r.patterns = ["misc.clutter"]; } r.managed = true; break;
 		case "makeMaster": {
 			// As Controller::MakeMaster: the new master's binding, learned items and declined suggestions go.
@@ -250,15 +251,16 @@
 			break;
 		}
 		case "setLabel": r.label = m.label || r.gameName; break;
-		case "acceptSuggestion": r.patterns.push(m.category); delete r.suggestion; say(`${r.label} takes Ingredients`); break;
+		case "acceptSuggestion": r.patterns.push(m.category); delete r.suggestion; say(`${r.label} now takes Ingredients`, "add"); break;
 		case "declineSuggestion": delete r.suggestion; break;
 		case "forgetLearned": r.learned = 0; delete r.learnedText; break;
 		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
-		case "op": say(m.op === "Deposit" ? "Deposited 34 items" : m.op === "SortAll" ? "Sorted 12 items" : `Retrieved ${m.pattern}`); break;
+		case "op": say(m.op === "Deposit" ? "Deposited 34 items into 6 containers" : m.op === "SortAll" ? "Re-sorted 12 items into 3 containers" :
+			m.op === "Restock" ? "Restocked 10 items" : `Retrieved 5 items from 2 containers`, { Deposit: "deposit", SortAll: "sort", Restock: "restock" }[m.op] ?? "retrieve"); break;
 		case "setDisplayUsed": d.used = m.on; d.listed = true; d.ignored = !m.on; delete d.auto; syncUniques(); break;
 		case "fillDisplay":
 			if (d.plaque) { Object.assign(d, { full: true, holds: "Iron Greatsword, Iron Shield, Steel Sword", holdsNames: ["Iron Greatsword", "Iron Shield", "Steel Sword"],
-				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put up Steel Sword"); break; }
+				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put 1 item on display", "fill"); break; }
 			if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
 		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); delete d.holdsNames; break;
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
@@ -275,7 +277,7 @@
 			}
 			return;
 		}
-		case "resetSettings": say("Settings reset"); return;
+		case "resetSettings": say("Settings reset", "reset"); return;
 		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
 		case "setKeep": home.keep = m.keep ?? undefined; break;
 		case "setDoorRestock": {
@@ -289,9 +291,9 @@
 		case "renameArea": home.areas.find((a) => a.cell === m.area).name = m.label; break;
 		case "removeArea": home.areas = home.areas.filter((a) => a.cell !== m.area); break;
 		case "sellNow":
-			if (!global.settings.selling.confirm) { say("Sold 14 items for 862 gold"); break; }
+			if (!global.settings.selling.confirm) { say("Sold 14 items for 862 gold", "sell"); break; }
 			deliver({ t: "ask", id: 1, text: "Sell 14 items for 862 gold?\nIron Dagger x5, Tankard x3 +4 more", buttons: ["Sell", "Look inside", "Cancel"], alone: false }); return;
-		default: say(`${m.a}`); break;
+		default: say(`${m.a}`, "info"); break;
 		}
 		push();
 	};
@@ -399,7 +401,35 @@
 		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 } });
 	// Once per page load, as the plugin sends them (?icons=0 shows the dots the page falls back to).
 	if (window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0") deliver({ t: "icons", data: window.PREVIEW_ICONS });
-	deliver({ t: "toast", text: "Breezehome: Deposited 34 items" });
+	// Every kind of notice the plugin sends (Controller::Notify, docs/PRISMA-UI.md §4.3), as the toast shows it: the icon and
+	// [text, outcome]. window.previewNotices(from, count) shows `count` of them (3 at most stay up), from `from`.
+	window.PREVIEW_NOTICES = [
+		["deposit", "Deposited 34 items into 6 containers, restocked 4"], ["deposit", "Nothing to deposit", "idle"],
+		["deposit", "Nothing deposited (3 items left: visit Cellar first)", "idle"], ["sort", "Sorted 12 items into 3 containers"],
+		["sort", "Everything is already in place", "idle"], ["retrieve", "Retrieved 5 items from 2 containers"],
+		["retrieve", "Nothing to retrieve", "idle"], ["restock", "Restocked 10 items"], ["restock", "Nothing to restock", "idle"],
+		["restock", "No keep quota restocks", "idle"], ["retrieve", "34 materials at hand"], ["deposit", "Put 20 back"],
+		["sell", "Sold 14 items for 862 gold"], ["sell", "Nothing to sell (3 stay: quest items)", "idle"], ["sell", "Strongbox is now the sell chest"],
+		["off", "Strongbox is no longer the sell chest"], ["undo", "Bought back 14 items for 862 gold"], ["master", "Large chest is now the master container"],
+		["template", "Breezehome is set up (press K)"], ["template", "Breezehome setup may not fit (press K)"],
+		["template", "Part of Tundra Homestead; set it up in its main room"], ["home", "Press K at a container to set up Breezehome"],
+		["restore", "A saved setup for Breezehome can be restored (press K)"], ["reset", "Breezehome reset (setup backed up)"],
+		["add", "Cellar is now part of Lakeview Manor"], ["remove", "Cellar is no longer part of Lakeview Manor"], ["rename", "Renamed to \"Weapons\""],
+		["add", "Barrel now takes Ingredients"], ["remove", "Chest removed (what's inside stays)"], ["off", "Chest is now ignored"],
+		["remember", "Iron Sword now goes to Weapons chest. K: undo"], ["undo", "Undone, Iron Sword is not learned"],
+		["remove", "Forgot 3 learned items for Chest"], ["remove", "Nothing to forget", "idle"], ["fill", "Put 3 items on display"],
+		["fill", "Weapon rack is used now"], ["off", "Weapon rack won't be filled anymore"], ["fill", "Weapon rack is full", "idle"],
+		["fill", "Only weapon racks and mannequins are filled here"], ["dress", "Mannequin wears Ebony Armor"],
+		["dress", "Nothing you have or store fits Mannequin", "idle"], ["deposit", "Stashed 4 pieces from mannequin into 2 containers"],
+		["remember", "Mannequin outfit learned (4 pieces). K: undo"], ["hide", "Dragonborn Breezehome removed from this home"],
+		["done", "Keep rules saved"], ["share", "Saved as template \"My Breezehome\""], ["warn", "Weapons chest was not loaded; its entry is kept"],
+		["warn", "No master container here", "failed"], ["warn", "This home's setup file is broken (see DovaStash.log)", "failed"],
+		["warn", "You are no longer in that home", "failed"],
+	];
+	window.previewNotices = (from = 0, count = 3) => {
+		for (const [icon, text, how] of window.PREVIEW_NOTICES.slice(from, from + count)) say(text, icon, { failed: how === "failed", idle: how === "idle" });
+	};
+	say("Deposited 34 items into 6 containers", "deposit");
 	const start = new URLSearchParams(location.search).get("card") ?? "container";
 	window.previewOpen(start);
 })();

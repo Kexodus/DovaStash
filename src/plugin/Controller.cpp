@@ -237,6 +237,32 @@ namespace dova
 			return unavailable;
 		}
 
+		// A toast's icon and outcome for a sort, fill or sale (docs/PRISMA-UI.md §4.3): failed, nothing moved (the icon
+		// dimmed) or done.
+		ui::Outcome OutcomeOf(const sort::Result& a_result)
+		{
+			return a_result.failed ? ui::Outcome::Failed : a_result.items > 0 ? ui::Outcome::Done : ui::Outcome::Nothing;
+		}
+
+		ui::Outcome OutcomeOf(const sort::selling::Result& a_result)
+		{
+			return a_result.failed ? ui::Outcome::Failed : a_result.done ? ui::Outcome::Done : ui::Outcome::Nothing;
+		}
+
+		ui::Notice NoticeOf(sort::Op a_op)
+		{
+			switch (a_op) {
+			case sort::Op::Deposit:
+				return ui::Notice::Deposit;
+			case sort::Op::Retrieve:
+				return ui::Notice::Retrieve;
+			case sort::Op::Restock:
+				return ui::Notice::Restock;
+			default:
+				return ui::Notice::Sort;  // Distribute, Sort all
+			}
+		}
+
 		// A cell another home's template lists (DESIGN §6.7): where to set it up. The main cell by name when it has one
 		// of its own ("Tundra Homestead Hall"), else "its main room" (Tundra's cellar and hall share the home's name).
 		std::string PartOfText(const core::TemplateCandidate& a_whole)
@@ -303,10 +329,15 @@ namespace dova
 		return ui::PrismaStashUI::Get();
 	}
 
-	void Controller::Notify(std::string_view a_message, bool a_failed)
+	void Controller::Notify(ui::Notice a_icon, std::string_view a_message, ui::Outcome a_outcome)
 	{
 		logger::info("Notify: {}", a_message);  // AutoTest's notify check reads this line
-		UI().Notify(a_message, a_failed);
+		UI().Notify(a_message, a_icon, a_outcome);
+	}
+
+	void Controller::Notify(std::string_view a_message, bool a_failed)
+	{
+		Notify(a_failed ? ui::Notice::Warn : ui::Notice::Info, a_message, a_failed ? ui::Outcome::Failed : ui::Outcome::Done);
 	}
 
 	bool Controller::NeedsPrismaUI()
@@ -363,7 +394,7 @@ namespace dova
 				if (Registry().CanSetUpMainCell(*whole)) {
 					UI().OpenPartOfPrompt(*home, whole->layout.name);  // the whole home set up from here
 				} else {
-					Notify(PartOfText(*whole));  // its main cell has a setup of its own: never replaced from here
+					Notify(ui::Notice::Template, PartOfText(*whole));  // its main cell has a setup of its own: never replaced from here
 				}
 				return;
 			}
@@ -459,7 +490,7 @@ namespace dova
 			UI().OpenSetupPrompt(*home, nullptr);
 			return;
 		}
-		Notify(std::format("Dova Stash: press {} at a container to set up {}", HotkeyName(), home->name));
+		Notify(ui::Notice::Home, std::format("Dova Stash: press {} at a container to set up {}", HotkeyName(), home->name));
 	}
 
 	void Controller::OnQuickKey(Settings::QuickVerb a_verb)
@@ -550,8 +581,8 @@ namespace dova
 		UI().OnHomeChanged();
 		auto* home = Registry().CurrentIf(a_cellId);  // loads the cell as part of that home: its area has the name
 		const auto* area = home ? home->HereArea() : nullptr;
-		Notify(area && !Trim(a_label).empty() ? std::format("Dova Stash: {} is now part of {}", area->name, offer->homeName) :
-		                                         std::format("Dova Stash: this area is now part of {}", offer->homeName));
+		Notify(ui::Notice::Add, area && !Trim(a_label).empty() ? std::format("Dova Stash: {} is now part of {}", area->name, offer->homeName) :
+		                                                          std::format("Dova Stash: this area is now part of {}", offer->homeName));
 	}
 
 	void Controller::RenameArea(RE::FormID a_cellId, const core::FormRef& a_area, std::string a_label)
@@ -571,7 +602,7 @@ namespace dova
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
 		const auto area = std::ranges::find(home->areas, a_area, &home::Area::cell);
-		Notify(std::format("Dova Stash: area renamed to \"{}\"", area != home->areas.end() ? area->name : Trim(a_label)));
+		Notify(ui::Notice::Rename, std::format("Dova Stash: area renamed to \"{}\"", area != home->areas.end() ? area->name : Trim(a_label)));
 	}
 
 	void Controller::RemoveArea(RE::FormID a_cellId, const core::FormRef& a_area)
@@ -594,7 +625,7 @@ namespace dova
 		// `home` may be loaded again from here on (the player's cell may have left the home): not used below.
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
-		Notify(std::format("Dova Stash: {} is no longer part of {}", areaName, homeName));
+		Notify(ui::Notice::Remove, std::format("Dova Stash: {} is no longer part of {}", areaName, homeName));
 	}
 
 	bool Controller::OpenDisplayMenu(home::Home& a_home, RE::TESObjectREFR* a_target)
@@ -728,7 +759,7 @@ namespace dova
 			// The player's own setup comes first: no template is enabled automatically while it can be restored.
 			if (Registry().MarkNotified(home->cellId)) {
 				logger::debug("{}: no setup file, a backup from {} can be restored", home->name, home->backup->date);
-				Notify(std::format("Dova Stash: a saved setup for {} can be restored (press {})", home->name, HotkeyName()));
+				Notify(ui::Notice::Restore, std::format("Dova Stash: a saved setup for {} can be restored (press {})", home->name, HotkeyName()));
 			}
 			return;
 		}
@@ -736,7 +767,7 @@ namespace dova
 		if (!best) {
 			if (const auto* whole = home->PartOfTemplate(); whole && Registry().MarkNotified(home->cellId)) {
 				logger::debug("{}: part of the template {} ({}); set up from its main cell", home->name, whole->layout.name, whole->source);
-				Notify(PartOfText(*whole));
+				Notify(ui::Notice::Template, PartOfText(*whole));
 			}
 			return;
 		}
@@ -755,7 +786,7 @@ namespace dova
 		const auto name = best->layout.name;
 		if (fit && !fit->fits) {
 			// Another mod seems to have rebuilt the home: offer the template, never enable it on its own.
-			Notify(std::format("Dova Stash: {} setup may not fit (press {})", name, HotkeyName()));
+			Notify(ui::Notice::Template, std::format("Dova Stash: {} setup may not fit (press {})", name, HotkeyName()));
 			return;
 		}
 		if (Settings::GetSingleton().GetTemplates().autoEnable) {
@@ -764,11 +795,11 @@ namespace dova
 					SaveLayout(*home);
 				}
 				// First visit: the player did nothing yet, so say what to do (the hotkey anywhere opens the master menu).
-				Notify(SetupEnabledText(name, CountUnavailable(*home), HotkeyName()));
+				Notify(ui::Notice::Template, SetupEnabledText(name, CountUnavailable(*home), HotkeyName()));
 			}
 			return;
 		}
-		Notify(std::format("Dova Stash: {} setup available (press {})", name, HotkeyName()));
+		Notify(ui::Notice::Template, std::format("Dova Stash: {} setup available (press {})", name, HotkeyName()));
 	}
 
 	void Controller::CheckDeparture(RE::TESObjectCELL* a_cell, bool a_loaded)
@@ -812,7 +843,7 @@ namespace dova
 		logger::debug("Left {}: Restock on leaving, from what is still in reach", home->DisplayName());
 		const auto result = sort::RestockLeft(*home);
 		if (result.items > 0) {
-			Notify(result.message);
+			Notify(ui::Notice::Restock, result.message);
 		}
 	}
 
@@ -866,7 +897,7 @@ namespace dova
 		}
 		const auto result = sort::Run(*home, sort::Op::Restock);
 		if (result.items > 0) {
-			Notify(result.message);
+			Notify(ui::Notice::Restock, result.message);
 		} else if (!result.message.empty()) {
 			logger::debug("Restock at the door: {}", result.message);
 		}
@@ -1045,7 +1076,7 @@ namespace dova
 			RE::SendUIMessage::SendInventoryUpdateMessage(player, nullptr);
 		}
 		integrations::quickloot::Refresh();
-		Notify(result.message, result.failed);
+		Notify(ui::Notice::Sort, result.message, OutcomeOf(result));
 	}
 
 	void Controller::ReportLearned(const std::string& a_container, const std::string& a_item)
@@ -1060,8 +1091,8 @@ namespace dova
 			// One parenthetical at most: a container's label may carry its own ("Cupboard (second)").
 			const auto  suffix = undo ? std::format(". {}: undo", HotkeyName()) : std::string{};
 			for (const auto& [container, items] : _learnBatch) {
-				Notify(items.size() == 1 ? std::format("Dova Stash: {} now goes to {}{}", items.front(), container, suffix) :
-				                           std::format("Dova Stash: {} items now go to {}{}", items.size(), container, suffix));
+				Notify(ui::Notice::Remember, items.size() == 1 ? std::format("Dova Stash: {} now goes to {}{}", items.front(), container, suffix) :
+				                                                 std::format("Dova Stash: {} items now go to {}{}", items.size(), container, suffix));
 			}
 			_learnBatch.clear();
 			if (undo) {
@@ -1102,7 +1133,7 @@ namespace dova
 					SaveLayout(*home);
 					UI().OnHomeChanged();
 					logger::info("Learn: mannequin outfit undone in {}", home->name);
-					Notify("Dova Stash: undone, mannequin outfit not learned");
+					Notify(ui::Notice::Undo, "Dova Stash: undone, mannequin outfit not learned");
 					return true;
 				}
 			} else {
@@ -1129,9 +1160,9 @@ namespace dova
 		SaveLayout(*home);
 		UI().OnHomeChanged();
 		logger::info("Learn: {} learn(s) undone in {}", undo.learns.size(), home->name);
-		Notify(undo.itemNames.empty()     ? "Dova Stash: undone"s :
-		       undo.itemNames.size() == 1 ? std::format("Dova Stash: undone, {} is not learned", undo.itemNames.front()) :
-		                                    std::format("Dova Stash: undone, {} items are not learned", undo.itemNames.size()));
+		Notify(ui::Notice::Undo, undo.itemNames.empty()     ? "Dova Stash: undone"s :
+		                         undo.itemNames.size() == 1 ? std::format("Dova Stash: undone, {} is not learned", undo.itemNames.front()) :
+		                                                      std::format("Dova Stash: undone, {} items are not learned", undo.itemNames.size()));
 		return true;
 	}
 
@@ -1371,7 +1402,7 @@ namespace dova
 			Registry().Flush();
 			integrations::quickloot::Refresh();
 			if (!result.message.empty()) {
-				Notify(result.message, result.failed);
+				Notify(NoticeOf(a_op), result.message, OutcomeOf(result));
 			}
 		});
 	}
@@ -1431,7 +1462,7 @@ namespace dova
 		layout.master = a_container;
 		SaveLayout(*home);
 		logger::info("Master of {} is now {}", home->name, game::Describe(ref));
-		Notify(std::format("Dova Stash: {} is now the master container", game::RefName(ref)));
+		Notify(ui::Notice::Master, std::format("Dova Stash: {} is now the master container", game::RefName(ref)));
 	}
 
 	void Controller::MakeAreaMaster(RE::FormID a_cellId, const core::FormRef& a_container, const core::FormRef& a_area)
@@ -1464,7 +1495,7 @@ namespace dova
 		SaveLayout(*home);
 		const auto areaName = home::ListedCellName(*home, a_area);
 		logger::info("Master of {} in {} is now {}", areaName, home->name, game::Describe(ref));
-		Notify(std::format("Dova Stash: {} is now the master of {}", game::RefName(ref), areaName));
+		Notify(ui::Notice::Master, std::format("Dova Stash: {} is now the master of {}", game::RefName(ref), areaName));
 	}
 
 	void Controller::UseTemplate(RE::FormID a_cellId)
@@ -1492,7 +1523,7 @@ namespace dova
 		}
 
 		// Report bindings that fail the safety checks right now (disabled Hearthfire furniture, etc.).
-		Notify(SetupEnabledText(name, CountUnavailable(*home)));
+		Notify(ui::Notice::Template, SetupEnabledText(name, CountUnavailable(*home)));
 	}
 
 	void Controller::UsePartOfTemplate(RE::FormID a_cellId)
@@ -1517,7 +1548,7 @@ namespace dova
 			SaveLayout(*now);
 		}
 		UI().OnHomeChanged();
-		Notify(SetupEnabledText(name, now && now->layout ? CountUnavailable(*now) : 0));
+		Notify(ui::Notice::Template, SetupEnabledText(name, now && now->layout ? CountUnavailable(*now) : 0));
 	}
 
 	void Controller::ResetHome(RE::FormID a_cellId)
@@ -1528,7 +1559,7 @@ namespace dova
 		}
 		const auto name = home->DisplayName();  // the setup's name, as Setup said it: the setup is gone after Reset
 		if (Registry().Reset(*home)) {
-			Notify(std::format("Dova Stash: {} reset (setup backed up)", name));
+			Notify(ui::Notice::Reset, std::format("Dova Stash: {} reset (setup backed up)", name));
 		} else {
 			Notify("Dova Stash: reset failed (see DovaStash.log)", true);
 		}
@@ -1553,7 +1584,7 @@ namespace dova
 		case home::HomeRegistry::RestoreResult::Restored:
 			integrations::quickloot::Refresh();
 			UI().OnHomeChanged();
-			Notify(std::format("Dova Stash: {} restored", home->name));
+			Notify(ui::Notice::Restore, std::format("Dova Stash: {} restored", home->name));
 			break;
 		case home::HomeRegistry::RestoreResult::Broken:
 			Notify("Dova Stash: that saved setup is broken (see DovaStash.log)", true);
@@ -1657,7 +1688,7 @@ namespace dova
 		if (auto* binding = home->layout->FindContainer(a_container)) {
 			binding->categories.clear();
 			SaveLayout(*home);
-			Notify(std::format("Dova Stash: categories cleared for {}", binding->label));
+			Notify(ui::Notice::Remove, std::format("Dova Stash: categories cleared for {}", binding->label));
 		}
 	}
 
@@ -1671,7 +1702,7 @@ namespace dova
 			if (auto* binding = home->layout ? home->layout->FindContainer(a_container) : nullptr) {
 				binding->ignored = false;
 				SaveLayout(*home);
-				Notify(std::format("Dova Stash: {} is managed again", binding->label));
+				Notify(ui::Notice::Add, std::format("Dova Stash: {} is managed again", binding->label));
 			}
 			return;
 		}
@@ -1682,7 +1713,7 @@ namespace dova
 		}
 		binding->ignored = true;
 		SaveLayout(*home);
-		Notify(std::format("Dova Stash: {} is now ignored", binding->label));
+		Notify(ui::Notice::Off, std::format("Dova Stash: {} is now ignored", binding->label));
 	}
 
 	void Controller::RemoveContainer(RE::FormID a_cellId, const core::FormRef& a_container)
@@ -1713,7 +1744,7 @@ namespace dova
 		}
 		SaveLayout(*home);
 		logger::debug("{} removed from the layout of {} ({} learned destination(s) forgotten)", a_container.ToString(), home->name, learned);
-		Notify(std::format("Dova Stash: {} removed (what's inside stays)", label));
+		Notify(ui::Notice::Remove, std::format("Dova Stash: {} removed (what's inside stays)", label));
 	}
 
 	void Controller::SetSellChest(RE::FormID a_cellId, const core::FormRef& a_container, bool a_sell)
@@ -1731,7 +1762,7 @@ namespace dova
 				binding->sell = false;
 				SaveLayout(*home);
 				logger::info("{}: {} is no longer the sell chest", home->name, game::Describe(game::LookupRef(a_container)));
-				Notify(std::format("Dova Stash: {} is no longer the sell chest", binding->label));
+				Notify(ui::Notice::Off, std::format("Dova Stash: {} is no longer the sell chest", binding->label));
 			}
 			return;
 		}
@@ -1758,8 +1789,8 @@ namespace dova
 		}
 		SaveLayout(*home);
 		logger::info("{}: {} is now the sell chest{}", home->name, game::Describe(ref), junk.empty() ? "" : " (bound misc.clutter)");
-		Notify(junk.empty() ? std::format("Dova Stash: {} is now the sell chest", binding->label) :
-		                      std::format("Dova Stash: {} is now the sell chest ({})", binding->label, junk));
+		Notify(ui::Notice::Sell, junk.empty() ? std::format("Dova Stash: {} is now the sell chest", binding->label) :
+		                                        std::format("Dova Stash: {} is now the sell chest ({})", binding->label, junk));
 	}
 
 	void Controller::SellNow(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo, std::size_t a_look)
@@ -1776,7 +1807,7 @@ namespace dova
 				return;
 			}
 			if (quote.Empty()) {
-				Notify(quote.stays.empty() ? "Dova Stash: nothing to sell"s : std::format("Dova Stash: nothing to sell ({})", quote.stays));
+				Notify(ui::Notice::Sell, quote.stays.empty() ? "Dova Stash: nothing to sell"s : std::format("Dova Stash: nothing to sell ({})", quote.stays), ui::Outcome::Nothing);
 				return;
 			}
 			const auto items = std::format("{} item{}", quote.items, quote.items == 1 ? "" : "s");
@@ -1839,7 +1870,7 @@ namespace dova
 			const auto result = sort::selling::Sell(*home, chest, a_items, a_gold);
 			integrations::quickloot::Refresh();
 			UI().OnHomeChanged();
-			Notify(result.message, result.failed);
+			Notify(ui::Notice::Sell, result.message, OutcomeOf(result));
 		});
 	}
 
@@ -1875,7 +1906,7 @@ namespace dova
 			}
 			const auto result = sort::selling::BuyBack(*home);
 			integrations::quickloot::Refresh();
-			Notify(result.message, result.failed);
+			Notify(ui::Notice::Undo, result.message, OutcomeOf(result));
 		});
 	}
 
@@ -1961,10 +1992,10 @@ namespace dova
 		logger::info("Display {} in {}: {}", game::Describe(ref), home->name, !a_used ? "no longer used" : notBuilt ? "used (disabled: filled once enabled)" : "used");
 		// A display that is already full takes nothing yet: say so, or the next Deposit looks broken.
 		const bool full = a_used && found && game::DisplayFullFor(*found, home->layout->FindDisplay(a_display));
-		Notify(!a_used   ? std::format("Dova Stash: {} won't be filled anymore", name) :
-		       notBuilt ? std::format("Dova Stash: {} is used now (not built yet)", name) :
-		       full     ? std::format("Dova Stash: {} is used now (full)", name) :
-		                   std::format("Dova Stash: {} is used now", name));
+		Notify(a_used ? ui::Notice::Fill : ui::Notice::Off, !a_used   ? std::format("Dova Stash: {} won't be filled anymore", name) :
+		                                                    notBuilt ? std::format("Dova Stash: {} is used now (not built yet)", name) :
+		                                                    full     ? std::format("Dova Stash: {} is used now (full)", name) :
+		                                                                std::format("Dova Stash: {} is used now", name));
 	}
 
 	void Controller::SetPlaqueUsed(home::Home& a_home, std::span<const game::FoundDisplay> a_slots, bool a_used)
@@ -2012,9 +2043,9 @@ namespace dova
 		SaveLayout(a_home);
 		logger::info("Display {} in {}: shield plaque of {} slots {}", game::Describe(key), a_home.name, a_slots.size(), a_used ? "used" : "no longer used");
 		const bool full = a_used && std::ranges::all_of(a_slots, [](const game::FoundDisplay& d) { return !game::DisplayAvailable(d) || game::DisplayFull(d); });
-		Notify(!a_used ? std::format("Dova Stash: {} won't be filled anymore", name) :
-		       full    ? std::format("Dova Stash: {} is used now (full)", name) :
-		                 std::format("Dova Stash: {} is used now", name));
+		Notify(a_used ? ui::Notice::Fill : ui::Notice::Off, !a_used ? std::format("Dova Stash: {} won't be filled anymore", name) :
+		                                                    full    ? std::format("Dova Stash: {} is used now (full)", name) :
+		                                                              std::format("Dova Stash: {} is used now", name));
 	}
 
 	void Controller::ToggleDisplayCategory(RE::FormID a_cellId, const core::FormRef& a_display, const std::string& a_pattern)
@@ -2086,7 +2117,7 @@ namespace dova
 			}
 			const auto result = sort::FillDisplay(*home, a_display);
 			if (!result.message.empty()) {
-				Notify(result.message, result.failed);
+				Notify(ui::Notice::Fill, result.message, OutcomeOf(result));
 			}
 		});
 	}
@@ -2133,13 +2164,13 @@ namespace dova
                         const auto* cur = current->layout->FindDisplay(a_mannequin);
                         if (cur && cur->set) {
                             const auto index = game::GetArmorIndex();
-                            Notify(std::format("Dova Stash: stashed {} old piece{}; no pieces of {} found in your inventory or stash",
+                            Notify(ui::Notice::Dress, std::format("Dova Stash: stashed {} old piece{}; no pieces of {} found in your inventory or stash",
                                 stashedCount, stashedCount == 1 ? "" : "s", game::SetName(*index, *cur->set)));
                         } else {
-                            Notify(std::format("Dova Stash: stashed {} old piece{}; nothing in your inventory or stash fits", stashedCount, stashedCount == 1 ? "" : "s"));
+                            Notify(ui::Notice::Dress, std::format("Dova Stash: stashed {} old piece{}; nothing in your inventory or stash fits", stashedCount, stashedCount == 1 ? "" : "s"));
                         }
                     } else {
-                        Notify(result.message, result.failed);
+                        Notify(ui::Notice::Dress, result.message, OutcomeOf(result));
                     }
                 }
                 UI().OnHomeChanged();
@@ -2162,10 +2193,10 @@ namespace dova
 			}
 			const auto result = sort::StashMannequinArmor(*home, a_mannequin);
 			if (result.ran) {
-				Notify(result.message);
+				Notify(ui::Notice::Deposit, result.message);
 				UI().OnHomeChanged();
 			} else {
-				Notify("Dova Stash: mannequin has no armor to stash");
+				Notify(ui::Notice::Deposit, "Dova Stash: mannequin has no armor to stash", ui::Outcome::Nothing);
 			}
 		});
 	}
@@ -2239,12 +2270,12 @@ namespace dova
 			if (undoSeconds > 0) {
 				_mannequinUndo = PendingMannequinUndo{ a_cellId, a_mannequin, std::move(previous),
 					std::chrono::steady_clock::now() + std::chrono::seconds(undoSeconds) };
-				Notify(std::format("Dova Stash: {} outfit learned ({} piece{}). {}: undo", name, count, count == 1 ? "" : "s", HotkeyName()));
+				Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit learned ({} piece{}). {}: undo", name, count, count == 1 ? "" : "s", HotkeyName()));
 			} else {
-				Notify(std::format("Dova Stash: {} outfit learned ({} piece{})", name, count, count == 1 ? "" : "s"));
+				Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit learned ({} piece{})", name, count, count == 1 ? "" : "s"));
 			}
 		} else {
-			Notify(std::format("Dova Stash: remembered {} outfit ({} piece{})", name, count, count == 1 ? "" : "s"));
+			Notify(ui::Notice::Remember, std::format("Dova Stash: remembered {} outfit ({} piece{})", name, count, count == 1 ? "" : "s"));
 		}
 		logger::info("Mannequin {} in {}: remembered custom outfit ({} pieces)", game::Describe(ref), home->name, count);
 	}
@@ -2311,10 +2342,10 @@ namespace dova
 		}
 		const auto mode = core::DisplayFillMode(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
 		logger::debug("Displays: {} fills {}{}", home->name, display::FillKindsText(mode), a_fill ? "" : " (as the settings say)");
-		Notify(mode == core::DisplayFill::All         ? "Dova Stash: every display here is filled"s :
-		       mode == core::DisplayFill::Off         ? "Dova Stash: no displays are filled here"s :
-		       mode == core::DisplayFill::UniquesOnly ? "Dova Stash: every unique here is filled, nothing else"s :
-		                                                std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
+		Notify(ui::Notice::Fill, mode == core::DisplayFill::All         ? "Dova Stash: every display here is filled"s :
+		                         mode == core::DisplayFill::Off         ? "Dova Stash: no displays are filled here"s :
+		                         mode == core::DisplayFill::UniquesOnly ? "Dova Stash: every unique here is filled, nothing else"s :
+		                                                                  std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
 	}
 
 	void Controller::UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays)
@@ -2351,7 +2382,7 @@ namespace dova
 		RecordDisplayItems(layout);
 		SaveLayout(*home);
 		logger::info("{} display(s) in {} used now (panel)", added, home->name);
-		Notify(std::format("Dova Stash: {} display{} used now", added, added == 1 ? "" : "s"));
+		Notify(ui::Notice::Fill, std::format("Dova Stash: {} display{} used now", added, added == 1 ? "" : "s"));
 	}
 
 	void Controller::Browse(RE::FormID a_cellId, const core::FormRef& a_container)
@@ -2508,7 +2539,7 @@ namespace dova
 		if (RecordDisplayItems(*home->layout)) {
 			SaveLayout(*home);
 		}
-		Notify(SetupEnabledText(chosen->layout.name, CountUnavailable(*home)));
+		Notify(ui::Notice::Template, SetupEnabledText(chosen->layout.name, CountUnavailable(*home)));
 	}
 
 	void Controller::SetTemplateHidden(RE::FormID a_cellId, std::string_view a_source, bool a_hidden)
@@ -2532,7 +2563,7 @@ namespace dova
 			Notify("Dova Stash: could not change this home's templates (see DovaStash.log)", true);
 			return;
 		}
-		Notify(a_hidden ? std::format("Dova Stash: {} removed from this home", name) : std::format("Dova Stash: {} added back to this home", name));
+		Notify(a_hidden ? ui::Notice::Hide : ui::Notice::Add, a_hidden ? std::format("Dova Stash: {} removed from this home", name) : std::format("Dova Stash: {} added back to this home", name));
 	}
 
 	void Controller::SetLabel(RE::FormID a_cellId, const core::FormRef& a_container, std::string a_label)
@@ -2561,7 +2592,7 @@ namespace dova
 		integrations::quickloot::Refresh();
 
 		if (home->layout->IsAnyMaster(a_container)) {
-			Notify(std::format("Dova Stash: master container is now \"{}\"", label));
+			Notify(ui::Notice::Rename, std::format("Dova Stash: master container is now \"{}\"", label));
 			return;  // a master (the home's or an area's) has no layout label
 		}
 		auto* binding = home->layout->FindContainer(a_container);
@@ -2576,7 +2607,7 @@ namespace dova
 		}
 		binding->label = label;
 		SaveLayout(*home);
-		Notify(std::format("Dova Stash: renamed to \"{}\"", label));
+		Notify(ui::Notice::Rename, std::format("Dova Stash: renamed to \"{}\"", label));
 	}
 
 	void Controller::ForgetLearned(RE::FormID a_cellId, const core::FormRef& a_container)
@@ -2593,7 +2624,7 @@ namespace dova
 		const auto* binding = home->layout->FindContainer(a_container);
 		const auto  label = binding ? binding->label : a_container.ToString();
 		logger::info("{}: forgot {} learned destination(s)", label, removed);
-		Notify(std::format("Dova Stash: forgot {} learned item{} for {}", removed, removed == 1 ? "" : "s", label));
+		Notify(ui::Notice::Remove, std::format("Dova Stash: forgot {} learned item{} for {}", removed, removed == 1 ? "" : "s", label));
 	}
 
 	void Controller::RemoveLearned(RE::FormID a_cellId, const core::FormRef& a_item)
@@ -2620,12 +2651,12 @@ namespace dova
 			return !c || c->ignored || layout.IsMaster(a_pair.second);
 		});
 		if (removed == 0) {
-			Notify("Dova Stash: nothing to forget");
+			Notify(ui::Notice::Remove, "Dova Stash: nothing to forget", ui::Outcome::Nothing);
 			return;
 		}
 		SaveLayout(*home);
 		logger::info("{}: forgot {} learned item(s) whose container is no longer used", home->name, removed);
-		Notify(std::format("Dova Stash: forgot {} learned item{}", removed, removed == 1 ? "" : "s"));
+		Notify(ui::Notice::Remove, std::format("Dova Stash: forgot {} learned item{}", removed, removed == 1 ? "" : "s"));
 	}
 
 	void Controller::AcceptSuggestion(RE::FormID a_cellId, const core::FormRef& a_container, const std::string& a_category)
@@ -2657,7 +2688,7 @@ namespace dova
 		const auto* binding = home->layout->FindContainer(a_container);
 		const auto  label = binding && !binding->label.empty() ? binding->label : game::RefName(game::LookupRef(a_container));
 		logger::info("{}: bound {} from a suggestion ({} learned item(s) now covered by it dropped)", label, a_category, *pruned);
-		Notify(std::format("Dova Stash: {} now takes {}", label, ui::CategoryName(a_category)));
+		Notify(ui::Notice::Add, std::format("Dova Stash: {} now takes {}", label, ui::CategoryName(a_category)));
 	}
 
 	void Controller::DeclineSuggestion(RE::FormID a_cellId, const core::FormRef& a_container, const std::string& a_category)
@@ -2699,7 +2730,7 @@ namespace dova
 		if (!a_keep) {
 			home->layout->keep.reset();
 			SaveLayout(*home);
-			Notify("Dova Stash: keep rules reset to the defaults");
+			Notify(ui::Notice::Reset, "Dova Stash: keep rules reset to the defaults");
 			return;
 		}
 
@@ -2719,7 +2750,7 @@ namespace dova
 		core::ValidateLayoutCategories(*home->layout, home::Store::Get().Categories(), home->name, catDiags);
 		home::Store::LogDiagnostics(catDiags, "Keep rules");
 		const auto warnings = diags.Items().size() + catDiags.Items().size();
-		Notify(warnings == 0 ? "Dova Stash: keep rules saved"s :
+		Notify(ui::Notice::Done, warnings == 0 ? "Dova Stash: keep rules saved"s :
 									std::format("Dova Stash: keep rules saved ({} warning{}, see DovaStash.log)", warnings, warnings == 1 ? "" : "s"));
 	}
 
@@ -2732,7 +2763,7 @@ namespace dova
 			Notify("Dova Stash: default keep rules not saved (see DovaStash.log)", true);
 			return;
 		}
-		Notify("Dova Stash: default keep rules saved (all homes)");
+		Notify(ui::Notice::Done, "Dova Stash: default keep rules saved (all homes)");
 	}
 
 	void Controller::ReloadTemplates()
@@ -2875,8 +2906,8 @@ namespace dova
 		if (warnings > 0) {
 			extras += std::format("{}{} warning{}, see DovaStash.log", extras.empty() ? "" : ", ", warnings, warnings == 1 ? "" : "s");
 		}
-		Notify(extras.empty() ? std::format("Dova Stash: saved as template \"{}\"", tpl.name) :
-		                        std::format("Dova Stash: saved as template \"{}\" ({})", tpl.name, extras));
+		Notify(ui::Notice::Share, extras.empty() ? std::format("Dova Stash: saved as template \"{}\"", tpl.name) :
+		                                           std::format("Dova Stash: saved as template \"{}\" ({})", tpl.name, extras));
 		return result;
 	}
 }

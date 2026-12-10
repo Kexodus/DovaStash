@@ -94,9 +94,11 @@ function closePage() {
 	set({ open: false, asks: [] });
 }
 
-function toast(text, failed) {
+// A toast (docs/PRISMA-UI.md §4.3): `icon`, what it is about (a UI_ICONS name, the verb's); `idle`, nothing was done (the
+// icon dimmed); `failed`, the action did not happen (the warning mark).
+function toast(text, failed, icon, idle) {
 	const id = ++toastId;
-	set({ toasts: [...store.toasts, { id, text, failed }].slice(-3) });
+	set({ toasts: [...store.toasts, { id, text, failed, icon, idle }].slice(-3) });
 	setTimeout(() => set({ toasts: store.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }), 3700);
 	setTimeout(() => set({ toasts: store.toasts.filter((t) => t.id !== id) }), 4000);
 }
@@ -194,7 +196,7 @@ window.dovaReceive = (json) => {
 		layers.length = 0;
 		set({ open: false, asks: [] });
 		break;
-	case "toast": toast(m.text, m.failed); break;
+	case "toast": toast(m.text, m.failed, m.icon, m.idle); break;
 	case "ask":
 		if (!store.asks.length) askReturn = document.activeElement?.closest?.("button") ?? null;
 		set({ asks: [...store.asks, m] });
@@ -644,7 +646,16 @@ const UI_ICONS = {
 	beats: html`<path d="M12 5 H20 L19 13 L23 18 H9 L13 13 Z" /><path d="M16 18 V27" />`,
 	// Delete (a filter of your own: it is gone from every home): a bin with its lid.
 	trash: html`<path d="M6 9 H26" /><path d="M13 9 V5 H19 V9" /><path d="M9 9 L10.5 27 H21.5 L23 9" />`,
+	// States, for toasts only (never on a verb): a warning (a failure, a warning) is the mark in a triangle; a hint the
+	// letter i in a ring.
+	warn: html`<path d="M16 4.5 L28.5 26.5 H3.5 Z" /><path d="M16 12 V18.5" /><path class="fill" d="M15 21 H17 V23 H15 Z" />`,
+	info: html`<circle cx="16" cy="16" r="11.5" /><path d="M16 14 V22.5" /><path class="fill" d="M15 9 H17 V11 H15 Z" />`,
 };
+
+// A toast's icon (§4.3): the warning mark for a failure, else the verb's icon the plugin named, the info mark when none.
+function toastIcon(t) {
+	return t.failed ? "warn" : UI_ICONS[t.icon] ? t.icon : "info";
+}
 
 // The icon of a question's answer the plugin or confirmBox names only by its word (Host::Ask, ConfirmActions).
 const ANSWER_ICONS = { Yes: "done", No: "close", Cancel: "close", Sell: "sell", "Look inside": "open", "Turn off": "off",
@@ -3688,8 +3699,8 @@ function App() {
 	// The frame is keyed by what it shows, so moving between a card and the manager (or to another thing) rises anew.
 	const winKey = store.view === "manager" ? "manager" : `card:${ctx?.kind}:${ctx?.ref ?? ctx?.cell}`;
 	return html`
-		<div class="toasts">${store.toasts.map((t) => html`<div key=${t.id}
-			class=${"toast" + (t.failed ? " failed" : "") + (t.leaving ? " leaving" : "")}>${t.text}</div>`)}</div>
+		<div class="toasts" role="status">${store.toasts.map((t) => html`<div key=${t.id}
+			class=${"toast" + (t.failed ? " failed" : t.idle ? " idle" : "") + (t.leaving ? " leaving" : "")}><${UiIcon} name=${toastIcon(t)} /><span>${t.text}</span></div>`)}</div>
 		${drawn ? html`<div class=${"stage" + (store.open ? " in" : " out")}>
 			${showCard ? html`<${Win} key=${winKey} behind=${!!(store.open && ask)} kind=${store.view === "manager" ? "manager" : "card"}>${store.view === "manager" ? html`<${Manager} />` : html`<${CardFor} />`}<//>` : null}
 			${store.open && store.askGone && store.askGone !== ask ? html`<${AskView} key=${"gone" + store.askGone.id} ask=${store.askGone} leaving=${true} />` : null}

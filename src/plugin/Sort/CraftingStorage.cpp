@@ -263,7 +263,7 @@ namespace dova::sort::crafting
 				RefreshOpenMenu(stationId);
 			}
 			if (total > 0) {
-				Controller::Get().Notify(std::format("Dova Stash: {} at hand", detail::Plural(total, "material")));
+				Controller::Get().Notify(ui::Notice::Retrieve, std::format("Dova Stash: {} at hand", detail::Plural(total, "material")));
 			}
 			return true;
 		}

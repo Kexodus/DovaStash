@@ -199,10 +199,10 @@ namespace dova::ui
 		Host::Get().Open(std::move(ctx));
 	}
 
-	void PrismaStashUI::Notify(std::string_view a_message, bool a_failed)
+	void PrismaStashUI::Notify(std::string_view a_message, Notice a_icon, Outcome a_outcome)
 	{
 		if (Available()) {
-			Host::Get().Toast(a_message, a_failed);
+			Host::Get().Toast(a_message, a_icon, a_outcome);
 		} else {
 			ShowNotification(a_message);  // the HUD shows a failure like any other line
 		}

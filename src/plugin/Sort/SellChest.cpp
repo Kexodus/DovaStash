@@ -556,7 +556,7 @@ namespace dova::sort::selling
 		}
 		const auto result = Execute(*home, chests, plans, true);
 		if (!result.message.empty()) {
-			Controller::Get().Notify(result.message, result.failed);
+			Controller::Get().Notify(ui::Notice::Sell, result.message, result.failed ? ui::Outcome::Failed : ui::Outcome::Done);
 		}
 	}
 

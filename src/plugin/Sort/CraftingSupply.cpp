@@ -249,7 +249,7 @@ namespace dova::sort::crafting
 			g_session = Session{ a_home.cellId, a_station->GetFormID(), game::RefName(a_station), std::move(ledger) };
 
 			RE::SendUIMessage::SendInventoryUpdateMessage(player, nullptr);  // in case the crafting menu is already up
-			Controller::Get().Notify(std::format("Dova Stash: {} at hand", Plural(total, "material")));
+			Controller::Get().Notify(ui::Notice::Retrieve, std::format("Dova Stash: {} at hand", Plural(total, "material")));
 		}
 
 		// `a_forceMove`: Craft from storage gave up at this station (FallBackToMove).
@@ -371,7 +371,7 @@ namespace dova::sort::crafting
 			}
 			logger::info("Crafting supply ({}): put {} of the {} brought to {} back", a_why, report.items, plan.pulled, session.stationName);
 			if (report.items > 0) {
-				Controller::Get().Notify(std::format("Dova Stash: put {} back", report.items));
+				Controller::Get().Notify(ui::Notice::Deposit, std::format("Dova Stash: put {} back", report.items));
 			}
 		}
 
