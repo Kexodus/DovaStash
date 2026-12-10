@@ -64,7 +64,9 @@ function audit() {
 		return c;
 	};
 	const opacity = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
-	const inactive = (el) => !!el.closest("[disabled], [aria-disabled='true'], .disabled");
+	// A row the manager's search dims (.gs-dim, docs/PRISMA-UI.md §4.5) is greyed out on purpose, as a disabled one is.
+	// [inert]: what waits, dimmed, while a question or a name edit is open in place (WCAG's inactive components).
+	const inactive = (el) => !!el.closest("[disabled], [aria-disabled='true'], .disabled, .gs-dim, [inert]");
 
 	for (const w of wins) {
 		const wr = w.getBoundingClientRect();
@@ -117,8 +119,14 @@ function audit() {
 				// text an open list covers is under it, not overlapping it
 				const top = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
 				if (!top || el.contains(top) || top.contains(el)) texts.push({ el, x1, y1, x2, y2, sticky: sticky(el) });
-				// spill: visible text past the window's edge
-				if (r.right > wr.right + 1 || r.left < wr.left - 1 || r.bottom > wr.bottom + 1)
+				// spill: visible text past the window's edge (in a list that scrolls up and down and sits inside the window, what
+				// is scrolled out of view is clipped by the list, as above: a long result list or an opened rail is no spill)
+				let list = el.parentElement;
+				while (list && !/(auto|scroll)/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+				const lb = list && w.contains(list) ? list.getBoundingClientRect() : null;
+				const clipped = lb && lb.bottom <= wr.bottom + 1 && lb.top >= wr.top - 1 && lb.right <= wr.right + 1 && lb.left >= wr.left - 1
+					&& (r.bottom > lb.bottom + 1 || r.top < lb.top - 1);
+				if (!clipped && (r.right > wr.right + 1 || r.left < wr.left - 1 || r.bottom > wr.bottom + 1))
 					add("spill", el, `text past the window by ${Math.round(Math.max(r.right - wr.right, wr.left - r.left, r.bottom - wr.bottom))}px`);
 			}
 		}
@@ -276,7 +284,7 @@ async function focusCheck(page) {
 		for (const c of kit.CARDS) {
 			await run(c, () => s.open(c));
 			if (w === 1920) await run(c + " keys", () => s.open(c), { focus: true });
-			if (!["manager", "settings", "ask"].includes(c)) await run(c + " 18rem", async () => { await s.open(c); await s.narrow(); });
+			if (!["manager", "settings", "spotlight", "ask"].includes(c)) await run(c + " 18rem", async () => { await s.open(c); await s.narrow(); });
 		}
 		await run("container picker", async () => { await s.open("container"); await p.click(".category-trigger"); });
 		await run("container picker 18rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
@@ -291,6 +299,21 @@ async function focusCheck(page) {
 			await p.click('[data-fold="doors"]'); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
+		// Global search (docs/PRISMA-UI.md §4.5): the manager's search typed (its suggestions open), with no match, on the
+		// Settings tab, and a suggestion taken; the spotlight empty, typed, with many results, none, and outside a home.
+		const managerSearch = async (q, tab) => { await s.open("manager");
+			if (tab) await p.locator("nav.tabs button", { hasText: tab }).first().click();
+			await p.click(".tab-search"); await p.keyboard.type(q); };
+		await run("manager search res", () => managerSearch("res"));
+		await run("manager search none", () => managerSearch("zzzq"));
+		await run("manager search Settings restock", () => managerSearch("restock", "Settings"));
+		await run("manager search Displays ebony", () => managerSearch("ebony", "Displays"));
+		await run("manager search picked potion", async () => { await managerSearch("potion"); await p.keyboard.press("Enter"); });
+		await run("spotlight res", async () => { await s.open("spotlight"); await p.keyboard.type("res"); });
+		await run("spotlight many", async () => { await s.open("spotlight"); await p.keyboard.type("e"); });
+		await run("spotlight none", async () => { await s.open("spotlight"); await p.keyboard.type("zzzq"); });
+		await run("spotlight outside", () => s.open("spotlightOutside"));
+		await run("spotlight outside sell", async () => { await s.open("spotlightOutside"); await p.keyboard.type("sell"); });
 		// The manager dragged as wide as the screen (a player's own size): nothing may stretch with it.
 		for (const t of ["Containers", "Displays"])
 			await run("manager wide " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click();

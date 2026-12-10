@@ -135,6 +135,16 @@ namespace dova::ui
 		Host::Get().Open(std::move(ctx));
 	}
 
+	void PrismaStashUI::OpenSearch(home::Home* a_home)
+	{
+		// The page builds its search index from the snapshots Open pushes (home, displays, global): nothing else to send.
+		panel::PanelModel::Get().BuildGlobal();
+		if (a_home) {
+			FocusHome(a_home->cellId, nullptr, panel::Tab::Containers);
+		}
+		Host::Get().Open(Context("spotlight", a_home ? a_home->cellId : 0));
+	}
+
 	void PrismaStashUI::OpenSetupRecovery(home::Home& a_home)
 	{
 		// The setup card reads the broken flag and the backups from the home's snapshot.

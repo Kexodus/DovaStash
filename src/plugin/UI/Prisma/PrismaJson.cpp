@@ -529,6 +529,7 @@ namespace dova::ui::prisma
 			f("input", "quickOpenMaster", v.input.quickOpenMaster);
 			f("input", "quickRestock", v.input.quickRestock);
 			f("input", "quickSell", v.input.quickSell);
+			f("input", "quickSearch", v.input.quickSearch);
 			f("templates", "autoEnable", v.templates.autoEnable);
 			f("sorting", "distributeOnMasterClose", v.sorting.distributeOnMasterClose);
 			f("sorting", "sortOnArrival", v.sorting.sortOnArrival);

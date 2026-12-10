@@ -37,6 +37,7 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 [list]
 [*]Press [b]K[/b] anywhere in your home (or at the master chest) for [b]Deposit[/b], [b]Sort all[/b], [b]Restock[/b], [b]Open master[/b], [b]Sell now[/b] and [b]Manage home[/b] (containers, displays, templates, areas, reset, and Retrieve on the master).
 [*][b]Quick keys[/b]: hold the hotkey ([b]K[/b]) in your home and press [b]1[/b] Deposit, [b]2[/b] Sort all, [b]3[/b] Open master, [b]4[/b] Restock, [b]5[/b] Sell, no menu needed: the same numbers as the home's card. Rebind any of them, or hold another modifier, in Settings.
+[*][b]Search everything[/b]: [b]K+F[/b] opens a search bar over the game that suggests as you type: containers, displays, categories with their counts, learned items, keep rules and every setting. In the menu, the search icon after the tabs greys out what doesn't match.
 [*]Drop items straight into the master chest and they sort out to their containers automatically.
 [*]Look at any other container and press [b]K[/b] to pick its categories, open it, rename it, check its learned items, or set its role (sorted, master, sell, off).
 [*]Activate prompts show each container's role ([i]Chest (Weapons, Armor)[/i]), or with Oblivion Interaction Icons its icons in your scheme's colour; QuickLoot IE shows category icons and a [b]Stash[/b] hotkey button; optional floating container icons are available in Settings (off by default).

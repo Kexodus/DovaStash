@@ -11,6 +11,8 @@
 // Quick keys (DESIGN §11.1): with [Input] iQuickModifier held (the hotkey by default), the keys iQuickDeposit,
 // iQuickSortAll, iQuickOpenMaster, iQuickRestock and iQuickSell run Controller::OnQuickKey in a set-up home, under the
 // same conditions as the hotkey; the letters C, D, L, H and S open the manager on that tab (Controller::OpenManager).
+// iQuickSearch (F) opens the search bar (Controller::OpenSearch) wherever the hotkey works, in a home or not; while the
+// page is open the page reads the same chord itself (the manager's search).
 // MenuControls' and PlayerControls' ProcessEvent are hooked (vtable) so such a press never reaches the game (K+1 does not
 // also use favorite 1); anywhere else the key is left alone. The keyboard hotkey acts on its release: held 0.6 s it
 // opens the manager instead, and a quick key pressed while it is held cancels it. Not on VR.

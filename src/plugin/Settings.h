@@ -56,6 +56,10 @@ namespace dova
 			std::int32_t quickRestock{ 0x04 };     // 3
 			std::int32_t quickOpenMaster{ 0x05 };  // 4
 			std::int32_t quickSell{ 0x06 };        // 5
+			// Search (docs/PRISMA-UI.md §4.5): held with the modifier, opens the search bar over the game (the spotlight),
+			// or the manager's search while a menu is open. Not a verb: it works wherever the hotkey does, in a home or
+			// not. F (Favorites in vanilla) is taken only while the modifier is held, as the verbs' keys are.
+			std::int32_t quickSearch{ 0x21 };      // F
 
 			bool operator==(const Input&) const = default;
 		};

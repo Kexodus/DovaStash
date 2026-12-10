@@ -1257,6 +1257,8 @@ namespace dova::autotest
 				a_v.input.quickSell = i();
 			} else if (a_key == "iQuickRestock") {
 				a_v.input.quickRestock = i();
+			} else if (a_key == "iQuickSearch") {
+				a_v.input.quickSearch = i();
 			} else {
 				logger::warn("AutoTest: unknown setting {}", a_key);
 			}
@@ -1834,7 +1836,12 @@ namespace dova::autotest
 			}
 			if (a_kind == "quickKey") {
 				// A quick key as the input hook sends it (modifier held, the key down, gameplay): {"do": "quickKey", "verb": "Deposit"}.
+				// "Search" is the search chord (iQuickSearch): the spotlight, not a verb.
 				const auto name = s.value("verb", ""s);
+				if (name == "Search") {
+					Controller::Get().OpenSearch();
+					return std::nullopt;
+				}
 				static const std::map<std::string, Settings::QuickVerb, std::less<>> kVerbs{ { "Deposit", Settings::QuickVerb::Deposit },
 					{ "SortAll", Settings::QuickVerb::SortAll }, { "Sell", Settings::QuickVerb::Sell }, { "Restock", Settings::QuickVerb::Restock },
 					{ "OpenMaster", Settings::QuickVerb::OpenMaster } };

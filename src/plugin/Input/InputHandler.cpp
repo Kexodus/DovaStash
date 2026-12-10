@@ -244,6 +244,16 @@ namespace dova::input
 				}
 				const auto verb = Settings::QuickVerbOf(input, *code);
 				const auto tab = verb ? std::nullopt : QuickTabOf(*code);  // a verb bound to the letter wins
+				// Search is not a verb: it opens the spotlight wherever the hotkey works, in a home or not (PRISMA-UI §4.5).
+				const bool search = !verb && *code == input.quickSearch;
+				if (search && GameplayAcceptsHotkey()) {
+					g_taken.push_back(*code);
+					g_heldHotkey.reset();
+					Blank(button);
+					logger::debug("Quick key {} + {}: search", KeyName(modifierKey), KeyName(*code));
+					SKSE::GetTaskInterface()->AddTask([]() { Controller::Get().OpenSearch(); });
+					continue;
+				}
 				if ((!verb && !tab) || !GameplayAcceptsHotkey() || !InSetUpHome()) {
 					continue;  // outside a set-up home (or in a menu) the key is the game's: Shift+1 uses favorite 1
 				}

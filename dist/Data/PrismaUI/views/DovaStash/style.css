@@ -833,3 +833,92 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .filter-rows > .filter-foot { grid-column: 3 / -1; padding: 0; margin-left: 0.25rem; }
 /* A form's verbs (Save as template, Cancel) start on its text's keyline, as a question's answers do. */
 .save-template > .save-verbs > .btn:first-child { margin-left: calc(-1 * var(--pad)); }
+
+/* ---- Global search (docs/PRISMA-UI.md §4.5) ---------------------------------------------------------------------- */
+
+/* What the manager's search doesn't find dims, still usable; what it finds is marked in the accent, underlined. */
+.gs-dim { opacity: 0.4; transition: opacity 120ms var(--ease); }
+.gs-dim:hover, .gs-dim:focus, .gs-dim:focus-within { opacity: 0.75; }
+mark.hit { background: transparent; color: var(--accent); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
+.tab-count { margin-left: 0.375rem; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.tab.on > .tab-count { color: var(--text); }
+/* The search icon ends the tab row (or the head, outside a home); open, the field takes the row's free room. */
+.tabs > .tab-search, .manager-head > .tab-search { align-self: center; flex: none; }
+.tabs.searching { overflow: visible; align-items: center; }
+.tabs.searching > .tab { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.gs-field { position: relative; flex: 1 1 14rem; min-width: 12rem; max-width: 26rem; margin-left: auto; }
+.manager-head > .gs-field { max-width: 22rem; }
+/* Google's completion: the rest of the best name after the caret, in the muted grey; the typed part keeps its place unseen. */
+.gs-ghost { position: absolute; left: calc(2.5rem + 1px); right: calc(var(--control) + 0.5rem); top: 0; bottom: 0; display: flex; align-items: center;
+	white-space: pre; overflow: hidden; color: var(--muted); pointer-events: none; font: inherit; }
+.gs-typed { visibility: hidden; }
+.gs-field .gs-ghost { left: 2.5rem; }
+.gs-list { min-width: max(100%, 22rem); }
+.gs-list button > .grow { color: var(--text); }
+.gs-list .typed { color: var(--muted); }
+.gs-list .where { flex: none; font-size: calc(0.875rem * var(--font-scale)); }
+
+/* The spotlight: one field near the top third, the matches under it as they come; no frame but a thin line. */
+.win.spotlight-win { left: 50%; top: 22vh; transform: translateX(-50%); width: min(40rem, 92vw); }
+.spotlight { display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.stage.in .win > .spotlight { animation: rise-small 280ms var(--ease); }
+.spot-field { display: flex; align-items: center; gap: 0.75rem; padding: 0 1rem; height: 3.25rem; color: var(--muted); cursor: text; }
+.spot-field:focus-within { color: var(--text); }
+.spot-field > .ui-icon { width: 1.5rem; height: 1.5rem; }
+.spot-input { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; height: 100%; }
+.spot-input > input { width: 100%; height: 100%; padding: 0; background: transparent; border: 0; outline: none; color: var(--accent);
+	font: inherit; font-size: calc(1.375rem * var(--font-scale)); }
+.spot-input > .gs-ghost { left: 0; right: 0; font-size: calc(1.375rem * var(--font-scale)); }
+.spot-scope { flex: none; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.spot-list { border-top: 1px solid var(--line); display: flex; flex-direction: column; animation: drop 150ms var(--ease); }
+.spot-results { max-height: min(28rem, 55vh); overflow-y: auto; overflow-x: hidden; padding: 0.25rem; }
+.spot-group + .spot-group { margin-top: 0.25rem; }
+.spot-head { display: flex; justify-content: space-between; padding: 0.375rem 0.625rem 0.125rem; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.spot-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-width: 0; min-height: var(--control); padding: 0 0.625rem; font: inherit;
+	font-size: calc(1rem * var(--font-scale)); color: var(--text); text-align: left; white-space: nowrap; background: transparent; border: 0; border-radius: var(--r); cursor: pointer;
+	transition: background-color 120ms var(--ease), color 120ms var(--ease); }
+.spot-row.on { background: var(--bg3); color: var(--accent); }
+.spot-row:focus { outline: none; }
+.spot-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.spot-sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.spot-value { flex: none; margin-left: auto; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.spot-empty { padding: 0.5rem 0.625rem; color: var(--muted); }
+.spot-row.spot-open { border-top: 1px solid var(--line); border-radius: 0; min-height: 2.5rem; padding-inline: 0.875rem; }
+.spot-key { flex: none; margin-left: auto; color: var(--muted); font: inherit; font-size: calc(0.8125rem * var(--font-scale)); }
+
+/* A verb that can't run yet says why (PRISMA-UI §2): dimmed like a disabled one, but pressable; pressed, the field that is
+   missing gets the warning border and its reason, a short muted line under it, fading in. */
+.btn.blocked, .btn.primary.blocked { color: var(--dim); background: transparent; border-color: transparent; cursor: default; }
+.btn.blocked:hover, body:not(.mouse) .btn.blocked:focus { color: var(--muted); }
+.field.flagged, .dropdown-trigger.flagged { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.search-box > label.flagged > .search, .search-box > label.flagged > .search:focus { outline: 1px solid var(--warn); outline-offset: -1px; }
+.flag-reason { color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); padding: 0.125rem 0.25rem 0.25rem; animation: fade-in 180ms var(--ease); }
+.flag-reason.under-search { padding-inline: 0.75rem; }
+.flag-reason.in-foot { flex: 0 1 auto; min-width: 0; padding: 0 0.5rem; }
+.filter-rows > .flag-reason { grid-column: 3 / -1; margin-left: 0.25rem; padding-top: 0; }
+
+/* A chip's pencil: on hover or focus; its room is always kept, so the chip's width never moves. Same size as the ×. */
+.chip > button.chip-edit { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; min-inline-size: calc(1.75rem + 2px);
+	padding: 0; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; opacity: 0; }
+.chip > button.chip-edit .ui-icon, .chip > button.chip-edit svg { width: 1rem; height: 1rem; }
+.chip:hover > button.chip-edit, .chip:focus-within > button.chip-edit { opacity: 1; }
+.chip > button.chip-edit:hover, .chip > button.chip-edit:focus { color: var(--text); background: var(--bg3); outline: none; }
+.chip.removable > button.chip-edit { margin-right: -0.375rem; }
+
+/* A Category row's value: the tree in its list, indented, several ticked. */
+.category-value > .dropdown-trigger > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-value > .dropdown-list { max-height: 20rem; overflow-y: auto; }
+
+/* The builder's backtest: the count unfolds it under the name; muted lines stay where they are (why in the tooltip). */
+button.filter-count { display: inline-flex; align-items: center; gap: 0.25rem; background: none; border: 0; padding: 0 0.25rem; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r); }
+button.filter-count:hover, body:not(.mouse) button.filter-count:focus { color: var(--text); background: var(--bg3); outline: none; }
+.filter-preview { max-height: calc(8 * 2rem + 0.5rem); overflow-y: auto; padding: 0.25rem 0.25rem 0.25rem 0.375rem; border-bottom: 1px solid var(--line); animation: reveal 180ms var(--ease); }
+.filter-preview-line { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; padding: 0 0.5rem; border-radius: var(--r); }
+.filter-preview-line .icon-slot { width: 1.25rem; height: 1.25rem; flex: none; }
+.filter-preview-line .icon-slot img { width: 100%; height: 100%; }
+.filter-preview-line .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-preview-line .from { flex: none; display: inline-flex; align-items: center; font-size: calc(0.875rem * var(--font-scale)); }
+.filter-preview-line .from .ui-icon { width: 1rem; height: 1rem; }
+.filter-preview-line.stays { color: var(--dim); }
+.filter-preview-line.stays .from { color: var(--dim); }
+.filter-preview-more, .filter-preview-empty { padding: 0.25rem 0.5rem; font-size: calc(0.875rem * var(--font-scale)); }

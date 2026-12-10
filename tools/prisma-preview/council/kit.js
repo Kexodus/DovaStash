@@ -5,7 +5,8 @@
 //   (async () => {
 //     const s = await kit.start({ out: "<your folder>", width: 1920, height: 1080 });
 //     await s.open("container");                 // container|unmanaged|unavailable|home|setup|display|plaque|bookshelf|
-//                                                // mannequin|door|doorPlain|area|partOf|manager|settings|ask
+//                                                // mannequin|door|doorPlain|area|partOf|manager|settings|
+//                                                // spotlight|spotlightOutside|ask
 //     await s.page.click('[aria-label="Add category"]');   // any Playwright call on s.page
 //     await s.page.keyboard.press("2");          // number keys run verbs; arrows move focus; Esc backs out a layer
 //     await s.shot("picker-open");               // full-page PNG in `out`; s.shot(name, ".win") crops to the window
@@ -27,7 +28,7 @@ const fs = require("fs");
 const { pathToFileURL } = require("url");
 
 const CARDS = ["container", "unmanaged", "unavailable", "home", "setup", "display", "plaque", "bookshelf", "mannequin",
-	"door", "doorPlain", "area", "partOf", "manager", "settings", "ask"];
+	"door", "doorPlain", "area", "partOf", "manager", "settings", "spotlight", "ask"];
 const BASE = pathToFileURL(path.join(__dirname, "..", "index.html")).href + "?card=";
 
 function chrome() {

@@ -38,6 +38,9 @@ No ESP is needed.
 - **Quick keys:** in a home you set up, hold the hotkey: K+1 deposits, K+2 sorts everything, K+3 opens the master,
   K+4 restocks and K+5 sells, with no menu, the same numbers as the home's card (a tap of K still opens
   it). The modifier is the hotkey by default; another key, or each verb's key, can be set or turned off in Settings › Hotkey.
+- **Search everything:** K+F (anywhere) opens a search bar over the game with suggestions as you type: containers,
+  displays, categories with their counts, learned items, keep rules and every setting. In the menu, the search icon
+  after the tabs does the same and greys out what doesn't match.
 - **Homes over several cells:** add the cellar or the grounds outside to a home (walk out of it, press the
   hotkey: *Add this area*, give it a name), so the forge outside crafts from what is stored inside and Deposit
   works in every area. The multi-cell homes (Hearthfire, Tundra Homestead, Myrwatch) ship as one template each,

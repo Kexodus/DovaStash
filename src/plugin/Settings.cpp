@@ -67,6 +67,7 @@ namespace dova
 				DOVA_INT("Input", "iQuickOpenMaster", input.quickOpenMaster),
 				DOVA_INT("Input", "iQuickRestock", input.quickRestock),
 				DOVA_INT("Input", "iQuickSell", input.quickSell),
+				DOVA_INT("Input", "iQuickSearch", input.quickSearch),
 				DOVA_BOOL("Sorting", "bDistributeOnMasterClose", sorting.distributeOnMasterClose),
 				DOVA_BOOL("Sorting", "bSortOnArrival", sorting.sortOnArrival),
 				DOVA_BOOL("Sorting", "bLearn", sorting.learn),
@@ -100,11 +101,12 @@ namespace dova
 #undef DOVA_BOOL
 #undef DOVA_FLOAT
 
-		// The quick keys by INI name, in the order a shared key is kept (the first verb keeps it).
-		std::array<std::pair<const char*, std::int32_t*>, 5> QuickKeys(Settings::Input& a_input)
+		// The quick keys by INI name, in the order a shared key is kept (the first verb keeps it; Search comes last).
+		std::array<std::pair<const char*, std::int32_t*>, 6> QuickKeys(Settings::Input& a_input)
 		{
 			return { { { "iQuickDeposit", &a_input.quickDeposit }, { "iQuickSortAll", &a_input.quickSortAll },
-				{ "iQuickRestock", &a_input.quickRestock }, { "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickSell", &a_input.quickSell } } };
+				{ "iQuickRestock", &a_input.quickRestock }, { "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickSell", &a_input.quickSell },
+				{ "iQuickSearch", &a_input.quickSearch } } };
 		}
 	}
 

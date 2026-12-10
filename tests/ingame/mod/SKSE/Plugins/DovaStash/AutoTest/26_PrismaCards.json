@@ -142,6 +142,17 @@
       ]
     },
     {
+      "id": "prisma-search", "title": "The search chord (modifier + F) in the set-up home: the spotlight over the game, with the home's cell",
+      "steps": [
+        {"do": "quickKey", "verb": "Search"},
+        {"check": "log", "contains": "Search -> Breezehome"},
+        {"check": "prismaCard", "kind": "spotlight", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "prismaCard", "kind": "spotlight", "open": false},
+        {"check": "noErrors"}
+      ]
+    },
+    {
       "id": "prisma-area", "title": "Straight out of the set-up home into a cell that can join it (coc Riverwood): the area card offers it to Breezehome",
       "steps": [
         {"do": "enter", "coc": "Riverwood", "any": true},
@@ -159,6 +170,16 @@
         {"do": "aim", "ref": null},
         {"do": "hotkey"},
         {"check": "prismaCard", "kind": "settings", "within": 5},
+        {"do": "prismaClose"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-search-outside", "title": "The search chord outside any home: the spotlight still opens, on Settings only (no cell)",
+      "steps": [
+        {"do": "quickKey", "verb": "Search"},
+        {"check": "log", "contains": "Search -> settings only"},
+        {"check": "prismaCard", "kind": "spotlight", "fields": {"cell": 0}, "within": 5},
         {"do": "prismaClose"},
         {"check": "noErrors"}
       ]

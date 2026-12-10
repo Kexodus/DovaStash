@@ -32,6 +32,9 @@ namespace dova
 		// The hotkey held down (`a_tab` "containers") or a tab's letter chord (K+C, K+D, K+L, K+H, K+S): the manager on
 		// that tab in a set-up home; elsewhere the hotkey's own job (settings outside a home).
 		void OpenManager(std::string_view a_tab, RE::RefHandle a_crosshairTarget = 0);
+		// The search chord (modifier + iQuickSearch): the spotlight, a search bar over the game (docs/PRISMA-UI.md §4.5).
+		// In a set-up home it searches the home and Settings; anywhere else Settings only.
+		void OpenSearch();
 		// `a_source`: what queued it ("actor cell", "cell loaded", "load game"); one change sends up to three.
 		void OnCellMaybeChanged(std::string_view a_source);
 		// The player activated a door (`a_door`; a load door leads to `a_linked`, 0 for a plain door; TESActivateEvent,

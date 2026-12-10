@@ -2242,6 +2242,10 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
   use favorite 1, and a key like E does not also activate. Outside a set-up home, or with a menu open, the key is
   left alone. A held modifier is read from the same event batch (held keys send an event every frame), so a
   modifier released while the game was in the background never sticks.
+- **Search** (`iQuickSearch`, 33 = F): the modifier and this key open the search (docs/PRISMA-UI.md §4.5). Not a verb:
+  it works wherever the hotkey does, in a home or not (`Controller::OpenSearch`): over the game it opens the spotlight
+  (outside a set-up home it searches Settings alone), and with a Dova Stash menu open the page reads the chord itself
+  and opens the manager's search. F (Favorites) is blanked only while the modifier is held, as the verbs' keys are.
 - **Not on VR** (no keyboard).
 
 ### 11.2 VR

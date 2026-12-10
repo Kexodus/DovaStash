@@ -586,6 +586,17 @@ namespace dova
 		UI().OpenManager(*home, a_tab);
 	}
 
+	void Controller::OpenSearch()
+	{
+		if (NeedsPrismaUI()) {
+			return;
+		}
+		auto* home = Registry().Current();
+		const bool setUp = home && home->layout && !home->layoutBroken;
+		logger::debug("Search -> {}", setUp ? home->name : "settings only"s);
+		UI().OpenSearch(setUp ? home : nullptr);
+	}
+
 	void Controller::OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer)
 	{
 		logger::debug("Hotkey -> add {} to {}?", a_offer.cell.ToString(), a_offer.homeName);

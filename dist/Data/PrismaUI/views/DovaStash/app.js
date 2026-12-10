@@ -188,7 +188,8 @@ window.dovaReceive = (json) => {
 			store.changeFrom = null;
 		store.awaitMaster = null;
 		// `tab`: the long press of the hotkey and its letter chords (K+C, K+D...) open the manager on a tab.
-		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : "card", sel: m.ctx.ref ?? null,
+		// The search chord over the game opens the spotlight (§4.5); a search left open in the manager starts closed again.
+		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : m.ctx.kind === "spotlight" ? "spotlight" : "card", sel: m.ctx.ref ?? null, gs: null,
 			tab: m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab)) });
 		requestAnimationFrame(focusFirst);
 		break;
@@ -2120,11 +2121,13 @@ function MannequinCard({ ctx, inManager }) {
 
 function Rail({ groups, sel, onSelect, filter, setFilter, placeholder, empty }) {
 	const marks = groups.some((g) => g.items.some((it) => it.dots?.length || it.logo));
+	// The manager's search (§4.5): a container it doesn't find dims, a heading with none it finds too.
+	const found = searchNow();
 	return html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label=${placeholder} onInput=${setFilter} /></div>
 		<div class="rail-list">${groups.map((g) => html`<div key=${g.name}>
-			${g.name && !g.items.every((it) => it.name.toLowerCase().includes(g.name.toLowerCase())) ? html`<div class="group"><span>${g.name}</span></div>` : null}
-			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub ? " match" : "")} aria-current=${sel === it.ref}
-				onClick=${() => onSelect(it.ref)}><span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
+			${g.name && !g.items.every((it) => it.name.toLowerCase().includes(g.name.toLowerCase())) ? html`<div class=${"group" + (found && !g.items.some((it) => found.keys.has("c:" + it.ref)) ? " gs-dim" : "")}><span>${g.name}</span></div>` : null}
+			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub ? " match" : "") + dimUnless("c:" + it.ref, found)} aria-current=${sel === it.ref}
+				onClick=${() => onSelect(it.ref)}><span class="name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
 				${it.sub ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
 				${marks ? html`<span class=${"mark" + (store.icons?.size ? " icons" : "")}>${it.logo ? html`<span class="tip" data-tip="Master"><span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.png" alt="" /></span></span>` : null}${(it.dots ?? []).map((p) => html`<span key=${p} class="tip" data-tip=${it.sell ? "Sell chest" : patternName(p)}><${Mark} p=${p} /></span>`)}</span>` : null}</button>`)}
 		</div>`)}
@@ -2407,9 +2410,11 @@ function DisplaysTab() {
 	const groupLabel = (kind) => FILL_KINDS.find((k) => k.kind === kind)?.label ?? "Other";
 	const sel = stableSelection(shown, track, groups, `${filter}|${showNow.join()}|${kindNow.join()}`, (ref) => entries.some((r) => r.ref === ref));
 	// Kinds fold: closed at first but for the selected display's; a search or a kind filter shows everything it found.
+	// The manager's search (§4.5) opens the kinds that hold what it finds (the others stay folded, dimmed).
+	const found = searchNow();
 	const folding = groups.size > 1 && !q && !kindNow.length;
 	const selKind = [...groups].find(([, items]) => items.some((it) => it.ref === sel))?.[0];
-	const isOpen = (kind) => !folding || (folds[kind] ?? kind === selKind);
+	const isOpen = (kind) => !folding || (folds[kind] ?? (kind === selKind || (!!found && groups.get(kind).some((it) => found.keys.has("d:" + it.ref)))));
 	const row = entries.find((r) => r.ref === sel);
 	const ctxOf = (r, label) => ({ ref: r.ref, name: label, label, used: r.used, full: r.full, categories: r.categories, displayKind: r.kind, inCase: !!r.caseRef, unique: !!r.unique, match: heldMatch(r, q), barHidden: !!q });
 	const ctx = row && !row.isCase ? ctxOf(row, nameOf(row)) : null;
@@ -2424,13 +2429,13 @@ function DisplaysTab() {
 			filters=${[kindOptions.length ? { label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter } : null,
 				{ label: "Status", icon: "status", value: showNow, options: SHOW.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }]} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
-				${groups.size > 1 ? html`<button class="group fold-group" aria-expanded=${isOpen(kind)} disabled=${!folding}
+				${groups.size > 1 ? html`<button class=${"group fold-group" + (found && !items.some((it) => found.keys.has("d:" + it.ref)) ? " gs-dim" : "")} aria-expanded=${isOpen(kind)} disabled=${!folding}
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
-				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.pills ? " has-pills" : "")} aria-current=${sel === it.ref}
+				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.pills ? " has-pills" : "") + dimUnless("d:" + it.ref, found)} aria-current=${sel === it.ref}
 					aria-label=${it.pills ? `${it.name}: ${it.pills.map((x) => x.name).join(", ")}` : undefined}
-					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name stack"><span class="row-name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
-						<span class="pills">${it.pills.map((x, i) => html`<span key=${i} class="pill">${x.p || itemIconUrl(x.icon) ? html`<${HeldMark} icon=${x.icon} p=${x.p} />` : null}${x.name}</span>`)}</span></span>`
-					: html`<span class="name">${it.name}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`}
+					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name stack"><span class="row-name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
+						<span class="pills">${it.pills.map((x, i) => html`<span key=${i} class="pill">${x.p || itemIconUrl(x.icon) ? html`<${HeldMark} icon=${x.icon} p=${x.p} />` : null}${hi(x.name, found)}</span>`)}</span></span>`
+					: html`<span class="name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>`}
 					${it.books ? html`<span class="num muted">${it.books}</span>` : null}
 					${it.sub && !it.pills?.some((x) => x.name === it.sub) ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
 					<span class=${"row-status" + (it.warn ? " warn" : "")} role="img" aria-label=${it.ring.tip} data-tip=${it.ring.tip}><${UiIcon} name=${it.ring.icon} /></span></button>`)}</div>`)}
@@ -2454,7 +2459,7 @@ function LearnedTab() {
 	return html`<div class="manager-main"><div class="detail">
 		<div class="line learned-search"><${SearchBox} cls="field" value=${filter} label="Item or container" onInput=${setFilter} />
 			${unused > 1 && !q ? html`<${Btn} icon="remove" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
-		<div class="list learned-list">${rows.map((l) => html`<div class="list-row"><span class="grow">${l.name}</span>
+		<div class="list learned-list">${rows.map((l) => html`<div class=${"list-row" + dimUnless("l:" + l.item)} data-gs=${"l:" + l.item}><span class="grow">${hi(l.name)}</span>
 			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>
 			<${Btn} icon="remove" onClick=${() => act("removeLearned", { item: l.item })}>Forget<//></div>`)}</div>
 		${!rows.length ? html`<div class="empty">${filter ? "No match" : "Nothing learned"}</div>` : null}</div></div>`;
@@ -2756,8 +2761,9 @@ function templateCredit(t, flags = []) {
 function Fold({ id, title, summary, open, setOpen, solo, bare, tip, children }) {
 	if (solo && open !== id) return null;
 	if (solo) return html`<div class="fold">${bare ? null : html`<div key="head" class="fold-title">${title}</div>`}<div key="body" class="fold-body">${children}</div></div>`;
-	return html`<div class="fold"><button key="head" class="btn disclosure setting" data-fold=${id} aria-expanded=${open === id} data-tip=${tip} onClick=${() => setOpen(open === id ? null : id)}>
-		<span class="grow">${title}</span>${summary && open == null ? html`<span class="muted num">${summary}</span>` : null}<span class="chevron" aria-hidden="true"></span></button>
+	const found = searchNow();  // the manager's search (§4.5): a part with nothing it finds dims
+	return html`<div class="fold"><button key="head" class=${"btn disclosure setting" + (found && !found.parts.has(id) ? " gs-dim" : "")} data-fold=${id} aria-expanded=${open === id} data-tip=${tip} onClick=${() => setOpen(open === id ? null : id)}>
+		<span class="grow">${hi(title, found)}</span>${summary && open == null ? html`<span class="muted num">${summary}</span>` : null}<span class="chevron" aria-hidden="true"></span></button>
 		${open === id ? html`<div key="body" class="fold-body">${children}</div>` : null}</div>`;
 }
 
@@ -2939,7 +2945,10 @@ const QUICK = [{ key: "quickDeposit", label: "Deposit", tip: "Moves your items i
 	{ key: "quickSortAll", label: "Sort all", tip: "Moves everything in the master and in containers with categories to where it belongs." },
 	{ key: "quickRestock", label: "Restock", tip: "Tops you up from your containers to your keep quotas marked Restock." },
 	{ key: "quickOpenMaster", label: "Open master", tip: "Opens the master, or the area's own master where an area has one." },
-	{ key: "quickSell", label: "Sell", tip: "Sells what is in the sell chest; asks first while Ask before selling is on." }];
+	{ key: "quickSell", label: "Sell", tip: "Sells what is in the sell chest; asks first while Ask before selling is on." },
+	// Not a verb (docs/PRISMA-UI.md §4.5): it works wherever the hotkey does, so its tip says where of its own.
+	{ key: "quickSearch", label: "Search", tip: "Opens the search: over the game, a search bar; in a menu, the manager's search.",
+		where: " Held with the modifier, wherever the hotkey works; elsewhere the key works as usual." }];
 // Shift, Ctrl and Alt count on either side (DX codes), so the modifier is named without one.
 const sideless = (code) => ({ 54: 42, 157: 29, 184: 56 })[code] ?? code;
 const modifierName = (code) => ({ 42: "Shift", 29: "Ctrl", 56: "Alt" })[sideless(code)] ?? keyName(code);
@@ -2960,13 +2969,23 @@ function bindQuick(input, which, code) {
 	act("applySettings", { settings: { input: patch } });
 }
 
+// The Settings section a row is drawn in (SettingsTab), so the manager's search (§4.5) dims the rows it doesn't find there
+// and marks the hits; elsewhere (a card's switches) rows are left alone.
+const SettingsSection = preact.createContext(null);
+function settingDim(section, label) {
+	const found = section ? searchNow() : null;
+	return { found, dim: found && typeof label === "string" && !found.keys.has(`s:${section}:${label}`.toLowerCase()) ? " gs-dim" : "" };
+}
+
 function Toggle({ label, on, onChange, disabled, tip }) {
-	return html`<button class="btn disclosure setting" role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} onClick=${() => onChange(!on)}>
-		<span class="grow">${label}</span><span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
+	const { found, dim } = settingDim(useContext(SettingsSection), label);
+	return html`<button class=${"btn disclosure setting" + dim} role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} onClick=${() => onChange(!on)}>
+		<span class="grow">${hi(label, found)}</span><span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
 }
 
 function Row({ label, children, disabled, tip }) {
-	return html`<div class=${"line setting" + (disabled ? " off" : "")}><span class="grow" data-tip=${tip}>${label}</span>${children}</div>`;
+	const { found, dim } = settingDim(useContext(SettingsSection), label);
+	return html`<div class=${"line setting" + (disabled ? " off" : "") + dim}><span class="grow" data-tip=${tip}>${hi(label, found)}</span>${children}</div>`;
 }
 
 const STEP_NAMES = { suggestCategoryAfter: "suggestion threshold", pricePercent: "price", autoSellHours: "auto-sell delay",
@@ -3110,8 +3129,9 @@ const SECTIONS = SECTION_GROUPS.flat();
 
 // The section rail: picks the one section the pane shows.
 function SectionRail({ body, active, onPick }) {
-	return html`<div class="rail sections"><div class="rail-list">${SECTIONS.map((name) => html`<button key=${name} class=${"item" + (active === name ? " on" : "") + (SECTION_GROUPS.some((g, i) => i && g[0] === name) ? " group-start" : "")}
-		aria-current=${active === name} onClick=${() => onPick(name)}><span class="name">${name}</span></button>`)}</div></div>`;
+	const found = searchNow();  // the manager's search (§4.5): a section with nothing it finds dims
+	return html`<div class="rail sections"><div class="rail-list">${SECTIONS.map((name) => html`<button key=${name} class=${"item" + (active === name ? " on" : "") + (SECTION_GROUPS.some((g, i) => i && g[0] === name) ? " group-start" : "")
+		+ (found && !found.sections.has(name) ? " gs-dim" : "")} aria-current=${active === name} onClick=${() => onPick(name)}><span class="name">${hi(name, found)}</span></button>`)}</div></div>`;
 }
 
 // Every template installed or not, as the old Templates page listed them: what it needs, what stops it.
@@ -3194,7 +3214,7 @@ function SettingsTab() {
 	// 2026-12-08: "Its just 3 more options"). The rail names the section, so the pane doesn't again; a group inside a
 	// section gets a heading (Quick keys).
 	const head = (text, tip) => html`<div class="section" data-tip=${tip}>${text}</div>`;
-	return html`<div class="manager-main">${keepPicking ? null : html`<${SectionRail} active=${active} onPick=${pick} />`}<div key=${active} class=${"detail settings" + (keepPicking ? " solo" : "")} ref=${body}>
+	return html`<div class="manager-main">${keepPicking ? null : html`<${SectionRail} active=${active} onPick=${pick} />`}<${SettingsSection.Provider} value=${active}><div key=${active} class=${"detail settings" + (keepPicking ? " solo" : "")} ref=${body}>
 		${active === "Hotkey" ? html`		<${Row} label="Keyboard" tip=${TIPS.hotkey}><${KeyBind} value=${v.input.hotkey} tip=${TIPS.hotkey} onChange=${(x) => set1("input", "hotkey", x)} /><//>
 		${g.hotkeyClash ? html`<div class="reason note">${keyName(v.input.hotkey)} is also ${g.hotkeyClash}</div>` : null}
 		<${Row} label="Gamepad" tip=${TIPS.gamepad}><${KeyBind} pad=${true} allowOff=${true} value=${v.input.gamepadHotkey} tip=${TIPS.gamepad} onChange=${(x) => set1("input", "gamepadHotkey", x)} /><//>
@@ -3261,8 +3281,478 @@ function SettingsTab() {
 		<${Diagnostics} g=${g} />
 		<${About} g=${g} v=${v} />
 		` : null}
+	</div><//></div>`;
+}
+
+// ---- Global search (docs/PRISMA-UI.md §4.5) ------------------------------------------------------------------------
+// One search for everything the menus already search, from one index built from the snapshots the page has (home,
+// displays, global) and rebuilt only when one of them changes: no plugin round trip per key. In the manager (the icon
+// after the tabs, or the search chord) the tabs and rows that don't match dim and the hits are marked; over the game (the
+// chord, PrismaStashUI::OpenSearch) the spotlight lists the matches by kind.
+
+// Settings' rows as the Settings tab draws them: [section, the row's label, its tip, the heading it sits under, the name
+// a result shows when the label alone says too little]. A row is found by its label, its heading and its tip.
+const SETTING_ROWS = [
+	["Hotkey", "Keyboard", TIPS.hotkey], ["Hotkey", "Gamepad", TIPS.gamepad],
+	["Hotkey", "Modifier same as hotkey", TIPS.quickSame, "Quick keys"], ["Hotkey", "Modifier", TIPS.quickModifier, "Quick keys"],
+	...QUICK.map((q) => ["Hotkey", q.label, q.tip, "Quick keys"]),
+	["Menus", "Size", TIPS.menuScale], ["Menus", "Match game UI skin and font", TIPS.matchGameUI], ["Menus", "Windows", TIPS.windows],
+	["QuickLoot", "Info bar and button", TIPS.quickLoot], ["QuickLoot", "Where items belong", TIPS.quickLootTags], ["QuickLoot", "Category icons", TIPS.quickLootIcons],
+	["World", "Categories in the prompt", `${TIPS.activatePrompt} ${TIPS.promptIcons}`], ["World", "Show", TIPS.overlay, "Icons over containers", "Show icons over containers"],
+	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],
+	["World", "Icons at most", TIPS.maxIcons, "Icons over containers"], ["World", "Icon size", TIPS.iconSize, "Icons over containers"],
+	["Sorting", "Sort what reaches the master", TIPS.sortOnArrival], ["Sorting", "Sort when the master closes", TIPS.sortOnClose],
+	["Sorting", "Restock after Deposit", TIPS.restockAfterDeposit], ["Sorting", "Restock on leaving", TIPS.restockOnLeave],
+	["Sorting", "Uniques only", UNIQUES_TIP, "Default display fill"], ...FILL_KINDS.map((k) => ["Sorting", k.label, k.tip, "Default display fill"]),
+	["Learning", "Learn where you put things", TIPS.learn], ["Learning", "Suggest a category after", TIPS.suggest],
+	["Crafting", "Materials", TIPS.materials], ["Crafting", "Include weapons, armor and ammo", TIPS.craftingGear],
+	["Selling", "Price", TIPS.price], ["Selling", "Auto-sell delay", TIPS.autoSell], ["Selling", "Ask before selling", TIPS.confirmSell],
+	["Templates", "Set up homes from templates", TIPS.autoEnable],
+	["Troubleshooting", "Log", TIPS.logLevel], ["Troubleshooting", "Reset settings", TIPS.resetSettings],
+];
+const ROLE_WORDS = { master: "Master", sell: "Sell chest", off: "Off", sorted: "" };
+const HOME_PARTS = [["templates", "Templates", TIPS.foldTemplates], ["areas", "Areas", TIPS.foldAreas], ["keep", "Keep rules", TIPS.foldKeep],
+	["doors", "Doors", TIPS.foldDoors], ["selling", "Selling", TIPS.foldSelling], ["file", "Setup file", TIPS.foldFile]];
+const SEARCH_GROUPS = { containers: "Containers", displays: "Displays", categories: "Categories", learned: "Learned", home: "Home", settings: "Settings" };
+
+// An entry: `group` (the spotlight's heading), `tab` (the manager's), `key` (what a pane dims by), `label` and `sub` (what a
+// result reads), `value` (a count with its unit), `terms` (more it is found by), `tip` (found by too, ranked last), `nav`
+// (where picking it goes: tab, sel, rail search, part, section, row, item), `card` (the card the spotlight opens for it),
+// and its mark (`p` a category, `logo`, `kind` a display kind, `ui` one of ours).
+function searchEntry(e) {
+	const terms = (e.terms ?? []).filter((t) => typeof t === "string" && t);
+	e.terms = terms;
+	e.lower = e.label.toLowerCase();
+	e.termsLower = terms.map((t) => t.toLowerCase());
+	e.hay = [e.lower, ...e.termsLower].join(" · ");
+	e.tipLower = (e.tip ?? "").toLowerCase();
+	return e;
+}
+
+const searchCache = { home: undefined, displays: undefined, global: undefined, index: [], q: null, of: null, result: null };
+
+// The index, rebuilt only when a snapshot it reads was replaced (each message brings a new object).
+function searchIndex() {
+	const c = searchCache;
+	if (c.home === store.home && c.displays === store.displays && c.global === store.global) return c.index;
+	Object.assign(c, { home: store.home, displays: store.displays, global: store.global });
+	const out = [];
+	const add = (e) => out.push(searchEntry(e));
+	const home = store.home;
+	const g = store.global;
+	if (home?.inHome && home.enabled) {
+		const tree = categoryTree();
+		const parentOf = new Map();
+		for (const n of tree?.nodes ?? []) for (const i of n.children ?? []) parentOf.set(tree.nodes[i].id, n);
+		const takes = (r, id) => r.patterns.some((p) => patternMatches(p, id));
+		for (const row of home.containers) {
+			const role = roleOf(row);
+			const routes = uncovered(row.patterns);
+			const covered = tree ? tree.nodes.filter((n) => takes(row, n.id)).map((n) => n.name) : [];
+			add({ group: SEARCH_GROUPS.containers, tab: "containers", key: "c:" + row.ref, label: row.label,
+				sub: !row.available ? row.reason ?? "" : role === null ? "Not set up" : [ROLE_WORDS[role], role === "master" ? "" : row.patterns.includes("*") ? "Everything" : routesText(row.patterns)].filter(Boolean).join(" · "),
+				terms: [row.gameName, ROLE_WORDS[role], role === "sell" ? "sell" : "", ...routes.map(patternName), ...covered, row.learnedText, row.area],
+				nav: { tab: "containers", sel: row.ref }, card: { kind: "container", ref: row.ref, name: row.label },
+				logo: role === "master", p: role === "sell" ? (store.icons?.has("@sell") ? "@sell" : "*") : role === "sorted" && routes.length ? routes[0] : null, ui: "", boost: 6 });
+		}
+		const ds = store.displays;
+		if (ds?.rows?.length && ds.enabled !== false) {
+			const entries = displayEntries(ds.rows);
+			for (const row of entries) {
+				const name = displayName(row, entries);
+				const held = heldNames(row);
+				const kind = FILL_KINDS.find((k) => k.kind === row.kind);
+				const first = row.isCase ? row.slots[0] : row;
+				add({ group: SEARCH_GROUPS.displays, tab: "displays", key: "d:" + row.ref, label: name,
+					sub: [row.kindName ?? kind?.label, held.length ? (held.length > 2 ? `${held.slice(0, 2).join(", ")} +${held.length - 2}` : held.join(", ")) : row.used ? "" : "Unused"].filter(Boolean).join(" · "),
+					terms: [row.kindName, kind?.label, row.area, ...held, ...(row.categories ?? []).map(patternName), row.categoriesText, ...(row.madeFor ?? [])],
+					nav: { tab: "displays", sel: row.ref },
+					card: { kind: first.kind === "mannequin" || first.mannequin ? "mannequin" : "display", ref: first.ref, label: name, displayKind: first.kind, plaque: !!first.plaque },
+					kind: row.isCase ? "case" : row.kind, boost: 5 });
+			}
+		}
+		// The category tree, with what is stored of each (Retrieve's counts) and which containers take it: picking one lists
+		// those containers (the Containers rail's own search finds a container by its categories).
+		for (const n of tree?.nodes ?? []) {
+			if (isFilterId(n.id) || n.id === "user") continue;
+			const takers = home.containers.filter((r) => takes(r, n.id)).map((r) => r.label);
+			add({ group: SEARCH_GROUPS.categories, tab: "containers", key: "k:" + n.id, label: n.name,
+				sub: takers.length ? (takers.length > 2 ? `${takers.slice(0, 2).join(", ")} +${takers.length - 2}` : takers.join(", ")) : parentOf.get(n.id)?.name ?? "",
+				value: n.count > 0 ? `${grouped(n.count)} ${n.count === 1 ? "item" : "items"}` : "",
+				terms: [parentOf.get(n.id)?.name], nav: { tab: "containers", rail: n.name }, p: (n.children ?? []).length ? n.id + ".*" : n.id, boost: 4 });
+		}
+		for (const f of home.filters ?? []) {
+			add({ group: SEARCH_GROUPS.categories, tab: "containers", key: "k:" + f.id, label: f.name, sub: "Filter", terms: ["filter", f.parent ? patternName(f.parent) : ""],
+				nav: { tab: "containers", rail: f.name }, p: f.id, boost: 4 });
+		}
+		for (const l of home.learned ?? []) {
+			add({ group: SEARCH_GROUPS.learned, tab: "learned", key: "l:" + l.item, label: l.name, sub: l.containerLabel, terms: [l.containerLabel],
+				nav: { tab: "learned", item: l.item }, ui: "deposit", boost: 2 });
+		}
+		const multi = (home.areas?.length ?? 0) > 1;
+		for (const [id, label, tip] of HOME_PARTS) {
+			if ((id === "areas" && !multi) || (id === "doors" && !home.doors?.length) || (id === "selling" && !home.sell && !home.sales?.length)) continue;
+			add({ group: SEARCH_GROUPS.home, tab: "home", key: "part:" + id, label, sub: "Home", tip, nav: { tab: "home", part: id }, ui: "home", boost: 1 });
+		}
+		for (const t of home.templates ?? []) {
+			add({ group: SEARCH_GROUPS.home, tab: "home", key: "t:" + t.source, label: t.name, sub: t.applied ? "Template · In use" : "Template", terms: ["template", t.author],
+				nav: { tab: "home", part: "templates" }, ui: "template", boost: 1 });
+		}
+		if (multi) for (const ar of home.areas) add({ group: SEARCH_GROUPS.home, tab: "home", key: "a:" + ar.cell, label: ar.name, sub: "Area", terms: ["area"], nav: { tab: "home", part: "areas" }, ui: "home", boost: 1 });
+		for (const d of home.doors ?? []) {
+			add({ group: SEARCH_GROUPS.home, tab: "home", key: "door:" + d.ref, label: d.name, sub: d.mark === "never" ? "Door · Never restocks" : "Door · Restocks when used",
+				terms: ["door", "restock"], nav: { tab: "home", part: "doors" }, ui: "restock", boost: 1 });
+		}
+		keepEntries(home.keep, "This home", { tab: "home", part: "keep" }, SEARCH_GROUPS.home, add);
+	}
+	// Settings: every home's, so they are found outside a home too.
+	for (const name of SECTIONS) add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "sec:" + name, label: name, sub: "Settings", nav: { tab: "settings", section: name }, ui: "settings", boost: 2 });
+	for (const [section, label, tip, heading, shown] of SETTING_ROWS) {
+		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: `s:${section}:${label}`.toLowerCase(), label: shown ?? label, sub: [section, heading].filter(Boolean).join(" · "), tip,
+			terms: [heading], nav: { tab: "settings", section, row: label }, ui: "settings", boost: 3 });
+	}
+	keepEntries(g?.globalKeep, "Every home", { tab: "settings", section: "Keep rules" }, SEARCH_GROUPS.settings, add);
+	for (const t of g?.templates ?? []) {
+		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "cat:" + t.source, label: t.name, sub: t.installed ? "Templates · Catalogue" : "Templates · Not installed",
+			terms: ["template", t.cell, t.author], nav: { tab: "settings", section: "Templates" }, ui: "template", boost: 0 });
+	}
+	c.index = out;
+	return out;
+}
+
+// A home's or every home's keep rules: each Always and Never rule and each quota.
+function keepEntries(keep, scope, nav, group, add) {
+	if (!keep) return;
+	const at = scope === "This home" ? "h" : "g";
+	for (const [list, word] of [[keep.always, "Always keep"], [keep.never, "Never keep"]]) {
+		for (const sel of list ?? []) add({ group, tab: nav.tab, key: `keep:${at}:${sel}`, label: selectorName(sel), sub: `${word} · ${scope}`, terms: ["keep", word],
+			nav, ui: "remember", p: sel.includes("|") ? keepCategoryOf(sel) : TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : sel, boost: 1 });
+	}
+	for (const q of keep.quotas ?? keep.rules ?? []) {
+		add({ group, tab: nav.tab, key: `quota:${at}:${q.category ?? quotaName(q)}`, label: quotaName(q), sub: `Quota ${q.quota ?? 0}${q.restock ? " · Restock" : ""} · ${scope}`,
+			terms: ["quota", "keep", q.restock ? "restock" : ""], nav, ui: "restock", boost: 1 });
+	}
+}
+
+// `q` at a word's start in `text` (the start, or after a space or a mark).
+function atWordStart(text, q) {
+	for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) if (i === 0 || !/[\p{L}\p{N}]/u.test(text[i - 1])) return true;
+	return false;
+}
+
+// How well an entry answers the query: its name first (whole, its start, a word's start, anywhere), then what else it is
+// found by, then its tip alone. 0: not a match (every word typed must be in it somewhere; in the tip, at a word's start,
+// so "res" finds Restock's tip but not every tip that says "press").
+function searchScore(e, q, words) {
+	if (!words.every((w) => e.hay.includes(w) || atWordStart(e.tipLower, w))) return 0;
+	const s = e.lower === q ? 120 : e.lower.startsWith(q) ? 100 : atWordStart(e.lower, q) ? 85 : e.lower.includes(q) ? 70
+		: e.termsLower.some((t) => t.startsWith(q) || atWordStart(t, q)) ? 50 : e.hay.includes(q) ? 40 : words.every((w) => e.hay.includes(w)) ? 30 : 10;
+	return s + (e.boost ?? 0);
+}
+
+// What matches `query`: the entries best first, and what the panes need (the keys that light, counts per tab, the Settings
+// sections and Home parts that hold a match). Kept for the last query, so every pane drawing it reads one result.
+function searchResults(query) {
+	const q = String(query ?? "").trim().toLowerCase();
+	if (!q) return null;
+	const index = searchIndex();
+	const c = searchCache;
+	if (c.q === q && c.of === index) return c.result;
+	const words = q.split(/\s+/);
+	const scored = [];
+	for (const e of index) { const s = searchScore(e, q, words); if (s > 0) scored.push({ e, s }); }
+	scored.sort((a, b) => b.s - a.s || a.e.label.length - b.e.label.length || a.e.label.localeCompare(b.e.label));
+	const list = scored.map((x) => x.e);
+	const keys = new Set(), tabs = {}, sections = new Set(), parts = new Set();
+	for (const e of list) {
+		keys.add(e.key);
+		tabs[e.tab] = (tabs[e.tab] ?? 0) + 1;
+		if (e.nav.section) sections.add(e.nav.section);
+		if (e.nav.part) parts.add(e.nav.part);
+	}
+	const result = { q, words: [...new Set(words)].sort((a, b) => b.length - a.length), list, keys, tabs, sections, parts };
+	Object.assign(c, { q, of: index, result });
+	return result;
+}
+
+// Google's autocomplete: the best completion of what was typed, shown after the caret ("res" + "tock after Deposit").
+function searchGhost(typed, r) {
+	if (!r || !typed || /\s$/.test(typed)) return "";
+	const t = typed.toLowerCase();
+	for (const e of r.list) if (e.lower.startsWith(t) && e.label.length > typed.length) return e.label.slice(typed.length);
+	for (const e of r.list) for (const term of e.terms) if (term.toLowerCase().startsWith(t) && term.length > typed.length) return term.slice(typed.length);
+	return "";
+}
+
+// The completions under the manager's field: the best few results, one per name.
+function searchSuggestions(r, n = 6) {
+	const out = [];
+	const seen = new Set();
+	for (const e of r?.list ?? []) {
+		if (seen.has(e.lower)) continue;
+		seen.add(e.lower);
+		out.push(e);
+		if (out.length >= n) break;
+	}
+	return out;
+}
+
+// The manager's search while it has a query (the panes dim what doesn't match and mark the hits), else null.
+function searchNow() {
+	return store.view === "manager" && store.gs?.q?.trim() ? searchResults(store.gs.q) : null;
+}
+
+// `text` with what the query matched marked (`r`: a result, else the manager's open search): each word typed where it
+// starts a word, else its first place, so "e" marks End Table's E, not every e in the name.
+function hi(text, r = searchNow(), typed = false) {
+	if (!r || typeof text !== "string" || !text) return text;
+	const lower = text.toLowerCase();
+	const spans = [];
+	for (const w of r.words) {
+		let at = -1;
+		for (let i = lower.indexOf(w); i >= 0; i = lower.indexOf(w, i + 1)) if (i === 0 || !/[\p{L}\p{N}]/u.test(lower[i - 1])) { at = i; break; }
+		if (at < 0) at = lower.indexOf(w);
+		if (at >= 0 && !spans.some(([a, b]) => at < b && at + w.length > a)) spans.push([at, at + w.length]);
+	}
+	if (!spans.length) return text;
+	spans.sort((a, b) => a[0] - b[0]);
+	const out = [];
+	let from = 0;
+	for (const [a, b] of spans) { out.push(text.slice(from, a), typed ? html`<span class="typed">${text.slice(a, b)}</span>` : html`<mark class="hit">${text.slice(a, b)}</mark>`); from = b; }
+	out.push(text.slice(from));
+	return out;
+}
+
+// " gs-dim" when the manager's search is on and `key` is not among its matches (a pane's row greyed out, still usable).
+function dimUnless(key, r = searchNow()) {
+	return r && !r.keys.has(key) ? " gs-dim" : "";
+}
+
+// A completion as Google shows one: what was typed plain and muted, the rest of the name in the text's colour.
+function completion(label, r) {
+	return hi(label, r, true);
+}
+
+// Where a result lives in the manager ("Containers", "Settings · Sorting").
+function whereOf(e) {
+	return e.tab === "settings" ? `Settings · ${e.nav.section}` : TABS.find((t) => t.id === e.tab)?.label ?? "";
+}
+
+// A result's mark: the master's logo, a category's icon (or dot), a display kind's icon, else one of ours.
+function ResultIcon({ e }) {
+	if (e.logo) return html`<span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.png" alt="" /></span>`;
+	if (e.p) return html`<span class="icon-slot" aria-hidden="true"><${Mark} p=${e.p} /></span>`;
+	if (e.kind && KIND_ICONS[e.kind]) return html`<span class="icon-slot" aria-hidden="true"><svg class="kind-icon" viewBox="0 0 32 32">${KIND_ICONS[e.kind]}</svg></span>`;
+	// A container with no mark (not set up, off, everything) keeps its row's room empty, as the rail does.
+	return html`<span class="icon-slot" aria-hidden="true">${e.ui === "" ? null : html`<${UiIcon} name=${e.ui ?? "search"} />`}</span>`;
+}
+
+// The manager's context, for a search that leaves the spotlight (outside a home you set up: Settings alone).
+function managerCtx() {
+	const home = store.home;
+	return home?.inHome && home.enabled ? { kind: "manager", cell: home.cell } : { kind: "settings", cell: 0 };
+}
+
+// Goes to a result in the manager: its tab, its row selected (the tab's own search and filters give way so it is listed),
+// a Home part or a Settings section open, and the focus on it. The tab's pane is drawn anew (store.nav).
+function searchGo(e) {
+	const n = e.nav;
+	const patch = { view: "manager", tab: n.tab, nav: (store.nav ?? 0) + 1, detailSolo: false };
+	if (store.view !== "manager" || store.ctx?.kind === "spotlight") patch.ctx = store.ctx?.kind === "spotlight" ? managerCtx() : store.ctx;
+	if (n.sel) patch.sel = n.sel;
+	if (n.tab === "containers") savePref("containers.search", n.rail ?? "", "");
+	if (n.tab === "displays") { savePref("displays.search", "", ""); savePref("displays.show", NO_CHOICE, NO_CHOICE); savePref("displays.kind", NO_CHOICE, NO_CHOICE); }
+	if (n.tab === "learned") savePref("learned.search", "", "");
+	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
+	if (n.part) patch.openPart = n.part;  // HomeTab opens it as it mounts (as the home card's Restock does)
+	set(patch);
+	requestAnimationFrame(() => requestAnimationFrame(() => searchFocus(e)));
+}
+
+function searchFocus(e) {
+	const n = e.nav;
+	let el = null;
+	if (n.row) {
+		const want = n.row.toLowerCase();
+		const pane = document.querySelector(".detail.settings");
+		el = [...(pane?.querySelectorAll(".setting") ?? [])].find((x) => (x.querySelector(":scope > .grow")?.textContent ?? "").trim().toLowerCase() === want) ?? null;
+		if (el && !el.matches("button")) el = el.querySelector("button:not([disabled])");
+		el ??= focusables(pane)[0] ?? null;
+	} else if (n.part) el = document.querySelector(`.fold > [data-fold="${n.part}"]`);
+	else if (n.item) el = document.querySelector(`.learned-list [data-gs="l:${n.item}"] button`);
+	else if (n.section) el = document.querySelector(".sections .item.on");
+	else el = document.querySelector(".manager .rail-list .item.on");
+	if (el) { el.focus(); el.scrollIntoView?.({ block: "nearest" }); } else focusFirst();
+}
+
+// Opens the manager's search (the icon, or the chord in any menu), keeping a query already typed; focus in its field.
+function openManagerSearch() {
+	const patch = { gs: { q: store.gs?.q ?? "" } };
+	if (store.view !== "manager") patch.view = "manager";
+	set(patch);
+	requestAnimationFrame(() => { const f = document.querySelector(".gs-field input"); f?.focus(); f?.select(); });
+}
+
+function closeManagerSearch() {
+	set({ gs: null });
+	requestAnimationFrame(() => (document.querySelector(".tab-search") ?? document.querySelector(".tabs .tab.on"))?.focus());
+}
+
+// The search field in place of the tab bar's search icon: Google's autocomplete (the best completion after the caret, Tab
+// or Right takes it; a few completions under it, arrows move, Enter goes). Esc clears it, then closes it.
+function ManagerSearch() {
+	const gs = store.gs;
+	const field = useRef(null);
+	const [active, setActive] = useState(-1);
+	const [focused, setFocused] = useState(false);
+	const [picked, setPicked] = useState(false);
+	useLayer(!!gs, () => {
+		if (store.gs?.q) { set({ gs: { q: "" } }); setPicked(false); requestAnimationFrame(() => field.current?.focus()); } else closeManagerSearch();
+	});
+	if (!gs) return html`<${IconBtn} icon="search" label="Search everything" cls="tab-search" onClick=${openManagerSearch} />`;
+	const r = gs.q.trim() ? searchResults(gs.q) : null;
+	const sugs = searchSuggestions(r);
+	const ghost = focused ? searchGhost(gs.q, r) : "";
+	const listOpen = focused && !picked && sugs.length > 0;
+	const at = Math.min(active, sugs.length - 1);
+	const setQ = (q) => { set({ gs: { q } }); setActive(-1); setPicked(false); };
+	const pick = (e) => { setPicked(true); setActive(-1); set({ gs: { q: e.label } }); searchGo(e); };
+	const onKey = (ev) => {
+		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
+		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+			ev.preventDefault(); ev.stopPropagation();
+			if (!sugs.length) return;
+			setPicked(false);
+			setActive(ev.key === "ArrowDown" ? (at + 1) % sugs.length : at <= 0 ? sugs.length - 1 : at - 1);
+		} else if (((ev.key === "Tab" && !ev.shiftKey) || (ev.key === "ArrowRight" && end)) && ghost) {
+			ev.preventDefault(); ev.stopPropagation();
+			setQ(gs.q + ghost);
+		} else if (ev.key === "Enter" && !ev.repeat) {
+			ev.preventDefault(); ev.stopPropagation();
+			const e = sugs[at] ?? sugs[0];
+			if (e) pick(e);
+		}
+	};
+	return html`<div class="gs-field">
+		<div class="search-box" style="--filters: 1"><label data-tip="Search everything"><${UiIcon} name="search" />
+			<span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${gs.q}</span>${ghost}</span>
+			<input ref=${field} class="search" value=${gs.q} aria-label="Search everything" role="combobox" aria-autocomplete="both" aria-expanded=${listOpen}
+				onInput=${(ev) => setQ(ev.target.value)} onKeyDown=${onKey} onFocus=${() => setFocused(true)} onBlur=${() => setFocused(false)} /></label>
+			<div class="search-filters"><button class="search-filter" aria-label="Close search" data-tip="Close search · Esc" onClick=${closeManagerSearch}><${UiIcon} name="close" /></button></div></div>
+		${listOpen ? html`<div class="dropdown-list gs-list" role="listbox" aria-label="Suggestions">${sugs.map((e, i) => html`<button key=${e.key} role="option" tabIndex="-1"
+			aria-selected=${i === at} class=${i === at ? "on" : ""} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => pick(e)}>
+			<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${whereOf(e)}</span></button>`)}</div>` : null}</div>`;
+}
+
+// ---- Spotlight: the search chord over the game ---------------------------------------------------------------------
+// One field near the top third of the screen and, under it, the matches as they come, grouped by kind (the best group
+// first), each with its mark and a count with its unit; the last row opens the manager with the same search. Arrows (the
+// d-pad) move, Enter (A) opens the thing (a container's or a display's card, anything else in the manager), Ctrl+Enter
+// opens the manager, Esc (B) closes.
+let spot = null;  // the open spotlight's moves, for the gamepad
+const SPOT_PER_GROUP = 5;
+
+function spotGroups(r) {
+	if (!r) return [];
+	const by = new Map();
+	for (const e of r.list) { if (!by.has(e.group)) by.set(e.group, []); by.get(e.group).push(e); }
+	return [...by].map(([name, all]) => ({ name, count: all.length, items: all.slice(0, SPOT_PER_GROUP) }));
+}
+
+// Opens what a result names: a container's or a display's card in place of the spotlight, anything else in the manager.
+function spotAct(e) {
+	if (!e.card) { searchGo(e); return; }
+	set({ ctx: { ...e.card, cell: store.ctx?.cell || store.home?.cell || 0 }, view: "card", sel: e.card.ref });
+	requestAnimationFrame(focusFirst);
+}
+
+// The manager with the spotlight's search applied, on the tab of its best match.
+function spotOpenManager(q) {
+	const r = q.trim() ? searchResults(q) : null;
+	const ctx = managerCtx();
+	const tab = ctx.kind === "settings" ? "settings" : r?.list[0]?.tab ?? (store.prefs.tab ?? "containers");
+	set({ view: "manager", ctx, gs: { q }, tab, nav: (store.nav ?? 0) + 1 });
+	requestAnimationFrame(() => document.querySelector(".gs-field input")?.focus());
+}
+
+function Spotlight() {
+	const [q, setQ] = useState("");
+	const [active, setActive] = useState(0);
+	const field = useRef(null);
+	const list = useRef(null);
+	useLayoutEffect(() => field.current?.focus(), []);
+	useEffect(() => () => { spot = null; }, []);
+	const home = store.home;
+	const inHome = !!(home?.inHome && home.enabled);
+	const r = q.trim() ? searchResults(q) : null;
+	const groups = spotGroups(r);
+	const rows = groups.flatMap((gr) => gr.items);
+	const total = r ? rows.length + 1 : 0;  // the last row opens the manager
+	const at = Math.max(0, Math.min(active, total - 1));
+	const ghost = searchGhost(q, r);
+	useLayoutEffect(() => { list.current?.querySelector(".spot-row.on")?.scrollIntoView?.({ block: "nearest" }); }, [at, q]);
+	const run = (i) => (i >= rows.length ? spotOpenManager(q) : spotAct(rows[i]));
+	const step = (d) => { if (total) setActive((at + d + total) % total); };
+	spot = { move: step, act: () => { if (total) run(at); } };
+	const onKey = (ev) => {
+		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
+		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); ev.stopPropagation(); step(ev.key === "ArrowDown" ? 1 : -1); }
+		else if (((ev.key === "Tab" && !ev.shiftKey) || (ev.key === "ArrowRight" && end)) && ghost) { ev.preventDefault(); ev.stopPropagation(); setQ(q + ghost); setActive(0); }
+		else if (ev.key === "Tab") { ev.preventDefault(); ev.stopPropagation(); }
+		else if (ev.key === "Enter" && !ev.repeat) { ev.preventDefault(); ev.stopPropagation(); if (ev.ctrlKey) spotOpenManager(q); else if (total) run(at); }
+	};
+	const row = (e, i) => html`<button key=${e.key} role="option" tabIndex="-1" aria-selected=${i === at} class=${"spot-row" + (i === at ? " on" : "")}
+		onMouseMove=${() => i !== at && setActive(i)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => run(i)}>
+		<${ResultIcon} e=${e} /><span class="spot-label">${hi(e.label, r)}</span>${e.sub ? html`<span class="spot-sub">${e.sub}</span>` : null}
+		${e.value ? html`<span class="spot-value num">${e.value}</span>` : null}</button>`;
+	return html`<div class="win spotlight-win"><div class="spotlight" role="dialog" aria-label="Search">
+		<label class="spot-field"><${UiIcon} name="search" />
+			<span class="spot-input"><span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${q}</span>${ghost}</span>
+				<input ref=${field} data-first="" value=${q} aria-label="Search" role="combobox" aria-autocomplete="both" aria-expanded=${!!r} aria-controls="spot-results"
+					onInput=${(ev) => { setQ(ev.target.value); setActive(0); }} onKeyDown=${onKey} /></span>
+			${inHome ? null : html`<span class="spot-scope" data-tip="Not in a home you set up: only Settings are searched">Settings</span>`}</label>
+		${r ? html`<div class="spot-list" id="spot-results" role="listbox" aria-label="Results">
+			<div class="spot-results" ref=${list}>${groups.map((gr) => html`<div key=${gr.name} class="spot-group" role="group" aria-label=${gr.name}>
+				<div class="spot-head"><span>${gr.name}</span><span class="num">${gr.count}</span></div>
+				${gr.items.map((e) => row(e, rows.indexOf(e)))}</div>`)}
+				${!rows.length ? html`<div class="spot-empty">No matches</div>` : null}</div>
+			<button role="option" tabIndex="-1" aria-selected=${at === rows.length} class=${"spot-row spot-open" + (at === rows.length ? " on" : "")}
+				onMouseMove=${() => at !== rows.length && setActive(rows.length)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => spotOpenManager(q)}>
+				<span class="icon-slot" aria-hidden="true"><${UiIcon} name="home" /></span><span class="spot-label">Open in Dova Stash</span><kbd class="spot-key">Ctrl Enter</kbd></button></div>` : null}
 	</div></div>`;
 }
+
+// The search chord inside the page: the quick-key modifier held, then the search key ([Input] iQuickSearch). Over the
+// game the plugin reads it (the spotlight); while the page has the keys the page does, wherever it is.
+const chordDown = new Set();
+let chordUndo = null;  // the field and its text before the modifier's own key typed into it (K is a letter)
+function chordModifierHeld(e, mod) {
+	const side = sideless(mod);
+	return side === 42 ? e.shiftKey : side === 29 ? e.ctrlKey : side === 56 ? e.altKey : chordDown.has(DX[mod]);
+}
+window.addEventListener("keyup", (e) => chordDown.delete(e.code), true);
+window.addEventListener("blur", () => chordDown.clear());
+window.addEventListener("keydown", (e) => {
+	const input = store.global?.settings?.input;
+	if (!store.open || capture || !input) return;
+	const mod = modifierKey(input);
+	if (mod < 0 || !(input.quickSearch >= 0)) return;
+	if (e.code === DX[mod]) {
+		if (!e.repeat) { chordDown.add(e.code); chordUndo = e.target instanceof HTMLInputElement ? { el: e.target, value: e.target.value } : null; }
+		return;
+	}
+	if (e.code !== DX[input.quickSearch] || !chordModifierHeld(e, mod)) return;
+	e.preventDefault();
+	e.stopPropagation();
+	if (e.repeat) return;
+	const undo = chordUndo;
+	chordUndo = null;
+	if (undo?.el.isConnected && undo.el.value !== undo.value) { undo.el.value = undo.value; undo.el.dispatchEvent(new Event("input", { bubbles: true })); }
+	if (store.asks.length && !inlineAsk()) return;  // a question window has the keys
+	if (store.view === "spotlight") { const f = document.querySelector(".spot-field input"); f?.focus(); f?.select(); return; }
+	if (store.view === "manager" && managerBusy()) return;
+	openManagerSearch();
+}, true);
 
 const TABS = [
 	{ id: "containers", label: "Containers", body: ContainersTab, home: true, tip: "Each container's role, categories and learned items" },
@@ -3293,13 +3783,17 @@ function Manager() {
 	const busy = managerBusy();
 	// A question has the pane to itself (the rail and the tab's detail hidden, not closed: they come back as they were).
 	const asking = inlineAsk();
+	// The manager's search (§4.5): the tabs without a match dim, the others count theirs.
+	const found = searchNow();
 	return html`<div class=${"manager" + (asking ? " asking" : "")}>
 		<div class="manager-head"><img class="brand" src="img/logo.png" alt="" /><h2 class="title">${store.ctx?.kind === "settings" ? "Settings" : home?.inHome && tab.id !== "settings" ? home.name : "Dova Stash"}${!home?.inHome && home?.notHomeReason ? html`<span class="head-note">${home.notHomeReason}</span>` : null}</h2>
-			${busy ? null : html`<${CloseX} />`}</div>
-		${tabs.length > 1 && !busy ? html`<nav class="tabs" aria-label="Sections">${tabs.map((t) => html`<button key=${t.id} class=${"tab" + (t.id === tab.id ? " on" : "")}
-			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}</button>`)}</nav>` : null}
+			${busy ? null : html`${tabs.length > 1 ? null : html`<${ManagerSearch} />`}<${CloseX} />`}</div>
+		${tabs.length > 1 && !busy ? html`<nav class=${"tabs" + (store.gs ? " searching" : "")} aria-label="Sections">${tabs.map((t) => html`<button key=${t.id}
+			class=${"tab" + (t.id === tab.id ? " on" : "") + (found && !found.tabs[t.id] ? " gs-dim" : "")}
+			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}${found?.tabs[t.id] ? html`<span class="tab-count num">${found.tabs[t.id]}</span>` : null}</button>`)}
+			<${ManagerSearch} /></nav>` : null}
 		${asking ? html`<div key="ask" class="manager-main ask-main"><div class="detail solo ask-pane"><${Question} key=${asking.id} ask=${asking} /></div></div>` : null}
-		<${Body} key=${tab.id} /></div>`;
+		<${Body} key=${`${tab.id}:${store.nav ?? 0}`} /></div>`;
 }
 
 // ---- Question, toasts, app ------------------------------------------------------------------------------------
@@ -3798,7 +4292,8 @@ function App() {
 		<div class="toasts" role="status">${store.toasts.map((t) => html`<div key=${t.id}
 			class=${"toast" + (t.failed ? " failed" : t.idle ? " idle" : "") + (t.leaving ? " leaving" : "")}><${UiIcon} name=${toastIcon(t)} /><span>${t.text}</span></div>`)}</div>
 		${drawn ? html`<div class=${"stage" + (store.open ? " in" : " out")}>
-			${showCard ? html`<${Win} key=${winKey} behind=${!!(store.open && ask)} kind=${store.view === "manager" ? "manager" : "card"}>${store.view === "manager" ? html`<${Manager} />` : html`<${CardFor} />`}<//>` : null}
+			${showCard && store.view === "spotlight" ? html`<${Spotlight} key="spotlight" />`
+				: showCard ? html`<${Win} key=${winKey} behind=${!!(store.open && ask)} kind=${store.view === "manager" ? "manager" : "card"}>${store.view === "manager" ? html`<${Manager} />` : html`<${CardFor} />`}<//>` : null}
 			${store.open && store.askGone && store.askGone !== ask ? html`<${AskView} key=${"gone" + store.askGone.id} ask=${store.askGone} leaving=${true} />` : null}
 			${store.open && ask ? html`<${Ask} key=${ask.id} ask=${ask} />` : !store.open && last.current.ask ? html`<${AskView} key=${"last" + last.current.ask.id} ask=${last.current.ask} />` : null}</div>` : null}`;
 }
@@ -3823,7 +4318,7 @@ const MOUSE_DX = { 1: 258, 3: 259, 4: 260 };
 const MOUSE_NAMES = { 258: "Middle mouse", 259: "Mouse 4", 260: "Mouse 5", 261: "Mouse 6", 262: "Mouse 7", 263: "Mouse 8" };
 
 function scope() {
-	const win = document.querySelector(".ask:not(.leaving)") ?? document.querySelector(".manager") ?? document.querySelector(".card");
+	const win = document.querySelector(".ask:not(.leaving)") ?? document.querySelector(".manager") ?? document.querySelector(".card") ?? document.querySelector(".spotlight");
 	// An open inline confirmation takes the keys: number keys and arrows can't reach the verbs behind it.
 	return win?.querySelector(".confirm-row") ?? win;
 }
@@ -4077,6 +4572,11 @@ window.prismaUi?.controls?.addEventListener("gamepadbuttondown", (e) => {
 	if (capture) {
 		if (capture.pad && PAD[b] != null) capture.done(PAD[b]);
 		else if (!capture.pad && action === "cancel") capture.done(null);
+		return;
+	}
+	// The spotlight keeps the focus in its field: A opens the chosen result, the d-pad's up and down choose (§4.5).
+	if (store.view === "spotlight" && spot && !store.asks.length && (action === "accept" || b === 12 || b === 13)) {
+		if (action === "accept") spot.act(); else spot.move(b === 12 ? -1 : 1);
 		return;
 	}
 	if (action === "accept") {

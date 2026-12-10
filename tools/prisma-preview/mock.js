@@ -123,7 +123,7 @@
 
 	const global = {
 		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, promptIcons: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
-		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 }, templates: { autoEnable: true },
+		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 }, templates: { autoEnable: true },
 			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
 				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true },
@@ -324,6 +324,9 @@
 		partOf: { kind: "partOf", cell: 0x1234, name: "Lakeview Cellar", template: "Lakeview Manor" },
 		manager: { kind: "manager", cell: home.cell },
 		settings: { kind: "settings", cell: 0 },
+		// The search chord over the game (docs/PRISMA-UI.md §4.5): in the home, and outside a home you set up (Settings alone).
+		spotlight: { kind: "spotlight", cell: home.cell },
+		spotlightOutside: { kind: "spotlight", cell: 0 },
 	};
 
 	const themes = {
@@ -387,7 +390,7 @@
 			deliver({ t: "ask", id: 7, text: "Send all Ingredients to End Table?", buttons: ["Yes", "No"], alone: true });
 			return;
 		}
-		const setup = name === "setup";
+		const setup = name === "setup" || name === "spotlightOutside";
 		home.enabled = !setup;
 		if (name === "home" || name === "homeNoRestock") {
 			home.keep = { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: name === "home" }] };
@@ -401,7 +404,7 @@
 	let layout = {};
 	try { layout = JSON.parse(localStorage.getItem("dovaLayout") || "{}"); } catch (e) { /* none saved */ }
 	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout,
-		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6 } });
+		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 } });
 	// Once per page load, as the plugin sends them (?icons=0 shows the dots the page falls back to).
 	if (window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0") deliver({ t: "icons", data: window.PREVIEW_ICONS });
 	// Every kind of notice the plugin sends (Controller::Notify, docs/PRISMA-UI.md §4.3), as the toast shows it: the icon and

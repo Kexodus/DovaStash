@@ -43,6 +43,9 @@ iQuickRestock = 4
 iQuickOpenMaster = 5
 ; Sell asks first unless bConfirmSell (under [Selling]) is false.
 iQuickSell = 6
+; Search: the modifier + this key opens a search bar over the game (anywhere the hotkey works; outside your
+; homes it searches the settings), or the manager's search while a Dova Stash menu is open. 33 = F.
+iQuickSearch = 33
 
 [Sorting]
 ; true = closing the master container sorts its contents into the other containers.

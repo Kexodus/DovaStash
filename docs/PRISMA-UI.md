@@ -185,7 +185,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `global` | GlobalSnapshot: settings, every home's keep rules, templates, diagnostics, key clashes | built and after a settings change |
 | `icons` | `svgs[]` (each distinct icon once) and `of {"<category id>" \| "*": index}` (§3.2) | once per page load, before the first snapshot |
 | `sets` | armor sets with coverage, plugin and piece names | mannequin card or manager open |
-| `open` | `ctx {kind, cell, ref?, area?, template?}` | hotkey |
+| `open` | `ctx {kind, cell, ref?, area?, template?}`; kind `spotlight` is the search over the game (§4.5) | hotkey, search chord |
 | `close` | — | the game closed it (load, cell change) |
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
@@ -636,7 +636,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   exit, and Esc returns focus to what opened it (*Displays to fill* is a dropdown checklist: Esc or a click away closes it). **Manage home** focuses the selected row, and so does every opening of the manager (the hotkey, a tab's letter, a return): a tab with no row selected (Learned, Home, or a list still loading) puts focus on its own tab, never on the first one, and the row takes it when it comes; the manager's head has no Back (the user's ask): gamepad B
   returns to the card with **Manage home** focused, Esc and the X close the menu. Settings opened on its own (outside a home's manager) is
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
-  hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The detail adds what the card leaves out:
+  hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The tab row ends
+  in a search icon (outside a home, the head holds it before the X): the manager's search, §4.5. The detail adds what the card leaves out:
   **Learned** is a folded row with its count ("Learned · 12 items ›"), opening what it learned and **Forget**;
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
   count is a plain line ("Items 3"). The rails mark the row the
@@ -776,7 +777,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   home's checklist). Every `Settings::Values` field the SMF panel had except the learn undo window (the
   feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
-  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, each with Off; every key field keeps
+  **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, then **Search** (§4.5), each with Off; every key field keeps
   Off's room while it has none, so the fields line up in one column; the verbs hide while the
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
   **Size**, 85–190% in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
@@ -882,6 +883,46 @@ container's role), Forget (a container's learned items), Clear all (declined sug
 Remove, Reset setup and Reset settings. Make master, Make sell chest, Change master (in its list, §3.3), Use template
 where it would replace changes of the player's own, Retrieve over 50 items, a backup's restore and the mannequin's
 questions ask in their own row with the same `ConfirmActions`.
+
+### 4.5 Global search and the spotlight
+
+One search for everything the menus already search (the user's ask, 2026-12-10). The page builds one index from the
+snapshots it has (`app.js` `searchIndex`: home, displays, global) and rebuilds it only when one of them is replaced, so a
+key typed costs no plugin round trip. It holds:
+- **Containers** (name, game name, role, categories and what they cover, learned items, area) and **displays** (name,
+  kind, what they hold, categories, the items a unique is made for).
+- **Categories:** every node of the category tree with what is stored of it ("61 items", Retrieve's counts) and the
+  containers that take it, and the player's filters.
+- **Learned** items and their containers.
+- **Home:** its parts (Templates, Areas, Keep rules, Doors, Selling, Setup file), its templates, areas and marked doors,
+  and its keep rules (Always, Never, quotas).
+- **Settings:** each section, and each row by its label, its heading and its tooltip (`SETTING_ROWS`), so "restock" finds
+  Restock (Quick keys), Restock after Deposit, Restock on leaving and the keep quotas that restock; every home's keep rules;
+  the template catalogue.
+
+A result ranks by its name (whole, its start, a word's start, anywhere), then what else it is found by, then its tooltip
+(at a word's start only, so "res" does not find every tooltip that says "press"); every word typed must be in it.
+
+**In the manager.** A search icon ends the tab row (*Search everything*). It, or the search chord while any menu is
+open, turns the row's free end into the search field with focus in it; the tabs stay, each with its count of matches.
+Typing works as Google's search box: the best completion shows after the caret in grey (Tab or Right takes it), and up
+to six completions open under the field, the typed part muted, each with where it lives (*Settings · Sorting*);
+arrows move, Enter goes to the highlighted one (the first without one). Everything that is not a match dims, still
+usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
+what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Switching tabs keeps the query. Going to a result opens its tab, selects
+its row (the tab's own search and filters give way so it is listed; a category fills the Containers rail's search, which
+lists the containers that take it), opens its Home fold or Settings section and focuses it, the setting's control
+itself. Esc clears the field, then closes it.
+
+**Over the game: the spotlight.** The search chord (the quick-key modifier with `[Input] iQuickSearch`, F by default,
+DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaStashUI::OpenSearch`), pausing the game
+as the other menus do: one field near the top third of the screen with the same completion, and under it the matches
+as they come, grouped by kind (the best group first, five each with the group's count), each with its mark (the
+category's icon, the display kind's, the master's logo), a line saying where or what it is, and a count with its unit.
+Arrows (d-pad) move, Enter (A) opens the thing: a container's or a display's card in place of the spotlight, anything
+else in the manager, as above. The last row, **Open in Dova Stash** (Ctrl+Enter), opens the manager with the same search
+on the tab of the best match. Esc (B) closes. Outside a home you set up the chord still works and the spotlight searches
+Settings alone, with a muted *Settings* at the field's end saying so; Open in Dova Stash opens Settings.
 
 ## 5. Feature parity map
 

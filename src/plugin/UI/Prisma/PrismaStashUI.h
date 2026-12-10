@@ -42,6 +42,8 @@ namespace dova::ui
 		// The home manager on one of its tabs ("containers", "displays", "learned", "home", "settings"; empty: the tab
 		// the player left it on): the hotkey's long press and its letter chords (DESIGN §11.1).
 		void OpenManager(home::Home& a_home, std::string_view a_tab);
+		// The search chord: the spotlight (docs/PRISMA-UI.md §4.5) over `a_home` (null outside a set-up home: Settings only).
+		void OpenSearch(home::Home* a_home);
 		// The hotkey in a home whose setup file is broken: the recovery card (its latest backup and Reset home).
 		void OpenSetupRecovery(home::Home& a_home);
 		// A display's card: use it, pick its categories, fill it now; a mannequin's armor set and outfit.
