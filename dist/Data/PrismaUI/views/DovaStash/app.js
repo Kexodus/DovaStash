@@ -1411,6 +1411,14 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
 			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
 			// The chip itself edits (the user, 2026-12-10: no pencil, a "Click to edit" tip): a filter's builder, else the picker
+			// on this category; × still takes it off the container.
+			const filterChip = !choices && !!filterRef && !!filterOf(pattern)?.spec;
+			const edit = () => { if (filterChip) setEditing(pattern); else if (!choices && pattern !== "*") setFocusing(pattern); setOpen(true); };
+			const x = html`<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button>`;
+			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
+				data-tip="Click to change" onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button>${x}</span>`;
+			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
+				: html`<span key=${pattern} class="chip split" data-pattern=${pattern}><button class="chip-open" aria-label=${`Edit ${name}`} data-tip="Click to edit" onClick=${edit}>${content}</button>${x}</span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
