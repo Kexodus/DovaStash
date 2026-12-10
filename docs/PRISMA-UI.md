@@ -302,11 +302,18 @@ Turning `bMatchGameUI` off reverts immediately to the bundled monochrome Jost st
 
 ### 4.1 Context card (the hotkey)
 
-A vertically centred column on the right, 27 rem wide (346 px at 1600×900, 415 px at 1920×1080, Size 100): room for
-a container's foot (Open, Rename, Manage home) on one line, no more now that every verb is a row. One fixed width,
-not sized to content, so the window keeps its size from card to card and as a picker opens. The mannequin card is
-34 rem, for its three verbs on one line. A width the player saved by resizing (§4.2 Windows) wins over both; the
-minimum is 22 rem. The cards leave the crosshair and the thing the player looks at visible. Their parts, top to bottom:
+A vertically centred column on the right, sized to what it shows (the user's ask, 2026-12-10: "the menu is still too
+big compared to what its showing"; it was a fixed 27 rem). Its width is its widest line: the title with the logo and
+the X (a name wraps past 18 rem rather than widen it), a verb row with its count, the foot on one line; notes and
+reasons wrap at that width instead of setting it. At least 18 rem (276 px at 1920×1080, Size 100: the home card's
+1 to 5 with *Sell 14 items · 862 g*), at most 34 rem (the mannequin's three verbs on one line); its height is its
+content, with no band above the foot. While a card is open it never narrows (`Win` holds the widest it has been as its
+min-width): a picker, the filter builder or a question may widen it, up to 34 rem, and it keeps that width after they
+close, so nothing jumps; the next card starts over. A width the player saved by resizing (§4.2 Windows) wins; the
+grip's minimum is 18 rem. Its insets follow the rows: 1.25 rem at the sides, 1 rem above the title, 0.75 rem between
+the head, the rows and the foot. Measured at 1920×1080 in the Nordic preview: home 18 rem × 294 px (27 rem × 321 px
+before), container 25.2 rem, display 20 rem, plaque 23.9 rem, bookshelf 18.7 rem, setup 18 rem, mannequin 34 rem.
+The cards leave the crosshair and the thing the player looks at visible. Their parts, top to bottom:
 - the title, the thing's own name in the Jost heading;
 - one muted line of identity (area · role);
 - the state controls;
@@ -420,8 +427,11 @@ Breezehome                                    Hall
   small?"): Deposit was a white-filled tile and Sort all a framed one, 3 rem tall at a larger type, beside 2.25 rem rows.
   Now every verb is a row (§2, Buttons); Deposit, the first focus, is marked only by a brighter, medium word.
 
-- Restock shows only when a quota with a target above 0 restocks, as the home's rules are now (turning the last
-  restocking quota off removes it; `core::RestockApplies` checks the same).
+- Restock is always listed, with its key (the user's ask, 2026-12-10: "you need to list restock here as well"). With
+  no quota in force that restocks (a target above 0 and *Restock* on; `core::RestockApplies` checks the same) the row is
+  muted (`.btn.unset`), its tooltip reads *No Restock quotas here. Set one in keep rules.*, and choosing it (a click or
+  its number) opens Manage home on the Home tab with **Keep rules** open, focus on the first quota (else *Add quota*).
+  The quick key opens no menu: it says *Dova Stash: no keep quota restocks here (Keep rules)* on the HUD.
 - Sell shows only with a sell chest, and Buy back only after a sale; each carries its count and gold on the button,
   and the item lists stay in the questions and the manager. The container's role reads **Sell chest**; its action
   reads **Sell 14 items** (that chest's count, "Sell now" when there is none to show).

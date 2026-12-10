@@ -9,7 +9,7 @@
 //     await s.page.click('[aria-label="Add category"]');   // any Playwright call on s.page
 //     await s.page.keyboard.press("2");          // number keys run verbs; arrows move focus; Esc backs out a layer
 //     await s.shot("picker-open");               // full-page PNG in `out`; s.shot(name, ".win") crops to the window
-//     await s.narrow();                          // drag the card's corner grip to its smallest size (22rem)
+//     await s.narrow();                          // drag the card's corner grip to its smallest size (18rem)
 //     console.log(s.acts());                     // the actions the page sent to the (mock) Controller so far
 //     console.log(s.errors());                   // console and page errors
 //     await s.close();
@@ -74,7 +74,7 @@ async function start({ out, width = 1920, height = 1080, headless = true } = {})
 			else await page.screenshot({ path: file });
 			return file;
 		},
-		// Drags the top window's corner grip up and left as far as it goes: the window's own minimum (22rem for a card).
+		// Drags the top window's corner grip up and left as far as it goes: the window's own minimum (18rem for a card).
 		async narrow() {
 			const grip = page.locator(".win .grip").last();
 			const b = await grip.boundingBox();

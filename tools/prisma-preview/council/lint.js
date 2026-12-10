@@ -1,5 +1,5 @@
 // UI lint: the programmatic half of the UI council (docs/UI-COUNCIL.md). It opens every card and the states a
-// player reaches first, at 1920x1080 and 1280x720, and at a card's 22rem minimum, then counts what a script can
+// player reaches first, at 1920x1080 and 1280x720, and at a card's 18rem minimum, then counts what a script can
 // prove without taste:
 //   clip      text cut off by its box with no ellipsis (or cut vertically)
 //   spill     content past its window's edge
@@ -202,10 +202,10 @@ async function focusCheck(page) {
 		for (const c of kit.CARDS) {
 			await run(c, () => s.open(c));
 			if (w === 1920) await run(c + " keys", () => s.open(c), { focus: true });
-			if (!["manager", "settings", "ask"].includes(c)) await run(c + " 22rem", async () => { await s.open(c); await s.narrow(); });
+			if (!["manager", "settings", "ask"].includes(c)) await run(c + " 18rem", async () => { await s.open(c); await s.narrow(); });
 		}
 		await run("container picker", async () => { await s.open("container"); await p.click(".category-trigger"); });
-		await run("container picker 22rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
+		await run("container picker 18rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
 		// Retrieve lives on the master's card in Manage home, not on the home card.
 		await run("master retrieve", async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: "Containers" }).first().click();
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
@@ -234,7 +234,7 @@ async function focusCheck(page) {
 			}
 		};
 		await dropdowns("container", () => s.open("container"));
-		await dropdowns("container 22rem", async () => { await s.open("container"); await s.narrow(); });
+		await dropdowns("container 18rem", async () => { await s.open("container"); await s.narrow(); });
 		await dropdowns("settings", () => s.open("settings"));
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await dropdowns("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });

@@ -110,7 +110,7 @@ the whole home (§4.2 there).
    copy exists (§6.6), else the best template (**Use template**, §9.1); **Other ways** has the other templates,
    **Make &lt;container&gt; the master** and **Add to &lt;home&gt;** next to a home (§6.7).
 2. The home card (the hotkey at nothing or at the master): **Deposit** (keep rules, then restock, §8.7), **Sort all**
-   (redistribute everything in the master), **Restock** (only when a quota restocks), **Sell** / **Buy back** (with a
+   (redistribute everything in the master), **Restock** (muted when no quota restocks; it then opens the keep rules), **Sell** / **Buy back** (with a
    sell chest, §8.8), **Open &lt;master&gt;** and **Manage home**. Templates,
    save as template (§6.5), areas, backups and reset are the manager's Home tab; *Change master* moves the master.
    **Retrieve** (by category, or everything) is on the master's card in the manager's Containers tab.
@@ -1709,7 +1709,8 @@ editor's keep-rule editor starts with *Restock* on (a new quota is usually somet
 checkbox is in the quota's row. Rules in the home's keep block and in the global defaults (Settings.json)
 both count, with the same layering as Deposit (the global ones only when the home's block inherits).
 
-**When.** *Restock* on the home card (shown only when a quota in force restocks) and the Restock quick key.
+**When.** *Restock* on the home card (always listed; with no quota in force that restocks it is muted and opens Manage
+home › Home › Keep rules instead) and the Restock quick key.
 And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
 Sorting has it): it only acts on quotas the player marked, so it moves nothing for anyone who did not ask. Not on entering
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
@@ -1770,7 +1771,7 @@ stored ones, never the player's).
 
 **Feedback.** One HUD line: *Dova Stash: restocked 10 items*; after a Deposit it is appended: *Dova Stash:
 deposited 12 items into 3 containers, restocked 10*. Nothing to do: *Dova Stash: nothing to restock*; no
-restocking quota (the quick key only, since the card hides Restock): *Dova Stash: no keep quota restocks*. Log: one info line per run, and at
+restocking quota (the quick key only, since the card's Restock then opens the keep rules): *Dova Stash: no keep quota restocks here (Keep rules)*. Log: one info line per run, and at
 debug one line per rule (`Restock: quota alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
 taking 7`) and one per stack taken.
 

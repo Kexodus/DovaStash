@@ -4,7 +4,7 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Dova Stash Prisma preview</title>
-	<!-- Open with ?card=container|unmanaged|unavailable|home|setup|display|plaque|shieldPlaque|bookshelf|bookshelfOne|mannequin|area|partOf|manager|settings|ask -->
+	<!-- Open with ?card=container|unmanaged|unavailable|home|homeNoRestock|setup|display|plaque|shieldPlaque|bookshelf|bookshelfOne|mannequin|area|partOf|manager|settings|ask -->
 	<!-- Paths resolve against the page folder, as in game (the logo is img/logo.png there). -->
 	<base href="../../dist/Data/PrismaUI/views/DovaStash/">
 	<link rel="stylesheet" href="style.css">
@@ -29,7 +29,7 @@
 	<script>
 		// Fonts live next to the page in game; here the CSS's relative url() resolves against the stylesheet, so they load as is.
 		const bar = document.getElementById("bar");
-		for (const name of ["container", "unmanaged", "unavailable", "home", "setup", "display", "plaque", "shieldPlaque", "bookshelf", "bookshelfOne", "mannequin", "area", "partOf", "manager", "settings", "ask"]) {
+		for (const name of ["container", "unmanaged", "unavailable", "home", "homeNoRestock", "setup", "display", "plaque", "shieldPlaque", "bookshelf", "bookshelfOne", "mannequin", "area", "partOf", "manager", "settings", "ask"]) {
 			const b = document.createElement("button");
 			b.textContent = name;
 			b.onclick = () => window.previewOpen(name);

@@ -53,14 +53,22 @@ input::placeholder { color: var(--muted); }
 
 /* ---- Card ------------------------------------------------------------------------------------------------- */
 
-/* A fixed width, not sized to content, so the window keeps its size from card to card and as a picker opens. 27rem
-   holds a container's foot (Open, Rename, Manage home) on one line, which takes 25.75rem in the Nordic theme; the
-   mannequin (.wide) takes 34rem for its three verbs on one line (33rem). A width the player saved (--w) wins. */
+/* The hotkey's card is sized to what it shows (the user's ask, 2026-12-10: "too big compared to what it's showing"): as
+   wide as its widest line (the title with its mark and X, a verb row with its count, the foot), 18rem at least and 34rem
+   at most, and as tall as its content. Notes and reasons wrap at that width rather than widen it. While a card is open it
+   never narrows (Win holds the widest it has been, so a picker closing moves nothing); a width the player saved (--w)
+   wins. Its insets are a row's: 1.25rem at the sides, 0.75rem between the head, the rows and the foot. */
 .card {
-	position: relative; width: var(--w, 27rem); max-width: 86vw; max-height: var(--maxh, 86vh); display: flex; flex-direction: column;
+	position: relative; width: var(--w, auto); max-width: min(86vw, var(--w, 34rem)); max-height: var(--maxh, 86vh); display: flex; flex-direction: column;
 	background: var(--bg); border: 1px solid var(--line); border-radius: var(--r);
 }
-.card.wide { width: var(--w, 34rem); }
+.card-win > .card { min-width: 18rem; --inset: 1.25rem; }
+.card-win > .card > .card-head { padding-top: 1rem; padding-bottom: 0.75rem; }
+.card-win > .card.footed > .card-body { padding-bottom: 0.75rem; }
+.card-win > .card > .card-foot { padding-block: 0.5rem 0.75rem; }
+.card-win > .card > .card-foot.nav-only { padding-top: 0; }
+.card-win > .card > .card-body > .note, .card-win > .card > .card-body > .reason { width: 0; min-width: 100%; }
+.card-win > .card > .card-head .title { max-width: 18rem; }  /* a long name wraps rather than widen the card to its most */
 .card-head { padding: var(--inset) var(--inset) 1.25rem; flex: none; }
 .card-body { padding: 0 var(--inset) var(--inset); min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 1rem; }
 .card-body > * { flex-shrink: 0; }
@@ -110,6 +118,8 @@ input::placeholder { color: var(--muted); }
 .btn.danger { color: var(--err); }
 .btn.nav { margin-left: auto; color: var(--muted); }
 .btn[disabled] { color: var(--dim); cursor: default; background: transparent; border-color: transparent; }
+/* A verb with nothing to do yet that still says where it is set up (the home card's Restock with no Restock quota): quiet. */
+.btn.unset { color: var(--muted); }
 /* A button's number key sits in its top left corner, a quarter smaller than the smallest text (the one size under
    0.9375rem, by request), a bare digit in the very corner: the verb leads, the key is a subtle hint. Keyed buttons pad
    their left (--key-pad) so the verb clears the key; with a gamepad the keys hide and the pad goes. */

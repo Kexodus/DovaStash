@@ -1118,7 +1118,7 @@ function Card({ title, meta, wide, children, foot, nav, titleNode, action }) {
 	const asking = !nested && store.view === "card" ? inlineAsk() : null;
 	const hasFoot = foot && (Array.isArray(foot) ? foot.some(Boolean) : true);
 	const head = titleNode ?? (title ? html`<h2 class="title">${title}</h2>` : null);
-	return html`<${InCard.Provider} value=${true}><section class=${"card" + (wide ? " wide" : "") + (asking ? " asking" : "")}>
+	return html`<${InCard.Provider} value=${true}><section class=${"card" + (wide ? " wide" : "") + (asking ? " asking" : "") + (hasFoot || nav ? " footed" : "")}>
 		${head || meta || action ? html`<header class="card-head"><div class="title-row"><img class="brand" src="img/logo.png" alt="" />${head}
 			${meta ? html`<div class="meta">${meta}</div>` : null}${action ?? null}<${CloseX} extra=${action ? "" : " alone"} /></div></header>` : null}
 		${asking ? html`<div key="ask" class="card-body ask-body"><${Question} key=${asking.id} ask=${asking} /></div>` : null}
@@ -1299,7 +1299,7 @@ function ContainerCard({ row, inManager, railArea }) {
 
 	const canSave = label.trim() !== "" && label.trim() !== row.label;
 	const titleNode = renaming
-		? html`<input class="title-edit" aria-label="Container name" value=${label} ref=${nameField}
+		? html`<input class="title-edit" aria-label="Container name" value=${label} ref=${nameField} size=${Math.max(8, label.length + 1)}
 			onInput=${(e) => setLabel(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat && canSave) rename(); }} />`
 		: html`<h2 class="title">${row.label}</h2>`;
 	const meta = [row.master ? "Master" : role === null && inManager && !unavailable ? "Not set up" : "", row.area && row.area === railArea ? "" : row.area || (inManager ? "" : home?.hereArea), row.remote ? "Remote" : ""].filter(Boolean).join(" · ");
@@ -1507,6 +1507,16 @@ function restocks(home) {
 	return store.ctx?.kind === "home" && !!store.ctx.restock;
 }
 
+// Restock with no quota marked Restock: the row stays, dimmed, and opens Manage home › Home at the keep rules, where a
+// quota is marked (the user's ask, 2026-12-10: "list restock here as well"). The quick key only says so (a HUD line).
+function openKeepRules() {
+	set({ view: "manager", tab: "home", openPart: "keep" });
+	requestAnimationFrame(() => {
+		const to = document.querySelector(".fold-body .keep .quota-row, .fold-body .keep [aria-label='Add quota']") ?? document.querySelector(".fold > [data-fold='keep']");
+		if (to) to.focus(); else focusFirst();
+	});
+}
+
 // The verbs read in their keys' order, top down (1 Deposit, 2 Sort all, 3 Restock, 4 Open master, 5 Sell by default; a
 // rebind reorders them): one list, a row each, all one size (the user's ask, 2026-12-08: no big tiles). Deposit is the
 // primary verb, the card's first focus. `open`: the master's Open row (the card). `retrieve`: the Retrieve row, on the
@@ -1516,7 +1526,9 @@ function HomeVerbs({ keys = {}, open = null, retrieve = false }) {
 	const byKey = (a, b) => (a.key ?? 99) - (b.key ?? 99);
 	const verbs = [{ key: keys.deposit, el: html`<${Btn} key="deposit" kind="primary" hotkey=${keys.deposit} icon="deposit" onClick=${() => act("op", { op: "Deposit" }, true)}>Deposit<//>` },
 		{ key: keys.sort, el: html`<${Btn} key="sort" kind="framed" hotkey=${keys.sort} icon="sort" onClick=${() => act("op", { op: "SortAll" }, true)}>Sort all<//>` },
-		restocks(home) ? { key: keys.restock, el: html`<${Btn} key="restock" kind="framed" hotkey=${keys.restock} icon="restock" onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>` } : null,
+		{ key: keys.restock, el: restocks(home)
+			? html`<${Btn} key="restock" kind="framed" hotkey=${keys.restock} icon="restock" onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>`
+			: html`<${Btn} key="restock" kind="framed unset" hotkey=${keys.restock} icon="restock" tip=${TIPS.restockUnset} onClick=${openKeepRules}>Restock<//>` },
 		open ? { key: keys.open, el: open } : null,
 		{ key: keys.sell, el: html`<${SellBlock} key="sell" sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />` }]
 		.filter(Boolean).sort(byKey);
@@ -1537,8 +1549,7 @@ function homeKeys(home, master) {
 		const n = d === "0" ? 10 : Number(d);
 		return actionKey(n) === d ? n : undefined;
 	};
-	const keys = { deposit: digit("quickDeposit"), sort: digit("quickSortAll") };
-	if (restocks(home)) keys.restock = digit("quickRestock");
+	const keys = { deposit: digit("quickDeposit"), sort: digit("quickSortAll"), restock: digit("quickRestock") };
 	if (home.sell?.reachable && home.sell.items > 0) keys.sell = digit("quickSell");
 	if (master?.available) keys.open = digit("quickOpenMaster");
 	return keys;
@@ -1655,7 +1666,8 @@ function AreaCard() {
 	const ctx = store.ctx;
 	const [name, setName] = useState(ctx.name ?? "");
 	const add = () => act("addArea", { label: name.trim() === ctx.name ? "" : name.trim() }, true);
-	const titleNode = html`<input class="title-edit" aria-label="Area name" value=${name} onInput=${(e) => setName(e.target.value)}
+	// `size`: the field is as wide as the name (the card is sized to what it shows), never the browser's 20 characters.
+	const titleNode = html`<input class="title-edit" aria-label="Area name" value=${name} size=${Math.max(8, name.length + 1)} onInput=${(e) => setName(e.target.value)}
 		onKeyDown=${(e) => e.key === "Enter" && !e.repeat && add()} />`;
 	return html`<${Card} titleNode=${titleNode}>
 		<${Btn} kind="primary wrap" hotkey="1" icon="add" onClick=${add}>Add to ${ctx.home}<//>
@@ -2615,8 +2627,12 @@ function HomeTab() {
 	// Settings › Templates' "Save <home> as template" lands here with the form open.
 	const fromSettings = useRef(!!store.openSave && home.enabled);
 	if (store.openSave) store.openSave = false;
+	// The home card's dimmed Restock lands here with the keep rules open (openKeepRules).
+	const fromCard = useRef(home.enabled ? store.openPart ?? null : null);
+	if (store.openPart) store.openPart = null;
 	const [saving, setSaving] = useState(fromSettings.current);
-	const [part, setPart] = usePref("home.part", home.broken ? "file" : fromSettings.current ? "templates" : null, (v) => !home.broken && !fromSettings.current && typeof v === "string");
+	const [part, setPart] = usePref("home.part", home.broken ? "file" : fromSettings.current ? "templates" : fromCard.current,
+		(v) => !home.broken && !fromSettings.current && !fromCard.current && typeof v === "string");
 	useEffect(() => { if (part !== "selling") { setSalesOpen(false); setOpenSale(-1); } }, [part]);
 	useEffect(() => { if (part === "templates" && !home.templates.length && !home.enabled) setPart(null); });
 	// Esc closes the save form, then the open part, then the manager.
@@ -2839,6 +2855,7 @@ const TIPS = {
 	sortOnArrival: "What you put into the master moves on to its container about half a second later, even with the menu open.",
 	sortOnClose: "Closing the master sorts what is left in it.",
 	restockAfterDeposit: "After a Deposit, tops you up from your containers to every keep quota marked Restock. Without one, nothing happens.",
+	restockUnset: "No Restock quotas here. Set one in keep rules.",
 	restockOnLeave: "When you leave a home, tops you up from its containers to every keep quota marked Restock. Without one, nothing happens.",
 	// Settings › Learning
 	learn: "An item you put into a container yourself goes there from then on. An enchanted or other variant counts as the item it is made from.",
@@ -3191,7 +3208,7 @@ function CardFor() {
 // Each kind of window (the card, the manager, a question) is one frame the player can drag by its head and size by
 // the corner grip. Where it was left is remembered per kind, as fractions of the screen (so a new resolution keeps
 // it on screen) and sizes in rem (so it scales with the text). A double click on the head puts it back.
-const WIN_MIN = { card: [22, 12], manager: [44, 27], ask: [22, 10] };  // rem: width, height
+const WIN_MIN = { card: [18, 12], manager: [44, 27], ask: [22, 10] };  // rem: width, height (a card's is style.css's least)
 const RESIZE_H = { manager: true };  // the card and a question grow with their content; their height is a cap only
 
 function rootRem() {
@@ -3240,6 +3257,7 @@ function Win({ kind, leaving, behind, children }) {
 		// Pin the frame where it stands, so a centred one sizes from its corner and not from its middle.
 		Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, right: "auto", transform: "none" });
 		el.style.setProperty("--maxh", `${innerHeight * 0.97 - r.top}px`);
+		if (mode === "size") { el.querySelector(":scope > .card")?.style.removeProperty("min-width"); held.current = null; }
 		el.classList.add(mode === "move" ? "moving" : "sizing");
 		const [minW, minH] = WIN_MIN[kind];
 		const onMove = (ev) => {
@@ -3291,11 +3309,29 @@ function Win({ kind, leaving, behind, children }) {
 	const pin = useRef(null);
 	const lift = useRef(null);
 	const hadSaved = useRef(!!store.layout?.[kind]);
+	// A card is as wide as what it shows (style.css, .card) but never narrows while it is open: the widest it has been is
+	// held as its min-width, so a picker, a builder or a question closing moves nothing. Another card (a new context),
+	// another text size (a new resolution or Size) or a width the player saved starts over.
+	const held = useRef(null);
+	const holdWidth = (el, saved) => {
+		const card = kind === "card" ? el.querySelector(":scope > .card") : null;
+		if (!card) return;
+		const rem = rootRem();
+		const h = held.current;
+		if (saved?.w || !h || h.ctx !== store.ctx || h.rem !== rem || h.card !== card) {
+			card.style.removeProperty("min-width");
+			held.current = { ctx: store.ctx, rem, card, w: 0 };
+		}
+		if (saved?.w) return;
+		const w = card.offsetWidth;
+		if (w > held.current.w + 0.5) { held.current.w = w; card.style.minWidth = `${w}px`; }
+	};
 	useLayoutEffect(() => {
 		const fit = () => {
 			const el = ref.current;
 			if (!el || el.classList.contains("moving") || el.classList.contains("sizing")) return;
 			const saved = store.layout[kind];
+			holdWidth(el, saved);
 			// Put back (or a double-click) cleared the saved place: the default place again, both ways.
 			if (hadSaved.current && !saved) {
 				pin.current = null;

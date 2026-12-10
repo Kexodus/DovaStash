@@ -273,6 +273,8 @@
 		unmanaged: { kind: "container", cell: home.cell, ref: "Skyrim.esm|0x000A0006", name: "Barrel" },
 		unavailable: { kind: "container", cell: home.cell, ref: "Skyrim.esm|0x000A0008", name: "Knapsack" },
 		home: { kind: "home", cell: home.cell, ref: "Skyrim.esm|0x000A0001", name: "Chest", restock: true },
+		// The same home with no quota marked Restock: the card's Restock row dimmed, opening the keep rules.
+		homeNoRestock: { kind: "home", cell: home.cell, ref: "Skyrim.esm|0x000A0001", name: "Chest", restock: false },
 		setup: { kind: "setup", cell: home.cell, ref: "Skyrim.esm|0x000A0001", name: "Chest" },
 		display: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", displayKind: "rack", used: true, categories: ["weapons.swords"],
 			choices: displays.choices["rack:1:1"] },
@@ -351,6 +353,9 @@
 		}
 		const setup = name === "setup";
 		home.enabled = !setup;
+		if (name === "home" || name === "homeNoRestock") {
+			home.keep = { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: name === "home" }] };
+		}
 		push();
 		deliver({ t: "sets", data: sets });
 		deliver({ t: "global", data: global });

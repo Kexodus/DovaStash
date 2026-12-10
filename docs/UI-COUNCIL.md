@@ -22,7 +22,7 @@ npm install          # once: playwright-core
 node lint.js         # LINT SCORE n (0 is clean), writes build/council/lint/lint.json
 ```
 
-It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 22rem minimum,
+It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 18rem minimum,
 with each dropdown and filter list open in turn, and with the manager dragged as wide as the screen, 96 states in all.
 It counts:
 - clipped text (no ellipsis);
