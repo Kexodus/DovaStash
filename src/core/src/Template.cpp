@@ -389,7 +389,7 @@ namespace dova::core
 				!a_layout.unparsedDeclined.empty() || !a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() ||
 				!a_layout.unparsedDisplays.empty() || !a_layout.unparsedCells.empty() || !masterOk ||
 				a_layout.keep.has_value() != t.keep.has_value() || (a_layout.keep && KeepConfigToJson(*a_layout.keep) != KeepConfigToJson(*t.keep)) ||
-				a_layout.fillDisplays != t.fillDisplays) {
+				a_layout.fillDisplays != t.fillDisplays || DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors) != DoorMarksToJson(t.doors, t.unparsedDoors)) {
 				return false;
 			}
 			for (const auto& c : a_layout.containers) {
@@ -664,6 +664,18 @@ namespace dova::core
 		}
 		if (a_existing->fillDisplays) {
 			layout.fillDisplays = a_existing->fillDisplays;
+		}
+		// Marked doors (DESIGN §8.7): the template's, the player's mark winning for a door both list, and the player's own.
+		layout.doors = MergeDoorMarks(layout.doors, a_existing->doors);
+		if (a_existing->unparsedDoors.is_array()) {
+			if (!layout.unparsedDoors.is_array()) {
+				layout.unparsedDoors = nlohmann::json::array();
+			}
+			for (const auto& entry : a_existing->unparsedDoors) {
+				if (std::ranges::find(layout.unparsedDoors, entry) == layout.unparsedDoors.end()) {
+					layout.unparsedDoors.push_back(entry);
+				}
+			}
 		}
 
 		// Unknown top-level keys and entries we could not parse are never dropped.

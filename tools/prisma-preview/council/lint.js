@@ -211,6 +211,10 @@ async function focusCheck(page) {
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });
 		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
 			await p.click(".card .dropdown-list [aria-selected='true']"); });  // Set again opens the set picker
+		// A door marked from its card, then the Home tab's Doors (shown only with a marked door).
+		await run("manager Home doors", async () => { await s.open("door"); await p.click('.card .dropdown-trigger[aria-label="Restock"]');
+			await p.click(".card .dropdown-list [role='option']:nth-child(2)"); await p.locator("button", { hasText: "Manage home" }).first().click();
+			await p.click('[data-fold="doors"]'); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
 		// The manager dragged as wide as the screen (a player's own size): nothing may stretch with it.

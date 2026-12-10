@@ -141,6 +141,12 @@ namespace dova::ui::prisma
 		for (const auto& area : a_home.areas) {
 			areas.push_back({ { "cell", area.cellText }, { "name", area.name }, { "main", area.main }, { "here", area.here } });
 		}
+		if (!a_home.doors.empty()) {
+			auto& doors = h["doors"] = json::array();  // marked doors (DESIGN §8.7): the Home tab's Doors
+			for (const auto& door : a_home.doors) {
+				doors.push_back({ { "ref", door.refText }, { "name", door.name }, { "mark", door.mark } });
+			}
+		}
 
 		auto& containers = h["containers"] = json::array();
 		for (const auto& row : a_home.containers) {

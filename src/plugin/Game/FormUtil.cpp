@@ -288,6 +288,18 @@ namespace dova::game
 		return std::format("cell {:08X}", a_cell->GetFormID());
 	}
 
+	bool IsDoor(RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		return base && base->Is(RE::FormType::Door);
+	}
+
+	RE::NiPointer<RE::TESObjectREFR> LinkedDoor(RE::TESObjectREFR* a_door)
+	{
+		const auto* teleport = a_door ? a_door->extraList.GetByType<RE::ExtraTeleport>() : nullptr;
+		return teleport && teleport->teleportData ? teleport->teleportData->linkedDoor.get() : RE::NiPointer<RE::TESObjectREFR>{};
+	}
+
 	RE::NiPointer<RE::TESObjectREFR> RefFromHandle(RE::RefHandle a_handle)
 	{
 		if (a_handle == 0) {

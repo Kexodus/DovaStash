@@ -25,7 +25,7 @@ removes the toolkit limits. We use it to build one interface that shows only wha
 These rules come before anything else in this document.
 
 1. **The situation picks the screen.** What the hotkey found is the context:
-   - a container, the master, a display, a mannequin or a bookshelf;
+   - a container, the master, a display, a mannequin, a bookshelf or a door;
    - nothing, in a home;
    - a home with no setup;
    - an area next to a home.
@@ -550,6 +550,25 @@ whenever the row goes (Auto-fill off), so Esc never stops at a hidden list. A ca
 keeps its top while its content changes (turning Auto-fill off doesn't move the switch under the pointer); it moves up
 only for room, and a search picker that lifted it lets it back down to where it rests (where it was dropped) on close.
 
+**Door** (a door of a set-up home; DESIGN §8.7 *Marked doors*)
+
+```
+Whiterun                                      Door
+[Restock  Automatic ⌄]               (Automatic · When used · Never)
+No keep quota restocks                (only when none restocks here, and not Never)
+                                          Manage home
+```
+
+The title is where a load door leads (an area of the home by its name, else the destination cell's, its location's or
+its worldspace's name: `home::DoorName`), else the door's own name; the meta line reads *Door* for a load door, and
+the door's area in a multi-cell home. One control, the first focus: **Restock**, a dropdown, since a door's mark has
+three states (a switch could not tell Never from Automatic). **Automatic** follows *Restock on leaving*; **When used**
+restocks every time the door is taken, before it moves the player, wherever it leads; **Never** skips the door. A
+plain door (no teleport), where Automatic does nothing either, offers Never only while it is set. Each choice has a
+tip (`TIPS.doorAuto`, `doorAutoPlain`, `doorAlways`, `doorNever`; the trigger `doorRestock`). A pick saves at once
+(`setDoorRestock {mark}`) and shows at once; the home's snapshot (`doors`) confirms it. No verbs: Manage home only
+(the Home tab, where marked doors are listed).
+
 **Area next to a home** · **Part of a template**: a title and one primary verb ("Add to Breezehome", with the name
 field pre-filled; "Use Lakeview Manor").
 
@@ -677,7 +696,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   own ("Replaces your changes · Reapply template · Cancel"); when the home has templates, hidden ones included, or is set up), Areas (rename with Save and Cancel, remove asking; only with more than one; either has the list to itself), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Always, Never and
   Quotas lines, each with its Add; folded as "Every home", "This home + every home" or "This home"; nothing of its
   own with the switch on is saved as no keep block), Selling with Sell, Buy back and the past sales folded under **Sales history** (only with a sell chest or a sale;
-  folded, it reads the live quote, "14 to sell · 862 g", else the sales count), and Setup
+  folded, it reads the live quote, "14 to sell · 862 g", else the sales count), Doors (only with a marked door, DESIGN
+  §8.7: one settings row per door, its name and the door card's Restock dropdown; Automatic takes the door off the
+  list; the summary is the count), and Setup
   file. Save as template (Name, with Author and Version folded under Details, whose summary leaves out the default
   1.0.0; Esc folds Details first; Enter saves; a name with nothing usable for a file, dots and spaces at its ends left out as the core does, says "Use letters or numbers") is the Templates part's; Setup file holds Restore backup (its dates
   open as a task of their own, "Restore backup" with **Back** heading them, focus on the first date, each date one row that asks "<date> · replaces your setup · Restore backup · Cancel") and Reset setup ("Clears this home's setup · backed up · Reset setup · Cancel"; open on its own, with the dates,
@@ -810,6 +831,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Restore backup (latest / any) | lists, panel | Setup card ✓ (latest); manager Home tab ✓ (any) |
 | Reset setup | Advanced, panel | Manager Home tab ✓, asks (§4.4) |
 | Areas: add / rename / remove | box + UIExt text, panel | Area card ✓; manager Home tab ✓ |
+| Door marks (restock when used, never) | new | Door card ✓; manager Home tab ✓ (Doors) |
 | Display: use, categories, fill, take down, stop | display list, panel | Display card ✓ |
 | Displays to fill (home `fillDisplays`), Use all of a kind | panel only | Manager Displays tab |
 | Mannequin: modes, sets (owned / all), redress, stash, remember, dress by hand | lists, SMF window | Mannequin card ✓ |
@@ -841,6 +863,8 @@ Each action maps one to one onto a Controller call, with the cell checked there:
 - `addArea {label}`, `renameArea {area, label}`, `removeArea {area}`;
 - `setDisplayUsed {on}`, `toggleDisplayCategory {pattern}`, `fillDisplay`, `takeDown`, `useDisplays {refs}`,
   `setFillDisplays {fill|null}`;
+- `setDoorRestock {mark: auto|always|never}` (a door's mark, DESIGN §8.7; the home snapshot carries `doors [{ref, name,
+  mark}]`, the marked ones);
 - `redress`, `stashArmor`, `rememberOutfit`, `clearMode`, `dressByHand`, `chooseSet {set|null}`;
 - `setKeep {keep|null}`, `setGlobalKeep {keep}`, `applySettings {settings: {section: {key: value}}}`, `resetSettings`
   (defaults, the hotkeys kept);

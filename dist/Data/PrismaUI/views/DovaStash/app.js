@@ -1674,6 +1674,40 @@ function AreaCard() {
 	<//>`;
 }
 
+// ---- Doors (DESIGN §8.7) ----------------------------------------------------------------------------------------
+
+// A door's mark: three states, so one dropdown (a switch could not tell Never from Automatic). Never is offered for a
+// plain door only while it is set (there Automatic does nothing either); the manager does not know which a door is.
+function doorMarks(load, mark) {
+	return [{ value: "auto", label: "Automatic", tip: load === false ? TIPS.doorAutoPlain : TIPS.doorAuto },
+		{ value: "always", label: "When used", tip: TIPS.doorAlways },
+		...(load === false && mark !== "never" ? [] : [{ value: "never", label: "Never", tip: TIPS.doorNever }])];
+}
+
+// The mark as the home's snapshot has it ("auto" when the door is not listed; the card's own `mark` until that home's
+// snapshot is there), the one just picked until the snapshot that saved it arrives.
+function useDoorMark(ref, ctx) {
+	const saved = ctx && store.home?.cell !== ctx.cell ? ctx.mark ?? "auto" : store.home?.doors?.find((d) => d.ref === ref)?.mark ?? "auto";
+	const [picked, setPicked] = useState(null);
+	useEffect(() => setPicked(null), [store.home?.serial]);
+	const pick = (mark) => { setPicked(mark); act("setDoorRestock", { ref, mark }); };
+	return [picked ?? saved, pick];
+}
+
+function DoorCard({ ctx }) {
+	const [mark, pick] = useDoorMark(ctx.ref, ctx);
+	const meta = [ctx.load ? "Door" : "", ctx.area].filter(Boolean).join(" · ");
+	return html`<${Card} title=${ctx.name} meta=${meta} nav=${html`<${ManageHome} tab="home" />`}>
+		<${Dropdown} label="Restock" first=${true} tip=${TIPS.doorRestock} value=${mark} options=${doorMarks(!!ctx.load, mark)} onChange=${pick} />
+		${!ctx.restocks && mark !== "never" ? html`<div class="reason">No keep quota restocks</div>` : null}
+	<//>`;
+}
+
+function DoorRow({ door }) {
+	const [mark, pick] = useDoorMark(door.ref);
+	return html`<${Row} label=${door.name}><${Dropdown} label=${`Restock at ${door.name}`} shown=${false} value=${mark} options=${doorMarks(undefined, mark)} onChange=${pick} /><//>`;
+}
+
 // ---- Displays ---------------------------------------------------------------------------------------------------
 
 // A display's name as the manager lists it: two of one name get their area, else a number ("Weapon Rack 2").
@@ -2735,6 +2769,9 @@ function HomeTab() {
 			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
 			<${KeepEditor} keep=${keep ?? {}} scope="This home" onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking} /><//>` : null}
 
+		${home.enabled && home.doors?.length ? html`<${Fold} id="doors" title="Doors" tip=${TIPS.foldDoors} summary=${String(home.doors.length)} ...${f}>
+			${home.doors.map((d) => html`<${DoorRow} key=${d.ref} door=${d} />`)}<//>` : null}
+
 		${home.sell || home.sales?.length ? html`<${Fold} id="selling" title="Selling" tip=${TIPS.foldSelling} summary=${home.sell?.reachable && home.sell.items > 0 ? `${home.sell.items} to sell · ${home.sell.gold} g` : home.sales?.length ? plural(home.sales.length, "sale", "sales") : ""} ...${f}>
 			${home.sell ? html`<${SellBlock} sell=${home.sell} />` : null}
 			${home.sales?.length ? html`<button ref=${salesButton} class="btn disclosure" aria-expanded=${salesOpen} onClick=${() => { setSalesOpen(!salesOpen); setOpenSale(-1); }}><span class="grow">Sales history</span>
@@ -2871,7 +2908,13 @@ const TIPS = {
 	sortOnClose: "Closing the master sorts what is left in it.",
 	restockAfterDeposit: "After a Deposit, tops you up from your containers to every keep quota marked Restock. Without one, nothing happens.",
 	restockUnset: "No Restock quotas here. Set one in keep rules.",
-	restockOnLeave: "When you leave a home, tops you up from its containers to every keep quota marked Restock. Without one, nothing happens.",
+	restockOnLeave: "When you leave a home, tops you up from its containers to every keep quota marked Restock. Without one, nothing happens. A door can be marked to always or never do it: press the hotkey at the door.",
+	// A door's card
+	doorRestock: "What taking this door does about Restock: tops you up from this home's containers to every keep quota marked Restock, before the door moves you.",
+	doorAuto: "As Restock on leaving says: restocks when the door leads out of the home and it can tell.",
+	doorAutoPlain: "Nothing: this door leads to no other cell.",
+	doorAlways: "Restocks every time you take this door, wherever it leads, even with Restock on leaving off.",
+	doorNever: "Never restocks because of this door, not even on leaving through it.",
 	// Settings › Learning
 	learn: "An item you put into a container yourself goes there from then on. An enchanted or other variant counts as the item it is made from.",
 	suggest: "Once this many items of one category were learned in a container, asks once whether to send the whole category there. No is remembered.",
@@ -2904,6 +2947,7 @@ const TIPS = {
 	foldTemplates: "Templates made for this home. Using one sets the master, sell chest and categories; learned items and keep rules stay, and nothing is moved.",
 	foldAreas: "The cells this home spans. Containers in another area are used while it is loaded or when persistent; displays fill only in the area you are in.",
 	foldKeep: "What Deposit leaves in your inventory in this home.",
+	foldDoors: "Doors you marked to restock when used, or never. Mark one with the hotkey at the door; Automatic takes it off this list.",
 	foldSelling: "Sells what is in the sell chest at a merchant's price, only when you choose Sell or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
 	foldFile: "Copies of this home's setup, one per recent session, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Backups. Restore one or start over.",
 	useTemplate: "Sets this home up from this template: master, sell chest and categories. Learned items and keep rules stay; nothing is moved.",
@@ -3216,6 +3260,7 @@ function CardFor() {
 	case "area": return html`<${AreaCard} />`;
 	case "display": return html`<${DisplayCard} key=${ctx.ref} ctx=${ctx} />`;
 	case "mannequin": return html`<${MannequinCard} key=${ctx.ref} ctx=${ctx} />`;
+	case "door": return html`<${DoorCard} key=${ctx.ref} ctx=${ctx} />`;
 	default: return null;
 	}
 }

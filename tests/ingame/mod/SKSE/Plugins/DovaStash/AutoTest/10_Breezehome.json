@@ -522,6 +522,40 @@
       ]
     },
     {
+      "id": "3.8d", "title": "Marked door: Restock when used tops you up with Restock on leaving off; Never skips it; Automatic takes the mark off",
+      "steps": [
+        {"do": "settings", "set": {"bRestockOnLeave": false}},
+        {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 3},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"do": "keep", "keep": {"quotas": [{"category": "alchemy.potions", "quota": 3, "restock": true}]}},
+        {"do": "markDoor", "mark": "always"},
+        {"check": "layout", "pointer": "/doors", "contains": {"restock": true}},
+        {"do": "exitDoor", "activate": true},
+        {"check": "home", "is": false},
+        {"check": "log", "regex": "in Breezehome is marked Restock when used: Restock"},
+        {"check": "notify", "contains": "Dova Stash: restocked 3 items"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 3},
+        {"check": "log", "contains": "Left Breezehome through a door marked always: no restock after the move"},
+        {"do": "enter"},
+        {"do": "removeitem", "item": "Skyrim.esm|0x0003EADD", "count": 1},
+        {"do": "settings", "set": {"bRestockOnLeave": true}},
+        {"do": "markDoor", "mark": "never"},
+        {"check": "layout", "pointer": "/doors", "contains": {"restock": false}},
+        {"do": "exitDoor", "activate": true},
+        {"check": "log", "contains": "is marked Never: no restock at the door"},
+        {"check": "log", "contains": "Left Breezehome through a door marked never: no restock after the move"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 2},
+        {"do": "enter"},
+        {"do": "markDoor", "mark": "auto"},
+        {"check": "layout", "pointer": "/doors", "absent": true},
+        {"do": "keep", "keep": null},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"check": "noErrors"}
+      ]
+    },
+    {
       "id": "3.10", "title": "Sell chest: routing, quote, Sell now (confirmed), never sold, Buy back, changed meanwhile",
       "steps": [
         {"do": "clearContainer", "ref": "Skyrim.esm|0x000CB45E"},

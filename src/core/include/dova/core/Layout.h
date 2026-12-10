@@ -9,7 +9,8 @@
 // - Output is indented with tabs and kept compact so people can read it: a short list or an entry without
 //   nested objects stays on one line (one line per container), and the fields of such lines are lined up
 //   in columns (detail::Dump). Fixed key order: $schema, autoDraft, name, note, author, version, priority, requires,
-//   conflicts, replaces, cell, cells, master, containers, displays, keep, learned, declined, hiddenTemplates, basedOn, then any unknown keys
+//   conflicts, replaces, cell, cells, master, containers, displays, fillDisplays, doors, keep, learned, declined, hiddenTemplates, basedOn,
+//   then any unknown keys
 //   (sorted). `cells` (more cells of a multi-cell home, HomeCells.h) and `declined` (turned-down category
 //   suggestions, Learning.h) are only written when the layout has any.
 //   name/author/version/priority are always written; optional parts only when set (autoDraft only when true).
@@ -54,6 +55,7 @@
 
 #include "dova/core/Diagnostics.h"
 #include "dova/core/DisplayKind.h"
+#include "dova/core/Doors.h"
 #include "dova/core/FormRef.h"
 #include "dova/core/HomeCells.h"
 
@@ -170,6 +172,9 @@ namespace dova::core
 		// "fillDisplays": which displays this home fills (DESIGN §8.4), over the global setting; nullopt = the global
 		// one. Templates may set it; applying one over a setup keeps the player's own choice.
 		std::optional<DisplayFill>    fillDisplays;
+		// "doors": doors the player marked to restock when used, or never (Doors.h, DESIGN §8.7). Templates may carry them;
+		// applying one over a setup keeps the player's marks (MergeDoorMarks). Written only when there is one.
+		std::vector<DoorMark>         doors;
 		std::optional<KeepConfig>     keep;
 		std::map<FormRef, FormRef>    learned;  // base form -> container ref
 		// Category suggestions the player turned down (Learning.h): container ref -> category ids. "Send all
@@ -191,6 +196,7 @@ namespace dova::core
 		nlohmann::json unparsedLearned = nlohmann::json::object();     // pairs we could not parse
 		nlohmann::json unparsedDeclined = nlohmann::json::object();    // "declined" entries we could not parse
 		nlohmann::json unparsedCells = nlohmann::json::array();        // "cells" entries we could not parse
+		nlohmann::json unparsedDoors = nlohmann::json::array();        // "doors" entries we could not parse
 
 		[[nodiscard]] const ContainerBinding* FindContainer(const FormRef& a_ref) const;
 		[[nodiscard]] ContainerBinding*       FindContainer(const FormRef& a_ref);
@@ -205,6 +211,8 @@ namespace dova::core
 		// A container marked "sell" that is neither ignored nor the master or an area master (DESIGN §8.8).
 		[[nodiscard]] bool IsSellChest(const FormRef& a_ref) const;
 		[[nodiscard]] bool HasSellChest() const;
+		// The mark of a door of this home (DESIGN §8.7): Auto when it has none.
+		[[nodiscard]] DoorRestock DoorRestockOf(const FormRef& a_door) const { return core::DoorRestockOf(doors, a_door); }
 		// This home's display mode: its own `fillDisplays`, else the global one.
 		[[nodiscard]] DisplayFill FillDisplays(DisplayFill a_global) const noexcept { return fillDisplays.value_or(a_global); }
 	};

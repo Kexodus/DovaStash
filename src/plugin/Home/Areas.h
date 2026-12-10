@@ -69,6 +69,11 @@ namespace dova::home
 	// Name of a cell the home's layout lists: its entry's label, else AreaName.
 	[[nodiscard]] std::string ListedCellName(const Home& a_home, const core::FormRef& a_cell);
 
+	// A door of the home as the player knows it (the door card, the manager's Doors; DESIGN §8.7): where a load door
+	// leads (an area of the home by its name, else the destination cell's name, its location's, its worldspace's), else
+	// the door's own name ("Door"). Main thread.
+	[[nodiscard]] std::string DoorName(const Home& a_home, RE::TESObjectREFR* a_door);
+
 	// Debug: each container of a multi-cell home with its area and whether the other areas reach it
 	// (persistent). Once per load of the home (a state change), never per frame.
 	void LogAreas(const Home& a_home);

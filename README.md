@@ -27,7 +27,8 @@ No ESP is needed.
   index of every set in your load order, modded sets included.
 - **Restocks you:** mark a keep quota *Restock* ("10 health potions", "50 steel arrows") and every Deposit
   tops you back up to it from the home's containers, the most valuable copies first and never more; so does leaving
-  the home, and *Restock* is in the hotkey menu too.
+  the home, or taking a door you marked *Restock when used* (the hotkey at the door), and *Restock* is in the hotkey
+  menu too.
 - **Materials at the workbench:** at a home's forge, smelter, tanning rack, cooking pot or alchemy lab, you
   craft from what the home's containers hold, without moving anything when you sit down (no lag with big
   stores); each craft takes only what you lack. Enchanters bring your soul gems. Modded recipes work too.

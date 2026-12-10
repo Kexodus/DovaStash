@@ -327,6 +327,18 @@ namespace dova::ui::panel
 			for (const auto& [item, container] : layout->learned) {
 				++learnedPerContainer[container];
 			}
+			// Marked doors (DESIGN §8.7). One not in the game keeps its entry and shows by its label.
+			for (const auto& door : layout->doors) {
+				if (door.restock == core::DoorRestock::Auto) {
+					continue;
+				}
+				auto*   ref = game::LookupRef(door.ref);
+				DoorRow row{ door.ref.ToString(), ref ? home::DoorName(*home, ref) : door.label, std::string(core::DoorRestockName(door.restock)) };
+				if (row.name.empty()) {
+					row.name = row.refText;
+				}
+				snap->doors.push_back(std::move(row));
+			}
 		}
 
 		auto addRow = [&](const core::FormRef& a_ref, const core::ContainerBinding* a_binding, bool a_master) {

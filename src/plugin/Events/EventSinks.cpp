@@ -166,19 +166,20 @@ namespace dova::events
 		public:
 			Control ProcessEvent(const RE::TESActivateEvent* a_event, RE::BSTEventSource<RE::TESActivateEvent>*) override
 			{
-				// The player taking a load door (Restock on leaving, DESIGN §8.7): sent before the move, so the home's
-				// containers are all still loaded when the task runs. Where it leads is resolved here, while the handle is.
+				// The player taking a door (Restock on leaving and marked doors, DESIGN §8.7): sent before the move, so the
+				// home's containers are all still loaded when the task runs. Where a load door leads is resolved here, while
+				// the handle is; a plain door (no teleport) leads nowhere (0).
 				if (!a_event || !a_event->objectActivated || !a_event->actionRef || a_event->actionRef->GetFormID() != game::kPlayerRefID) {
 					return Control::kContinue;
 				}
-				const auto* teleport = a_event->objectActivated->extraList.GetByType<RE::ExtraTeleport>();
-				const auto  linked = teleport && teleport->teleportData ? teleport->teleportData->linkedDoor.get() : RE::NiPointer<RE::TESObjectREFR>{};
-				if (!linked) {
+				auto*      activated = a_event->objectActivated.get();
+				const auto linked = game::LinkedDoor(activated);
+				if (!linked && !game::IsDoor(activated)) {
 					return Control::kContinue;
 				}
-				const auto door = a_event->objectActivated->GetFormID();
-				const auto to = linked->GetFormID();
-				Enqueue("load door", [door, to]() { Controller::Get().OnLoadDoorActivated(door, to); });
+				const auto door = activated->GetFormID();
+				const auto to = linked ? linked->GetFormID() : RE::FormID{ 0 };
+				Enqueue("door", [door, to]() { Controller::Get().OnDoorActivated(door, to); });
 				return Control::kContinue;
 			}
 		};

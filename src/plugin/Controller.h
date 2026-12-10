@@ -34,10 +34,11 @@ namespace dova
 		void OpenManager(std::string_view a_tab, RE::RefHandle a_crosshairTarget = 0);
 		// `a_source`: what queued it ("actor cell", "cell loaded", "load game"); one change sends up to three.
 		void OnCellMaybeChanged(std::string_view a_source);
-		// The player activated a load door (`a_door`, leading to `a_linked`; TESActivateEvent, before the move): Restock
-		// on leaving (DESIGN §8.7) runs right then, with every container of the home in reach, when the door leads out
-		// of the set-up home the player is in.
-		void OnLoadDoorActivated(RE::FormID a_door, RE::FormID a_linked);
+		// The player activated a door (`a_door`; a load door leads to `a_linked`, 0 for a plain door; TESActivateEvent,
+		// before the move) in the set-up home they are in: Restock runs right then, with every container of the home in
+		// reach, when the door is marked Restock when used, or, unmarked, when Restock on leaving is on and the load door
+		// leads out of the home (core::DecideDoorRestock, DESIGN §8.7).
+		void OnDoorActivated(RE::FormID a_door, RE::FormID a_linked);
 		void OnContainerMenuOpened(RE::FormID a_target);
 		void OnContainerMenuClosed();
 		// Player -> container transfer (TESContainerChangedEvent) — candidate for learning.
@@ -121,6 +122,9 @@ namespace dova
 		// Which displays this home fills (its setup's `fillDisplays`, over [Sorting] iFillDisplays); nullopt = as the
 		// settings say. Nothing is moved or taken down.
 		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill);
+		// A door's mark (DESIGN §8.7): Always restocks whenever the player takes it, Never skips Restock on leaving
+		// there, Auto takes the mark off. Saved in the setup's "doors" with the door's name as its label.
+		void SetDoorRestock(RE::FormID a_cellId, const core::FormRef& a_door, core::DoorRestock a_mark);
 		// Opens the container's real ContainerMenu (SkyUI and the player's icon mods draw it), from
 		// anywhere in the home.
 		void Browse(RE::FormID a_cellId, const core::FormRef& a_container);
@@ -270,6 +274,17 @@ namespace dova
 		// from OnCellMaybeChanged; reset by OnPreLoadGame).
 		core::DepartureWatch _departures;
 		void                 CheckDeparture(RE::TESObjectCELL* a_cell, bool a_loaded);
+		// The last load door the player took in a set-up home with its mark (OnDoorActivated): the cell change it
+		// makes leaves the restock to the door when it was marked (core::RestockAfterDoor). Dropped by the next change
+		// of cell, by a game load, or after a minute.
+		struct DoorTaken
+		{
+			core::FormRef                         home;  // the home's main cell
+			RE::FormID                            cell{ 0 };  // the cell the door stands in
+			core::DoorRestock                     mark{ core::DoorRestock::Auto };
+			std::chrono::steady_clock::time_point at;
+		};
+		std::optional<DoorTaken> _doorTaken;
 		std::atomic<std::uint64_t> _containerOpens{ 0 };  // ContainerMenus opened so far (Browse: did its activation open one?)
 		// When the last ContainerMenu closed (steady clock ticks): Browse waits for that close to settle.
 		std::atomic<std::int64_t> _containerClosedAt{ 0 };

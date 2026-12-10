@@ -385,12 +385,18 @@ namespace dova
 				target = shelf;
 			}
 		}
+		// A door of a set-up home: its card, to mark it to restock when used (DESIGN §8.7).
+		if (targetHere && home->layout && !home->layoutBroken && game::IsDoor(target)) {
+			logger::debug("Hotkey -> door card ({})", game::Describe(target));
+			UI().OpenDoorMenu(*home, target);
+			return;
+		}
 		// A container across the border of the next exterior cell counts when that cell is a loaded area of this
 		// home (DESIGN §6.7); displays and fronts only in the player's own cell. A single-cell home: as before.
 		const bool targetInHome = target && game::IsContainerRef(target) &&
 		                          (targetHere || (home->MultiCell() && home::AreaOf(*home, target) && target->GetParentCell() && target->GetParentCell()->IsAttached()));
 		if (target && !targetInHome) {
-			target = nullptr;  // NPCs, doors, items, containers elsewhere: behave as if nothing was targeted
+			target = nullptr;  // NPCs, items, containers elsewhere (doors without a setup): behave as if nothing was targeted
 		}
 
 		logger::debug("Hotkey in {} (layout: {}), target {}", home->name, home->layout ? "yes" : "no", target ? game::Describe(target) : "none"s);
@@ -775,8 +781,21 @@ namespace dova
 			now.loaded = a_loaded;
 		}
 		const auto left = _departures.Moved(now);
-		auto*      home = left ? Registry().Departed(*left) : nullptr;
+		// The load door just taken, if this is the move it made (the cell changed since; within a minute).
+		std::optional<DoorTaken> door;
+		if (_doorTaken && (!a_cell || a_cell->GetFormID() != _doorTaken->cell)) {
+			door = std::exchange(_doorTaken, std::nullopt);
+			if (std::chrono::steady_clock::now() - door->at > std::chrono::minutes(1)) {
+				door.reset();
+			}
+		}
+		auto* home = left ? Registry().Departed(*left) : nullptr;
 		if (!home || !home->layout || home->layoutBroken) {
+			return;
+		}
+		if (door && door->home == home->cell && !core::RestockAfterDoor(door->mark)) {
+			// Marked: Always restocked at the door with everything in reach, Never wants none (DESIGN §8.7).
+			logger::debug("Left {} through a door marked {}: no restock after the move", home->DisplayName(), core::DoorRestockName(door->mark));
 			return;
 		}
 		if (!Settings::GetSingleton().GetSorting().restockOnLeave) {
@@ -787,7 +806,7 @@ namespace dova
 			logger::debug("Left {}: no keep quota restocks there", home->DisplayName());
 			return;
 		}
-		// After the move: a load door out restocked already (OnLoadDoorActivated) with everything in reach, so this
+		// After the move: a load door out restocked already (OnDoorActivated) with everything in reach, so this
 		// usually finds nothing to do. It covers the other ways out (walking off an exterior area, coc, a script) with
 		// what can still be reached: a loaded cell of the home, persistent references (home::CheckHomeContainer).
 		logger::debug("Left {}: Restock on leaving, from what is still in reach", home->DisplayName());
@@ -797,45 +816,84 @@ namespace dova
 		}
 	}
 
-	void Controller::OnLoadDoorActivated(RE::FormID a_door, RE::FormID a_linked)
+	void Controller::OnDoorActivated(RE::FormID a_door, RE::FormID a_linked)
 	{
-		if (!Settings::GetSingleton().GetSorting().restockOnLeave) {
-			return;
-		}
 		auto* home = Registry().Current();
-		if (!home || !home->layout || home->layoutBroken || !_departures.Visited() || _departures.Home() != home->cell || !sort::Restocks(*home)) {
-			return;  // not in a set-up home with a restocking quota: nothing to do, silently
+		if (!home || !home->layout || home->layoutBroken) {
+			return;  // not in a set-up home: nothing to do, silently
 		}
 		auto* door = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_door);
 		auto* cell = PlayerCell();
 		if (!door || !cell || door->GetParentCell() != cell) {
 			return;  // not a door of the player's cell, or the player is already through it (the cell change covers that)
 		}
-		auto*            linked = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_linked);
-		auto*            to = linked ? linked->GetParentCell() : nullptr;
-		const core::DoorTarget target{
-			.placed = to != nullptr,
-			.inHome = to != nullptr && home::AreaOf(*home, linked) != nullptr,
-			.interior = to != nullptr && to->IsInteriorCell(),
-			.unplacedExterior = std::ranges::any_of(home->areas, [](const home::Area& a_area) { return a_area.interior != true && !a_area.grid; }),
+		const auto     doorRef = game::ToFormRef(door);
+		core::DoorUse  use{
+			 .mark = doorRef ? home->layout->DoorRestockOf(*doorRef) : core::DoorRestock::Auto,
+			 .loadDoor = a_linked != 0,
+			 .locked = door->IsLocked(),
+			 .restockOnLeave = Settings::GetSingleton().GetSorting().restockOnLeave,
+			 .visited = _departures.Visited() && _departures.Home() == home->cell,
 		};
-		const auto exit = core::JudgeDoorExit(target);
-		if (exit != core::DoorExit::Leaves) {
-			logger::debug("Load door {} {}: no restock at the door", game::Describe(door), core::DoorExitName(exit));
+		if (use.loadDoor) {
+			auto* linked = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_linked);
+			auto* to = linked ? linked->GetParentCell() : nullptr;
+			use.exit = core::JudgeDoorExit({
+				.placed = to != nullptr,
+				.inHome = to != nullptr && home::AreaOf(*home, linked) != nullptr,
+				.interior = to != nullptr && to->IsInteriorCell(),
+				.unplacedExterior = std::ranges::any_of(home->areas, [](const home::Area& a_area) { return a_area.interior != true && !a_area.grid; }),
+			});
+			// The cell change this door makes leaves the restock to the door when it is marked (CheckDeparture).
+			_doorTaken = DoorTaken{ home->cell, cell->GetFormID(), use.mark, std::chrono::steady_clock::now() };
+		}
+		const auto decision = core::DecideDoorRestock(use);
+		if (!decision.restock) {
+			if (use.mark != core::DoorRestock::Auto || use.loadDoor) {
+				logger::debug("Door {} in {} {}: no restock at the door", game::Describe(door), home->DisplayName(), decision.why);
+			}
 			return;
 		}
-		if (door->IsLocked()) {
-			logger::debug("Load door {} is locked: no restock at the door", game::Describe(door));
+		if (!sort::Restocks(*home)) {
+			logger::debug("Door {} in {} {}: no keep quota restocks there", game::Describe(door), home->DisplayName(), decision.why);
 			return;
 		}
 		// The door is taken, the cell has not changed yet: every container of the home is in reach, as for the quick key.
-		logger::debug("Leaving {} through {}: Restock on leaving", home->DisplayName(), game::Describe(door));
+		if (use.mark == core::DoorRestock::Always) {
+			logger::debug("Door {} in {} {}: Restock", game::Describe(door), home->DisplayName(), decision.why);
+		} else {
+			logger::debug("Leaving {} through {}: Restock on leaving", home->DisplayName(), game::Describe(door));
+		}
 		const auto result = sort::Run(*home, sort::Op::Restock);
 		if (result.items > 0) {
 			Notify(result.message);
 		} else if (!result.message.empty()) {
-			logger::debug("Restock on leaving: {}", result.message);
+			logger::debug("Restock at the door: {}", result.message);
 		}
+	}
+
+	void Controller::SetDoorRestock(RE::FormID a_cellId, const core::FormRef& a_door, core::DoorRestock a_mark)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			return;
+		}
+		auto*       door = game::LookupRef(a_door);
+		const auto  label = door ? home::DoorName(*home, door) : ""s;
+		const auto  before = home->layout->doors;
+		if (!core::SetDoorMark(home->layout->doors, a_door, a_mark, label)) {
+			return;
+		}
+		if (!SaveLayout(*home)) {
+			home->layout->doors = before;
+			Notify("Dova Stash: not saved (see DovaStash.log)", true);
+			return;
+		}
+		logger::debug("Door {} ({}) in {}: marked {}", a_door.ToString(), label.empty() ? "not loaded"s : label, home->name, core::DoorRestockName(a_mark));
 	}
 
 	void Controller::OnContainerMenuOpened(RE::FormID a_target)
@@ -1260,6 +1318,7 @@ namespace dova
 		++_suggestionSerial;
 		_cellHandled = 0;  // the next save's first cell is handled even when it is the same one
 		_departures.Reset();  // the next save starts where it was saved: nothing was left
+		_doorTaken.reset();
 		_arrivalDeferredCell = 0;
 		_learnBatch.clear();
 		_openContainer = 0;

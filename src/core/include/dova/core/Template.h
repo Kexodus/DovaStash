@@ -54,6 +54,8 @@
 //     * every learned entry whose container is in the merged layout (and is not the master, nor a container
 //       the template makes the sell chest), and the declined suggestions of those containers;
 //     * the home's extra `cells` (HomeCells.h): the template's, then the player's (MergeHomeCells);
+//     * marked doors (Doors.h): the template's, the player's entry winning for a door both list, then the player's
+//       own (MergeDoorMarks), with the unparsed door entries of both;
 //     * the player's keep block (replaces the template's), unparsed learned entries, unparsed
 //       container entries and unknown top-level keys.
 //   The plugin backs up the player file before applying (HomeRegistry::ApplyBestTemplate).
@@ -194,7 +196,7 @@ namespace dova::core
 	// that version): nothing learned, no declined suggestions, no template removed, no keep block, ignored flag, label,
 	// item binding or container of the player's. `a_afterApply` as for HasOwnChanges. A setup made from an older
 	// version of that template (TemplateUpdated) is judged by its structure instead, the old file being gone: nothing
-	// learned or declined, no template removed, keep, display mode and master as the template has them, every container and display
+	// learned or declined, no template removed, keep, display mode, door marks and master as the template has them, every container and display
 	// one of the template's with its label and ignored/sell flags and no explicit items. A setup made from a retired
 	// template (FindReplacement) is judged the same way against the template that replaces it, where the master may
 	// also be the area master its cell has there. Anything else: false (in doubt, the cell keeps its own setup).

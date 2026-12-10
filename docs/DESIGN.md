@@ -333,6 +333,7 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]}  // skill books, as many as fit
   ],
   "fillDisplays": ["rack", "bookshelf"],  // optional: which kinds of display fill here ("All", "UniquesOnly", "Off" or kinds), over the player's setting (§8.4)
+  "doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}],  // optional: doors marked to restock when used (true) or never (false), §8.7
   "keep": {
     "inherit": true,
     "rules": [
@@ -365,6 +366,15 @@ Category validation counts its ids as known.
 written only when it has entries; a value that is not a list of names is an error and is kept verbatim, and
 nothing can be removed until it is fixed. A template carrying it gets a lint warning.
 
+`doors` (optional field of schema 1; an older DLL keeps it as an unknown key) lists the doors the player marked
+(§8.7 *Marked doors*): `ref` (the door reference, in any cell of the home), `label` (its name when it was marked,
+where a load door leads: for people reading the file, and the manager's name for a door not in memory), `restock`
+(`true`: Restock when used, `false`: never; absent: as if not listed) and `note`, in that order, written only when
+there is one. Door refs are soft: a door whose plugin is not loaded is kept and does nothing, so its plugin never
+belongs in `requires`. An entry that cannot be read is an error and kept verbatim; a `restock` that is not true or
+false is a warning, kept, and the door follows the automatic rule. Templates may carry marks; applying one over a
+setup keeps the player's (`MergeDoorMarks`: the player's entry wins for a door both list).
+
 `label` is the name the player sees for a container (the cards, the manager); `"sell": true` makes it the sell
 chest (§8.8; written only when true, inert on the master, an area master or an ignored container, an optional field of schema
 1 that an older DLL keeps as an unknown key); `note` (top level, containers,
@@ -396,7 +406,7 @@ each file's content (`ShippedTemplateTests`), so a change also updates that list
 **Checking files by hand.** JSON Schemas for editing in an editor are in `tools/schema/`
 (`dovastash-layout-1`, `dovastash-categories-1`); the core tests validate the shipped data against them.
 `tools/esm_dump.py check` validates a file against the load order: containers and displays (refs, kinds,
-respawn flags, `cells`), category ids, `requires`, `keep` (tokens, form refs, quota fields, `restock`,
+respawn flags, `cells`), marked doors (a door reference in one of the home's cells, `restock` true or false), category ids, `requires`, `keep` (tokens, form refs, quota fields, `restock`,
 keywords) and container `forms` and keep form refs (they exist, are items, and their plugins are in
 `requires`). It knows `autoDraft` and `hiddenTemplates` (player layouts only). A category keyword missing from
 the load order is a warning (*KID?*); `--kid <path>` reads the keywords KID creates (a `*_KID.ini`, a folder of
@@ -1006,7 +1016,7 @@ design above:
 | **Distribute** | Master (or an area master, §6.7) → destinations | The master's menu closes (`bDistributeOnMasterClose`), or about 0.4 s after an item is put into it (`bSortOnArrival`) |
 | **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
-| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`) |
+| **Restock**    | Managed containers → player, up to the keep quotas marked *Restock* (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
 | **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplayKinds`, or the home's `fillDisplays`: a set of kinds, Uniques only (every unique display, set up or not), off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
@@ -1775,8 +1785,32 @@ the work:
   door this usually finds the quotas full and does nothing.
 Silent unless something moves: no quota in force restocks, nothing to take, or the setting off. Then one HUD line,
 *Dova Stash: restocked 3 items*. Log: debug lines for the decision (`Leaving Breezehome through ...: Restock on
-leaving`, `Left Breezehome: ...`, `Load door ... may stay in the home: no restock at the door`), the info lines of
-the Restock itself (`Restock on leaving Breezehome (...): 2 containers still in reach`).
+leaving`, `Left Breezehome: ...`, `Door ... in Breezehome may stay in the home: no restock at the door`), the info
+lines of the Restock itself (`Restock on leaving Breezehome (...): 2 containers still in reach`).
+
+**Marked doors** (the user's ask, 2026-12-10: "mark a door when activated to auto-trigger a restock. use case: player
+exits home, but gets restocked beforehand"). The rule above skips a door it cannot place (a door to the home's own
+grounds before they have loaded this session *may stay in the home*) and doors between parts of a home. A door can be
+marked instead: the hotkey at a door of a set-up home opens its card (PRISMA-UI §4.1), whose *Restock* dropdown reads
+**Automatic** (the rule above, the default), **When used** or **Never**. Three states, so one dropdown: a switch could
+not tell *never* from *as Restock on leaving says*. A plain door (no teleport), where Automatic does nothing either,
+offers Never only while it is set. Saved in the setup's `doors` (§6.3) with the door's name as its label; Automatic
+takes the entry off. The decision is `core::DecideDoorRestock` (`Doors.h`, `tests/DoorTests.cpp`), in the same
+activate-event task as the rule above (`Controller::OnDoorActivated`, queued for any door the player takes):
+- a locked door: never (the player is not going through yet);
+- **When used**: the quick key's Restock (`sort::Run`) right then, before the door moves the player, with every
+  container of the home in reach, whatever the door leads to (out, another cell of the home, grounds not placed yet,
+  nowhere: a cellar door inside one cell) and whether `bRestockOnLeave` is on or off;
+- **Never**: nothing at the door;
+- unmarked: the rule above (a load door it can tell leads out, the setting on, a real visit).
+
+After a marked load door the cell change it makes does not restock again (`core::RestockAfterDoor`): When used did it
+with everything in reach, and Never wants none. A plain door fires on every activation, opening and closing: a Restock
+that finds the quotas full moves nothing and says nothing. Feedback as above: one HUD line only when something moved;
+debug `Door ... in Breezehome is marked Restock when used: Restock`, `Door ... is marked Never: no restock at the
+door`, `Left Breezehome through a door marked never: no restock after the move`, and `Door ... (Whiterun) in
+Breezehome: marked always` when it is marked. The manager's Home tab lists the marked doors, each with the same
+dropdown, under a folded **Doors** shown only when there is one.
 
 **How many.** Per restocking rule: N minus what the player carries of it, counted exactly as Deposit counts
 against the quota (stacks kept whole by `always` or the hard rules that match the rule's selectors, plus the

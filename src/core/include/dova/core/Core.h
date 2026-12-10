@@ -9,6 +9,7 @@
 #include "dova/core/Diagnostics.h"
 #include "dova/core/Display.h"
 #include "dova/core/DisplayCategories.h"
+#include "dova/core/Doors.h"
 #include "dova/core/DraftSuggest.h"
 #include "dova/core/Enums.h"
 #include "dova/core/Filter.h"

@@ -712,6 +712,17 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
     through <door>: Restock on leaving`). Going down to a cellar of a multi-cell home restocks nothing; walking off a
     home's grounds takes only from its persistent containers and those still loaded. Settings → *Restock on
     leaving* off: leaving brings nothing. Without a restocking quota nothing happens and nothing is said.
+13a. Marked doors (DESIGN §8.7): look at the front door and press the hotkey. **Expected:** a card titled where the
+    door leads (*Whiterun*, meta *Door*) with one dropdown, *Restock  Automatic*; its choices Automatic, When used,
+    Never, each with a tooltip. Pick **When used**, turn *Restock on leaving* off, drop to 5 potions and leave:
+    *Dova Stash: restocked 5 items* as the door is taken (log: `Door ... in Breezehome is marked Restock when used:
+    Restock`, then `Left Breezehome through a door marked always: no restock after the move`); the setup file has
+    `"doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}]`. Manage home → Home shows
+    **Doors** (1) with the door and its dropdown; with no marked door there is no Doors row. **Never** with *Restock
+    on leaving* on: leaving brings nothing (log: `is marked Never: no restock at the door`). In a multi-cell home mark
+    the door to the grounds (Lakeview Manor) before the grounds have loaded this session: When used restocks at it,
+    Automatic does not. A plain door inside a home (a cellar hatch that opens in place) marked When used restocks
+    when opened; its card offers Automatic and When used only. Automatic takes the door off the file and the list.
 14. **Fail if** you ever end up with more than a quota's number because of Restock, an item disappears (check
    the `Inventory:` journal), something comes from an ignored container, a display or outside the home, or a
    Deposit right after a Restock moves restocked items back.
@@ -1376,7 +1387,7 @@ plan:
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
 | `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, a kind or a list of kinds, or null = as in Settings; the Displays tab's *Displays to fill*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
-| `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
+| `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `markDoor` (`mark`: `always`, `never` or `auto`; `ref`, or the door `exitDoor` takes: the door card's Restock), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
 | `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `choose` (`entry`: its text or start, or `index`; -1 = Esc), `acceptSuggestion`, `declineSuggestion` | by hand |
 | `learnMany` (`to`, `count`: 130 by default) | learned items in bulk (paging tests) |
 | `bindHotkey` (`target`: `keyboard` / `gamepad`; `code`, `cancel` or `clear`), `panelVisible` (`page`), `setCategories` (`ref`, `categories`) | the panel (`bindHotkey` logs `Hotkey capture (test): ...`) |
@@ -1412,7 +1423,8 @@ template, same name, round trip), 3.6a (backup copy, restore, broken copy); 3.6b
 shelf and a weapon on a rack where empty racks exist; 3.7-armorset and 6.2-mb-armorset (the message-box *Armor set...* picker: *[x] Auto*, Iron, *wears*, *picks its
 own set*) in `14_VlindrelHall`; 3.7-hendraheim-soulgems); 3.8b (hooks installed, a storage session at the cooking pot counts the
 stored materials on the menu's thread, a consumption and a craft through the menu's own callback take the
-shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8c (Restock on leaving through the front door, and off); 3.9 (add,
+shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8c (Restock on leaving through the front door, and off); 3.8d (the front door marked When used restocks with
+the setting off, Never skips it, Automatic takes the mark off); 3.9 (add,
 rename, Deposit from, remove an area; 3.9.6 takes in an untouched cellar; 3.9.7 in the Lakeview and Heljarchen plans
 enables the second grounds chest first; 3.9-myrwatch-whole in plan 31: the home's template from the tower, the
 gallery joins, Deposit conserved; 3.9-tundra-f in plan 38 and 1.1-gallery in plan 31: a merged template is offered

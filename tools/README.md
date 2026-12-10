@@ -171,6 +171,10 @@ format.) To write one from scratch:
      `quest`, a form ref or a category pattern; each quota rule needs `quota` (an integer of 0 or more) and at
      least one of `category`, `keywordsAny`, `forms`, and `restock` is `true` or `false`; unknown keys (a typo
      such as `restok`) are warnings, and so are quota keywords no loaded plugin has.
+   - Marked doors (`doors`, DESIGN §8.7) are soft references, never needed in `requires`: each entry needs a `ref`
+     and a `restock` of `true` or `false` (without one, a warning: the door follows Restock on leaving), and where
+     the door's plugin is loaded it must be a reference in one of the home's cells whose base is a DOOR. A door
+     listed twice and unknown keys are warnings.
    - `autoDraft` (an editor auto-draft) is a known key. `learned`, `declined`, `basedOn` and `hiddenTemplates`
      belong in player layouts only: a warning in a template.
    - The same category on several containers is a fallback chain (the first one there takes it): a warning

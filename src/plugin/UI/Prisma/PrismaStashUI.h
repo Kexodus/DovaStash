@@ -45,6 +45,8 @@ namespace dova::ui
 		void OpenSetupRecovery(home::Home& a_home);
 		// A display's card: use it, pick its categories, fill it now; a mannequin's armor set and outfit.
 		void OpenDisplayMenu(const DisplayMenu& a_menu);
+		// A door of a set-up home (DESIGN §8.7): its mark, Restock when used, Never or Automatic.
+		void OpenDoorMenu(home::Home& a_home, RE::TESObjectREFR* a_door);
 		// A toast on the page (with or without the input); the HUD without Prisma UI. `a_failed`: the action did not
 		// happen (shown red).
 		void Notify(std::string_view a_message, bool a_failed = false);

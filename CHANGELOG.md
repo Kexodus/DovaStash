@@ -10,6 +10,7 @@
 - Menus: every button is the size of a list row, with no frame or fill, so cards and prompts take less room. The home card's verbs are one even list (no more two big tiles), and questions put their answers in one line under the question.
 - The hotkey's card is narrower (about a fifth), now that its buttons are rows; the mannequin card too. A width you set by dragging the card's corner stays.
 - Restock on leaving: walking out of a home tops you up to the keep quotas marked Restock, from that home's containers. Settings › Sorting › *Restock on leaving* (on).
+- Doors: press the hotkey at a door of your home and set *Restock* to **When used**: taking that door restocks you before it moves you, wherever it leads and even with *Restock on leaving* off (the automatic rule skips a door into the home's own grounds before they have loaded, and doors between parts of a home). **Never** skips a door; **Automatic** is the default. Marked doors are listed under Manage home › Home › Doors and saved in the setup (`"doors"`); templates can carry them.
 - Sorting and filling displays are silent: no pick-up or put-down sounds, no mannequin equip sounds and no "added/removed" lines for what Dova Stash moves; its one summary line stays.
 - Weapon racks, shield plaques and display cases: a weapon going up no longer drops in front of you first; it appears straight on its rack, and can't be grabbed on the way.
 - Menus: everything fades in and out, in under a third of a second: the card and manager closing, tabs and rows, lists, tips, pickers, folds and questions.

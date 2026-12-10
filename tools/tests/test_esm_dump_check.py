@@ -77,6 +77,36 @@ class LabelForm(unittest.TestCase):
         self.assertIn("'Chest (second)'", misses("Chest", "Chest (third)")[0])
 
 
+class Doors(unittest.TestCase):
+    """Marked doors (DESIGN 8.7): their shape, without game data."""
+
+    def check(self, doors):
+        errors, warnings = [], []
+        refs = E.check_doors({"doors": doors}, errors, warnings)
+        return refs, errors, warnings
+
+    def test_marks(self):
+        refs, errors, warnings = self.check([{"ref": "Skyrim.esm|0x0001A6F5", "label": "Whiterun", "restock": True},
+                                             {"ref": "Skyrim.esm|0x0001A6F6", "restock": False}])
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertEqual([w for w, _k in refs], ["doors[0]", "doors[1]"])
+
+    def test_bad_entries(self):
+        refs, errors, warnings = self.check([{"ref": "Skyrim.esm|0x0001A6F5", "restock": "yes"}, "Skyrim.esm|0x0001A6F6",
+                                             {"ref": "Skyrim.esm|0x0001A6F5", "restock": True, "lock": 1}, {"ref": "Skyrim.esm|0x0001A6F7"}])
+        self.assertEqual(len(refs), 3)
+        self.assertTrue(any("'restock' must be true" in e for e in errors))
+        self.assertTrue(any("doors[1]: expected an object" in e for e in errors))
+        self.assertTrue(any("listed twice" in w for w in warnings))
+        self.assertTrue(any("unknown key 'lock'" in w for w in warnings))
+        self.assertTrue(any("doors[3]: no 'restock'" in w for w in warnings))
+
+    def test_not_a_list(self):
+        refs, errors, _warnings = self.check({"ref": "Skyrim.esm|0x0001A6F5"})
+        self.assertEqual(refs, [])
+        self.assertEqual(len(errors), 1)
+
+
 class FakeRec:
     def __init__(self, persistent=False):
         self.flags = E.REC_FLAG_PERSISTENT if persistent else 0

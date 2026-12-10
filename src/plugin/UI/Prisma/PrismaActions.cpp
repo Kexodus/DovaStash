@@ -300,6 +300,11 @@ namespace dova::ui::prisma
 					}
 					C().UseDisplays(a.cell, refs);
 				}, false, After::Displays } },
+				{ "setDoorRestock", { [](const Act& a) {
+					if (const auto mark = core::ParseDoorRestock(a.Str("mark"))) {
+						C().SetDoorRestock(a.cell, *a.ref, *mark);
+					}
+				}, true, After::Home } },
 				{ "setFillDisplays", { [](const Act& a) {
 					const auto it = a.msg.find("fill");
 					std::optional<core::DisplayFill> fill;

@@ -2259,6 +2259,23 @@ namespace dova::autotest
 				},
 					c);
 			}
+			if (a_kind == "markDoor") {
+				// A door's mark (DESIGN §8.7): "mark" auto|always|never on `ref`, or the load door exitDoor takes; as the
+				// door card's Restock dropdown sets it.
+				const auto cell = cellId();
+				if (!cell) {
+					return std::nullopt;
+				}
+				auto*      door = FindExitDoor(s);
+				const auto ref = door ? game::ToFormRef(door) : std::nullopt;
+				const auto mark = core::ParseDoorRestock(s.value("mark", "always"s));
+				if (!ref || !mark) {
+					AbortTest(c, "markDoor", !ref ? "no load door here" : "mark is auto, always or never");
+					return std::nullopt;
+				}
+				Controller::Get().SetDoorRestock(*cell, *ref, *mark);
+				return std::nullopt;
+			}
 			if (a_kind == "sit") {
 				auto* station = FindFurniture(s);
 				if (!station || !player) {

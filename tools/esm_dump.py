@@ -1457,7 +1457,8 @@ MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms"
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "fillDisplays", "keep", "categories", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "basedOn", "autoDraft", "hiddenTemplates"}
+DOOR_KEYS = {"ref", "label", "restock", "note"}
 # "fillDisplays" names (DESIGN 8.4); a kind name or a list of kinds also does. "UniquesOnly" is every display made for its own
 # items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).
 FILL_DISPLAYS = {"all", "uniquesonly", "off"}
@@ -1770,6 +1771,37 @@ def orphan_ordinals(labelled):
     return out
 
 
+def check_doors(doc, errors, warnings):
+    """Marked doors (DESIGN 8.7), without game data: their shape. Returns [(where, ref key)]. Doors are soft references
+    (a door of a plugin that is not loaded does nothing), so their plugins need not be in 'requires'; check_layout then
+    checks that each one whose plugin is loaded is a door reference in one of the home's cells."""
+    door_refs = []
+    doors_val = doc.get("doors", [])
+    if not isinstance(doors_val, list):
+        errors.append("doors must be a list of {\"ref\", \"restock\"} entries")
+        doors_val = []
+    seen = set()
+    for i, d in enumerate(doors_val):
+        where = f"doors[{i}]"
+        if not isinstance(d, dict):
+            errors.append(f"{where}: expected an object with a door 'ref'")
+            continue
+        for k in d:
+            if k not in DOOR_KEYS:
+                warnings.append(f"{where}: unknown key {k!r}")
+        if "restock" in d and not isinstance(d["restock"], bool):
+            errors.append(f"{where}: 'restock' must be true (restock when used) or false (never)")
+        elif "restock" not in d:
+            warnings.append(f"{where}: no 'restock': the door follows Restock on leaving, as if it were not listed")
+        key = _check_ref_syntax(d.get("ref", ""), where, errors)
+        if key:
+            if kl(key) in seen:
+                warnings.append(f"{where}: {fmt_ref(key)} is listed twice; the first entry is used")
+            seen.add(kl(key))
+            door_refs.append((where, key))
+    return door_refs
+
+
 def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, kid_keywords=frozenset()):
     carried = doc.get("categories", [])  # the player filters a template carries (DESIGN 7.3)
     if not isinstance(carried, list) or not all(isinstance(c, dict) for c in carried):
@@ -1952,6 +1984,7 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             sk = _check_ref_syntax(d["set"], f"{where}.set", errors)
             if sk:
                 soft_refs.append((f"{where}.set", sk))
+    door_refs = check_doors(doc, errors, warnings)
     for section in ("containers", "displays"):
         entries_ = doc.get(section, [])
         if isinstance(entries_, list):
@@ -2121,6 +2154,19 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         script_kinds = {kl(parse_ref(d["ref"])): d["kind"] for d in found}
         kind_warnings(script_kinds, {kl(parse_ref(d["ref"])): d["rackType"] for d in found if "rackType" in d})
         info["displaysChecked"] = len(doc["displays"])
+    for where, key in door_refs:
+        if key[0].lower() not in loaded:
+            continue  # soft: kept, does nothing in games without that plugin
+        hit = cell_refs.get(kl(key))
+        if hit is None:
+            errors.append(f"{where}: {fmt_ref(key)} is not a reference in {where_text}")
+            continue
+        name = hit[0].get("NAME")
+        base = lo.lookup(hit[0].plugin.resolve(struct.unpack_from("<I", name)[0]), ["DOOR"]) if name else None
+        if base is None:
+            errors.append(f"{where}: {fmt_ref(key)} is not a door (its base is not a DOOR)")
+    if door_refs:
+        info["doorsChecked"] = len(door_refs)
     return info
 
 

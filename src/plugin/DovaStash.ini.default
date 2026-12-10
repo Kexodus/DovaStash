@@ -88,6 +88,8 @@ iFillDisplayKinds = 31
 bRestockAfterDeposit = true
 
 ; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked "Restock" only).
+; A door can also be marked, whatever this says: press the hotkey at it and set Restock to "When used" (restocks every
+; time you take that door) or "Never".
 bRestockOnLeave = true
 
 ; Materials at the workbench: at a crafting station in a home you set up (forge, smelter, tanning rack,

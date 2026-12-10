@@ -97,6 +97,14 @@ namespace dova::ui::panel
 		bool          here{ false };  // the player is in it
 	};
 
+	// A door of the home with a mark (DESIGN §8.7): the manager's Doors, shown only when there is one.
+	struct DoorRow
+	{
+		std::string refText;
+		std::string name;  // home::DoorName while the door is in memory, else the entry's label, else the ref
+		std::string mark;  // core::DoorRestockName: "always" or "never"
+	};
+
 	struct LearnedRow
 	{
 		core::FormRef item;
@@ -184,6 +192,7 @@ namespace dova::ui::panel
 		std::vector<AreaRow>     areas;
 		std::string              hereArea;
 		std::vector<std::string> areasExcluded;
+		std::vector<DoorRow>     doors;  // marked doors, in the layout's order
 
 		bool                       enabled{ false };  // has a player layout
 		bool                       layoutBroken{ false };

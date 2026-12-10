@@ -681,6 +681,11 @@ namespace dova::core
 					}
 					layout.displays.push_back(std::move(*d));
 				}
+			} else if (key == "doors") {
+				// Doors marked to restock when used, or never (Doors.h, DESIGN §8.7). Not a list: kept verbatim.
+				if (!ParseDoorMarks(value, source, layout.doors, layout.unparsedDoors, a_diags)) {
+					layout.extra[key] = value;
+				}
 			} else if (key == "keep") {
 				if (auto keep = ParseKeepConfig(value, source, a_diags)) {
 					layout.keep = std::move(*keep);
@@ -770,7 +775,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "fillDisplays", "keep", "categories", "learned", "declined", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -891,6 +896,9 @@ namespace dova::core
 				}
 				out["fillDisplays"] = std::move(kinds);
 			}
+		}
+		if (!a_layout.doors.empty() || (a_layout.unparsedDoors.is_array() && !a_layout.unparsedDoors.empty())) {
+			out["doors"] = DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors);
 		}
 		if (a_layout.keep) {
 			out["keep"] = KeepConfigToJson(*a_layout.keep);

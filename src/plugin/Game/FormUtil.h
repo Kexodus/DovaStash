@@ -46,6 +46,11 @@ namespace dova::game
 	// Cell display name, falling back to its editor id.
 	[[nodiscard]] std::string CellName(RE::TESObjectCELL* a_cell);
 
+	// A placed door (its base is a DOOR): load doors and plain ones (DESIGN §8.7, marked doors).
+	[[nodiscard]] bool IsDoor(RE::TESObjectREFR* a_ref);
+	// The door a load door leads to (its teleport's linked door); null for a plain door.
+	[[nodiscard]] RE::NiPointer<RE::TESObjectREFR> LinkedDoor(RE::TESObjectREFR* a_door);
+
 	// Resolves a reference handle value (as stored from events) to a live reference.
 	[[nodiscard]] RE::NiPointer<RE::TESObjectREFR> RefFromHandle(RE::RefHandle a_handle);
 }

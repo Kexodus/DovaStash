@@ -104,6 +104,28 @@ namespace dova::home
 		return AreaName(form ? form->As<RE::TESObjectCELL>() : nullptr, a_cell);
 	}
 
+	std::string DoorName(const Home& a_home, RE::TESObjectREFR* a_door)
+	{
+		const auto linked = game::LinkedDoor(a_door);
+		if (linked) {
+			if (const auto* area = AreaOf(a_home, linked.get())) {
+				return area->name;
+			}
+			if (auto* to = linked->GetParentCell()) {
+				if (const char* name = to->GetName(); name && *name) {
+					return name;
+				}
+				if (const auto* location = to->GetLocation(); location && location->GetName() && *location->GetName()) {
+					return location->GetName();
+				}
+				if (const auto* world = to->GetRuntimeData().worldSpace; world && world->GetName() && *world->GetName()) {
+					return world->GetName();
+				}
+			}
+		}
+		return game::RefName(a_door);
+	}
+
 	void BuildAreas(Home& a_home)
 	{
 		a_home.areas.clear();

@@ -182,6 +182,23 @@ namespace dova::ui
 		Host::Get().Open(std::move(ctx));
 	}
 
+	void PrismaStashUI::OpenDoorMenu(home::Home& a_home, RE::TESObjectREFR* a_door)
+	{
+		FocusHome(a_home.cellId, nullptr, panel::Tab::None);
+		auto       ctx = Context("door", a_home.cellId, a_door);
+		const auto ref = game::ToFormRef(a_door);
+		ctx["name"] = home::DoorName(a_home, a_door);  // where a load door leads, else the door's name
+		ctx["mark"] = core::DoorRestockName(ref && a_home.layout ? a_home.layout->DoorRestockOf(*ref) : core::DoorRestock::Auto);
+		ctx["load"] = static_cast<bool>(game::LinkedDoor(a_door));
+		ctx["restocks"] = sort::Restocks(a_home);  // no restocking quota: the card says so (nothing would come)
+		if (a_home.MultiCell()) {
+			if (const auto* area = home::AreaOf(a_home, a_door)) {
+				ctx["area"] = area->name;
+			}
+		}
+		Host::Get().Open(std::move(ctx));
+	}
+
 	void PrismaStashUI::Notify(std::string_view a_message, bool a_failed)
 	{
 		if (Available()) {

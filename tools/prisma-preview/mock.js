@@ -278,6 +278,14 @@
 		case "resetSettings": say("Settings reset"); return;
 		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
 		case "setKeep": home.keep = m.keep ?? undefined; break;
+		case "setDoorRestock": {
+			// As SetDoorRestock: a mark adds or changes the door's entry, Automatic takes it off.
+			const name = Object.values(fixtures).find((f) => f.kind === "door" && f.ref === m.ref)?.name ?? m.ref;
+			const doors = (home.doors ?? []).filter((x) => x.ref !== m.ref);
+			if (m.mark !== "auto") doors.push({ ref: m.ref, name, mark: m.mark });
+			if (doors.length) home.doors = doors; else delete home.doors;
+			break;
+		}
 		case "renameArea": home.areas.find((a) => a.cell === m.area).name = m.label; break;
 		case "removeArea": home.areas = home.areas.filter((a) => a.cell !== m.area); break;
 		case "sellNow":
@@ -304,6 +312,9 @@
 		bookshelf: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", displayKind: "bookshelf", used: true },
 		bookshelfOne: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B000A", name: "Book Shelf 2", displayKind: "bookshelf", used: true },
 		mannequin: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0003", name: "Mannequin", displayKind: "mannequin", used: true, hasSet: true, set: "Ebony" },
+		// A door of the home (DESIGN §8.7): a load door is named where it leads; `restocks`: a keep quota restocks here.
+		door: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F5", name: "Whiterun", load: true, restocks: true },
+		doorPlain: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F6", name: "Door", load: false, restocks: false },
 		area: { kind: "area", cell: 0x1234, name: "Breezehome Grounds", home: "Breezehome" },
 		partOf: { kind: "partOf", cell: 0x1234, name: "Lakeview Cellar", template: "Lakeview Manor" },
 		manager: { kind: "manager", cell: home.cell },
