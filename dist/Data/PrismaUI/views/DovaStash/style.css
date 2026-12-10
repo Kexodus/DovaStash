@@ -120,6 +120,9 @@ input::placeholder { color: var(--muted); }
 .btn[disabled] { color: var(--dim); cursor: default; background: transparent; border-color: transparent; }
 /* A verb with nothing to do yet that still says where it is set up (the home card's Restock with no Restock quota): quiet. */
 .btn.unset { color: var(--muted); }
+/* Its hint names its number key; with a gamepad (no keys shown) it says to press it. */
+.restock-gap > .on-pad, body.pad .restock-gap > .on-keys { display: none; }
+body.pad .restock-gap > .on-pad { display: inline; }
 /* A button's number key sits in its top left corner, a quarter smaller than the smallest text (the one size under
    0.9375rem, by request), a bare digit in the very corner: the verb leads, the key is a subtle hint. Keyed buttons pad
    their left (--key-pad) so the verb clears the key; with a gamepad the keys hide and the pad goes. */

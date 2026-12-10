@@ -1842,8 +1842,8 @@ editor's keep-rule editor starts with *Restock* on (a new quota is usually somet
 checkbox is in the quota's row. Rules in the home's keep block and in the global defaults (Settings.json)
 both count, with the same layering as Deposit (the global ones only when the home's block inherits).
 
-**When.** *Restock* on the home card (always listed; with no quota in force that restocks it is muted and opens Manage
-home › Home › Keep rules instead) and the Restock quick key.
+**When.** *Restock* on the home card (always listed; with no quota in force that restocks it is muted, says so, and opens Manage
+home › Home › Keep rules instead) and the Restock quick key (which then opens the keep rules too).
 And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
 Sorting has it): it only acts on quotas the player marked, so it moves nothing for anyone who did not ask. Not on entering
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
@@ -1928,7 +1928,8 @@ stored ones, never the player's).
 
 **Feedback.** One HUD line: *Dova Stash: restocked 10 items*; after a Deposit it is appended: *Dova Stash:
 deposited 12 items into 3 containers, restocked 10*. Nothing to do: *Dova Stash: nothing to restock*; no
-restocking quota (the quick key only, since the card's Restock then opens the keep rules): *Dova Stash: no keep quota restocks here (Keep rules)*. Log: one info line per run, and at
+restock target: the card's Restock and the quick key both open the manager at the keep rules' Restock section, its add
+control focused, and the quick key says *Dova Stash: no restock targets here; set one up in Keep rules*. Log: one info line per run, and at
 debug one line per rule (`Restock: quota alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
 taking 7`) and one per stack taken.
 
@@ -2344,8 +2345,9 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
   bound to one of those letters keeps it.
 
 - **Where:** only in a set-up home, under the hotkey's conditions (no menu open, Dova Stash's own unpaused page included, not paused, no text entry). The
-  verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Restock (*no
-  keep quota restocks here* without one), Open master (the
+  verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Restock (without a restock target: the
+  manager at the keep rules' Restock section, its add control focused, and *no restock targets here; set one up in
+  Keep rules*), Open master (the
   area's own master where the player stands in an area that has one), Sell (every reachable sell chest, asking first unless `[Selling]
   bConfirmSell` is off).
 - **The game never sees it there:** MenuControls' and PlayerControls' `ProcessEvent` are hooked (vtable), and

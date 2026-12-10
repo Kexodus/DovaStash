@@ -192,8 +192,9 @@ window.dovaReceive = (json) => {
 		// `tab`: the long press of the hotkey and its letter chords (K+C, K+D...) open the manager on a tab.
 		// The search chord over the game opens the spotlight (§4.5); a search left open in the manager starts closed again.
 		set({ ctx: m.ctx, open: true, view: m.ctx.kind === "manager" || m.ctx.kind === "settings" ? "manager" : m.ctx.kind === "spotlight" ? "spotlight" : "card", sel: m.ctx.ref ?? null, gs: null,
-			tab: m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab)) });
-		requestAnimationFrame(focusFirst);
+			tab: m.ctx.tab ?? (m.ctx.kind === "settings" ? "settings" : store.prefs.tab ?? (store.tab === "settings" ? "containers" : store.tab)),
+			...(m.ctx.part === "restock" || m.ctx.part === "keep" ? { openPart: RESTOCK_LANDING.part } : {}) });  // the Restock quick key with nothing to restock
+		requestAnimationFrame(m.ctx.part === "restock" || m.ctx.part === "keep" ? landRestock : focusFirst);
 		break;
 	case "close":
 		layers.length = 0;
@@ -1809,14 +1810,24 @@ function restocks(home) {
 	return store.ctx?.kind === "home" && !!store.ctx.restock;
 }
 
-// Restock with no quota marked Restock: the row stays, dimmed, and opens Manage home › Home at the keep rules, where a
-// quota is marked (the user's ask, 2026-12-10: "list restock here as well"). The quick key only says so (a HUD line).
+// Restock with nothing to restock: the row stays, dimmed, says why at its right end and opens Manage home › Home at the
+// keep rules' Restock section, its add control focused (the user's asks, 2026-12-10: "list restock here as well"; "Add a
+// hint explaining nothing is setup and pressing 3 will direct them to setting this up"). The Restock quick key lands
+// there too (Controller::OnQuickKey opens the manager with ctx.part "restock"). The landing is the control marked
+// data-landing="restock-add"; until the Restock section has it, the quotas' *Add quota*, else the part's heading.
+const RESTOCK_LANDING = { part: "keep", to: ["[data-landing='restock-add']", ".fold-body .keep [aria-label='Add quota']", ".fold > [data-fold='keep']"] };
+function landRestock() {
+	const to = RESTOCK_LANDING.to.map((sel) => document.querySelector(sel)).find(Boolean);
+	if (to) to.focus(); else focusFirst();
+}
 function openKeepRules() {
-	set({ view: "manager", tab: "home", openPart: "keep" });
-	requestAnimationFrame(() => {
-		const to = document.querySelector(".fold-body .keep .quota-row, .fold-body .keep [aria-label='Add quota']") ?? document.querySelector(".fold > [data-fold='keep']");
-		if (to) to.focus(); else focusFirst();
-	});
+	set({ view: "manager", tab: "home", openPart: RESTOCK_LANDING.part });
+	requestAnimationFrame(landRestock);
+}
+// The dimmed row's hint: what is missing and that its key goes there (its number; with a gamepad, pressing it).
+function RestockGap({ hotkey }) {
+	const key = actionKey(hotkey);
+	return html`<span class="muted num restock-gap">No restock targets<span class="on-keys"> · ${key ? `${key} to set up` : "press to set up"}</span><span class="on-pad"> · press to set up</span></span>`;
 }
 
 // The verbs read in their keys' order, top down (1 Deposit, 2 Sort all, 3 Restock, 4 Open master, 5 Sell by default; a
@@ -1830,7 +1841,7 @@ function HomeVerbs({ keys = {}, open = null, retrieve = false }) {
 		{ key: keys.sort, el: html`<${Btn} key="sort" kind="framed" hotkey=${keys.sort} icon="sort" onClick=${() => act("op", { op: "SortAll" }, true)}>Sort all<//>` },
 		{ key: keys.restock, el: restocks(home)
 			? html`<${Btn} key="restock" kind="framed" hotkey=${keys.restock} icon="restock" onClick=${() => act("op", { op: "Restock" }, true)}>Restock<//>`
-			: html`<${Btn} key="restock" kind="framed unset" hotkey=${keys.restock} icon="restock" tip=${TIPS.restockUnset} onClick=${openKeepRules}>Restock<//>` },
+			: html`<${Btn} key="restock" kind="framed unset" hotkey=${keys.restock} icon="restock" onClick=${openKeepRules}>Restock <${RestockGap} hotkey=${keys.restock} /><//>` },
 		open ? { key: keys.open, el: open } : null,
 		{ key: keys.sell, el: html`<${SellBlock} key="sell" sell=${home.sell} quiet=${true} hotkey=${keys.sell} buyBackKey=${keys.buyBack} />` }]
 		.filter(Boolean).sort(byKey);
@@ -3298,7 +3309,6 @@ const TIPS = {
 	sortOnArrival: "What you put into the master moves on to its container about half a second later, even with the menu open.",
 	sortOnClose: "Closing the master sorts what is left in it.",
 	restockAfterDeposit: "After a Deposit, tops you up from your containers to every keep quota marked Restock. Without one, nothing happens.",
-	restockUnset: "No Restock quotas here. Set one in keep rules.",
 	restockOnLeave: "When you leave a home, tops you up from its containers to every keep quota marked Restock. Without one, nothing happens. A door can be marked to always or never do it: press the hotkey at the door.",
 	// A door's card
 	doorRestock: "What taking this door does about Restock: tops you up from this home's containers to every keep quota marked Restock, before the door moves you.",

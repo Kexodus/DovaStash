@@ -122,7 +122,7 @@ namespace dova::ui
 		Host::Get().Open(Context("settings", 0));
 	}
 
-	void PrismaStashUI::OpenManager(home::Home& a_home, std::string_view a_tab)
+	void PrismaStashUI::OpenManager(home::Home& a_home, std::string_view a_tab, std::string_view a_part)
 	{
 		FocusHome(a_home.cellId, nullptr, panel::Tab::Containers);
 		if (a_tab == "settings") {
@@ -131,6 +131,9 @@ namespace dova::ui
 		auto ctx = Context("manager", a_home.cellId);
 		if (!a_tab.empty()) {
 			ctx["tab"] = a_tab;  // empty: the tab the player left it on (the page's saved view)
+		}
+		if (!a_part.empty()) {
+			ctx["part"] = a_part;
 		}
 		Host::Get().Open(std::move(ctx));
 	}

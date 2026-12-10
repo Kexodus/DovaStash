@@ -524,9 +524,14 @@ Breezehome                                    Hall
 
 - Restock is always listed, with its key (the user's ask, 2026-12-10: "you need to list restock here as well"). With
   no quota in force that restocks (a target above 0 and *Restock* on; `core::RestockApplies` checks the same) the row is
-  muted (`.btn.unset`), its tooltip reads *No Restock quotas here. Set one in keep rules.*, and choosing it (a click or
-  its number) opens Manage home on the Home tab with **Keep rules** open, focus on the first quota (else *Add quota*).
-  The quick key opens no menu: it says *Dova Stash: no keep quota restocks here (Keep rules)* on the HUD.
+  muted (`.btn.unset`) and says why at its right end, muted, where a verb's count goes: *No restock targets · 3 to set
+  up* (the user's ask, 2026-12-10: "Add a hint explaining nothing is setup and pressing 3 will direct them to setting
+  this up"). The number is the row's own key (*press to set up* with a gamepad, or for a row without one); there is no
+  tooltip besides. Choosing it (a click or its number) opens Manage home on the Home tab with **Keep rules** open and
+  the focus on the Restock section's add control (`data-landing="restock-add"`, `RESTOCK_LANDING` in app.js); Esc
+  closes Keep rules, then the manager. The Restock quick key (the Dova Stash key plus the Restock key) lands there too
+  (`Controller::OnQuickKey` opens the manager with a `part`, "keep" or "restock"), with the line *Dova Stash: no
+  restock targets here; set one up in Keep rules*; without Prisma UI the line alone.
 - Sell shows only with a sell chest, and Buy back only after a sale; each carries its count and gold on the button,
   and the item lists stay in the questions and the manager. The container's role reads **Sell chest**; its action
   reads **Sell 14 items** (that chest's count, "Sell now" when there is none to show).

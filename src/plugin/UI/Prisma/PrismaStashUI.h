@@ -40,8 +40,9 @@ namespace dova::ui
 		// The hotkey outside any home: the global settings.
 		void OpenSettings();
 		// The home manager on one of its tabs ("containers", "displays", "learned", "home", "settings"; empty: the tab
-		// the player left it on): the hotkey's long press and its letter chords (DESIGN §11.1).
-		void OpenManager(home::Home& a_home, std::string_view a_tab);
+		// the player left it on): the hotkey's long press and its letter chords (DESIGN §11.1). `a_part`: where the page lands
+		// ("keep" or "restock": the keep rules' Restock section, for the Restock quick key with nothing to restock).
+		void OpenManager(home::Home& a_home, std::string_view a_tab, std::string_view a_part = {});
 		// The search chord: the spotlight (docs/PRISMA-UI.md §4.5) over `a_home` (null outside a set-up home: Settings only).
 		void OpenSearch(home::Home* a_home);
 		// The hotkey in a home whose setup file is broken: the recovery card (its latest backup and Reset home).

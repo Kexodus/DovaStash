@@ -599,7 +599,13 @@ namespace dova
 			break;
 		case Verb::Restock:
 			if (!sort::Restocks(*home)) {
-				Notify("Dova Stash: no keep quota restocks here (Keep rules)", true);
+				// As the home card's dimmed Restock (the user's ask, 2026-12-10): the chord lands on the keep rules' Restock
+				// section, where a target is set up, and the line says why; without Prisma UI the line alone says where to go.
+				logger::debug("Quick key -> Restock in {}: no restock targets, to the keep rules", home->name);
+				if (UI().Available()) {
+					UI().OpenManager(*home, "home", "keep");
+				}
+				Notify("Dova Stash: no restock targets here; set one up in Keep rules", true);
 				return;
 			}
 			logger::debug("Quick key -> Restock in {}", home->name);
