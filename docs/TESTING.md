@@ -313,6 +313,9 @@ Settings › Learning, live).
 2a. A container with categories and a learned item: set it **Off**, then **Remove from setup** → confirm. HUD:
    *<name> removed (what's inside stays)*. Its entry and its learned items are gone from the layout
    JSON; its items are still inside. The master's card has no **Remove from setup**.
+2a'. The same with **Empty to master** (the question shows "<n> items inside"): HUD *Sent <n> items to <master>*;
+   the container is empty and gone from the layout JSON, the master holds its items. With the master out of reach the
+   answer isn't offered; with nothing that can move, the container stays set up.
 2b. Put a book into a container with no categories by hand (learning on), close it and look at it.
    **Expected:** the activate prompt reads e.g. *End Table (Books, learned)*.
 3. Container card on another chest: no **Make master** (the home has a master). Manage home → the master →
@@ -821,12 +824,12 @@ satchels, barrels and strong boxes are not (`esm_dump.py cell "HearthFires.esm|0
    `Add area: ... named "Grounds"` and, on the next hotkey, `Cell ...: part of Lakeview Manor` with the areas
    and, per container, `reachable from every area (persistent)` or `reachable only in Lakeview Manor (not
    persistent)`. Pressing the hotkey again opens the home card; Manage home → Home → Areas lists *Grounds* with
-   *Rename* and *Remove*.
+   a pencil after its name and *Remove*.
    **Variants:** add with the name unchanged or empty: the area is added without a label (HUD *this area is now
    part of Lakeview Manor*, `"cells": ["Skyrim.esm|0x00009BF7"]`, no `label`).
-   Areas → *Rename* → type *Yard*, Save: HUD *Dova Stash: area renamed to "Yard"*; the cards' meta line, the Areas
+   Areas → the pencil after *Grounds* → type *Yard*, Enter: HUD *Dova Stash: area renamed to "Yard"*; the cards' meta line, the Areas
    list and the remove question say *Yard*; an empty name brings the cell's own name back (written as a plain
-   string again); Cancel changes nothing.
+   string again); × or Esc changes nothing.
 3. **Forge outside, supplies inside.** Sit at the outside anvil. **Expected:** *Dova Stash: N materials at hand*;
    the ingots and strips came from the main hall containers (log: `brought ... from Chest [HearthFires.esm|...]`).
    Craft an iron dagger, leave: *put N back*, and inside, the unused ingots and strips are back in the same
@@ -1039,7 +1042,7 @@ your normal skin.
 |---|---|---|
 | 6.7.1 | Bind a container to Weapons, put spears, bows, then daggers in it | Its floating icon stays the Weapons category icon the whole time. The master shows the Dova Stash logo. |
 | 6.7.2 | Open the master (Skyrim Souls: game keeps running), drop three items in, keep the menu open | ~0.4 s after the last item, they leave the master for their containers; the open menu updates; one notification. |
-| 6.7.3 | Hotkey at a container -> Rename -> type "Potions" | The activate prompt, the card's title, QuickLoot's title and the manager's rail all say "Potions". Rename to an empty name: the original name comes back. |
+| 6.7.3 | Hotkey at a container -> the pencil after its name (or F2) -> type "Potions", Enter | The activate prompt, the card's title, QuickLoot's title and the manager's rail all say "Potions". Rename to an empty name: the original name comes back. |
 | 6.7.4 | Put an Iron Sword by hand into a managed container that is not for weapons | Notification "Iron Sword now goes to <container>. K: undo". After the 5 s undo window, its card's Learned list -> Forget on Iron Sword removes it. |
 | 6.7.5 | QuickLoot on a container holding items that belong elsewhere | Those items read "Iron Sword  >  Weapon Rack" in QuickLoot's list; items that belong there are unchanged. |
 | 6.7.7 | QuickLoot on the master, then on a container bound to Weapons, Armor and Alchemy | The master shows the Dova Stash logo bottom-right (no text). The bound container shows three category icons (your SkyUI/I4 art) bottom-right in binding order, no text, clear of the weight readout; with more than 5 categories the rest show as "+N". The button reads "Stash". |

@@ -35,7 +35,7 @@ These rules come before anything else in this document.
 2. **No explanatory text.** Labels are nouns, buttons are verbs, state is a value. The UI carries no helper
    paragraphs, no "this will...", no tooltips restating the click, no "Dova Stash:" prefixes, and no "...".
    When something needs a reason, it is one muted line that appears only when that is the case: "Out of reach",
-   "Respawns". Every question shows inside the card or pane that asked, never as a window of its own (§4.4).
+   "Respawns". Every question opens in place at the verb that asked, never as a window of its own (§4.4).
    - **A disabled action says why** (the user's rule, 2026-12-10: "give feedback when a user cannot save something.
      tell them what's missing."). A Save or confirm that can't run yet is dimmed (`Btn`'s `blocked`: `aria-disabled`,
      still pressable), and the reason is its tooltip ("Name the filter first"). Pressing it focuses the first missing
@@ -247,14 +247,15 @@ of ours:
   button's text colour (a red one `--err`, a disabled one `--dim`). Beside
   a word they draw with a 2 stroke, matching Jost's stem; a wrapping verb's
   icon sits on its first line. One icon per concept:
-  - `deposit` (an arrow into an open box): Deposit, Return to stash; `retrieve` (out of it): Retrieve;
+  - `deposit` (an arrow into an open box): Deposit, Return to stash, Empty to master; `retrieve` (out of it): Retrieve;
   - `sort` (three arrows into a three-bay chest, `auto_sort.svg`): Sort all; `restock` (a potion, an arrow up): Restock;
   - `open` (a chest, lid up): Open, Open ‹master›, Look inside; `sell` (a septim): Sell, Make sell chest;
-  - `undo`: Restore name, Buy back; `rename` (a pencil): Rename; `done` (✓): Save, Save name, Yes; `close` (×):
+  - `undo`: Restore name, Buy back; `rename` (a pencil): the pencil after a name (§4.4); `done` (✓): Save, Save name, Yes; `close` (×):
     Cancel, No, Clear (filters); `back` (←): Back;
   - `master` (the logo's mark, as the rail marks the master): Make master, Make ‹x› the master; `home` (the
     longhouse, `any_home.svg`): Manage home; `swap` (⇄): Change master, Change category;
-  - `remove` (−, add's opposite): Remove from setup, Clear categories, Forget, Forget unused, Clear all, Remove;
+  - `remove` (−, add's opposite): Remove from setup, Forget, Forget unused, Clear all, Remove; `clear` (an eraser):
+    Clear categories, the icon after a chip row's + and its question's verb (not − or ×, which take one chip off);
     `off` (the power sign): Turn off, a key binding's Off; `add` (+): Add to ‹home›, Add back, Use n more;
   - `fill` (an arrow down onto a rack's board): Fill now, Place ‹item›; `takeDown` (up off it): Take down;
   - `hanger`: Dress by hand; `dress` (a cuirass): Redress, Use ‹set›; `remember` (a bookmark): Remember outfit,
@@ -343,18 +344,18 @@ The cards leave the crosshair and the thing the player looks at visible. Their p
 **Container (sorted)**
 
 ```
-End Table                                  Upstairs
+End Table ✎                                Upstairs
 Storage                                        (●)   (on: Storage; off: Off)
-● Potions ×   ● Poisons ×   +
+● Potions ×   ● Poisons ×   +  ⌫
 ─────────────────────────────────────────────
-1 Open  2 Rename                       Manage home
+1 Open                                 Manage home
 ```
 
 - A category suggestion never shows on the card or the rail: it is asked once, as a question, when the container
   closes (§4.4).
 - What it learned, its item bindings and its declined suggestions show only in the manager (§4.2).
-- A container that isn't set up shows the Storage switch (off) and **Manage home** alone (Open and Rename come with a
-  role): switching **Storage** on opens the category picker, whose exit is **Back** (a ×) until a category is ticked. So
+- A container that isn't set up shows the Storage switch (off) and **Manage home** alone (Open and the name's pencil come
+  with a role): switching **Storage** on opens the category picker, whose exit is **Back** (a ×) until a category is ticked. So
   does Storage on an Off container with nothing to route. The switch reads on while that picker is open; nothing is saved
   until ✓ applies the ticked categories (it sets the container up, then binds them), so Back, Esc, switching it off or
   another role drops it and the container stays as it was. **Make sell chest** (after Open, with its number) shows only
@@ -409,7 +410,7 @@ Storage                                        (●)   (on: Storage; off: Off)
   take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the
   operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
   switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
-  verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon;
+  verb asks at its verb, §4.4: "Delete Journals? Containers stop taking it.", Delete, Cancel, in place of the builder's foot) and **Save** (its ✓ icon;
   blocked, §2, without a name, with a name another filter has, or without one filled row): it saves, binds a new
   filter to this container, applies the picker's other ticks and closes the picker (Delete applies them too, less the
   filter deleted). A new filter starts from the picker's ticks, the unapplied ones included (one Category row
@@ -434,10 +435,18 @@ Storage                                        (●)   (on: Storage; off: Off)
   asks only with timed selling on ("Make End Table the sell chest? Auto-sells after 24 h."); otherwise nothing is sold
   until **Sell**, which asks, so the role applies at once. Cancel or Esc puts focus back on the verb; a role that
   applies puts it on the Storage switch. One question is open at a time.
-- Rename edits the title in place with **Save name** (disabled while the field is blank), **Restore name** (once renamed: the snapshot's `gameName` is
-  the base object's name, since the rename is written onto the reference) and **Cancel**. **Storage** switched on
+- The name renames in place (the user's rule, 2026-12-10: no Rename verb, a pencil next to the name): the pencil after
+  the title (`InPlaceName`, tooltip "Rename · F2"; F2 presses it) turns the name into a field at the same font, size and
+  place, with ✓ (Save · Enter; off while blank), ↶ (**Restore name**, once renamed: the snapshot's `gameName` is the
+  base object's name, since the rename is written onto the reference) and × (Cancel · Esc). A click outside saves a
+  changed name and goes no further (as a file manager's rename: typing is never lost to a stray click). **Storage** switched on
   from Off, and **Stop selling**, clear the sell flag Off keeps underneath, so a sell chest set Off never comes back as one. **Remove from setup**
-  (the container leaves the setup; its items stay) asks only when it would clear something, with the card to itself, and puts focus on **Cancel**. An open confirmation takes the keys: number keys and arrows don't reach
+  (the container leaves the setup) always asks, in place at the verb, saying what is inside and what it clears: "Remove
+  End Table? 37 items inside. Clears Potions, Poisons · 12 learned." with **Remove** (its items stay in it), **Empty to
+  master** and **Cancel**, focus on Cancel. Empty to master (`removeToMaster`; only with items, for a container that
+  isn't the master, both in reach) moves what it holds to the master, silently, then removes it, with one notice ("Sent
+  37 items to Chest"); an item that can't move stays and is logged, and if nothing moves the container stays set up
+  (DESIGN: never lose an item). The count is the snapshot's `items`: what could move, less the base stock. An open confirmation takes the keys: number keys and arrows don't reach
   the verbs behind it.
 - A container made the master here becomes the home card (Deposit, Sort all, ...). Set Off, **Open** is a quiet verb.
 - Removing a chip moves focus to the next chip, else to the + (**Add category**). Closing a picker returns focus to the
@@ -492,7 +501,7 @@ Breezehome                                    Hall
   leaves the mark (§3.2) to the group. **All items** comes
   last, after the categories, unless one category is the whole stash (Potions 70 alone). An open group's rows leave
   out the group's mark (the slot stays); a child with a mark of its own keeps it. Retrieving more than 50 asks
-  inline, "Retrieve 70 · Potions · Cancel" in place of the list. A count refresh that drops the row asked about returns to
+  in place of that row, "Retrieve 70 items? Potions · Retrieve · Cancel", the rest of the list kept, dimmed. A count refresh that drops the row asked about returns to
   the list (search and folds kept), as does one that leaves it 50 or fewer (focus on that row); one that empties the
   home closes Retrieve.
 - The master is named on its button (**Open Chest**), not in the meta line.
@@ -514,7 +523,8 @@ line unless it is one of ours (Dova Stash).
 nine keyed; the best one keeps its "May not fit" question), as one aligned list with "Make Chest the master" and, next to a home, **Add to <home>** (opening the area's name with Add
 to <home> and Cancel, the card to itself; the field shows at once when joining is the only way), with the card to themselves and **Back** in the title row. With no
 template to use they show at once. A broken setup file shows "Setup file broken", **Restore <latest date>** and
-**Reset setup**; each asks alone (reset: "Keeps the broken file as .bak"), and the older dates are the manager's.
+**Reset setup**; each asks at its verb ("Restore <date>? The broken file is kept as .bak.", "Reset the setup? The broken
+file is kept as .bak."), and the older dates are the manager's.
 The hotkey opens this card in a home with a broken file (`IStashUI::OpenSetupRecovery`). A template that may not fit asks on one line: "May not fit this home · Use
 Breezehome anyway · Cancel"; Cancel returns to the template's button. Versions are the manager's (§4.2).
 
@@ -568,16 +578,16 @@ The **Dressing** dropdown always names the mode. In Set mode an **Armor set** ro
 player's inventory shows for it (`holdsIcons`, §3.2: a cuirass, boots, gauntlets), unfolded. While it is open nothing else on the
 card shows; **Back** or Esc returns to the dropdown, and picking the set already chosen changes nothing. A set
 clears the mannequin's categories and saved outfit (`ArmorSetMenu`), so picking one with either asks first, the
-picker kept behind it: "Clears routing: Heavy armor · Use Elven · Cancel" (or "Clears saved outfit"); Cancel returns to
-that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
+picker kept under it: "Use Elven? Clears routing: Heavy armor · Use set · Cancel" (or "Clears saved outfit"); Cancel
+returns to that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
 outfit"), and the categories applied after Outfit or Set ask when they would clear a saved outfit or the set
 ("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
 category** opens the category picker (its exit is **Back**, a ×, until a category is ticked, then **Apply**, a check, beside
 **Back**) and applies with ✓, asking first when it would clear the set or a saved outfit (Cancel returns to the picker
 with its ticks); Esc or Back keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
-outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, with the card to itself ("Takes off its 4
-armor pieces and puts them in your containers · Return to stash · Cancel"). The dressing mode lights the mode whose
+outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, at the verb ("Return 4 armor pieces to
+your containers? · Return to stash · Cancel"). The dressing mode lights the mode whose
 picker is open (Set while the set picker is, By category while its categories wait for a first pick), so any other
 choice closes that picker; choosing the mode in force only closes what is open (Outfit again never re-saves the
 outfit). Redress, Dress by hand and Return to stash show only when they
@@ -648,8 +658,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 - **Centre:** the selected thing's card (the same component as §4.1). The master's card there carries the home
   card's verbs (Deposit, Sort all, Restock, Sell) and **Retrieve**, which only it has, as the same verb rows. A container's Open
   is a plain button there: the routing controls lead. Retrieve open there
-  has the detail to itself. A one-task state (a form, Rename, any question) hides the rail, the
-  display bar, the top tabs and the manager's X until it closes; a picker, Retrieve, a list (Holds, Wears)
+  has the detail to itself. A one-task state (a form, a keep picker) hides the rail, the
+  display bar and the top tabs until it closes; a question or a rename opens in place and leaves them shown, dimmed and
+  inert (§4.4); a picker, Retrieve, a list (Holds, Wears)
   opens in place instead, under its row, with the rail and the rest of the card kept: its own Done, Back or Cancel is the one
   exit, and Esc returns focus to what opened it (*Displays to fill* is a dropdown checklist: Esc or a click away closes it). **Manage home** focuses the selected row, and so does every opening of the manager (the hotkey, a tab's letter, a return): a tab with no row selected (Learned, Home, or a list still loading) puts focus on its own tab, never on the first one, and the row takes it when it comes; the manager's head has no Back (the user's ask): gamepad B
   returns to the card with **Manage home** focused, Esc and the X close the menu. Settings opened on its own (outside a home's manager) is
@@ -685,8 +696,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   its own for several; its tooltip names them ("Kind: Weapon racks, Mannequins"). The chosen sets are kept
   (`displays.kind`, `displays.show`: lists; a single value saved before reads as that one choice), and the empty
   rail's **Clear** resets the search and both. Display-kind icons stand alone, no tile behind them.
-  **Clear categories** (two or more) and **Forget** ask with the card to themselves ("Potions, Poisons", "Alchemy · 2
-  covered routes", "12 learned items"; the button carries the verb). Right on a rail row selects it and goes into its detail. **Change master** is the
+  **Clear categories** (an eraser after the +, shown from two chips on: one chip's × already clears one) and **Forget**
+  ask in place ("Clear 4 categories?", "Forget 12 learned items? They go by category again."). Right on a rail row selects it and goes into its detail. **Change master** is the
   only way to move the master once there is one (a container's card offers **Make master** only while the home, or that
   container's area, has none). It shows right after a container is made the master from its card, also in the home card's title row,
   focused, and in the master's title row, only when another container could take over. It replaces the rail and the
@@ -694,9 +705,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   reach under two column headings on the rows' own keylines, **Container** and **Takes now** (what each routes today: "Weapons", "Clothing,
   Jewelry", "5 categories", "Nothing yet"; two of one name add their area, else a number), with the container's own
   warning or note under it ("Respawns: what you store here can disappear."). Back and Esc return to the card that
-  opened it; focus on the first. Picking one always asks, with that choice alone: "<it> becomes the master: everything
-  you deposit lands there first. <old> stops being the master; what is in it stays.", then what it would clear, and
-  **Make <it> master** / Cancel; yes makes it the master and the former master's card comes back with its row focused.
+  opened it; focus on the first. Picking one always asks, in that row with the others kept: "Make <it> the master?
+  <old> keeps its items.", then what it would clear, and **Make master** / Cancel; yes makes it the master and the former master's card comes back with its row focused.
 - **Displays tab:** what applies to the whole home heads the rail, one row over its search field and on its edges:
   the **Displays to fill** dropdown, then **Look for displays again**, an icon button (`refresh`, two arrows chasing
   round a ring; `refresh {what: displays, rescan}`; it is also the empty tab's one control under "No displays"). Not
@@ -746,10 +756,10 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Save as template, below; where the setup came from, "Based on Breezehome v1.0.2 · author · v1", heads it when there is
   a source to name and no template of the home's own is in use; the
   summary says "In use" when the template has the home's name, and the row says *In use* only where it offers no
-  Reapply; Use over your own changes asks with that template
-  alone, saying what it replaces ("Replaces your changes · Use Breezehome (mine) · Cancel"; the name on the answer
-  only), and the template in use offers **Reapply** while the home has changes of its
-  own ("Replaces your changes · Reapply template · Cancel"); when the home has templates, hidden ones included, or is set up), Areas (rename with Save and Cancel, remove asking; only with more than one; either has the list to itself), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Always, Never and
+  Reapply; Use over your own changes asks at its verb, saying what it replaces ("Use Breezehome (mine)? Replaces your
+  changes. · Use · Cancel"), and the template in use offers **Reapply** while the home has changes of its
+  own ("Reapply Breezehome? Replaces your changes."); when the home has templates, hidden ones included, or is set up), Areas (each renamed in place by the pencil after its name, the main area excepted; **Remove** asks at its verb:
+  "Remove Grounds? Its containers stop sorting from here. No items move."; only with more than one), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Always, Never and
   Quotas lines, each with its Add; folded as "Every home", "This home + every home" or "This home"; nothing of its
   own with the switch on is saved as no keep block), Selling with Sell, Buy back and the past sales folded under **Sales history** (only with a sell chest or a sale;
   folded, it reads the live quote, "14 to sell · 862 g", else the sales count), Doors (only with a marked door, DESIGN
@@ -757,7 +767,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   list; the summary is the count), and Setup
   file. Save as template (Name, with Author and Version folded under Details, whose summary leaves out the default
   1.0.0; Esc folds Details first; Enter saves; a name with nothing usable for a file, dots and spaces at its ends left out as the core does, says "Use letters or numbers") is the Templates part's; Setup file holds Restore backup (its dates
-  open as a task of their own, "Restore backup" with **Back** heading them, focus on the first date, each date one row that asks "<date> · replaces your setup · Restore backup · Cancel") and Reset setup ("Clears this home's setup · backed up · Reset setup · Cancel"; open on its own, with the dates,
+  open as a task of their own, "Restore backup" with **Back** heading them, focus on the first date, each date one row that asks in place "Restore <date>? Replaces your setup. · Restore · Cancel") and Reset setup ("Reset Breezehome's setup? A backup is kept."; open on its own, with the dates,
   when the file is broken). Save as template has the pane to itself, with Cancel; closing it returns focus to it.
   Inherited rules leave out what this home's own Always or Never rules name or cover, and fold under **Inherited
   rules** (an in-place disclosure, unframed) while the switch is on. Keep rules open one picker at a time (Always, Never, a quota), with the rest of the editor, the scope and the
@@ -783,9 +793,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   row; leaving Change category returns to that button. A search lists an exact name first ("Torch" before "Torches"), its rows
   flush with the search field; an item reads "· Item" only when a listed category's name competes ("Torch · Item",
   "Torches"; Iron Dagger beside Daggers needs none). Every home's rules that apply here fold under **Inherited
-  rules** (Esc folds it back). The backup dates, a restore question
-  (that date alone) and the reset question each show only the Setup file row: its title plain text with the
-  dates, and hidden during a question, which names its own subject. Esc closes the form, a question or the
+  rules** (Esc folds it back). The backup dates show only the Setup file row, its title plain text with
+  them; a restore or reset question opens at its row or verb. Esc closes the form, a question or the
   backup dates, an open sale, then Sales history, then the open row (focus back on its row), then the manager;
   Sales history and its sales start folded each time Selling opens. A broken setup file opens the Setup file
   row as "Setup file broken" with the backups and Reset setup; the heading and the other choice hide while one asks. In Settings, Problems and About fold on Esc first.
@@ -813,7 +822,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Settings hides behind a disclosure (the user's rule, 2026-12-08: "Its just 3 more options"), and a group inside a
   section (Quick keys, Default display fill, Icons over containers, Catalogue, Problems, About) gets a heading, its rule
   ending on the rows' right keyline. Reset settings
-  asks with the pane to itself ("Every setting but the hotkey"); a keep picker opens under its row.
+  asks at the verb ("Reset every setting? The hotkey stays."); a keep picker opens under its row.
   The rail beside the pane picks the one section shown; Right on a section opens it and goes into its pane.
   A change applies and saves at once (`applySettings`). A control that does nothing now is
   left out, not dimmed: the QuickLoot options without QuickLoot IE (a note says so), its tags and icons with the
@@ -876,17 +885,35 @@ HUD as plain text, prefix included.
 
 ### 4.4 Questions
 
-Every question shows inside the menu that is open, in place of what asked (the user's rule, 2026-12-08: no separate
-pop-up). One component draws them all (`Question`, on `ConfirmActions`): the first line names the thing, a muted line
-under it says what goes and what stays, then the answers and **Cancel** (or the plugin's last answer, No). The verb is
-red only when something is lost (Clear, Remove, Forget, Reset; not Turn off, Sell or Yes). On a card the question takes
-the card's body and foot and keeps its head (title, X); in the manager it takes the pane: rail, tabs and the tab's detail
-are hidden, not closed, so they come back as they were (scroll included) and the focus returns to the control that
-asked. Focus starts on **Cancel**, so Enter never sells or removes by accident. An open question takes the keys: number
-keys and arrows don't reach the verbs behind it (the answers have no number keys); Esc and a click outside cancel it.
+Every question opens in place at the verb that asked (the user's rules, 2026-12-08: no separate pop-up; 2026-12-10:
+"transitions to different menus kept to a minimum"). The verb's row turns into a one- or two-line confirm: the
+question, a muted note saying what goes or stays ("Remove Notes? Contents stay."), then the answer with its icon and
+**Cancel** (×) on the text's keyline. Nothing else moves, the window keeps its width (the question is laid out at the
+row's width, `width: 0; min-width: 100%`, so it never widens the card) and its height changes only by the question's
+own lines: measured at 1920×1080, the manager stays 983×645 for every question, a card keeps its width and grows by a
+line or two (container Remove 164 → 220 px; a rename leaves it as it was). The rest of the window
+stays shown, at 45 % and inert (`useInert`: `inert` and `.ask-dim` on each sibling up to the window, its head
+excepted, so the X still closes the menu); it fades out and back in 180 ms. The verb is red only when something is
+lost (Clear, Remove, Forget, Reset, Delete; not Turn off, Sell or Yes). Focus starts on **Cancel**, so Enter never
+sells or removes by accident; Esc or Cancel puts the row back and focus on the verb. An open question takes the keys:
+number keys and arrows reach only its answers (`scope()`), which have no number keys.
+
+How: `confirmBox` (and a Controller question asked while a menu is open) records the verb last clicked
+(`recentVerb`, a capture-phase click listener) as the question's `anchor`; the `Btn` that is that anchor hides itself
+and draws `InlineAsk` in its place, so the question shows wherever the verb was, on a card, in the manager's detail, a
+Home tab row or a list. When the verb's row is a flex row (a card's foot, a title row), the question takes the row
+(`.ask-host`: its other children hide, so on a card Manage home steps aside). Rows with a question of their own draw
+`InlineConfirm` directly: Retrieve's row, Change master's row, a backup date, the filter builder's foot, the
+mannequin's set, outfit and category choices, Clear categories at the chips. A question no verb can hold (no anchor in
+the DOM) falls back to the question window below.
+
+A name renames the same way: the pencil after it (`InPlaceName`) makes the name itself the field, at its own font, size
+and place, with ✓, ↶ (Restore name, once renamed) and ×; Enter saves, Esc cancels, F2 opens it, a click outside saves
+a changed name. The card and the manager's detail title, and an area's name, use it.
 
 Controller questions (`Host::Ask`, message `ask`): sell, buy back, a category suggestion, adding an area, replacing a
-template. Asked while a card or the manager is open, they show inside it like the page's own; the answer goes back
+template. Asked while a card or the manager is open, they open at the verb that led to them like the page's own (in
+the question window when no verb is in view); the answer goes back
 unchanged (`answer`: the button's index, or none for Esc or a click outside). Sell asks with **Sell**, **Look inside**
 and **Cancel** (DESIGN §8.8): Look inside closes the page, opens the sell chest, and the question comes back on its own
 when the chest closes. With *Ask before selling* off (Settings › Selling) Sell asks nothing.
@@ -896,11 +923,28 @@ question coming back after Look inside) has no menu to sit in, so it keeps its o
 with their number keys, focus on the last, Esc for none; answering it closes the page. Should a question ever come with a
 menu open that has no card to hold it, it takes that window too.
 
-The page's own questions (`confirmBox`: the plugin never sees these) are Clear categories, Remove from setup, Off (a
-container's role), Forget (a container's learned items), Clear all (declined suggestions), Forget unused, an area's
-Remove, Reset setup and Reset settings. Make master, Make sell chest, Change master (in its list, §3.3), Use template
-where it would replace changes of the player's own, Retrieve over 50 items, a backup's restore and the mannequin's
-questions ask in their own row with the same `ConfirmActions`.
+The page's own questions (the plugin never sees these), each at its verb:
+
+| Question | Note | Answer |
+|---|---|---|
+| Remove ‹container›? | n items inside (, they stay). Clears ‹routing›. | Remove · Empty to master |
+| Clear n categories? | | Clear |
+| Forget n learned items? | They go by category again. | Forget |
+| Clear n declined suggestions? | They may be suggested again. | Clear all |
+| Forget n unused learned items? | They go by category again. | Forget unused |
+| Make ‹container› the master? / Replace ‹master› as master? | Clears ‹routing›. ‹its warning› | Make master |
+| Make ‹container› the master? (Change master's row) | ‹old› keeps its items. Clears ‹routing›. | Make master |
+| Make ‹container› the sell chest? | Auto-sells after n h. / Sells what goes in. | Make sell chest |
+| Retrieve n items? | ‹category› | Retrieve |
+| Use / Reapply ‹template›? | Replaces your changes. | Use / Reapply |
+| Use ‹template›? (a best template that may not fit) | It may not fit this home. | Use anyway |
+| Remove ‹area›? | Its containers stop sorting from here. No items move. | Remove area |
+| Restore ‹date›? | Replaces your setup. (broken file: The broken file is kept as .bak.) | Restore |
+| Reset ‹home›'s setup? | A backup is kept. | Reset setup |
+| Reset every setting? | The hotkey stays. | Reset settings |
+| Delete ‹filter›? | Containers stop taking it. | Delete |
+| Return n armor pieces to your containers? | | Return to stash |
+| Use ‹set›? / Use the outfit it wears? / Use ‹category›? | Clears ‹what it replaces›. | Use set / Use outfit / Use |
 
 ### 4.5 Global search and the spotlight
 

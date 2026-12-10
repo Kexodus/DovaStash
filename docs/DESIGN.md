@@ -115,7 +115,7 @@ the whole home (§4.2 there).
    save as template (§6.5), areas, backups and reset are the manager's Home tab; *Change master* moves the master.
    **Retrieve** (by category, or everything) is on the master's card in the manager's Containers tab.
 3. Look at any other container and press the hotkey: its role (Sorted · Master · Sell · Off), its categories as
-   chips, **Open**, **Rename** and **Manage home**. *Master* is offered only while the home, or that container's
+   chips (a pencil after its name renames it in place), **Open** and **Manage home**. *Master* is offered only while the home, or that container's
    area, has no master; after that only *Change master* moves it. The ones that lose something ask first.
 4. Or skip binding entirely: just **put items into containers by hand**. Each placement teaches Dova Stash
    where that item belongs (learned destinations).
@@ -701,8 +701,8 @@ its own the setup card's **Other ways** adds *Add to Lakeview Manor* (`docs/PRIS
 - *Naming it* (`addArea {label}`): the name field is pre-filled with the cell's own name, so the player can type
   *Grounds* or *Cellar*. The name becomes the entry's `label` (`core::SetHomeCellLabel`); an empty text or the
   cell's own name typed back adds the area without a label (the cell's name shows).
-- *Renaming later*: the manager's Home tab › **Areas** has *Rename* per extra area (a box under the row; *Save* / Enter, empty brings the cell's own
-  name back: `Controller::RenameArea`, `HomeRegistry::RenameArea`). The main cell is named by the home. HUD:
+- *Renaming later*: the manager's Home tab › **Areas** has a pencil after each extra area's name (the name becomes the
+  field where it stands; ✓ / Enter, empty brings the cell's own name back: `Controller::RenameArea`, `HomeRegistry::RenameArea`). The main cell is named by the home. HUD:
   *Dova Stash: area renamed to "Grounds"*.
 - The label is what every surface shows for the area: the HUD lines, the cards' meta line, the Areas list, the
   manager's rail groups, the remove question.
@@ -2396,7 +2396,11 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 - **Ignore vs Remove:** Ignore keeps the entry with `ignored: true`: the container gets nothing, teaches
   nothing, and stays out (Learn never re-adds it, re-applying a template keeps it off), and its
   categories come back with Stop ignoring. Remove (`Controller::RemoveContainer`, after a confirmation)
-  deletes the entry and the learned destinations pointing at it; what is inside stays. The master
+  deletes the entry and the learned destinations pointing at it; what is inside stays. Its question also offers
+  *Empty to master* (`Controller::RemoveContainerToMaster`, `sort::EmptyToMaster`) for a container with items and a
+  master in reach: the items move to the master first (never to the player; an item that can't move stays and is
+  logged), one notice says how many went ("Sent 37 items to Chest"), and only then is the container removed; if
+  nothing could move it stays set up. The master
   can't be removed. A removed container is unknown again, so Learn may add it back.
 - **Eligibility (§9) addition:** a cell owned by a faction the player belongs to is eligible. Severin
   Manor is owned by `DLC2RRSeverinManorFaction`; its location carries `LocTypePlayerHouse`, so it is accepted

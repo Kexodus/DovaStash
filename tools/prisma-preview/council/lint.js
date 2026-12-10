@@ -288,6 +288,18 @@ async function focusCheck(page) {
 		}
 		await run("container picker", async () => { await s.open("container"); await p.click(".category-trigger"); });
 		await run("container picker 18rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
+		// A question in place at its verb and a name edited in place (docs/PRISMA-UI.md §4.4): on the card, at its minimum, in the manager.
+		const removeAsk = async () => { await p.click(".win [role=switch]"); await p.locator(".win button", { hasText: "Remove from setup" }).first().click(); };
+		await run("container remove ask", async () => { await s.open("container"); await removeAsk(); });
+		await run("container remove ask 18rem", async () => { await s.open("container"); await s.narrow(); await removeAsk(); });
+		await run("container clear ask", async () => { await s.open("container"); await p.click(".win .clear-categories"); });
+		await run("container rename", async () => { await s.open("container"); await p.click(".win .name-edit[data-rename]"); });
+		await run("container rename 18rem", async () => { await s.open("container"); await s.narrow(); await p.click(".win .name-edit[data-rename]"); });
+		await run("home sell ask", async () => { await s.open("home"); await p.locator(".win .verb-list button", { hasText: "Sell" }).first().click(); });
+		await run("manager remove ask", async () => { await s.open("manager"); await p.locator(".rail-list button", { hasText: "End Table" }).first().click();
+			await p.locator(".win button", { hasText: "Remove from setup" }).first().click(); });
+		await run("manager rename", async () => { await s.open("manager"); await p.locator(".rail-list button", { hasText: "End Table" }).first().click();
+			await p.click(".win .detail .name-edit[data-rename]"); });
 		// Retrieve lives on the master's card in Manage home, not on the home card.
 		await run("master retrieve", async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: "Containers" }).first().click();
 			await p.locator(".rail-list button", { hasText: /^\s*Chest\b/ }).first().click(); await p.click(".retrieve .disclosure"); });

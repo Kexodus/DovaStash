@@ -19,13 +19,13 @@
 			{ cell: "Skyrim.esm|0x00001234", name: "Breezehome Grounds", main: false, here: false }],
 		containers: [
 			C("A0001", "Chest", { master: true, gameName: "Chest" }),
-			C("A0002", "End Table", { patterns: ["alchemy.potions", "alchemy.poisons"], learned: 12, learnedText: "Books · Ingredients",
+			C("A0002", "End Table", { patterns: ["alchemy.potions", "alchemy.poisons"], learned: 12, learnedText: "Books · Ingredients", items: 37,
 				suggestion: { category: "alchemy.ingredients", name: "Ingredients", count: 4 } }),
 			C("A0003", "Armor Cabinet", { gameName: "Wardrobe", patterns: ["armor.*"] }),
 			C("A0004", "Weapon Chest", { patterns: ["weapons.*", "ammo.*"] }),
 			C("A0005", "Satchel", { patterns: ["misc.clutter"], sell: true }),
 			C("A0006", "Barrel", { managed: false, gameName: "Barrel" }),
-			C("A0007", "Sack", { ignored: true, gameName: "Sack", note: "Respawns: what you store here can disappear." }),
+			C("A0007", "Sack", { ignored: true, gameName: "Sack", note: "Respawns: what you store here can disappear.", items: 6 }),
 			C("A0008", "Knapsack", { available: false, reason: "Not built yet", patterns: ["books.*"] }),
 		],
 		masterRow: 0,
@@ -282,6 +282,12 @@
 		case "declineSuggestion": delete r.suggestion; break;
 		case "forgetLearned": r.learned = 0; delete r.learnedText; break;
 		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
+		// Remove from setup's Empty to master (Controller::RemoveContainerToMaster): the items go first, then the binding.
+		case "removeToMaster": {
+			const master = home.containers[home.masterRow];
+			say(`Sent ${r.items} ${r.items === 1 ? "item" : "items"} to ${master.label}`, "deposit");
+			Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0, items: 0 }); delete r.suggestion; break;
+		}
 		case "op": say(m.op === "Deposit" ? "Deposited 34 items into 6 containers" : m.op === "SortAll" ? "Re-sorted 12 items into 3 containers" :
 			m.op === "Restock" ? "Restocked 10 items" : `Retrieved 5 items from 2 containers`, { Deposit: "deposit", SortAll: "sort", Restock: "restock" }[m.op] ?? "retrieve"); break;
 		case "setDisplayUsed": d.used = m.on; d.listed = true; d.ignored = !m.on; delete d.auto; syncUniques(); break;

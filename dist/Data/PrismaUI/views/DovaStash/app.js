@@ -200,6 +200,8 @@ window.dovaReceive = (json) => {
 	case "toast": toast(m.text, m.failed, m.icon, m.idle); break;
 	case "ask":
 		if (!store.asks.length) askReturn = document.activeElement?.closest?.("button") ?? null;
+		// Asked with a menu open, right after a verb (Sell, Save as template): it opens at that verb (InlineAsk).
+		if (!m.alone && store.open) m.anchor = recentVerb();
 		set({ asks: [...store.asks, m] });
 		if (m.alone) {
 			set({ open: true });
@@ -432,14 +434,20 @@ function actionKey(n) {
 
 // A button is a list row (style.css, the button set): no frame, no fill. One with a number key is marked .framed and
 // its key sits in its top left corner. `icon`: the verb's icon (UI_ICONS), drawn before its word in the button's own colour.
+// A question this verb asked (inlineAsk: its anchor) is drawn here in its place (InlineAsk); the button stays, hidden, so
+// the focus comes back to it. Always two children, so the button is never remade when a question opens.
 // `blocked`: why it can't run yet (a disabled action says why, PRISMA-UI §2): dimmed, the reason its tooltip, and still
 // pressable, so its onClick can show what is missing (useBlocked).
 function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, buttonRef, ariaLabel, first, tip, icon, blocked }) {
 	const hotkey = actionKey(n);
 	const framed = hotkey && !/\b(primary|framed)\b/.test(kind) ? " framed" : "";
-	return html`<button ref=${buttonRef} class=${"btn " + kind + framed + (icon ? " iconed" : "") + (blocked ? " blocked" : "")} data-key=${hotkey} disabled=${disabled}
+	const own = useRef(null);
+	const ask = inlineAsk();
+	const asked = !!ask && !!own.current && ask.anchor === own.current;
+	const setRef = (el) => { own.current = el; if (typeof buttonRef === "function") buttonRef(el); else if (buttonRef) buttonRef.current = el; };
+	return html`<button ref=${setRef} class=${"btn " + kind + framed + (icon ? " iconed" : "") + (asked ? " asked" : "") + (blocked ? " blocked" : "")} data-key=${hotkey} disabled=${disabled}
 		aria-disabled=${blocked ? "true" : undefined} aria-label=${ariaLabel} data-tip=${blocked || tip} data-first=${first ? "" : undefined} aria-expanded=${expanded} onClick=${onClick}>
-		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${icon ? html`<${UiIcon} name=${icon} />` : null}${children}</button>`;
+		${hotkey ? html`<kbd class="key" aria-hidden="true">${hotkey}</kbd>` : null}${icon ? html`<${UiIcon} name=${icon} />` : null}${children}</button>${asked ? html`<${InlineAsk} key=${ask.id} ask=${ask} />` : null}`;
 }
 
 // Every choice is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
@@ -542,7 +550,7 @@ window.addEventListener("click", (e) => { if (swallowClick) { swallowClick = fal
 // The one confirmation: the verb (red only when something is lost), any other answers, then Cancel, focused. Esc and a
 // click outside cancel it; while it is open it takes the keys (scope()). `onCancelClick`: the Cancel button's own answer,
 // when it differs from Esc's (a plugin question tells its last button from no answer).
-function ConfirmActions({ label, onYes, onCancel, danger = true, more = [], cancelLabel = "Cancel", onCancelClick, icon }) {
+function ConfirmActions({ label, onYes, onCancel, danger = true, more = [], cancelLabel = "Cancel", onCancelClick, icon, tip }) {
 	const cancel = useRef(null);
 	const rowRef = useRef(null);
 	const onCancelNow = useRef(onCancel);
@@ -556,38 +564,96 @@ function ConfirmActions({ label, onYes, onCancel, danger = true, more = [], canc
 		return () => { if (openConfirm === me) { openConfirm = null; if (store.confirming) set({ confirming: false }); } };
 	}, []);
 	useLayer(true, onCancel);
-	return html`<span class="confirm-row" ref=${rowRef}>${label != null ? html`<${Btn} kind=${danger ? "danger framed" : "framed"} icon=${icon ?? answerIcon(label)} onClick=${onYes}>${label}<//>` : null}
-		${more.map((m) => html`<${Btn} kind="framed" icon=${answerIcon(m.label)} onClick=${m.onClick}>${m.label}<//>`)}
+	return html`<span class="confirm-row" ref=${rowRef}>${label != null ? html`<${Btn} kind=${danger ? "danger framed" : "framed"} icon=${icon ?? answerIcon(label)} tip=${tip} onClick=${onYes}>${label}<//>` : null}
+		${more.map((m) => html`<${Btn} kind="framed" icon=${m.icon ?? answerIcon(m.label)} tip=${m.tip} disabled=${m.disabled} onClick=${m.onClick}>${m.label}<//>`)}
 		<${Btn} buttonRef=${cancel} first=${true} icon=${answerIcon(cancelLabel)} onClick=${onCancelClick ?? onCancel}>${cancelLabel}<//></span>`;
 }
 
-// A question asked while a card or the manager is open (confirmBox, or the plugin's Host::Ask) shows inside it, in place
-// of what asked (docs/PRISMA-UI.md §4.4): its first line names the thing, the rest is muted, then the answers. The card
-// keeps its head; the manager gives it the pane. A question with no menu open keeps its own window (Ask).
-const CARD_KINDS = new Set(["home", "container", "setup", "partOf", "area", "display", "mannequin"]);
-function inlineAsk() {
-	const ask = store.asks[0];
-	if (!ask || ask.alone || ask.windowed || !store.open) return null;
-	return store.view === "manager" || CARD_KINDS.has(store.ctx?.kind) ? ask : null;
+// The verb pressed last (a click, or Enter or its number key, which click it): a question asked right after it, by the
+// page (confirmBox) or the plugin (Host::Ask, Sell's), opens in that verb's place.
+let lastVerb = null;
+window.addEventListener("click", (e) => { const b = e.target.closest?.("button"); if (b) lastVerb = { el: b, at: performance.now() }; }, true);
+function recentVerb(ms = 4000) {
+	const v = lastVerb;
+	return v && v.el.isConnected && performance.now() - v.at < ms ? v.el : null;
 }
 
-function Question({ ask }) {
-	const row = useRef(null);
-	// What asked is hidden while the question shows, not unmounted: its state stays and the focus goes back to it.
+// A question opens in place, at the verb that asked (docs/PRISMA-UI.md §4.4): that verb's Btn draws it instead of itself
+// (InlineAsk). A question with no verb on screen to sit at (no menu open, or its verb gone) keeps its own window (Ask).
+function inlineAsk() {
+	const ask = store.asks[0];
+	if (!ask || ask.alone || ask.windowed || !store.open || !ask.anchor?.isConnected) return null;
+	return ask;
+}
+
+// While a question or a name edit is open, the rest of its window waits: dimmed, no clicks, no focus (inert), every
+// sibling on the way up from it to the window but the window's own head (its drag handle and X). Nothing moves.
+function useInert(ref, active = true) {
+	const marked = useRef(new Set());
 	useLayoutEffect(() => {
-		const win = row.current?.closest(".card, .manager");
-		const panes = win ? [...win.querySelectorAll(".card-body:not(.ask-body), .rail-list, .detail:not(.ask-pane)")] : [];
-		const kept = panes.map((el) => [el, el.scrollTop]);
-		return () => requestAnimationFrame(() => kept.forEach(([el, top]) => { if (el.isConnected) el.scrollTop = top; }));
+		const el = active ? ref.current : null;
+		const root = el?.closest(".manager") ?? el?.closest(".card");
+		const now = new Set();
+		for (let e = el; root && e && e !== root && e.parentElement; e = e.parentElement) {
+			for (const s of e.parentElement.children) {
+				if (s !== e && !(e.parentElement === root && s.matches(".card-head, .manager-head"))) now.add(s);
+			}
+		}
+		for (const s of marked.current) if (!now.has(s)) undim(s);
+		for (const s of now) { s.classList.add("ask-dim"); s.classList.remove("ask-undim"); s.setAttribute("inert", ""); }
+		marked.current = now;
+	});
+	useLayoutEffect(() => () => { for (const s of marked.current) undim(s); marked.current.clear(); }, []);
+}
+function undim(s) {
+	s.classList.remove("ask-dim");
+	s.removeAttribute("inert");
+	s.classList.add("ask-undim");
+	setTimeout(() => s.classList.remove("ask-undim"), 220);
+}
+
+// A confirmation in place: the verb's row turns into the short question (muted detail after it) and its answers, Cancel
+// focused (ConfirmActions). `takeRow`: the verb sits in a row of others (a card's foot, a line): the row gives itself to
+// the question while it is open and fades back after. The question never widens its window (style.css .inline-ask).
+function InlineConfirm({ id, text, note, takeRow, ...answers }) {
+	const el = useRef(null);
+	useInert(el);
+	useLayoutEffect(() => {
+		const host = takeRow ? el.current?.parentElement : null;
+		const cs = host ? getComputedStyle(host) : null;
+		if (!cs || !/flex/.test(cs.display) || !cs.flexDirection.startsWith("row")) return undefined;
+		host.classList.add("ask-host");
+		// A card's foot is one row: its Manage home steps aside too, so the question has the foot's whole width.
+		const foot = host.matches(".foot-verbs") ? host.parentElement : null;
+		foot?.classList.add("ask-host");
+		return () => {
+			foot?.classList.remove("ask-host");
+			foot?.classList.add("ask-back");
+			setTimeout(() => foot?.classList.remove("ask-back"), 220);
+			host.classList.remove("ask-host");
+			host.classList.add("ask-back");
+			setTimeout(() => host.classList.remove("ask-back"), 220);
+		};
 	}, []);
+	const own = useRef(0);
+	if (!own.current) own.current = ++inlineIds;
+	const qid = id ?? `q-${own.current}`;
+	return html`<div class="ask-row inline-ask" ref=${el} role="alertdialog" aria-labelledby=${qid}>
+		<span class="ask-text"><span id=${qid} class="question-line">${text}</span>${note ? html` <span class="muted">${note}</span>` : null}</span>
+		<${ConfirmActions} ...${answers} /></div>`;
+}
+let inlineIds = 0;
+
+// A question from store.asks at its verb: the first line is the question, the rest its muted detail; the first button
+// the verb, the last Cancel (the plugin's last answer), any others between.
+function InlineAsk({ ask }) {
 	const [first, ...rest] = String(ask.text ?? "").split("\n");
 	const n = ask.buttons.length;
 	const answer = (b) => answerAsk(ask, b);
-	return html`<div class="ask-row question" ref=${row} role="alertdialog" aria-labelledby=${`q-${ask.id}`}>
-		<span class="grow"><span id=${`q-${ask.id}`} class="question-line">${first}</span>${rest.length ? html`<span class="muted sub-line">${rest.join("\n")}</span>` : null}</span>
-		<${ConfirmActions} label=${n > 1 ? ask.buttons[0] : null} danger=${!!ask.danger} onYes=${() => answer(0)}
-			more=${ask.buttons.slice(1, -1).map((label, i) => ({ label, onClick: () => answer(i + 1) }))}
-			cancelLabel=${ask.buttons[n - 1]} onCancelClick=${() => answer(n - 1)} onCancel=${() => answer(null)} /></div>`;
+	return html`<${InlineConfirm} id=${`q-${ask.id}`} text=${first} note=${rest.join(" ")} takeRow=${true}
+		label=${n > 1 ? ask.buttons[0] : null} icon=${ask.icons?.[0]} tip=${ask.tips?.[0]} danger=${!!ask.danger} onYes=${() => answer(0)}
+		more=${ask.buttons.slice(1, -1).map((label, i) => ({ label, icon: ask.icons?.[i + 1], tip: ask.tips?.[i + 1], onClick: () => answer(i + 1) }))}
+		cancelLabel=${ask.buttons[n - 1]} onCancelClick=${() => answer(n - 1)} onCancel=${() => answer(null)} />`;
 }
 
 function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
@@ -648,6 +714,8 @@ const UI_ICONS = {
 	swap: html`<path d="M5 11 H25 M20 6 L25 11 L20 16 M27 21 H7 M12 16 L7 21 L12 26" />`,
 	// Remove, clear, forget: a minus (add's opposite); a cross stays Cancel's.
 	remove: html`<path d="M7 16 H25" />`,
+	// Clear categories (beside a chip row's +): an eraser on its line, rubbing the row out.
+	clear: html`<path d="M17 5 L27 15 L16 26 H10 L5 21 Z M11 11 L21 21" /><path d="M16 26 H28" />`,
 	// Turn off, Off: the power sign.
 	off: html`<path d="M16 4 V15 M10 7.5 A10 10 0 1 0 22 7.5" />`,
 	// A display: an arrow down onto a rack's board fills it, up off it takes down.
@@ -692,7 +760,7 @@ function toastIcon(t) {
 // The icon of a question's answer the plugin or confirmBox names only by its word (Host::Ask, ConfirmActions).
 const ANSWER_ICONS = { Yes: "done", No: "close", Cancel: "close", Sell: "sell", "Look inside": "open", "Turn off": "off",
 	"Clear categories": "remove", "Remove from setup": "remove", Forget: "remove", "Clear all": "remove", "Remove area": "remove",
-	"Reset setup": "reset", "Reset settings": "reset", Delete: "trash" };
+	Remove: "remove", Clear: "clear", "Empty to master": "deposit", "Reset setup": "reset", "Reset settings": "reset", Delete: "trash" };
 function answerIcon(label) {
 	return ANSWER_ICONS[label] ?? (/^Look inside /.test(label ?? "") ? "open" : /^Forget /.test(label ?? "") ? "remove" : undefined);
 }
@@ -1019,9 +1087,12 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 		// A new filter takes the place of the ticks it was seeded from (not yet applied): the container takes it, not them.
 		onDone(undefined, saved ? [] : draft.seeded ?? []);
 	};
-	// Delete asks in place of the card's body (Question); Cancel brings the builder back as it was.
-	const del = () => confirmBox(`Delete ${saved.name}?\nThis home's containers stop taking it. No items move.`, "Delete",
-		() => { act("deleteFilter", { id: saved.id }); onDone(saved.id); });
+	// Delete asks in place of the builder's last line (its bin, Save); the conditions above stay as they are, dimmed.
+	const [deleting, setDeleting] = useState(false);
+	const delButton = useRef(null);
+	const del = () => setDeleting(true);
+	const delAsk = deleting && saved ? html`<${InlineConfirm} text=${`Delete ${saved.name}?`} note="Containers stop taking it." label="Delete" icon="trash"
+		onYes=${() => { setDeleting(false); act("deleteFilter", { id: saved.id }); onDone(saved.id); }} onCancel=${() => { setDeleting(false); focusAfterRender(delButton); }} />` : null;
 	const items = preview?.items ?? 0;
 	const extraRows = (gi, g) => g.conditions.map((c, ci) => html`<${FilterRow} key=${`${gi}-${ci}`} c=${c}
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
@@ -1042,13 +1113,13 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 			<div key="add" class="filter-add-cell"><${IconBtn} cls="filter-add" icon="add" label=${FILTER_TIPS.add} onClick=${add} /></div>
 			<div key="match" class="filter-match">${draft.rows.length > 1 ? html`<${Dropdown} label="Match" shown=${false} tip=${FILTER_TIPS.match} value=${draft.any ? "any" : "all"} options=${MATCH_OPTIONS}
 				onChange=${(v) => setDraft((d) => ({ ...d, any: v === "any" }))} />` : null}</div>
-			<div key="foot" class="filter-foot">
+			<div key="foot" class="filter-foot">${delAsk ?? html`
 			<${IconBtn} cls="filter-beats" icon="beats" label="Beats learned" tip=${FILTER_TIPS.beats} on=${draft.overLearned}
 				onClick=${() => setDraft((d) => ({ ...d, overLearned: !d.overLearned }))} />
 			<span class="grow"></span>
-			${saved ? html`<${IconBtn} cls="filter-delete" icon="trash" label=${FILTER_TIPS.del} onClick=${del} />` : null}
+			${saved ? html`<${IconBtn} buttonRef=${delButton} cls="filter-delete" icon="trash" label=${FILTER_TIPS.del} onClick=${del} />` : null}
 			${flag && flag.key !== "name" && flag.key !== "row" ? html`<${FlagReason} flag=${flag} cls="in-foot" />` : null}
-			<${Btn} kind="primary" icon="done" blocked=${reason?.text} onClick=${save}>Save<//></div></div></div>`;
+			<${Btn} kind="primary" icon="done" blocked=${reason?.text} onClick=${save}>Save<//>`}</div></div></div>`;
 }
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
@@ -1210,8 +1281,12 @@ const DISCARD = "Discard changes";
 const APPLY = "Apply changes";
 const NO_DRAFT = { add: [], remove: [] };
 
-function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef }) {
+// `onClear`: an eraser after the + clears every category (a container's Clear categories, asked in place). It shows from
+// two chips up: one chip's own × already clears it, so one more icon there would only repeat it.
+function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef, onClear }) {
 	const trigger = useRef(null);
+	const clearButton = useRef(null);
+	const [clearing, setClearing] = useState(false);
 	const shown = open && !disabled;
 	const [editing, setEditing] = useState(null);  // the filter whose chip opened the picker, straight into its builder
 	const [focusing, setFocusing] = useState(null);  // the category whose chip's pencil opened the picker, focused in its tree
@@ -1247,6 +1322,11 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 	const back = changed || backOnly ? html`<${Exit} key="back" buttonRef=${backOnly ? trigger : undefined} label=${exitLabel === "Back" ? "Back" : DISCARD} onClick=${close} />` : null;
 	const commit = backOnly ? null : html`<${Exit} key="commit" buttonRef=${trigger} label="Done" apply=${changed} onClick=${() => apply()} />`;
 	const exit = !exitIn ? null : exitIn === "search" ? [back, commit] : changed ? html`<div class="picker-foot">${commit}${back}</div>` : back ?? commit;
+	const chipCount = patterns.filter((p) => !patterns.some((q) => covers(q, p))).length;
+	const clearable = !!onClear && !disabled && !shown && chipCount >= 2;
+	useEffect(() => { if (clearing && !clearable) setClearing(false); });
+	if (clearing && clearable) return html`<div class="category-control"><div class="chips" ref=${chips}><${InlineConfirm} text=${`Clear ${chipCount} categories?`}
+		label="Clear" icon="clear" onYes=${() => { setClearing(false); onClear(); focusAfterRender(trigger); }} onCancel=${() => { setClearing(false); focusAfterRender(clearButton); }} /></div></div>`;
 	return html`<div class="category-control">
 		${shown ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
@@ -1266,7 +1346,8 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 				: html`<span key=${pattern} class="chip removable">${content}${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
-		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}</div>`}
+		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
+		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</div>`}
 		${shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} focus=${focusing} exit=${exit} />` : null}
 	</div>`;
 }
@@ -1278,19 +1359,56 @@ function CloseX({ extra = "" }) {
 }
 
 // A card in the manager's detail pane hides its X (style.css): the manager's own X closes it.
-// The hotkey's card (the outermost Card, outside the manager) holds an open question under its head (Question).
+// A question opens at the verb that asked it (InlineAsk), never in place of the card's body.
 const InCard = preact.createContext(false);
 function Card({ title, meta, wide, children, foot, nav, titleNode, action }) {
-	const nested = useContext(InCard);
-	const asking = !nested && store.view === "card" ? inlineAsk() : null;
 	const hasFoot = foot && (Array.isArray(foot) ? foot.some(Boolean) : true);
 	const head = titleNode ?? (title ? html`<h2 class="title">${title}</h2>` : null);
-	return html`<${InCard.Provider} value=${true}><section class=${"card" + (wide ? " wide" : "") + (asking ? " asking" : "") + (hasFoot || nav ? " footed" : "")}>
+	return html`<${InCard.Provider} value=${true}><section class=${"card" + (wide ? " wide" : "") + (hasFoot || nav ? " footed" : "")}>
 		${head || meta || action ? html`<header class="card-head"><div class="title-row"><img class="brand" src="img/logo.png" alt="" />${head}
 			${meta ? html`<div class="meta">${meta}</div>` : null}${action ?? null}<${CloseX} extra=${action ? "" : " alone"} /></div></header>` : null}
-		${asking ? html`<div key="ask" class="card-body ask-body"><${Question} key=${asking.id} ask=${asking} /></div>` : null}
 		${children ? html`<div class="card-body">${children}</div>` : null}
 		${hasFoot || nav ? html`<footer class=${"card-foot" + (nav ? " has-nav" : "") + (nav && !hasFoot ? " nav-only" : "")}><div class="foot-verbs">${foot}</div>${nav}</footer>` : null}</section><//>`;
+}
+
+// A name edited in place (the user's ask, 2026-12-10: "just place a pencil icon next to the name"): a pencil after the
+// name; pressed (or F2), the name itself takes typing where it stands, at its own size, with Save, Restore name (when
+// `onRestore`: the game's name differs) and Cancel after it as icons. Enter saves, Esc cancels. A click elsewhere ends
+// the edit and keeps a changed name, as a file manager's rename does: what was typed is never thrown away by a stray
+// click. The rest of the window waits, dimmed (useInert). `suffix`: muted words after the name ("· Here").
+function InPlaceName({ value, label, onSave, onRestore, restoreTip, tag = "h2", cls = "title", canEdit = true, suffix }) {
+	const [editing, setEditing] = useState(false);
+	const [text, setText] = useState(value);
+	const box = useRef(null);
+	const field = useRef(null);
+	const mirror = useRef(null);
+	const pencil = useRef(null);
+	const close = () => { setEditing(false); focusAfterRender(pencil); };
+	const save = () => { const next = text.trim(); close(); if (next && next !== value) onSave(next); };
+	const saveNow = useRef(save);
+	saveNow.current = save;
+	useLayer(editing, close);
+	useInert(box, editing);
+	useLayoutEffect(() => { if (editing) { field.current?.focus(); field.current?.select(); } }, [editing]);
+	// The field is exactly as wide as what is typed (a hidden copy in the same type measures it), so nothing shifts.
+	useLayoutEffect(() => { if (editing && field.current && mirror.current) field.current.style.width = `${Math.ceil(mirror.current.getBoundingClientRect().width) + 2}px`; });
+	useEffect(() => {
+		if (!editing) return undefined;
+		const away = (e) => {
+			if (box.current?.contains(e.target) || e.target.closest?.(".grip")) return;
+			e.preventDefault(); e.stopPropagation(); swallowClick = true; saveNow.current();
+		};
+		window.addEventListener("mousedown", away, true);
+		return () => window.removeEventListener("mousedown", away, true);
+	}, [editing]);
+	const Tag = tag;
+	if (!editing) return html`<${Tag} class=${cls + " named"} ref=${box}>${value}${suffix ? html`<span class="muted">${suffix}</span>` : null}${canEdit ? html`<button ref=${pencil} class="btn icon name-edit"
+		data-rename="" aria-label=${`Rename ${value}`} data-tip="Rename · F2" onClick=${() => { setText(value); setEditing(true); }}><${UiIcon} name="rename" /></button>` : null}<//>`;
+	return html`<${Tag} class=${cls + " named editing"} ref=${box}><span class="name-mirror" ref=${mirror} aria-hidden="true">${text || " "}</span><input ref=${field}
+		class="name-input" aria-label=${label} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); save(); } }} />
+		<${IconBtn} cls="name-edit" icon="done" label="Save name" tip="Save · Enter" disabled=${!text.trim()} onClick=${save} />
+		${onRestore ? html`<${IconBtn} cls="name-edit" icon="undo" label="Restore name" tip=${restoreTip ?? "Restore name"} onClick=${() => { close(); onRestore(); }} />` : null}
+		<${IconBtn} cls="name-edit" icon="close" label="Cancel" tip="Cancel · Esc" onClick=${close} /><//>`;
 }
 
 function ManageHome({ tab, sel }) {
@@ -1363,21 +1481,17 @@ function ChangeMaster({ current, onDone }) {
 		const rowsNow = [...(list.current?.querySelectorAll(".list-row") ?? [])];
 		(rowsNow.find((el) => el.dataset.ref === last.current) ?? rowsNow[0])?.focus();
 	}, [asking]);
-	// Every choice asks: the master is where everything lands, so it never moves on one stray click.
+	// Every choice asks, in place of the row chosen: the master is where everything lands, so it never moves on one
+	// stray click. The other rows stay where they are, dimmed.
 	const chosen = asking ? rows.find((r) => r.ref === asking) : null;
-	if (chosen) {
-		const note = chosen.warning || chosen.note;
-		return html`<div class="list change-list" ref=${list}><div class="ask-row change-ask"><span class="grow">
-			<span class="sub-line">${nameOf(chosen)} becomes the master: everything you deposit lands there first.</span>
-			<span class="sub-line muted">${current.label} stops being the master; what is in it stays.</span>
-			${lossText(chosen) ? html`<span class="sub-line muted">${lossText(chosen)}</span>` : null}${note ? html`<span class="sub-line reason">${note}</span>` : null}</span>
-			<${ConfirmActions} label=${`Make ${nameOf(chosen)} master`} icon="master" danger=${!!lossText(chosen)} onYes=${() => take(chosen)} onCancel=${() => setAsking(null)} /></div></div>`;
-	}
 	return html`<div class="list change-list" ref=${list}>
 		${rows.length ? html`<div class="list-head" aria-hidden="true"><span class="grow">Container</span><span>Takes now</span></div>` : null}
 		${rows.map((r) => {
 		const loses = lossesOf(r);
 		const note = r.warning || r.note;
+		if (r === chosen) return html`<div key=${r.ref} class="list-row change-ask"><${InlineConfirm} text=${`Make ${nameOf(r)} the master?`}
+			note=${[`${current.label} keeps its items.`, lossText(r) ? lossText(r) + "." : "", note ?? ""].filter(Boolean).join(" ")}
+			label="Make master" icon="master" danger=${!!lossText(r)} onYes=${() => take(r)} onCancel=${() => setAsking(null)} /></div>`;
 		return html`<button key=${r.ref} class="list-row btn" data-ref=${r.ref} onClick=${() => { last.current = r.ref; setAsking(r.ref); }}>
 				<span class="grow">${nameOf(r)}${r.area && !nameOf(r).includes(r.area) ? html`<span class="muted"> · ${r.area}</span>` : null}</span>
 				<span class="muted loss">${loses.length ? loses.join(" · ") : "Nothing yet"}</span>
@@ -1392,16 +1506,9 @@ function useSolo(active) {
 }
 
 function ContainerCard({ row, inManager, railArea }) {
-	const [renaming, setRenaming] = useState(false);
-	const [label, setLabel] = useState(row.label);
 	const [categoriesOpen, setCategoriesOpen] = useState(false);
 	const [pending, setPending] = useState(false);  // Storage chosen on a container with nothing to route: it is set up by its first category
 	const roleButton = useRef(null);  // the Storage switch: focus comes back to it after a role changes
-	const renameButton = useRef(null);
-	const nameField = useRef(null);
-	const closeRename = () => { setRenaming(false); focusAfterRender(renameButton); };
-	useLayer(renaming, closeRename);
-	useLayoutEffect(() => { if (renaming) { nameField.current.focus(); nameField.current.select(); } }, [renaming]);
 
 	const ref = row.ref;
 	const role = roleOf(row);
@@ -1419,18 +1526,22 @@ function ContainerCard({ row, inManager, railArea }) {
 	useEffect(() => { if (learnedOpen && !row.learned) setLearnedOpen(false); if (routingOpen && !row.declined?.length) setRoutingOpen(false); });
 	const learnedButton = useRef(null);
 	useLayer(learnedOpen && !!row.learned, () => { setLearnedOpen(false); focusAfterRender(learnedButton); });
-	// Clear, Remove, Off and Forget ask in the card (Question; the user's rule: a destructive verb always asks).
-	const clearCategories = () => confirmBox(`Clear ${name}'s categories?\n${routesText(row.patterns)} stop going here. What is inside stays.`,
-		"Clear categories", () => act("clearCategories", { ref }));
-	const removeFromSetup = () => confirmBox(`Remove ${name} from the setup?\n${lossText(row) ? lossText(row) + ". " : ""}What is inside stays.`,
-		"Remove from setup", () => act("remove", { ref }));
-	const forgetLearned = () => confirmBox(`Forget what ${name} learned?\n${plural(row.learned, "learned item goes", "learned items go")} by category again. No items move.`,
+	// Remove, Forget and Clear all ask in place at their verb (InlineAsk; the user's rule: a destructive verb always asks).
+	// Terse: the verb already says what happens; the detail is what goes (or what stays).
+	const items = row.items ?? 0;
+	const toMaster = items > 0 && !row.master && masterNow && masterNow.ref !== ref && masterNow.available && row.available;
+	const removeFromSetup = () => confirmBox(`Remove ${name}?\n${[items ? `${plural(items, "item", "items")} inside${toMaster ? "" : ", they stay"}.` : row.items == null ? "Contents stay." : "",
+		lossText(row) ? lossText(row).replace("routing: ", "") + "." : ""].filter(Boolean).join(" ")}`,
+	"Remove", () => act("remove", { ref }), null, !!lossText(row), {
+		tip: items ? "Remove it; its items stay in it" : undefined,
+		more: toMaster ? [{ label: "Empty to master", icon: "deposit", tip: `Move its ${plural(items, "item", "items")} to ${masterNow.label} and remove it`,
+			onYes: () => act("removeToMaster", { ref }) }] : [] });
+	const forgetLearned = () => confirmBox(`Forget ${plural(row.learned, "learned item", "learned items")}?\nThey go by category again.`,
 		"Forget", () => act("forgetLearned", { ref }));
-	const clearDeclined = () => confirmBox(`Clear ${name}'s declined suggestions?\nDova Stash may suggest them again.`,
+	const clearDeclined = () => confirmBox(`Clear ${plural(row.declined?.length ?? 0, "declined suggestion", "declined suggestions")}?\nThey may be suggested again.`,
 		"Clear all", () => act("clearDeclined", { ref, category: "" }));
-	// A picker (categories, Retrieve) opens under the row that opened it and the card stays as it is (the user's rule,
-	// 2026-12-08: "just have it expand below"); a name or a question still has the card to itself.
-	useSolo(inManager && renaming);
+	// A picker (categories, Retrieve) opens under the row that opened it, a question at its verb and a name where it
+	// stands: the card stays as it is (the user's rules, 2026-12-08 "just have it expand below", 2026-12-10).
 	// Master and Sell chest are verbs (Make master, Make sell chest): a home has one of each, so they are assignments, not a
 	// state the Storage switch shows. Each asks in place at its verb (confirmBox) when it has something to say.
 	const setRole = (r) => {
@@ -1470,17 +1581,10 @@ function ContainerCard({ row, inManager, railArea }) {
 		if (!inManager) { store.promoted = row.ref; }
 		makeMasterOf(row);
 	};
-	const rename = () => {
-		closeRename();
-		const next = label.trim();
-		if (next !== row.label) act("setLabel", { ref, label: next === row.gameName ? "" : next });
-	};
-
-	const canSave = label.trim() !== "" && label.trim() !== row.label;
-	const titleNode = renaming
-		? html`<input class="title-edit" aria-label="Container name" value=${label} ref=${nameField} size=${Math.max(8, label.length + 1)}
-			onInput=${(e) => setLabel(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat && canSave) rename(); }} />`
-		: html`<h2 class="title">${row.label}</h2>`;
+	// The name is renamed in place, by the pencil after it (or F2): no Rename verb, no view of its own.
+	const titleNode = html`<${InPlaceName} key=${ref} value=${row.label} label="Container name" canEdit=${inManager || (role !== null && role !== "off")}
+		onSave=${(next) => act("setLabel", { ref, label: next === row.gameName ? "" : next })}
+		onRestore=${renamed ? () => act("setLabel", { ref, label: "" }) : null} restoreTip=${renamed ? `Restore ${row.gameName}` : undefined} />`;
 	const meta = [row.master ? "Master" : role === "sell" ? "Sell chest" : role === null && inManager && !unavailable ? "Not set up" : "", row.area && row.area === railArea ? "" : row.area || (inManager ? "" : home?.hereArea), row.remote ? "Remote" : ""].filter(Boolean).join(" · ");
 
 	const key = keyCounter(inManager);
@@ -1492,24 +1596,17 @@ function ContainerCard({ row, inManager, railArea }) {
 	const masterTaken = row.extraArea ? home?.containers?.some((c) => c.master && c.extraArea === row.extraArea) : !!masterNow;
 	// Like the master, the sell chest is changed from its own card: no other container offers Make sell chest while one is set.
 	const sellTaken = home?.containers?.some((c) => c.ref !== ref && c.sell && !c.ignored && !c.master && (c.extraArea ?? null) === (row.extraArea ?? null));
-	const foot = renaming ? html`
-		<${Btn} kind="primary" icon="done" disabled=${!canSave} onClick=${rename}>Save name<//>
-		${renamed ? html`<${Btn} icon="undo" onClick=${() => { closeRename(); act("setLabel", { ref, label: "" }); }}>Restore name<//>` : null}
-		<${Btn} icon="close" onClick=${closeRename}>Cancel<//>` : unavailable && !inManager ? null : html`
+	const foot = unavailable && !inManager ? null : html`
 		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} icon="open" onClick=${() => act("browse", { ref }, true)}>Open<//>` : null}
-		${inManager || (role !== null && role !== "off") ? html`<${Btn} buttonRef=${renameButton} hotkey=${key()} icon="rename" onClick=${() => { setLabel(row.label); setRenaming(true); }}>Rename<//>` : null}
 		${role === "sell" && row.available && home?.sell?.items && (home.sell.byChest ? home.sell.byChest[ref] > 0 : true) ? html`<${Btn} hotkey=${key()} icon="sell" onClick=${() => act("sellNow", { ref })}>${home.sell.byChest?.[ref] > 0 ? (home.sell.byChest[ref] === 1 ? "Sell 1 item" : `Sell ${home.sell.byChest[ref]} items`) : "Sell now"}<//>` : null}
 		${!row.master && !unavailable && role !== "sell" && !sellTaken ? html`<${Btn} hotkey=${key()} tip=${TIPS.roleSell} icon="sell" onClick=${() => setRole("sell")}>Make sell chest<//>` : null}
 		${role === "sell" && !unavailable ? html`<${Btn} hotkey=${key()} tip=${TIPS.stopSelling} icon="off" onClick=${() => { focusAfterRender(roleButton); setRole("sorted"); }}>Stop selling<//>` : null}
 		${!row.master && !unavailable && !masterTaken ? html`<${Btn} hotkey=${key()} tip=${TIPS.roleMaster} icon="master" onClick=${() => setRole("master")}>Make master<//>` : null}
-		${inManager && row.patterns.length > 2 && (role === "sorted" || role === "sell") ? html`<${Btn} tip=${TIPS.clearCategories} icon="remove" onClick=${clearCategories}>Clear categories<//>` : null}
 		${!row.master && (row.managed || row.learned) && (inManager || role === "off") ? html`<${Btn} hotkey=${key()} tip=${TIPS.removeContainer} icon="remove"
 			onClick=${removeFromSetup}>Remove from setup<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="containers" sel=${ref} />`;
 	const includeBody = unavailable || row.warning || !row.master || inManager;
 
-	if (renaming) return html`<${Card} titleNode=${titleNode} foot=${foot} />`;
-	// A question, a removal, Retrieve or a new master has the card to itself.
 	// The role is one switch, the card's first focus (the user's ask, 2026-12-10: "Off or on"): Storage on sorts into it
 	// (a sell chest is Storage that sells), off is Off. A container not in the setup reads off; Storage picked but not yet
 	// saved (waiting for its first category) reads on.
@@ -1526,7 +1623,7 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.warning && r ? html`<div class="reason">${row.warning}</div>` : null}
 			${row.note && r && !inManager && !unavailable && role !== null && row.note !== row.warning ? html`<div class="reason">${row.note}</div>` : null}
 		${!row.master && !unavailable ? roleControl : null}
-		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Back" : "Done"}
+		${showCategories && r ? html`<${Categories} patterns=${row.patterns} onClear=${() => act("clearCategories", { ref })} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Back" : "Done"}
 			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }}
 			onApply=${(add, remove) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("changeCategories", { ref, add, remove }); }} />` : null}
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
@@ -1633,15 +1730,12 @@ function RetrieveRow({ hotkey }) {
 		setOpen(true);
 		send({ t: "refresh", what: "counts" });  // the counts are as of the last change; take them again
 	};
-	if (askRow) {
-		const cancel = () => {
-			setAsking(null);
-			requestAnimationFrame(() => Array.from(options.current?.querySelectorAll("[data-row]") ?? [])
-				.find((button) => button.dataset.row === askRow.key)?.focus());
-		};
-		return html`<div class="retrieve"><div class="ask-row retrieve-ask"><${ConfirmActions} label=${`Retrieve ${askRow.count} · ${askRow.name}`} icon="retrieve" danger=${false}
-			onYes=${() => act("op", { op: "Retrieve", pattern: askRow.pattern }, true)} onCancel=${cancel} /></div></div>`;
-	}
+	// A large amount asks in place of its row; the rest of the list stays where it is, dimmed.
+	const cancelAsk = () => {
+		const key = asking;
+		setAsking(null);
+		requestAnimationFrame(() => Array.from(options.current?.querySelectorAll("[data-row]") ?? []).find((button) => button.dataset.row === key)?.focus());
+	};
 	return html`<div class="retrieve">
 		${html`<button ref=${trigger} class="btn disclosure" data-key=${open ? undefined : actionKey(hotkey)} aria-expanded=${open} onClick=${toggle}>
 			${hotkey && !open ? html`<kbd class="key" aria-hidden="true">${actionKey(hotkey)}</kbd>` : null}<${UiIcon} name="retrieve" /><span class="grow">Retrieve</span>${open ? null : html`<span class="muted num">${grouped(home.total)} ${home.total === 1 ? "item" : "items"}</span>`}<span class="chevron" aria-hidden="true"></span></button>`}
@@ -1654,6 +1748,8 @@ function RetrieveRow({ hotkey }) {
 				<${Mark} p=${pattern} />
 				<span class="name">${name}</span>${row.open ? null : html`<span class="count num muted">${count}</span>`}</button><//></div>`;
 			const retrieve = () => act("op", { op: "Retrieve", pattern }, true);
+			if (row === askRow) return html`<div key=${row.key} class="retrieve-option retrieve-ask"><${TreeRow} row=${row} toggle=${toggleFold} searching=${searching} inline=${row.flat || searching}>
+				<${InlineConfirm} text=${`Retrieve ${grouped(count)} items?`} note=${name} label="Retrieve" icon="retrieve" danger=${false} onYes=${retrieve} onCancel=${cancelAsk} /><//></div>`;
 			return html`<div key=${row.key} class="retrieve-option">
 				<${TreeRow} row=${row} toggle=${toggleFold} searching=${searching} inline=${row.flat || searching}><button data-row=${row.key} class="opt" onClick=${() => count > 50 ? setAsking(row.key) : retrieve()}>
 					<${Mark} p=${pattern} quiet=${(pattern === "*" && !iconOf("*")) || (!searching && row.depth > 0 && markOf(pattern) === markOf(pattern.split(".")[0])) || (searching && parentShown(pattern))} />
@@ -1776,16 +1872,13 @@ function SetupCard() {
 	useLayoutEffect(() => { if (areaOpen) { areaField.current?.focus(); areaField.current?.select(); } }, [areaOpen]);
 	if (!home) return null;
 	if (home.broken) {
-		// The file stays as it is: restore a saved setup, or reset (the broken file is kept as .bak).
-		const cancel = () => { setBrokenAsk(null); refocusCard(); };
+		// The file stays as it is: restore a saved setup, or reset (the broken file is kept as .bak). Each asks at its verb.
 		const latest = home.backups.find((b) => !b.history) ?? home.backups[0];
 		return html`<${Card} title=${home.name} meta=${home.hereArea}>
-			${brokenAsk ? null : html`<div class="reason err">Setup file broken</div>`}
-			${latest && brokenAsk !== "reset" ? (brokenAsk === latest.path
-				? html`<div class="ask-row"><span class="muted grow num">${latest.date}</span><${ConfirmActions} label="Restore backup" icon="restore" danger=${false} onYes=${() => act("restoreBackup", { path: latest.path }, true)} onCancel=${cancel} /></div>`
-				: brokenAsk ? null : html`<${Btn} kind="primary" icon="restore" onClick=${() => setBrokenAsk(latest.path)}>Restore ${latest.date}<//>`) : null}
-			${brokenAsk === "reset" ? html`<div class="ask-row"><span class="muted grow">Keeps the broken file as .bak</span><${ConfirmActions} label="Reset setup" onYes=${() => act("resetHome", {}, true)} onCancel=${cancel} /></div>`
-			: brokenAsk ? null : html`<${Btn} icon="reset" onClick=${() => setBrokenAsk("reset")}>Reset setup<//>`}
+			<div class="reason err">Setup file broken</div>
+			${latest ? html`<${Btn} kind="primary" icon="restore" onClick=${() => confirmBox(`Restore ${latest.date}?\nThe broken file is kept as .bak.`, "Restore",
+				() => act("restoreBackup", { path: latest.path }, true), null, false, { icon: "restore" })}>Restore ${latest.date}<//>` : null}
+			<${Btn} icon="reset" onClick=${() => confirmBox("Reset the setup?\nThe broken file is kept as .bak.", "Reset setup", () => act("resetHome", {}, true))}>Reset setup<//>
 		<//>`;
 	}
 	const templates = (home.templates ?? []).filter((t) => !t.hidden);
@@ -1803,7 +1896,9 @@ function SetupCard() {
 	// (templates, starting from a chest) are the other ways in, one click deeper.
 	const lead = backup ? null : best;
 	const rest = backup ? templates : others;
-	const useOne = (t) => (t === best && ctx?.mayNotFit ? setFitAsk(true) : act("useTemplate", { source: t.source }, true));
+	// The best template where it may not fit asks at its verb first.
+	const useOne = (t) => (t === best && ctx?.mayNotFit ? confirmBox(`Use ${best.name}?\nIt may not fit this home.`, "Use anyway", useBest, null, false, { icon: "template" })
+		: act("useTemplate", { source: t.source }, true));
 	const restore = () => act("restoreBackup", { path: backup.path }, true);
 	const hasMore = !!(lead || backup) && !!(rest.length || canMaster || home.addArea);
 	const folded = hasMore && !more;
@@ -2153,8 +2248,7 @@ function MannequinCard({ ctx, inManager }) {
 	const setLoses = routingLoss || outfitLoss;
 	// Outfit clears the categories (RememberMannequinOutfit); the first category clears a saved outfit (ToggleDisplayCategory).
 	const [outfitAsk, setOutfitAsk] = useState(false);
-	const [stashAsk, setStashAsk] = useState(false);  // Return to stash asks first (the user's ask): it undresses the mannequin
-	useSolo(inManager && (outfitAsk || stashAsk));  // the question has the card to itself; pickers and lists open in place
+	// Questions open in place (at their verb, or in place of the Dressing choice), pickers under what opened them.
 	const [catAsk, setCatAsk] = useState(null);
 	const useSet = (id) => { setSetAsk(null); setPicker(false); focusAfterRender(modeButton); act("chooseSet", { ref, set: id }); };
 	const chooseSet = (id) => { if (id === d.set) { closeSet(); return; } if (setLoses) setSetAsk(id); else useSet(id); };
@@ -2173,35 +2267,37 @@ function MannequinCard({ ctx, inManager }) {
 	const canRemember = d.used && d.available && d.wearing && !why && shownMode === "outfit" && !sameOutfit;
 	const remember = html`<${Btn} tip=${TIPS.rememberOutfit} icon="remember" onClick=${() => act("rememberOutfit", { ref })}>Remember outfit<//>`;
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
+	// Return to stash asks first (the user's ask): it undresses the mannequin. At its verb.
+	const stashArmor = () => {
+		const pieces = heldCount(d);
+		confirmBox(`Return ${plural(pieces, "armor piece", "armor pieces")} to your containers?`, "Return to stash", () => act("stashArmor", { ref }), null, false, { icon: "deposit" });
+	};
 	const foot = html`
 		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} icon="dress" onClick=${() => act("redress", { ref })}>Redress<//>` : null}
 		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} icon="hanger" onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
-		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} icon="deposit" onClick=${() => setStashAsk(true)}>Return to stash<//>` : null}`;
+		${d.available && d.used && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} icon="deposit" onClick=${stashArmor}>Return to stash<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
 	// The set picker opens under the dressing mode, as the category picker does under its chips.
-	const setBlock = picker ? html`${setAsk ? html`<div class="ask-row"><span class="muted grow">${setLoses}</span><${ConfirmActions} label=${`Use ${(store.sets?.sets ?? []).find((s) => s.id === setAsk)?.name ?? "this set"}`} icon="dress"
-			onYes=${() => useSet(setAsk)} onCancel=${cancelSet} /></div>` : null}
-		<div class="set-picker-body" hidden=${!!setAsk}><${SetPicker} current=${d.set} currentName=${d.setName} onChoose=${chooseSet} onClose=${closeSet} /></div>` : null;
+	// A set that clears something asks above the list it was picked from; the list stays, dimmed.
+	const askedSet = (store.sets?.sets ?? []).find((s) => s.id === setAsk)?.name ?? "this set";
+	const setBlock = picker ? html`${setAsk ? html`<${InlineConfirm} text=${`Use ${askedSet}?`} note=${setLoses + "."} label="Use set" icon="dress"
+			onYes=${() => useSet(setAsk)} onCancel=${cancelSet} />` : null}
+		<div class="set-picker-body"><${SetPicker} current=${d.set} currentName=${d.setName} onChoose=${chooseSet} onClose=${closeSet} /></div>` : null;
 	// From Set or Outfit, By category applies with the first category picked (All Armor is any armor); Esc changes nothing.
-	if (stashAsk) {
-		const pieces = heldCount(d);
-		return html`<${Card} title=${d.name} wide=${true}><div class="ask-row"><span class="muted grow">${pieces === 1 ? "Takes off its armor piece" : `Takes off its ${pieces} armor pieces`} and puts ${pieces === 1 ? "it" : "them"} in your containers</span>
-			<${ConfirmActions} label="Return to stash" icon="deposit" danger=${false} onYes=${() => { setStashAsk(false); act("stashArmor", { ref }); }}
-				onCancel=${() => setStashAsk(false)} /></div><//>`;
-	}
-	if (outfitAsk) return html`<${Card} title=${d.name} wide=${true}><div class="ask-row"><span class="muted grow">${routingLoss || setLoss}</span>
-		<${ConfirmActions} label="Use outfit" icon="remember" onYes=${() => { setOutfitAsk(false); focusAfterRender(modeButton); act("rememberOutfit", { ref }); }}
-			onCancel=${() => { setOutfitAsk(false); focusAfterRender(modeButton); }} /></div><//>`;
+	// Outfit asks in place of the Dressing choice when it clears something.
+	const outfitConfirm = outfitAsk ? html`<${InlineConfirm} text="Use the outfit it wears?" note=${(routingLoss || setLoss) + "."} label="Use outfit" icon="remember"
+		onYes=${() => { setOutfitAsk(false); focusAfterRender(modeButton); act("rememberOutfit", { ref }); }}
+		onCancel=${() => { setOutfitAsk(false); focusAfterRender(modeButton); }} />` : null;
 	// By category picked from Set or Outfit: the category picker opens under the dressing mode, and the first category
 	// applies it (asking first when it clears a set or a saved outfit).
 	const pickCat = (change) => { setCatAsk(null); setCats(false); focusAfterRender(modeButton); act("changeDisplayCategories", { ref, ...change }); };
 	const cancelCat = () => { setCatAsk(null); requestAnimationFrame(() => document.querySelector(".picker .picker-exit.commit")?.focus()); };
 	const catName = (p) => choiceLabel(d.choices.find((x) => x.pattern === p) ?? { pattern: p, label: patternName(p) });
 	const pendingCats = cats && pendingAuto && d.choices.length ? html`
-		${catAsk ? html`<div class="ask-row"><span class="muted grow">${mode === "set" ? setLoss : outfitLoss}</span><${ConfirmActions} label=${catAsk.add.length === 1 ? `Use ${catName(catAsk.add[0])}` : "Use categories"} icon="dress"
-			onYes=${() => pickCat(catAsk)} onCancel=${cancelCat} /></div>` : null}
-		<div hidden=${!!catAsk}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
+		${catAsk ? html`<${InlineConfirm} text=${catAsk.add.length === 1 ? `Use ${catName(catAsk.add[0])}?` : "Use these categories?"} note=${(mode === "set" ? setLoss : outfitLoss) + "."}
+			label="Use" icon="dress" onYes=${() => pickCat(catAsk)} onCancel=${cancelCat} />` : null}
+		<div><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
 		onApply=${(add, remove) => { if ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss)) { setCatAsk({ add, remove }); return false; } pickCat({ add, remove }); }} /></div>` : null;
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
@@ -2209,10 +2305,10 @@ function MannequinCard({ ctx, inManager }) {
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
 			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); } act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used ? html`
-			<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
+			${outfitConfirm ?? html`<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
 				{ value: "set", label: "Set", tip: TIPS.dressSet,
 					onReselect: () => { opener.current = modeButton; setPicker(true); } },
-				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit }] : []]} />
+				...(d.available && d.wearing) || mode === "outfit" ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit }] : []]} />`}
 			${shownMode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = modeButton; setPicker(true); }}>
 				<span class="grow">Armor set</span><span class="num">${d.setName || "Chosen set"}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 			${setBlock}${pendingCats}
@@ -2320,8 +2416,8 @@ function ContainersTab() {
 	const sel = stableSelection(shown, track, groups, filter, (ref) => home.containers.some((r) => r.ref === ref));
 	const row = home.containers.find((r) => r.ref === sel);
 	const master = home.containers[home.masterRow];
-	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title=${store.confirming ? null : "Choose the new master"} meta=${store.confirming ? "" : `Now ${master.label}`}
-		action=${store.confirming ? null : html`<${Btn} kind="head-action" icon="back" onClick=${closeChange}>Back<//>`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
+	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title="Choose the new master" meta=${`Now ${master.label}`}
+		action=${html`<${Btn} kind="head-action" icon="back" onClick=${closeChange}>Back<//>`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
 	return html`<div class="manager-main">
 		${store.detailSolo ? null : html`<${Rail} groups=${[...groups].map(([name, items]) => ({ name: groups.size > 1 ? name : "", items }))} sel=${sel}
 			onSelect=${(ref) => { shown.current = ref; set({ sel: ref }); }} filter=${filter} setFilter=${setFilter} placeholder="Container or category" empty=${q ? "No matching containers" : ""} />`}
@@ -2566,7 +2662,7 @@ function LearnedTab() {
 	const q = filter.trim().toLowerCase();
 	const rows = home.learned.filter((l) => !q || l.name.toLowerCase().includes(q) || l.containerLabel.toLowerCase().includes(q));
 	const unused = home.learned.filter((l) => l.unused).length;
-	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again. No items move.`,
+	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again.`,
 		"Forget unused", () => act("forgetStale", {}));
 	return html`<div class="manager-main"><div class="detail">
 		<div class="line learned-search"><${SearchBox} cls="field" value=${filter} label="Item or container" onInput=${setFilter} />
@@ -2815,27 +2911,14 @@ function InheritedKeep({ keep, heading = true }) {
 
 // ---- Manager: the home ---------------------------------------------------------------------------------------
 
-function AreaRow({ area, onBusy }) {
-	const [renaming, setRenaming] = useState(false);
-	const [name, setName] = useState(area.name);
-	const field = useRef(null);
-	const renameButton = useRef(null);
-	// Only the busy row reports: a sibling hidden meanwhile unmounts without clearing it.
-	const busy = useRef(false);
-	useEffect(() => { const on = renaming; if (on !== busy.current) { busy.current = on; onBusy?.(on); } }, [renaming]);
-	useEffect(() => () => { if (busy.current) onBusy?.(false); }, []);
-	useLayoutEffect(() => { if (renaming) { field.current?.focus(); field.current?.select(); } }, [renaming]);
-	const cancel = () => { setRenaming(false); focusAfterRender(renameButton); };
-	useLayer(renaming, cancel);
-	const save = () => { cancel(); if (name.trim() && name.trim() !== area.name) act("renameArea", { area: area.cell, label: name.trim() }); };
-	return html`<div class="list-row">
-		${renaming ? html`<input ref=${field} class="field grow" value=${name} aria-label="Area name" onInput=${(e) => setName(e.target.value)}
-			onKeyDown=${(e) => e.key === "Enter" && !e.repeat && name.trim() && save()} />
-			<${Btn} kind="primary" icon="done" disabled=${!name.trim()} onClick=${save}>Save<//><${Btn} icon="close" onClick=${cancel}>Cancel<//>`
-				: html`<span class="grow">${area.name}<span class="muted">${area.main ? " · Main" : ""}${area.here ? " · Here" : ""}</span></span>
-			${!area.main ? html`<${Btn} buttonRef=${renameButton} icon="rename" onClick=${() => { setName(area.name); setRenaming(true); }}>Rename<//>
-				<${Btn} tip=${TIPS.removeArea} icon="remove" onClick=${() => confirmBox(`Remove ${area.name} from this home?\nIts containers are no longer used from here. No items move.`,
-					"Remove area", () => act("removeArea", { area: area.cell }))}>Remove<//>` : null}`}</div>`;
+// An area's row: its name renamed in place (the pencil, InPlaceName), Remove asking at its verb. The list never hides
+// the other areas meanwhile.
+function AreaRow({ area }) {
+	return html`<div class="list-row area-row">
+		<${InPlaceName} tag="span" cls="grow area-name" value=${area.name} label="Area name" canEdit=${!area.main}
+			suffix=${`${area.main ? " · Main" : ""}${area.here ? " · Here" : ""}`} onSave=${(next) => act("renameArea", { area: area.cell, label: next })} />
+		${!area.main ? html`<${Btn} tip=${TIPS.removeArea} icon="remove" onClick=${() => confirmBox(`Remove ${area.name}?\nIts containers stop sorting from here. No items move.`,
+			"Remove area", () => act("removeArea", { area: area.cell }))}>Remove<//>` : null}</div>`;
 }
 
 function SaveTemplate({ home, onCancel }) {
@@ -2931,7 +3014,7 @@ function HomeTab() {
 		const box = pane.getBoundingClientRect(), r = fold.getBoundingClientRect();
 		if (r.bottom > box.bottom) pane.scrollTop += r.top - box.top - 8;
 	}, [part]);
-	const openPart = (p) => { setSaving(false); setRestoreAsk(null); setResetAsk(false); setUseAsk(null); setRestoring(p === "file" && !!home.broken); setPart(p); };
+	const openPart = (p) => { setSaving(false); setRestoreAsk(null); setResetAsk(false); setRestoring(p === "file" && !!home.broken); setPart(p); };
 	const keep = home.keep;
 	const master = home.containers[home.masterRow];
 	const multi = (home.areas?.length ?? 0) > 1;
@@ -2943,13 +3026,14 @@ function HomeTab() {
 	const everyOn = !keep || keep.inherit !== false;
 	// Nothing of its own and every home's rules on is the same as no keep block: saved as none.
 	const saveKeep = (next) => act("setKeep", { keep: ownOf(next) || next.inherit === false ? next : null });
-	const [useAsk, setUseAsk] = useState(null);  // the template asked about
-	const [areaBusy, setAreaBusy] = useState(null);  // the area being renamed or removed
-	const useButtons = useRef({});
-	const solo = keepPicking || restoring || !!restoreAsk || resetAsk || !!useAsk || areaBusy !== null;
+	// A question (Use a template, Restore a backup, Reset, Remove an area) opens in place at its verb or row and a name is
+	// edited where it stands: none of them hides the rest of the tab (the user's rule, 2026-12-10). Pickers still do.
+	const solo = keepPicking || restoring;
 	useSolo(solo || saving);
 	const datesOnly = part === "file" && restoring && !home.broken;
-	const f = { open: part, setOpen: openPart, solo, bare: keepPicking || !!restoreAsk || resetAsk || datesOnly || !!useAsk };
+	const f = { open: part, setOpen: openPart, solo, bare: keepPicking || datesOnly };
+	const useTemplate = (t) => (home.ownChanges ? confirmBox(`${t.applied ? "Reapply" : "Use"} ${t.name}?\nReplaces your changes.`, t.applied ? "Reapply" : "Use",
+		() => act("useTemplate", { source: t.source }), null, true, { icon: "template" }) : act("useTemplate", { source: t.source }));
 	const closeDates = () => { setRestoring(false); focusAfterRender(restoreButton); };
 	if (saving) return html`<div class="manager-main"><div class="detail"><${SaveTemplate} home=${home} onCancel=${closeSave} /></div></div>`;
 	return html`<div class="manager-main"><div ref=${detail} class=${"detail home-detail" + (solo ? " solo" : "")}>
@@ -2961,28 +3045,23 @@ function HomeTab() {
 
 		${home.templates.length || home.enabled ? html`<${Fold} id="templates" title="Templates" tip=${TIPS.foldTemplates} summary=${inUse ? (inUse.name === home.name ? "In use" : inUse.name) : home.templates.length ? String(home.templates.length) : ""} ...${f}>
 			${saving ? html`<${SaveTemplate} home=${home} onCancel=${closeSave} />` : html`
-			${headLine && !useAsk ? html`<div class="muted note">${headLine}</div>` : null}
-			${home.templates.length ? html`<div class="list">${home.templates.filter((t) => !useAsk || t.source === useAsk).map((t) => {
-				const credit = useAsk ? "" : templateCredit(t, [t.best && !t.applied ? "best fit" : "", t.autoDraft ? "draft" : ""]);
-				if (useAsk === t.source) return html`<div class="ask-row"><span class="muted grow">Replaces your changes</span>
-					<${ConfirmActions} label=${t.applied ? "Reapply template" : `Use ${t.name}`} onYes=${() => { setUseAsk(null); act("useTemplate", { source: t.source }); }}
-						onCancel=${() => { setUseAsk(null); requestAnimationFrame(() => useButtons.current[t.source]?.focus()); }} /></div>`;
+			${headLine ? html`<div class="muted note">${headLine}</div>` : null}
+			${home.templates.length ? html`<div class="list">${home.templates.map((t) => {
+				const credit = templateCredit(t, [t.best && !t.applied ? "best fit" : "", t.autoDraft ? "draft" : ""]);
 				return html`<div class="list-row">
 				<span class="grow">${t.name}${credit ? html`<span class="muted"> · ${credit}</span>` : null}</span>
 				${t.applied && !(!t.hidden && !home.broken && home.ownChanges) ? html`<span class="muted status">In use</span>` : null}
-				${useAsk === t.source ? null
-					: !t.hidden && !home.broken && (!t.applied || home.ownChanges) ? html`<${Btn} buttonRef=${(el) => { useButtons.current[t.source] = el; }} tip=${t.applied ? TIPS.reapplyTemplate : TIPS.useTemplate} icon="template"
-						onClick=${() => (home.ownChanges ? setUseAsk(t.source) : act("useTemplate", { source: t.source }))}>${t.applied ? "Reapply" : "Use"}<//>` : null}
-				${home.enabled && !useAsk ? html`<${Btn} tip=${t.hidden ? TIPS.addBackTemplate : TIPS.hideTemplate} icon=${t.hidden ? "add" : "hide"} onClick=${() => act("setTemplateHidden", { source: t.source, hidden: !t.hidden })}>${t.hidden ? "Add back" : "Hide"}<//>` : null}</div>`;
+				${!t.hidden && !home.broken && (!t.applied || home.ownChanges) ? html`<${Btn} tip=${t.applied ? TIPS.reapplyTemplate : TIPS.useTemplate} icon="template"
+						onClick=${() => useTemplate(t)}>${t.applied ? "Reapply" : "Use"}<//>` : null}
+				${home.enabled ? html`<${Btn} tip=${t.hidden ? TIPS.addBackTemplate : TIPS.hideTemplate} icon=${t.hidden ? "add" : "hide"} onClick=${() => act("setTemplateHidden", { source: t.source, hidden: !t.hidden })}>${t.hidden ? "Add back" : "Hide"}<//>` : null}</div>`;
 			})}
 				</div>` : null}
-			${home.enabled && !useAsk ? html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} tip=${TIPS.saveTemplate} icon="share" onClick=${() => setSaving(true)}>Save as template<//></div>` : null}`}
+			${home.enabled ? html`<div class="save-row"><${Btn} kind="framed" buttonRef=${saveButton} tip=${TIPS.saveTemplate} icon="share" onClick=${() => setSaving(true)}>Save as template<//></div>` : null}`}
 		<//>` : null}
 
 		${home.enabled && (multi || home.areasExcluded?.length) ? html`<${Fold} id="areas" title="Areas" tip=${TIPS.foldAreas} summary=${multi ? String(home.areas.length) : ""} ...${f}>
-			${multi ? html`<div class="list">${home.areas.filter((ar) => areaBusy === null || ar.cell === areaBusy).map((ar) => html`<${AreaRow} key=${ar.cell} area=${ar}
-				onBusy=${(on) => setAreaBusy(on ? ar.cell : null)} />`)}</div>` : null}
-			${home.areasExcluded?.length && areaBusy === null ? html`<div class="muted note">Have a setup of their own: ${home.areasExcluded.join(", ")}</div>` : null}<//>` : null}
+			${multi ? html`<div class="list">${home.areas.map((ar) => html`<${AreaRow} key=${ar.cell} area=${ar} />`)}</div>` : null}
+			${home.areasExcluded?.length ? html`<div class="muted note">Have a setup of their own: ${home.areasExcluded.join(", ")}</div>` : null}<//>` : null}
 
 		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
 			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
@@ -3004,15 +3083,16 @@ function HomeTab() {
 
 		${home.backups.length || home.enabled || home.broken ? html`<${Fold} id="file" title="Setup file" tip=${TIPS.foldFile} summary=${home.backups.length ? plural(home.backups.length, "backup", "backups") : ""} ...${f}>
 			${html`
-			${home.backups.length && !resetAsk && !restoreAsk ? (datesOnly ? html`<div class="line dates-head"><span class="grow fold-title">Restore backup</span><${Btn} icon="back" onClick=${closeDates}>Back<//></div>`
+			${home.backups.length ? (datesOnly ? html`<div class="line dates-head"><span class="grow fold-title">Restore backup</span><${Btn} icon="back" onClick=${closeDates}>Back<//></div>`
 				: html`<${Btn} buttonRef=${restoreButton} kind="disclosure" expanded=${restoring} tip=${TIPS.restoreBackup} icon="restore" onClick=${() => { const on = !restoring; setRestoring(on); if (on) requestAnimationFrame(() => document.querySelector(".detail .list-row.btn.backup")?.focus()); }}>Restore backup<span class="chevron" aria-hidden="true"></span><//>`) : null}
-			${home.backups.length && (restoring || restoreAsk) && !resetAsk ? html`<div class="list dates">${home.backups.filter((b) => !restoreAsk || b.path === restoreAsk).map((b) => restoreAsk === b.path
-				? html`<div class="ask-row"><span class="muted grow num">${b.date}${home.enabled ? " · replaces your setup" : ""}</span><${ConfirmActions} label="Restore backup" icon="restore" danger=${home.enabled} onYes=${() => { setRestoreAsk(null); act("restoreBackup", { path: b.path }); }}
+			${home.backups.length && restoring ? html`<div class="list dates">${home.backups.map((b) => restoreAsk === b.path
+				? html`<div key=${b.path} class="list-row backup-ask"><${InlineConfirm} text=${`Restore ${b.date}?`} note=${home.enabled ? "Replaces your setup." : ""} label="Restore" icon="restore" danger=${home.enabled}
+					onYes=${() => { setRestoreAsk(null); act("restoreBackup", { path: b.path }); }}
 					onCancel=${() => { setRestoreAsk(null); requestAnimationFrame(() => backupButtons.current[b.path]?.focus()); }} /></div>`
 				: html`<button class="list-row btn backup" ref=${(el) => { backupButtons.current[b.path] = el; }} aria-label=${`Restore ${b.date}`} onClick=${() => (home.enabled || home.broken ? setRestoreAsk(b.path) : act("restoreBackup", { path: b.path }))}>
 					<span class="grow num">${b.date}</span></button>`)}</div>` : null}
-			${(home.enabled || home.broken) && !restoreAsk && !(restoring && !home.broken) ? html`<div class="save-row">${resetAsk
-				? null : html`<${Btn} tip=${TIPS.resetHome} icon="reset" onClick=${() => confirmBox(`Reset ${home.name}'s setup?\n${home.broken ? "The broken file is kept as .bak." : "Clears this home's setup. A backup is kept."}`,
+			${(home.enabled || home.broken) && !(restoring && !home.broken) ? html`<div class="save-row">${resetAsk
+				? null : html`<${Btn} tip=${TIPS.resetHome} icon="reset" onClick=${() => confirmBox(`Reset ${home.name}'s setup?\n${home.broken ? "The broken file is kept as .bak." : "A backup is kept."}`,
 					"Reset setup", () => act("resetHome", {}))}>Reset setup<//>`}</div>` : null}`}<//>` : null}
 	</div></div>`;
 }
@@ -3339,7 +3419,7 @@ function SettingsTab() {
 			onChange=${(x) => bindQuick(v.input, "quickModifier", x ? HOTKEY_MODIFIER : modifierKey(v.input) >= 0 ? modifierKey(v.input) : 42)} />
 		${v.input.quickModifier === HOTKEY_MODIFIER ? null : html`<${Row} label="Modifier" tip=${TIPS.quickModifier}><${KeyBind} keysOnly=${true} allowOff=${true} value=${v.input.quickModifier} shown=${v.input.quickModifier >= 0 ? modifierName(v.input.quickModifier) : null}
 			tip=${TIPS.quickModifier} onChange=${(x) => bindQuick(v.input, "quickModifier", x)} /><//>`}
-		${modifierKey(v.input) >= 0 ? QUICK.map((q) => html`<${Row} key=${q.key} label=${q.label} tip=${q.tip + QUICK_WHERE}><${KeyBind} allowOff=${true} value=${v.input[q.key]} tip=${q.tip + QUICK_WHERE}
+		${modifierKey(v.input) >= 0 ? QUICK.map((q) => html`<${Row} key=${q.key} label=${q.label} tip=${q.tip + (q.where ?? QUICK_WHERE)}><${KeyBind} allowOff=${true} value=${v.input[q.key]} tip=${q.tip + (q.where ?? QUICK_WHERE)}
 			onChange=${(x) => bindQuick(v.input, q.key, x)} /><//>`) : null}`}
 		` : null}
 		${active === "Menus" ? html`		<${Row} label="Size" tip=${TIPS.menuScale}>${step("ui", "scale", 85, 190, 5, (x) => `${x}%`)}<//>
@@ -3392,7 +3472,7 @@ function SettingsTab() {
 		` : null}
 		${active === "Troubleshooting" ? html`		<${Row} label="Log" tip=${TIPS.logLevel}><${Dropdown} label="Log" shown=${false} value=${v.general.logLevel} options=${LEVELS.map((label, value) => ({ value, label }))}
 			onChange=${(x) => set1("general", "logLevel", x)} /><//>
-		<${Btn} kind="framed" tip=${TIPS.resetSettings} icon="reset" onClick=${() => confirmBox("Reset every setting?\nEvery setting but the hotkey goes back to its default.", "Reset settings", () => act("resetSettings", {}))}>Reset settings<//>
+		<${Btn} kind="framed" tip=${TIPS.resetSettings} icon="reset" onClick=${() => confirmBox("Reset every setting?\nThe hotkey stays.", "Reset settings", () => act("resetSettings", {}))}>Reset settings<//>
 		<${Diagnostics} g=${g} />
 		<${About} g=${g} v=${v} />
 		` : null}
@@ -3893,7 +3973,8 @@ const TABS = [
 	{ id: "settings", label: "Settings", body: SettingsTab, tip: "Every home's hotkeys, menus, sorting and selling" },
 ];
 
-// A picker, a form or a question has the manager to itself: no tabs, no Back or Close, no bumper switching.
+// A picker, a form or a question holds the manager: no bumper switching. A picker or a form also hides the tabs and the
+// X (Manager); a question in place only dims them (useInert), so nothing moves.
 function managerBusy() {
 	return !!(store.detailSolo || store.changingMaster || store.confirming);
 }
@@ -3910,20 +3991,18 @@ function Manager() {
 	const tab = tabs.find((t) => t.id === store.tab) ?? tabs[0];
 	const Body = tab.body;
 	const fromCard = store.ctx && store.ctx.kind !== "manager" && store.ctx.kind !== "settings";
-	// A picker, a form or a question has the manager to itself: its own Done, Back or Cancel is the one exit.
-	const busy = managerBusy();
-	// A question has the pane to itself (the rail and the tab's detail hidden, not closed: they come back as they were).
-	const asking = inlineAsk();
+	// A picker or a form has the manager to itself: its own Done, Back or Cancel is the one exit. A question opens in
+	// place at its verb (InlineAsk) and leaves the tabs and the X where they are, dimmed.
+	const busy = !!(store.detailSolo || store.changingMaster);
 	// The manager's search (§4.5): the tabs without a match dim, the others count theirs.
 	const found = searchNow();
-	return html`<div class=${"manager" + (asking ? " asking" : "")}>
+	return html`<div class="manager">
 		<div class="manager-head"><img class="brand" src="img/logo.png" alt="" /><h2 class="title">${store.ctx?.kind === "settings" ? "Settings" : home?.inHome && tab.id !== "settings" ? home.name : "Dova Stash"}${!home?.inHome && home?.notHomeReason ? html`<span class="head-note">${home.notHomeReason}</span>` : null}</h2>
 			${busy ? null : html`${tabs.length > 1 ? null : html`<${ManagerSearch} />`}<${CloseX} />`}</div>
 		${tabs.length > 1 && !busy ? html`<nav class=${"tabs" + (store.gs ? " searching" : "")} aria-label="Sections">${tabs.map((t) => html`<button key=${t.id}
 			class=${"tab" + (t.id === tab.id ? " on" : "") + (found && !found.tabs[t.id] ? " gs-dim" : "")}
 			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}${found?.tabs[t.id] ? html`<span class="tab-count num">${found.tabs[t.id]}</span>` : null}</button>`)}
 			<${ManagerSearch} /></nav>` : null}
-		${asking ? html`<div key="ask" class="manager-main ask-main"><div class="detail solo ask-pane"><${Question} key=${asking.id} ask=${asking} /></div></div>` : null}
 		<${Body} key=${`${tab.id}:${store.nav ?? 0}`} /></div>`;
 }
 
@@ -3939,12 +4018,17 @@ function applyScale(percent) {
 }
 let pageAsks = 0;
 
-// A destructive verb asks before it runs (docs/PRISMA-UI.md §4.4), inside the card or pane that asked (Question): what
-// goes, then the verb and Cancel, Cancel focused. `danger`: the verb loses something (red). The page's own question:
-// the plugin never sees it.
-function confirmBox(text, yes, onYes, onNo, danger = true) {
-	if (!store.asks.length) askReturn = document.activeElement?.closest?.("button") ?? null;
-	set({ asks: [...store.asks, { id: `page-${++pageAsks}`, local: true, danger, text, buttons: [yes, "Cancel"], resolve: (b) => (b === 0 ? onYes() : onNo?.()) }] });
+// A destructive verb asks before it runs (docs/PRISMA-UI.md §4.4), in place at that verb (InlineAsk): the short question
+// ("Remove Notes?", then what goes, muted), the verb and Cancel, Cancel focused. `danger`: the verb loses something (red).
+// `opts.icon`: the verb's icon; `opts.more`: other answers between it and Cancel ({ label, icon, tip, onYes }). The
+// page's own question: the plugin never sees it.
+function confirmBox(text, yes, onYes, onNo, danger = true, opts = {}) {
+	const anchor = recentVerb() ?? document.activeElement?.closest?.("button") ?? null;
+	if (!store.asks.length) askReturn = anchor;
+	const more = opts.more ?? [];
+	set({ asks: [...store.asks, { id: `page-${++pageAsks}`, local: true, danger, text, anchor, buttons: [yes, ...more.map((m) => m.label), "Cancel"],
+		icons: [opts.icon, ...more.map((m) => m.icon)], tips: [opts.tip, ...more.map((m) => m.tip)],
+		resolve: (b) => (b === 0 ? onYes() : b > 0 && b <= more.length ? more[b - 1].onYes() : onNo?.()) }] });
 	requestAnimationFrame(focusFirst);
 }
 
@@ -3960,7 +4044,7 @@ function answerAsk(ask, button) {
 	// Only a question window fades out as itself; an inline one goes with its row.
 	set({ asks: rest, open: closing ? false : store.open, askGone: closing || !windowed ? null : ask });
 	if (!closing && windowed) setTimeout(() => store.askGone === ask && set({ askGone: null }), 180);
-	const back = rest.length ? null : askReturn;
+	const back = rest.length ? null : windowed ? askReturn : ask.anchor ?? askReturn;
 	requestAnimationFrame(() => { if (back?.isConnected && !back.disabled && back.offsetParent) back.focus(); else focusFirst(); });
 }
 
@@ -4405,12 +4489,12 @@ function App() {
 	const fading = !store.open && performance.now() < fadeUntil.current;
 	// While the page fades out it keeps drawing what it showed: the last view and the last question.
 	const last = useRef({ ask: null, alone: false });
-	// A question shows inside the open card or pane (Question); only one with no menu to sit in gets its own window.
+	// A question opens at the verb that asked it (InlineAsk); only one with no verb on screen to sit at gets its own window.
 	const ask = store.asks[0] && !inlineAsk() ? store.asks[0] : null;
-	// Should nothing on screen have taken the question in (no card drawn for this context), it gets a window after all.
+	// Should no verb have drawn it (its anchor is not a Btn: a chip's ×, a list row), it gets a window after all.
 	useEffect(() => {
 		const a = inlineAsk();
-		if (a && !document.querySelector(".ask-row.question")) { a.windowed = true; rerender(); }
+		if (a && !document.getElementById(`q-${a.id}`)) { a.windowed = true; rerender(); }
 	});
 	if (store.open) last.current = { ask: ask ?? null, alone: !!ask?.alone };
 	const drawn = store.open || fading;
@@ -4450,8 +4534,9 @@ const MOUSE_NAMES = { 258: "Middle mouse", 259: "Mouse 4", 260: "Mouse 5", 261: 
 
 function scope() {
 	const win = document.querySelector(".ask:not(.leaving)") ?? document.querySelector(".manager") ?? document.querySelector(".card") ?? document.querySelector(".spotlight");
-	// An open inline confirmation takes the keys: number keys and arrows can't reach the verbs behind it.
-	return win?.querySelector(".confirm-row") ?? win;
+	// An open inline confirmation, or a name being edited, takes the keys: number keys and arrows can't reach the verbs
+	// behind it.
+	return win?.querySelector(".confirm-row") ?? win?.querySelector(".named.editing") ?? win;
 }
 
 // Right unfolds the focused row's group, Left folds it (the chevron is the mouse's); false when there is nothing to do.
@@ -4482,7 +4567,7 @@ function refocusCard(selector) {
 }
 
 function focusables(root) {
-	return root ? [...root.querySelectorAll("button:not([disabled]):not([tabindex='-1']), input")].filter((el) => el.offsetParent !== null) : [];
+	return root ? [...root.querySelectorAll("button:not([disabled]):not([tabindex='-1']), input")].filter((el) => el.offsetParent !== null && !el.closest("[inert]")) : [];
 }
 
 // The manager's first focus is the selected row; a tab with none (Learned, Home, or a list still on its way) holds it on
@@ -4634,6 +4719,12 @@ window.addEventListener("keydown", (e) => {
 	if (e.repeat && e.key === "Enter" && !typing) { e.preventDefault(); return; }
 	// Esc closes the open picker, form or question first; otherwise it closes the menu (Back is the on-screen way back).
 	if (e.key === "Escape") { e.preventDefault(); if (!e.repeat && !inGame()) escapeKey(); return; }
+	// F2 renames what the card or the manager's detail shows (its pencil, InPlaceName), as in a file manager.
+	if (e.key === "F2" && !e.repeat && !typing) {
+		const pencil = scope()?.querySelector(".detail .name-edit[data-rename], .card .name-edit[data-rename]") ?? scope()?.querySelector(".name-edit[data-rename]");
+		if (pencil) { e.preventDefault(); pencil.click(); }
+		return;
+	}
 	// A tab's letter (its underlined first letter) opens it, as K+letter does from the world.
 	if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && store.view === "manager" && !managerBusy() && /^[a-z]$/i.test(e.key)) {
 		const t = tabsNow().find((x) => x.label[0].toLowerCase() === e.key.toLowerCase());

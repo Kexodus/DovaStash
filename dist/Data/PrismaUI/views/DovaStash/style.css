@@ -763,14 +763,40 @@ body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="
 body.mouse .retrieve > .btn.disclosure[aria-expanded="true"] { border-color: transparent; }
 body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { background: transparent; }
 
-/* ---- A question inside the menu that asked (Question, docs/PRISMA-UI.md §4.4) -------------------------------- */
-/* The card keeps its head and the manager its head; what asked is hidden, not closed, until the answer. */
-.card.asking > .card-body:not(.ask-body), .card.asking > .card-foot { display: none; }
-.manager.asking > .manager-main:not(.ask-main) { display: none; }
-.question > .grow { display: flex; flex-direction: column; gap: 0.25rem; }
-.question .question-line { color: var(--text); font-size: calc(1.125rem * var(--font-scale)); overflow-wrap: break-word; }
-.question .sub-line { white-space: pre-line; }
-.question > .grow + .confirm-row { margin-top: 0.25rem; }
+/* ---- A question in place, at the verb that asked (InlineConfirm, docs/PRISMA-UI.md §4.4) ---------------------- */
+/* The verb's row turns into the short question and its answers: on one line when they fit, else the answers under the
+   text on its keyline. It takes its row's width and never sets it (width 0, min-width 100%), so the window keeps its
+   size; it fades in over the verb it replaces (no slide). */
+.ask-row.inline-ask { width: 0; min-width: 100%; flex: 1 1 auto; column-gap: calc(var(--pad) + 0.5rem); row-gap: 0; animation: fade-in 180ms var(--ease); }
+.inline-ask > .ask-text { flex: 0 1 auto; min-width: 0; overflow-wrap: break-word; padding-block: 0.3125rem; }
+.inline-ask .question-line { color: var(--text); }
+/* The answers hang their icons on the text's keyline, also when they wrap to a second line. */
+.ask-row.inline-ask > .confirm-row { flex: 0 1 auto; animation: none; margin-left: calc(-1 * var(--pad)); }
+.ask-row.inline-ask > .confirm-row > .btn:first-child { margin-left: 0; }
+/* The row it takes (a card's foot, a line): its other verbs and words step aside while it is open and fade back after.
+   A verb alone on its row (a verb list's) just gives way to it. */
+.ask-host > :not(.inline-ask):not(.ask-host) { display: none !important; }
+.card-foot.ask-host > .foot-verbs { flex-basis: 100%; }
+.ask-back > * { animation: fade-in 180ms var(--ease); }
+.btn.asked { display: none !important; }
+.verb-list > .inline-ask { padding-inline: var(--pad); }
+.card-win .card-foot.has-nav > .foot-verbs > .inline-ask { margin-left: var(--key-pad); }
+/* A name renamed in place (InPlaceName): a quiet pencil after it; editing, the name itself takes typing at its own size
+   and place (a hairline under it, a soft selection, no field box), Save, Restore and Cancel as icons after it. */
+.named { position: relative; }
+.named > .btn.icon.name-edit { font-size: calc(1rem * var(--font-scale)); font-weight: 400; vertical-align: middle; margin-left: 0.25rem; color: var(--muted); }
+.named > .btn.icon.name-edit:hover, body:not(.mouse) .named > .btn.icon.name-edit:focus { color: var(--text); }
+.named.editing > .btn.icon.name-edit { margin-left: 0.125rem; }
+.named.editing > .btn.icon.name-edit:first-of-type { margin-left: 0.25rem; }
+.name-input { display: inline-block; vertical-align: baseline; font: inherit; color: inherit; letter-spacing: inherit; background: transparent; border: 0; border-radius: 0;
+	padding: 0.25rem 0; margin: -0.25rem 0; height: auto; line-height: inherit; outline: none; min-width: 1ch; max-width: 100%; box-shadow: inset 0 -1px 0 var(--line); }
+.name-input:focus { box-shadow: inset 0 -1px 0 var(--accent); }
+.name-input::selection { background: var(--bg3); color: var(--text); }
+.name-mirror { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; white-space: pre; pointer-events: none; }
+
+/* The rest of the window waits, dimmed and out of reach (useInert); it eases back when the question closes. */
+.ask-dim { opacity: 0.45; pointer-events: none; transition: opacity 180ms var(--ease); }
+.ask-undim { transition: opacity 180ms var(--ease); }
 
 /* ---- Filters (DESIGN §7.3): Advanced in the category picker's search field, and the builder it opens --------- */
 /* The builder uses the button set: its +, minus, pin and bin are icon buttons (.btn.icon), Save a primary verb with its
