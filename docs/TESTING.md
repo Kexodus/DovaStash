@@ -222,8 +222,8 @@ an arrow or bolt, its plain copies count as equipped too and stay (the game equi
 ### 3.1 Bind containers
 
 1. Look at the cupboard in the loft (by the weapon plaque) and press K. The container card shows *Cupboard* with
-   the role control and *Manage home* (not set up yet).
-2. **Sorted** opens the category picker, folded to its groups. Open *Weapons* and pick **All weapons**.
+   the *Storage* switch (off) and *Manage home* (not set up yet).
+2. Switching **Storage** on opens the category picker, folded to its groups. Open *Weapons* and pick **All weapons**.
 3. Close the picker. The layout file now has the cupboard with `"categories": ["weapons.*"]`; the card shows the
    chip *All weapons*.
 4. Bind the housecarl's dresser to *Armor › Heavy armor* and *Armor › Light armor*.
@@ -307,15 +307,15 @@ Settings › Learning, live).
 
 ### 3.5 Ignore / Remove / Make master / Reset
 
-1. Container card → role **Off** → confirm (it asks first). HUD: *... is now ignored*. Deposit and Sort all never
+1. Container card → switch **Storage** off (it doesn't ask: nothing is lost). HUD: *... is now ignored*. Deposit and Sort all never
    touch it, and learned items no longer go there.
-2. **Sorted** restores it.
+2. **Storage** on restores it.
 2a. A container with categories and a learned item: set it **Off**, then **Remove from setup** → confirm. HUD:
    *<name> removed (what's inside stays)*. Its entry and its learned items are gone from the layout
    JSON; its items are still inside. The master's card has no **Remove from setup**.
 2b. Put a book into a container with no categories by hand (learning on), close it and look at it.
    **Expected:** the activate prompt reads e.g. *End Table (Books, learned)*.
-3. Container card on another chest: no **Master** role (the home has a master). Manage home → the master →
+3. Container card on another chest: no **Make master** (the home has a master). Manage home → the master →
    **Change master** lists the other set-up containers of the master's area → pick one. It asks first (its
    categories and learned items are forgotten; the current master becomes an ordinary container; no items are
    moved); **Cancel** returns to the *Change master* list. **Yes**: the old master becomes unmanaged and the new one is the master. The old master's
@@ -870,7 +870,7 @@ satchels, barrels and strong boxes are not (`esm_dump.py cell "HearthFires.esm|0
    (3.9-tundra-h). Choosing it sets up the whole home from there, and the cellar is an area of it (3.9-tundra-h2).
    When the main room already has a setup of its own, the hotkey in the cellar gives the notice instead.
 7c. **Make master of the container's area.** In Heljarchen Hall's Smelter yard, aim the hotkey at the Grounds chest
-   across the border: its card's **Master** makes it master of Grounds (the container's area, not yours), asking
+   across the border: its card's **Make master** makes it master of Grounds (the container's area, not yours), asking
    first; it becomes the Grounds' master, and the Smelter yard and the home's master stay. Plan 22 3.9-heljarchen-border.
 8. **Persistent exterior container.** Add the grounds again, bind the outside chest `HearthFires.esm|0x00003068`
    to *Building materials* (from the manager, outside), go inside, Deposit lumber. **Expected:** it goes to the
@@ -911,7 +911,7 @@ Breezehome set up (a master plus a chest bound to `weapons.*`), `iLogLevel = 0`,
 (`iSellPricePercent = 100`, `iAutoSellHours = 0`). Pick a spare container (a sack or an end table) as the sell
 chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Goblet" 4`.
 
-1. **Mark it.** Hotkey at the spare container → role **Sell**. **Expected:** the question window explains it
+1. **Mark it.** Hotkey at the spare container → **Make sell chest**. **Expected:** with timed selling on it asks in place (otherwise it applies at once); the tooltip explains it
    (sold only on Sell now, after you confirm; stolen, improved, quest and kept items stay; nothing sold now).
    Confirm → HUD *Dova Stash: Sack is now the sell chest (Clutter)*; the setup file has `"sell": true` and
    `"categories": ["misc.clutter"]` on it; the activate prompt reads *Sack (Sell: Clutter)*. Nothing was sold.
@@ -943,7 +943,7 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
 7. **Changed meanwhile.** Choose *Sell*, then *Look inside* and put another tankard into the sell chest; or answer
    after a Deposit added one. **Expected:** a stale *Sell* sells nothing: *the sell chest changed; sell again*. The
    question comes back with the new total.
-8. **Manager.** Containers: the sell chest reads *Sell chest*; another role turns it off (HUD). Home → Selling →
+8. **Manager.** Containers: the sell chest reads *Sell chest*; **Stop selling** (or Storage off) turns it off (HUD). Home → Selling →
    *Sales history* lists each sale (game time, chest, items, gold, *(bought back)*); each opens to its items.
 9. **Timed selling.** Settings → Selling → auto-sell delay = 1 h. Put 3 tankards in the sell chest, close it.
    **Expected:** nothing sold yet (log at debug: `timed selling (a container closed): 1 kinds of item seen since

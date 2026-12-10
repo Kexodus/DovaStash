@@ -441,7 +441,7 @@ function Btn({ onClick, kind = "", hotkey: n, disabled, children, expanded, butt
 
 // Every choice is one control: "Kind  All" opens a list of choices under it (no row of buttons; Ultralight draws no native
 // <select> popup, so the list is the page's own). Esc or a click elsewhere closes it; the d-pad moves through it. It is as
-// wide as its words, never its pane's width. `first`: the card's first focus (a container's role, a mannequin's dressing).
+// wide as its words, never its pane's width. `first`: the card's first focus (a mannequin's dressing).
 // `buttonRef`: the trigger, for focus to return to. A choice's `onReselect` runs when the chosen one is picked again.
 function Dropdown({ label, value, options, onChange, tip, shown = true, icon, first, buttonRef }) {
 	const [open, setOpen] = useState(false);
@@ -1273,9 +1273,8 @@ function ContainerCard({ row, inManager, railArea }) {
 	const [renaming, setRenaming] = useState(false);
 	const [label, setLabel] = useState(row.label);
 	const [categoriesOpen, setCategoriesOpen] = useState(false);
-	const [ask, setAsk] = useState(null);  // the one role question open: "master" or "sell"
 	const [pending, setPending] = useState(false);  // Storage chosen on a container with nothing to route: it is set up by its first category
-	const roleButton = useRef(null);  // the role dropdown: a question about a role returns focus to it
+	const roleButton = useRef(null);  // the Storage switch: focus comes back to it after a role changes
 	const renameButton = useRef(null);
 	const nameField = useRef(null);
 	const closeRename = () => { setRenaming(false); focusAfterRender(renameButton); };
@@ -1309,15 +1308,29 @@ function ContainerCard({ row, inManager, railArea }) {
 		"Clear all", () => act("clearDeclined", { ref, category: "" }));
 	// A picker (categories, Retrieve) opens under the row that opened it and the card stays as it is (the user's rule,
 	// 2026-12-08: "just have it expand below"); a name or a question still has the card to itself.
-	useSolo(inManager && (renaming || !!ask));
+	useSolo(inManager && renaming);
+	// Master and Sell chest are verbs (Make master, Make sell chest): a home has one of each, so they are assignments, not a
+	// state the Storage switch shows. Each asks in place at its verb (confirmBox) when it has something to say.
 	const setRole = (r) => {
 		// Master clears the container's categories and what it learned (Controller::MakeMaster): asked only when there is any.
-		if (r === "master") { setCategoriesOpen(false); setPending(false); if (loses.length || row.warning || row.note) setAsk("master"); else makeMaster(); return; }
+		if (r === "master") {
+			setCategoriesOpen(false); setPending(false);
+			if (!(loses.length || row.warning || row.note)) { makeMaster(); return; }
+			const replacing = masterNow && masterNow.ref !== ref;
+			confirmBox(`${replacing ? `Replace ${masterNow.label} as master` : `Make ${name} the master`}?\n${[lossText(row) ? lossText(row) + "." : "", row.warning || row.note || ""].filter(Boolean).join(" ")}`,
+				replacing ? "Replace" : "Make master", makeMaster, () => focusAfterRender(roleButton), !!lossText(row), { icon: "master" });
+			return;
+		}
 		// Storage picked but no category yet: nothing was saved, so any other role just drops it.
 		if (pending) { setPending(false); setCategoriesOpen(false); if (r === "off") return; }
 		// A sell chest sells by itself only with timed selling on: asked then; otherwise selling waits for Sell (which asks).
-		if (r === "sell") { setCategoriesOpen(false); if (sellHours() === 0) { setAsk(null); act("setSell", { ref, on: true }); } else setAsk("sell"); return; }
-		setAsk(null);
+		if (r === "sell") {
+			setCategoriesOpen(false);
+			const sell = () => { focusAfterRender(roleButton); act("setSell", { ref, on: true }); };
+			if (sellHours() === 0) sell();
+			else confirmBox(`Make ${name} the sell chest?\n${sellHours() ? `Auto-sells after ${sellHours()} h.` : "Sells what goes in."}`, "Make sell chest", sell, null, false, { icon: "sell" });
+			return;
+		}
 		if (r === "off") {
 			if (role === "off" || role === null) return;  // not in the setup: Off already
 			// Off loses nothing (contents and categories stay; Storage brings it back), so it isn't asked (the user's rule).
@@ -1331,7 +1344,6 @@ function ContainerCard({ row, inManager, railArea }) {
 		if (role === "off") act("setIgnored", { ref, on: false });
 	};
 	const makeMaster = () => {
-		setAsk(null);
 		setCategoriesOpen(false);
 		if (!inManager) { store.promoted = row.ref; }
 		makeMasterOf(row);
@@ -1347,13 +1359,17 @@ function ContainerCard({ row, inManager, railArea }) {
 		? html`<input class="title-edit" aria-label="Container name" value=${label} ref=${nameField} size=${Math.max(8, label.length + 1)}
 			onInput=${(e) => setLabel(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.repeat && canSave) rename(); }} />`
 		: html`<h2 class="title">${row.label}</h2>`;
-	const meta = [row.master ? "Master" : role === null && inManager && !unavailable ? "Not set up" : "", row.area && row.area === railArea ? "" : row.area || (inManager ? "" : home?.hereArea), row.remote ? "Remote" : ""].filter(Boolean).join(" · ");
+	const meta = [row.master ? "Master" : role === "sell" ? "Sell chest" : role === null && inManager && !unavailable ? "Not set up" : "", row.area && row.area === railArea ? "" : row.area || (inManager ? "" : home?.hereArea), row.remote ? "Remote" : ""].filter(Boolean).join(" · ");
 
 	const key = keyCounter(inManager);
 	// A new container's categories come with Storage (it opens the picker); an unbuilt one shows them only in the manager.
 	const showCategories = (role === "sorted" || role === "sell" || (pending && categoriesOpen)) && (!unavailable || inManager);
 	// In the manager the master's verbs above lead (Deposit is the primary); Open steps back.
 	const openKind = inManager || role === null || role === "off" ? "" : "primary";
+	// Once there is a master, only Change master (on the master's card) picks another: a stray click never moves it.
+	const masterTaken = row.extraArea ? home?.containers?.some((c) => c.master && c.extraArea === row.extraArea) : !!masterNow;
+	// Like the master, the sell chest is changed from its own card: no other container offers Make sell chest while one is set.
+	const sellTaken = home?.containers?.some((c) => c.ref !== ref && c.sell && !c.ignored && !c.master && (c.extraArea ?? null) === (row.extraArea ?? null));
 	const foot = renaming ? html`
 		<${Btn} kind="primary" icon="done" disabled=${!canSave} onClick=${rename}>Save name<//>
 		${renamed ? html`<${Btn} icon="undo" onClick=${() => { closeRename(); act("setLabel", { ref, label: "" }); }}>Restore name<//>` : null}
@@ -1361,6 +1377,9 @@ function ContainerCard({ row, inManager, railArea }) {
 		${!unavailable && (inManager || role !== null) ? html`<${Btn} kind=${openKind} hotkey=${key()} icon="open" onClick=${() => act("browse", { ref }, true)}>Open<//>` : null}
 		${inManager || (role !== null && role !== "off") ? html`<${Btn} buttonRef=${renameButton} hotkey=${key()} icon="rename" onClick=${() => { setLabel(row.label); setRenaming(true); }}>Rename<//>` : null}
 		${role === "sell" && row.available && home?.sell?.items && (home.sell.byChest ? home.sell.byChest[ref] > 0 : true) ? html`<${Btn} hotkey=${key()} icon="sell" onClick=${() => act("sellNow", { ref })}>${home.sell.byChest?.[ref] > 0 ? (home.sell.byChest[ref] === 1 ? "Sell 1 item" : `Sell ${home.sell.byChest[ref]} items`) : "Sell now"}<//>` : null}
+		${!row.master && !unavailable && role !== "sell" && !sellTaken ? html`<${Btn} hotkey=${key()} tip=${TIPS.roleSell} icon="sell" onClick=${() => setRole("sell")}>Make sell chest<//>` : null}
+		${role === "sell" && !unavailable ? html`<${Btn} hotkey=${key()} tip=${TIPS.stopSelling} icon="off" onClick=${() => { focusAfterRender(roleButton); setRole("sorted"); }}>Stop selling<//>` : null}
+		${!row.master && !unavailable && !masterTaken ? html`<${Btn} hotkey=${key()} tip=${TIPS.roleMaster} icon="master" onClick=${() => setRole("master")}>Make master<//>` : null}
 		${inManager && row.patterns.length > 2 && (role === "sorted" || role === "sell") ? html`<${Btn} tip=${TIPS.clearCategories} icon="remove" onClick=${clearCategories}>Clear categories<//>` : null}
 		${!row.master && (row.managed || row.learned) && (inManager || role === "off") ? html`<${Btn} hotkey=${key()} tip=${TIPS.removeContainer} icon="remove"
 			onClick=${removeFromSetup}>Remove from setup<//>` : null}`;
@@ -1369,22 +1388,12 @@ function ContainerCard({ row, inManager, railArea }) {
 
 	if (renaming) return html`<${Card} titleNode=${titleNode} foot=${foot} />`;
 	// A question, a removal, Retrieve or a new master has the card to itself.
-	// Once there is a master, only Change master (on the master's card) picks another: a stray click never moves it.
-	const masterTaken = row.extraArea ? home?.containers?.some((c) => c.master && c.extraArea === row.extraArea) : !!masterNow;
-	// Like the master, the sell chest is changed from its own card: no other container offers Sell chest while one is set.
-	const sellTaken = home?.containers?.some((c) => c.ref !== ref && c.sell && !c.ignored && !c.master && (c.extraArea ?? null) === (row.extraArea ?? null));
-	// A container not in the setup sorts nothing: it reads Off (the user's ask), and Storage or Sell chest sets it up.
-	// A role picked but not yet saved (Storage waiting for its first category) shows as the chosen one.
-	const roleControl = html`<${Dropdown} label="Role" first=${true} buttonRef=${roleButton} value=${pending ? "sorted" : role ?? "off"} onChange=${setRole} options=${[
-		{ value: "sorted", label: "Storage", tip: TIPS.roleSorted },
-		...(masterTaken && role !== "master" ? [] : [{ value: "master", label: "Master", tip: TIPS.roleMaster }]),
-		...(sellTaken && role !== "sell" ? [] : [{ value: "sell", label: "Sell chest", tip: TIPS.roleSell }]),
-		{ value: "off", label: "Off", tip: TIPS.roleOff }]} />`;
-	if (ask) return html`<${Card} titleNode=${titleNode}>
-		${ask === "master" ? html`<div class="ask-row"><span class="muted grow">${lossText(row)}${row.warning || row.note ? html`<span class=${"reason" + (lossText(row) ? " sub-line" : "")}>${row.warning || row.note}</span>` : null}</span>
-			<${ConfirmActions} label=${masterNow && masterNow.ref !== ref ? `Replace ${masterNow.label} as master` : "Make master"} icon="master" danger=${!!lossText(row)} onYes=${makeMaster} onCancel=${() => { setAsk(null); focusAfterRender(roleButton); }} /></div>`
-			: html`<div class="ask-row"><span class="muted grow">${sellHours() ? `Auto-sell after ${sellHours()} h` : "Sells what goes in"}</span><${ConfirmActions} label="Make sell chest" icon="sell" onYes=${() => { setAsk(null); setCategoriesOpen(false); focusAfterRender(roleButton); act("setSell", { ref, on: true }); }}
-				onCancel=${() => { setAsk(null); focusAfterRender(roleButton); }} /></div>`}<//>`;
+	// The role is one switch, the card's first focus (the user's ask, 2026-12-10: "Off or on"): Storage on sorts into it
+	// (a sell chest is Storage that sells), off is Off. A container not in the setup reads off; Storage picked but not yet
+	// saved (waiting for its first category) reads on.
+	const storageOn = pending || role === "sorted" || role === "sell";
+	const roleControl = html`<button ref=${roleButton} class="btn disclosure setting" role="switch" aria-checked=${storageOn} data-first="" data-tip=${TIPS.storage}
+		onClick=${() => setRole(storageOn ? "off" : "sorted")}><span class="grow">Storage</span><span aria-hidden="true" class=${"switch" + (storageOn ? " on" : "")}></span></button>`;
 	const r = true;
 	const changeMaster = row.master && inManager && r && masterCandidates(home, row).length
 		? html`<${Btn} kind="head-action change-master" icon="swap" onClick=${() => set({ changingMaster: true })}>Change master<//>` : null;
@@ -3005,10 +3014,10 @@ const TIPS = {
 	resetHome: "Clears this home's setup to start over; it is backed up first.",
 	removeArea: "Takes this area out of the home: its containers are no longer used from here. No items are moved.",
 	// A container
-	roleSorted: "Deposit and Sort all send it the items of its categories.",
+	storage: "On: Deposit and Sort all send it the items of its categories. Off: nothing is sorted or learned into it; what is inside and its categories stay.",
 	roleMaster: "Items with no other container go here. Making it the master clears its categories and what it learned.",
 	roleSell: "What goes in is sold when you choose Sell, or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
-	roleOff: "Left out of sorting and learning; what is inside stays. Its categories are kept.",
+	stopSelling: "It stays Storage with its categories; nothing in it is sold.",
 	clearCategories: "Removes every category; its learned items stay.",
 	removeContainer: "Takes it out of the setup; what is inside stays. Put items in by hand and it is learned again; Off keeps it out for good.",
 	learned: "Items that go here because you put them here by hand.",
@@ -3787,7 +3796,7 @@ function twistFocused(open) {
 function refocusCard(selector) {
 	requestAnimationFrame(() => {
 		const root = document.querySelector(".manager .detail") ?? document.querySelector(".win:not(.behind) .card");
-		const target = (selector && root?.querySelector(selector)) ?? root?.querySelector(".btn.category-trigger, .chip-open") ?? root?.querySelector(".dropdown-trigger[data-first]");
+		const target = (selector && root?.querySelector(selector)) ?? root?.querySelector(".btn.category-trigger, .chip-open") ?? root?.querySelector(".dropdown-trigger[data-first], [role='switch'][data-first]");
 		if (target) target.focus();
 		else focusFirst();
 	});
