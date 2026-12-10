@@ -182,6 +182,8 @@ window.dovaReceive = (json) => {
 	case "icons": set({ icons: iconMap(m.data) }); break;
 	case "filterPreview": set({ filterPreview: m }); break;
 	case "escape": escapeKey(); break;
+	// The press a key binding waits for, from the plugin (KeyBind): a key, a mouse button past right click, a pad button.
+	case "captured": if (capture && (capture.pad ? PAD_NAMES[m.code] != null : m.code < 256 || MOUSE_NAMES[m.code] != null)) capture.done(m.code); break;
 	case "open":
 		layers.length = 0;
 		store.promoted = null;
@@ -3166,8 +3168,12 @@ function KeyBind({ value, pad, keysOnly, shown, onChange, allowOff, tip }) {
 	const [waiting, setWaiting] = useState(false);
 	useLayoutEffect(() => {
 		if (!waiting) return undefined;
-		capture = { pad, keysOnly, done: (code) => { capture = null; setWaiting(false); if (code != null) onChange(code); } };
-		return () => { if (capture?.pad === pad) capture = null; };
+		const wait = { pad, keysOnly, done: (code) => { capture = null; setWaiting(false); if (code != null) onChange(code); } };
+		capture = wait;
+		// In game the plugin's input listener hands over the press too (`captured`): Ultralight's key events may not name
+		// the key, and Typing Mode never holds that listener.
+		send({ t: "capture", on: true, pad: !!pad, keysOnly: !!keysOnly });
+		return () => { if (capture === wait) capture = null; if (!capture) send({ t: "capture", on: false }); };
 	}, [waiting]);
 	return html`<span class="keybind">
 		<button class=${"btn framed" + (waiting ? " waiting" : "")} data-tip=${waiting ? undefined : tip} onClick=${() => setWaiting(!waiting)}>${waiting ? (pad ? "Press a button" : "Press a key") : shown ?? keyName(value)}</button>

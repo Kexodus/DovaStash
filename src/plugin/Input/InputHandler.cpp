@@ -147,6 +147,11 @@ namespace dova::input
 						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
 						continue;
 					}
+					if (button->IsDown() && ui::prisma::Host::Get().Capturing()) {
+						// A key binding on the page waits for a press: it gets it from here (Host::CaptureKey), Typing Mode or not.
+						SKSE::GetTaskInterface()->AddTask([device = event->GetDevice(), taken = *code]() { ui::prisma::Host::Get().CaptureKey(device, taken); });
+						continue;
+					}
 					if (integrations::typingmode::HoldsKeys()) {
 						// Typing Mode holds the hotkey mods' keys (a text box has them, or its own key): Dova Stash's wait too.
 						g_heldHotkey.reset();

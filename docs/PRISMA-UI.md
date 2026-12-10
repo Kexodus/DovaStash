@@ -210,6 +210,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `close` | — | the game closed it (load; the guard: combat, death, cell change, a game menu, the target unloaded) |
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
+| `captured` | `code`: the press a key binding waited for (`capture`), a scan code, a mouse button (258-263) or a gamepad button (266-281) | the next press while a binding waits |
 | `filterPreview` | `seq`, `items`, `names[]` (the first few); with a `ref`: `lines[] {name, count, from, comes, icon, why?, beats?}` (at most 50), `icons[]` (SVGs, `icon` indexes them), `comes`, `stays`, `more` | answer to `previewFilter` (§6): what the filter being built takes in this home, and the backtest for that container |
 
 JS → C++: `window.dovaSend(json)`
@@ -223,6 +224,7 @@ JS → C++: `window.dovaSend(json)`
 | `refresh` | `what: "home" \| "displays" \| "counts" \| "sets"`; `rescan` (displays), `all` (sets) |
 | `layout` | `layout {card \| manager \| ask: {x, y, w?, h?}}`: saved to `Documents/My Games/<edition>/SKSE/DovaStash/PrismaLayout.json` |
 | `prefs` | `prefs {key: value}` (§2): saved to `SKSE/DovaStash/PrismaView.json` beside it |
+| `capture` | `on`, `pad`, `keysOnly`: a key binding waits for a press (or stopped waiting); the plugin's input sink sends the next one back as `captured` (DESIGN §11 *Binding*) |
 | `typing` | `on`: a text field has the keys (true) or no longer has them; sent on a change, from focus moves and renders (a close ends it). With Typing Mode the plugin opens or closes `DovaStash_Typing` (DESIGN §11.3) |
 
 Refs travel as `"Plugin.esm|0x00ABCDEF"` (`core::FormRef::ToString`) and cells as numbers.

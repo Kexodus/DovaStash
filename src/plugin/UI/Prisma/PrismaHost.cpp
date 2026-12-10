@@ -215,6 +215,7 @@ namespace dova::ui::prisma
 		const auto type = a_message.value("t", ""s);
 		if (type == "close") {
 			integrations::typingmode::SetTyping(false);
+			_capture.reset();
 			if (_open) {
 				Unfocus(_view);
 				_open = false;
@@ -269,6 +270,13 @@ namespace dova::ui::prisma
 		} else if (type == "typing") {
 			// A text field on the page has the keys, or lost them: Typing Mode holds other mods' hotkeys meanwhile.
 			integrations::typingmode::SetTyping(_open && a_message.value("on", false));
+		} else if (type == "capture") {
+			// A key binding waits for a press (`on`), or stopped waiting: CaptureKey.
+			if (_open && a_message.value("on", false)) {
+				_capture = CaptureWait{ a_message.value("pad", false), a_message.value("keysOnly", false) };
+			} else {
+				_capture.reset();
+			}
 		} else if (type == "ready") {
 			// The DOM-ready callback already sent init; a reloaded page (the inspector's reload) asks again.
 			_domReady = true;
@@ -322,6 +330,7 @@ namespace dova::ui::prisma
 		Unfocus(_view);
 		_open = false;
 		integrations::typingmode::SetTyping(false);
+		_capture.reset();
 		Send({ { "t", "close" } });
 	}
 
@@ -335,6 +344,23 @@ namespace dova::ui::prisma
 		if (_open.load()) {
 			Send({ { "t", "escape" } });
 		}
+	}
+
+	void Host::CaptureKey(RE::INPUT_DEVICE a_device, std::int32_t a_code)
+	{
+		if (!_capture || !_open) {
+			return;
+		}
+		// The wait's own device: a gamepad button, or a keyboard key or a mouse button past right click (left and right
+		// click use the page; the wheel is not a key); keysOnly, a keyboard key. Esc never comes here: it cancels (Escape).
+		const bool pad = a_device == RE::INPUT_DEVICE::kGamepad;
+		const bool mouse = a_device == RE::INPUT_DEVICE::kMouse;
+		if (pad != _capture->pad || (mouse && (_capture->keysOnly || a_code < 258 || a_code > 263))) {
+			return;
+		}
+		_capture.reset();
+		logger::debug("Prisma UI: key binding took {}", input::KeyName(a_code));
+		Send({ { "t", "captured" }, { "code", a_code } });
 	}
 
 	void Host::Dismiss()
