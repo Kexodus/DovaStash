@@ -83,6 +83,7 @@ namespace dova
 				DOVA_BOOL("Selling", "bConfirmSell", selling.confirm),
 				DOVA_INT("UI", "iMenuSize", ui.scale),
 				DOVA_BOOL("UI", "bMatchGameUI", ui.matchGameUI),
+				DOVA_BOOL("UI", "bPauseGame", ui.pauseGame),
 				DOVA_BOOL("Integrations", "bQuickLoot", integrations.quickLoot),
 				DOVA_BOOL("Integrations", "bQuickLootItemTags", integrations.quickLootItemTags),
 				DOVA_BOOL("Integrations", "bQuickLootIcons", integrations.quickLootIcons),
@@ -276,6 +277,10 @@ namespace dova
 		if (!ini.GetValue("Sorting", "bRestockOnLeave")) {  // new key in an older INI: with its comment
 			ini.SetValue("Sorting", "bRestockOnLeave", Str(current.sorting.restockOnLeave).c_str(),
 				"; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked \"Restock\" only).");
+		}
+		if (!ini.GetValue("UI", "bPauseGame")) {  // new key in an older INI: with its comment
+			ini.SetValue("UI", "bPauseGame", Str(current.ui.pauseGame).c_str(),
+				"; true = Dova Stash's menus pause the game while open. false = the world keeps running (the menu still takes the keys).");
 		}
 		if (!ini.GetValue("Integrations", "iPromptIcons")) {  // new key in an older INI: with its comment
 			ini.SetValue("Integrations", "iPromptIcons", Str(current.integrations.promptIcons).c_str(),

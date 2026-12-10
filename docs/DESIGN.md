@@ -2123,6 +2123,28 @@ the default keep rules, and *Reset settings* (keeps the hotkeys). `Controller::A
 writes `DovaStash.ini` (SimpleIni, comments kept) on the main thread. Every consumer reads its setting when it needs
 it, so nothing needs a restart.
 
+### 10.1b The game keeps running
+
+Dova Stash's menus do not pause the game by default (the user's ask, 2026-12-10): `[UI] bPauseGame = false`,
+Settings › Menus › **Pause the game**. Every surface (the hotkey's cards, the manager, the spotlight, a question asked
+with the page closed) is the one Prisma UI view, and `prisma::Host` takes the input with Prisma UI's
+`Focus(view, pauseGame)` (`Host::TakeFocus`), the switch read at each open; switched with the page open, the next guard
+tick takes the focus again the new way. Paused or not, the focus is Prisma UI's focus menu: the page takes the keys and
+the cursor (no walking, mouse look, attacking or Favorites while a card, the manager or the spotlight is open), the
+hotkey, quick keys and the world icons stand down while it is open (`Host::IsOpen`, §11.1), and a learning suggestion
+waits for it to close.
+
+With the world running, `Host::Guard` (every 250 ms while the page is open, on the main thread) closes the page as Esc
+does (a question counts as not answered: its last, safe button) when, since the card opened:
+- combat starts (a card opened in combat stays until the next fight);
+- the player dies or changes cell (a script's move, a door), or a load screen, a dialogue or a script's message box
+  opens over it;
+- the card's target (`ctx.ref`: the container, display, mannequin or door) unloads, is disabled or deleted.
+
+Loading a game closes it too (kPreLoadGame). Actions are unchanged: every page message runs as a task on the main
+thread and the Controller re-validates the cell and the refs (§10.1), so Deposit and Sort still check the live
+inventories item by item.
+
 ### 10.2 Container highlight (planned, not implemented)
 
 A hotkey press with no crosshair target applies a timed `ApplyEffectShader` to managed containers in the
@@ -2276,7 +2298,7 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
   Learned, Home or Settings, the letter each tab underlines (in the manager the letter alone switches tabs). A verb
   bound to one of those letters keeps it.
 
-- **Where:** only in a set-up home, under the hotkey's conditions (no menu open, not paused, no text entry). The
+- **Where:** only in a set-up home, under the hotkey's conditions (no menu open, Dova Stash's own unpaused page included, not paused, no text entry). The
   verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Restock (*no
   keep quota restocks here* without one), Open master (the
   area's own master where the player stands in an area that has one), Sell (every reachable sell chest, asking first unless `[Selling]
@@ -2294,6 +2316,9 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
 
 ### 11.2 VR
 
+- **Pausing:** `bPauseGame` is passed to Prisma UI's VR path as on flat; Prisma VR has no focus menu (laser
+  pointer), so unpaused the controllers may still move the player, and the guard (§10.1b) closes the page when the
+  player leaves the cell or its target unloads. To be checked by a VR tester.
 - **VR:** no keyboard. The candidate approach is "activate a container **while sneaking**" to open the
   Dova Stash card instead of the container (vtable hook on container activation), configurable. To be
   validated by a VR tester.

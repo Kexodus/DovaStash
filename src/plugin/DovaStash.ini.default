@@ -148,6 +148,12 @@ iMenuSize = 100
 ; false = use Dova Stash's default monochrome palette and bundled Jost font.
 bMatchGameUI = true
 
+; true = Dova Stash's menus (cards, the manager, the search, questions) pause the game while open.
+; false = the world keeps running, as with QuickLoot. The open menu still takes the keys (no walking,
+; attacking or Favorites while you type), and it closes when combat starts, you die or change cell,
+; or what it is about unloads.
+bPauseGame = false
+
 [Integrations]
 ; QuickLoot IE: show what a container holds and where the selected item would go in QuickLoot's
 ; info bar, plus a "Stash" button with your hotkey in its button bar.

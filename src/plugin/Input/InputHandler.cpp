@@ -69,6 +69,10 @@ namespace dova::input
 					return false;
 				}
 			}
+			// Dova Stash's own page, also when it does not pause the game ([UI] bPauseGame off): its keys are the page's.
+			if (dova::ui::prisma::Host::Get().IsOpen()) {
+				return false;
+			}
 			if (ui->IsMenuOpen(RE::Console::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) {
 				return false;
 			}

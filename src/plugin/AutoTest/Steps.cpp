@@ -1119,6 +1119,26 @@ namespace dova::autotest
 					return CheckRecord{ open == want, std::format("{} {}", name, want ? "open" : "closed"), std::format("open: {}", open) };
 				});
 			}
+			if (a_kind == "clock") {
+				// The game clock (GameDaysPassed) over "seconds" (2 by default): "runs" true (the default) passes once it
+				// moved; false waits the whole time and passes when it stayed put (a menu that pauses the game, bPauseGame).
+				const bool   want = s.value("runs", true);
+				const double seconds = s.value("seconds", 2.0);
+				const auto   gameTime = []() {
+					const auto* calendar = RE::Calendar::GetSingleton();
+					return calendar ? calendar->GetCurrentGameTime() : 0.0f;
+				};
+				const float start = gameTime();
+				Wait        wait;
+				wait.what = std::format("game clock {} for {:.0f} s", want ? "runs" : "stays put", seconds);
+				wait.deadline = Clock::now() + std::chrono::milliseconds(static_cast<std::int64_t>(seconds * 1000.0));
+				wait.done = [want, start, gameTime]() { return want && gameTime() != start; };
+				wait.finish = [&c, want, start, gameTime, what = wait.what](bool) {
+					const float now = gameTime();
+					c.Record((now != start) == want, what, std::format("game days passed {:.5f} -> {:.5f}", start, now));
+				};
+				return wait;
+			}
 			if (a_kind == "quote") {
 				return Check(s, c, [s, &c]() {
 					CheckRecord r{ false, "sale quote" + Expectation(s), {} };
@@ -1245,6 +1265,8 @@ namespace dova::autotest
 				a_v.selling.autoSellHours = i();
 			} else if (a_key == "bConfirmSell") {
 				a_v.selling.confirm = b();
+			} else if (a_key == "bPauseGame") {
+				a_v.ui.pauseGame = b();
 			} else if (a_key == "iQuickModifier") {
 				a_v.input.quickModifier = i();
 			} else if (a_key == "iQuickDeposit") {

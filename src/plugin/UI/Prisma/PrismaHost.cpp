@@ -1,6 +1,7 @@
 #include "UI/Prisma/PrismaHost.h"
 
 #include "Controller.h"
+#include "Game/FormUtil.h"
 #include "Input/InputHandler.h"
 #include "Settings.h"
 #include "Sort/SortEngine.h"
@@ -17,6 +18,7 @@
 
 #include <cctype>
 #include <fstream>
+#include <thread>
 
 namespace dova::ui::prisma
 {
@@ -99,6 +101,34 @@ namespace dova::ui::prisma
 			}
 			out << a_data.dump(1, '	');
 			logger::debug("Prisma UI: {} saved", a_file);
+		}
+
+		// Menus that take over from the page while the world runs (Host::Guard): a load screen (a script moved the
+		// player), a dialogue (an NPC greets the player), a script's message box. A bit each in TakeOverMenus.
+		constexpr std::array<std::string_view, 3> kTakeOver{ RE::LoadingMenu::MENU_NAME, RE::DialogueMenu::MENU_NAME,
+			RE::MessageBoxMenu::MENU_NAME };
+
+		std::uint32_t TakeOverMenus()
+		{
+			std::uint32_t menus = 0;
+			if (auto* ui = RE::UI::GetSingleton()) {
+				for (std::uint32_t i = 0; i < kTakeOver.size(); ++i) {
+					if (ui->IsMenuOpen(kTakeOver[i])) {
+						menus |= 1u << i;
+					}
+				}
+			}
+			return menus;
+		}
+
+		// A card's target is still there to act on: loaded (its cell attached), not disabled or deleted.
+		bool RefLoaded(RE::TESObjectREFR* a_ref)
+		{
+			if (!a_ref || a_ref->IsDisabled() || a_ref->IsDeleted() || a_ref->IsMarkedForDeletion()) {
+				return false;
+			}
+			const auto* cell = a_ref->GetParentCell();
+			return cell && cell->IsAttached();
 		}
 
 		Json LoadLayout() { return LoadPageFile(kLayoutFile); }
@@ -247,7 +277,7 @@ namespace dova::ui::prisma
 		}
 	}
 
-	void Host::Open(Json a_context, bool a_pause)
+	void Host::Open(Json a_context)
 	{
 		if (!_view) {
 			return;
@@ -261,9 +291,10 @@ namespace dova::ui::prisma
 		}
 		PushAll();
 		_lastOpen = a_context;
+		Arm(a_context);
 		Send({ { "t", "open" }, { "ctx", std::move(a_context) } });
 		if (!_open) {
-			_open = Focus(_view, a_pause);
+			_open = TakeFocus();
 			if (!_open) {
 				logger::warn("Prisma UI: the view did not take the focus");
 			}
@@ -339,9 +370,114 @@ namespace dova::ui::prisma
 		_lastAskAlone = !wasOpen;
 		Send({ { "t", "ask" }, { "id", id }, { "text", std::move(a_text) }, { "buttons", std::move(a_buttons) }, { "alone", !wasOpen } });
 		if (!wasOpen) {
-			_open = Focus(_view, true);
+			Arm(Json::object());  // the question window names no target
+			_open = TakeFocus();
 		}
 		return true;
+	}
+
+	bool Host::TakeFocus()
+	{
+		_paused = Settings::GetSingleton().GetUI().pauseGame;
+		const bool focused = Focus(_view, _paused);
+		if (focused) {
+			logger::debug("Prisma UI: open{}", _paused ? ", the game paused (bPauseGame)" : "");
+			StartGuard();
+		}
+		return focused;
+	}
+
+	void Host::Arm(const Json& a_context)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* cell = player ? player->GetParentCell() : nullptr;
+		_armed = {};
+		_armed.cell = cell ? cell->GetFormID() : 0;
+		_armed.combat = player && player->IsInCombat();
+		_armed.menus = TakeOverMenus();
+		if (const auto ref = a_context.is_object() ? core::FormRef::Parse(a_context.value("ref", ""s)) : std::nullopt) {
+			if (auto* object = game::LookupRef(*ref)) {
+				_armed.ref = object->GetFormID();
+				_armed.refLoaded = RefLoaded(object);
+			}
+		}
+	}
+
+	void Host::StartGuard()
+	{
+		const auto serial = ++_guardSerial;
+		std::thread([serial]() {
+			auto& host = Get();
+			while (host._guardSerial.load() == serial && host._open.load()) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+				if (host._guardQueued.exchange(true)) {
+					continue;  // the last check has not run yet (a load screen holds the queue)
+				}
+				SKSE::GetTaskInterface()->AddTask([serial]() {
+					auto& host = Get();
+					host._guardQueued = false;
+					if (host._guardSerial.load() == serial) {
+						host.Guard();
+					}
+				});
+			}
+		}).detach();
+	}
+
+	void Host::Guard()
+	{
+		if (!_open) {
+			return;
+		}
+		if (const auto reason = GuardReason()) {
+			logger::debug("Prisma UI: closed, {}", *reason);
+			Dismiss();
+			return;
+		}
+		// Settings › Menus › Pause the game, switched with the page open: the focus is taken again the new way.
+		const bool pause = Settings::GetSingleton().GetUI().pauseGame;
+		if (pause != _paused) {
+			Unfocus(_view);
+			_paused = pause;
+			_open = Focus(_view, pause);
+			logger::debug("Prisma UI: the open page {} the game now", pause ? "pauses" : "no longer pauses");
+			if (!_open) {
+				logger::warn("Prisma UI: the view did not take the focus again");
+				Send({ { "t", "close" } });
+				Handle({ { "t", "close" } });
+			}
+		}
+	}
+
+	std::optional<std::string_view> Host::GuardReason()
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player) {
+			return "no player"sv;
+		}
+		if (player->IsDead()) {
+			return "the player died"sv;
+		}
+		// One of kTakeOver open when the card opened does not count.
+		const auto menus = TakeOverMenus();
+		const bool newMenu = (menus & ~_armed.menus) != 0;
+		_armed.menus = menus;  // one closed and opened again later counts again
+		if (newMenu) {
+			return "a game menu took over"sv;
+		}
+		const auto* cell = player->GetParentCell();
+		if ((cell ? cell->GetFormID() : 0) != _armed.cell) {
+			return "the player changed cell"sv;
+		}
+		const bool combat = player->IsInCombat();
+		if (combat && !_armed.combat) {
+			return "combat started"sv;
+		}
+		_armed.combat = combat;  // a fight that ended: the next one closes it
+		if (_armed.ref && _armed.refLoaded && !RefLoaded(RE::TESForm::LookupByID<RE::TESObjectREFR>(_armed.ref))) {
+			return "its target unloaded"sv;
+		}
+		return std::nullopt;
 	}
 
 	void Host::PushHome(bool a_force)

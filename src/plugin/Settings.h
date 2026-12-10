@@ -175,6 +175,10 @@ namespace dova
 			std::int32_t scale{ 100 };
 			// Prisma UI: auto-adapt colours and UI font to the player's installed Skyrim UI reskin and font mod.
 			bool matchGameUI{ true };
+			// The menus (cards, manager, spotlight, questions) pause the game while open. Off (the default): the world
+			// keeps running, as with QuickLoot; the menu still takes the keys and closes when combat starts, the player
+			// dies or changes cell, or its target unloads (PrismaHost's guard).
+			bool pauseGame{ false };
 
 			bool operator==(const UIOptions&) const = default;
 		};

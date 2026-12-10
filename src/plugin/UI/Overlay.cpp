@@ -6,6 +6,7 @@
 #include "Home/HomeRegistry.h"
 #include "Icons/IconService.h"
 #include "Settings.h"
+#include "UI/Prisma/PrismaHost.h"
 
 namespace dova::ui::overlay
 {
@@ -93,6 +94,9 @@ namespace dova::ui::overlay
 				if (menu && menu->menuFlags.any(RE::IMenu::Flag::kPausesGame, RE::IMenu::Flag::kUsesCursor, RE::IMenu::Flag::kModal)) {
 					return false;
 				}
+			}
+			if (dova::ui::prisma::Host::Get().IsOpen()) {
+				return false;  // Dova Stash's page, also unpaused ([UI] bPauseGame off): no icons over it
 			}
 			return !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) && !ui->IsMenuOpen(RE::Console::MENU_NAME);
 		}

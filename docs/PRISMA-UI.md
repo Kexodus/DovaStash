@@ -173,6 +173,12 @@ Dova Stash never draws item lists of its own.
 - **Threading.** Prisma ≥ 1.1 calls back on the main thread. Every `dovaSend` is still re-queued with
   `SKSE::GetTaskInterface()->AddTask`, so a Controller action never runs inside Prisma's callback (a re-entrant
   `InteropCall`).
+- **Focus, no pause.** Every surface (a card, the manager, the spotlight, a question alone) takes the input with
+  Prisma's `Focus(view, [UI] bPauseGame)` (`Host::TakeFocus`), off by default: the world keeps running while the page
+  takes the keys and the cursor (Prisma's focus menu: no walking, attacking or Favorites; the hotkey, quick keys and the
+  world icons stand down). Unpaused, `Host::Guard` closes the page, as Esc does, when combat starts, the player dies
+  or changes cell, a load screen, dialogue or script message box opens, or the card's target unloads (DESIGN §10.1b);
+  it also applies the switch to an open page.
 - **Required.** Prisma UI is the only menu interface. No PrismaUI.dll means no menus: the plugin logs an error and
   shows "Dova Stash needs Prisma UI" when a game loads and on a hotkey tap. Quick keys, auto-sorting, QuickLoot IE
   and the world icons work without it.
@@ -191,7 +197,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `icons` | `svgs[]` (each distinct icon once) and `of {"<category id>" \| "*": index}` (§3.2) | once per page load, before the first snapshot |
 | `sets` | armor sets with coverage, plugin and piece names | mannequin card or manager open |
 | `open` | `ctx {kind, cell, ref?, area?, template?}`; kind `spotlight` is the search over the game (§4.5) | hotkey, search chord |
-| `close` | — | the game closed it (load, cell change) |
+| `close` | — | the game closed it (load; the guard: combat, death, cell change, a game menu, the target unloaded) |
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
 | `filterPreview` | `seq`, `items`, `names[]` (the first few); with a `ref`: `lines[] {name, count, from, comes, icon, why?, beats?}` (at most 50), `icons[]` (SVGs, `icon` indexes them), `comes`, `stays`, `more` | answer to `previewFilter` (§6): what the filter being built takes in this home, and the backtest for that container |
@@ -809,7 +815,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
   **Size**, 85–190% in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
-  INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`; with an interaction-icon mod's font in the game (`global.promptIcons`, DESIGN §10.3) a dropdown instead, Off / Names / Icons / Icons and names, Off writing `bActivatePrompt` false and the others `iPromptIcons` 0-2 with it true; then the heading *Icons over containers*
+  INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`; with an interaction-icon mod's font in the game (`global.promptIcons`, DESIGN §10.3) a dropdown instead, Off / Names / Icons / Icons and names, Off writing `bActivatePrompt` false and the others `iPromptIcons` 0-2 with it true; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
   change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's),
   Templates (Set up homes from templates; in a home, **Save <home> as template ›**, which opens the Home tab's save form
@@ -980,8 +986,8 @@ lists the containers that take it), opens its Home fold or Settings section and 
 itself. Esc clears the field, then closes it.
 
 **Over the game: the spotlight.** The search chord (the quick-key modifier with `[Input] iQuickSearch`, F by default,
-DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaStashUI::OpenSearch`), pausing the game
-as the other menus do: one field near the top third of the screen with the same completion, and under it the matches
+DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaStashUI::OpenSearch`), taking the keys
+as the other menus do (the game pauses only with `bPauseGame`, §3): one field near the top third of the screen with the same completion, and under it the matches
 as they come, grouped by kind (the best group first, five each with the group's count), each with its mark (the
 category's icon, the display kind's, the master's logo), a line saying where or what it is, and a count with its unit.
 Arrows (d-pad) move, Enter (A) opens the thing: a container's or a display's card in place of the spotlight, anything

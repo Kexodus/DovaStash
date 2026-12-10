@@ -30,8 +30,10 @@ namespace dova::ui::prisma
 		[[nodiscard]] bool IsOpen() const noexcept { return _open.load(); }
 
 		// Shows `a_context` (the card for what the hotkey found, or the manager) and takes the input. The data it
-		// needs goes first (PushAll). `a_pause`: pause the game while it is open.
-		void Open(Json a_context, bool a_pause = true);
+		// needs goes first (PushAll). The game pauses while it is open only with [UI] bPauseGame (off by default): either
+		// way the page takes the keys (Prisma UI's focus menu: no walking, attacking or Favorites), and the guard closes
+		// it when the running world takes over (Guard).
+		void Open(Json a_context);
 		void Close();
 		// Esc while the page is open: Prisma UI's focus menu keeps the key from the page, so the input sink forwards it
 		// and the page runs its Esc (a picker or question first, then the whole menu).
@@ -80,10 +82,35 @@ namespace dova::ui::prisma
 		static void OnMessage(const char* a_json);
 		void        Handle(const Json& a_message);
 		void        Flush();
+		// Takes the input with [UI] bPauseGame (Focus). True when the view took it.
+		bool        TakeFocus();
+
+		// While the page is open (paused or not), every 250 ms on the main thread: the page closes (Dismiss: a question
+		// counts as not answered) when combat starts, the player dies or changes cell, a load screen or a menu that takes
+		// over opens (dialogue, a script's message box), or the card's target unloads, is disabled or deleted. Each is a
+		// change since the card opened (Arm): a card opened in combat stays until the next fight. It also applies a
+		// changed bPauseGame to the open page. Deposit, Sort and the rest still run as tasks on the main thread.
+		void Arm(const Json& a_context);
+		void StartGuard();
+		void Guard();
+		[[nodiscard]] std::optional<std::string_view> GuardReason();
+
+		struct Armed
+		{
+			RE::FormID    cell{ 0 };          // the player's cell when the card opened
+			bool          combat{ false };    // the player was in combat then
+			std::uint32_t menus{ 0 };         // the menus of kTakeOver open then (a bit each)
+			RE::FormID    ref{ 0 };           // the card's target, when it names one
+			bool          refLoaded{ false };  // ... and it was loaded then
+		};
 
 		std::uint64_t     _view{ 0 };
 		bool              _domReady{ false };
 		std::atomic<bool> _open{ false };  // read by the input sink
+		bool              _paused{ false };  // the open page's focus pauses the game (bPauseGame when it took the input)
+		Armed             _armed;
+		std::atomic<std::uint64_t> _guardSerial{ 0 };  // a new guard loop per open; the older one stops
+		std::atomic<bool>          _guardQueued{ false };  // a check is waiting in the task queue (no pile-up in a load)
 		std::vector<Json> _queue;  // sent before the DOM was ready
 
 		Json        _lastOpen;      // AutoTest: the last context Open sent

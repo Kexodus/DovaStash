@@ -153,9 +153,47 @@
       ]
     },
     {
-      "id": "prisma-area", "title": "Straight out of the set-up home into a cell that can join it (coc Riverwood): the area card offers it to Breezehome",
+      "id": "prisma-pause", "title": "bPauseGame off (the default): game time runs while the home card is open; switched on, the open card pauses it; on, a new card opens paused",
       "steps": [
+        {"do": "settings", "set": {"bPauseGame": false}},
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "home", "within": 5},
+        {"check": "clock", "runs": true, "seconds": 3},
+        {"do": "settings", "set": {"bPauseGame": true}},
+        {"do": "wait", "seconds": 1},
+        {"check": "clock", "runs": false, "seconds": 3},
+        {"check": "log", "contains": "Prisma UI: the open page pauses the game now"},
+        {"do": "prismaClose"},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "home", "within": 5},
+        {"check": "clock", "runs": false, "seconds": 3},
+        {"do": "prismaClose"},
+        {"do": "settings", "set": {"bPauseGame": false}},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-guard-target", "title": "Unpaused, a card closes when its target goes: the alchemy corner chest's card closes once the chest is disabled",
+      "steps": [
+        {"do": "hotkey", "target": "Skyrim.esm|0x0010EB84"},
+        {"check": "prismaCard", "kind": "container", "ref": "Skyrim.esm|0x0010EB84", "within": 5},
+        {"do": "console", "cmd": "0010EB84.disable"},
+        {"check": "prismaCard", "kind": "container", "open": false, "within": 3},
+        {"check": "log", "contains": "Prisma UI: closed, its target unloaded"},
+        {"do": "enable", "ref": "Skyrim.esm|0x0010EB84"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "prisma-area", "title": "Straight out of the set-up home into a cell that can join it (coc Riverwood): the open home card closes on the way (unpaused), and the area card offers Riverwood to Breezehome",
+      "steps": [
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "home", "within": 5},
         {"do": "enter", "coc": "Riverwood", "any": true},
+        {"check": "prismaCard", "kind": "home", "open": false, "within": 5},
+        {"check": "log", "regex": "Prisma UI: closed, (the player changed cell|a game menu took over)"},
         {"do": "aim", "ref": null},
         {"do": "hotkey"},
         {"check": "prismaCard", "kind": "area", "name": "Riverwood", "fields": {"home": "Breezehome"}, "within": 5},

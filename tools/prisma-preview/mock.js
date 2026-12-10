@@ -126,7 +126,7 @@
 		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 }, templates: { autoEnable: true },
 			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
 				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
-			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true },
+			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true, pauseGame: false },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true, promptIcons: 1 },
 			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },

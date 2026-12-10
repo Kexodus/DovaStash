@@ -3210,6 +3210,7 @@ const TIPS = {
 	// Settings › Menus
 	menuScale: "Makes these menus bigger or smaller. 100 % matches SkyUI's menus and follows your screen height.",
 	matchGameUI: "Adapts Dova Stash's colours and font to match your installed Skyrim UI reskin and font mod. Off: uses Dova Stash's default monochrome Jost look.",
+	pauseGame: "Stops the world while a Dova Stash menu is open. Off: time runs, and a menu closes when combat starts or you leave.",
 	windows: "Moves every window you dragged or resized back to where it started.",
 	// Settings › QuickLoot
 	quickLoot: "Shows what a container holds and where the selected item goes in QuickLoot's info bar, with a Stash button. Off: QuickLoot looks as it does without Dova Stash.",
@@ -3424,6 +3425,7 @@ function SettingsTab() {
 		` : null}
 		${active === "Menus" ? html`		<${Row} label="Size" tip=${TIPS.menuScale}>${step("ui", "scale", 85, 190, 5, (x) => `${x}%`)}<//>
 		${tog("Match game UI skin and font", "ui", "matchGameUI", TIPS.matchGameUI)}
+		${tog("Pause the game", "ui", "pauseGame", TIPS.pauseGame)}
 		${hasLayout ? html`<${Row} label="Windows" tip=${TIPS.windows}><${Btn} kind="framed" tip=${TIPS.windows} icon="reset" onClick=${resetLayout}>Put back<//><//>` : null}
 		` : null}
 		${active === "Sorting" ? html`		${tog("Sort what reaches the master", "sorting", "sortOnArrival", TIPS.sortOnArrival)}
@@ -3491,7 +3493,7 @@ const SETTING_ROWS = [
 	["Hotkey", "Keyboard", TIPS.hotkey], ["Hotkey", "Gamepad", TIPS.gamepad],
 	["Hotkey", "Modifier same as hotkey", TIPS.quickSame, "Quick keys"], ["Hotkey", "Modifier", TIPS.quickModifier, "Quick keys"],
 	...QUICK.map((q) => ["Hotkey", q.label, q.tip, "Quick keys"]),
-	["Menus", "Size", TIPS.menuScale], ["Menus", "Match game UI skin and font", TIPS.matchGameUI], ["Menus", "Windows", TIPS.windows],
+	["Menus", "Size", TIPS.menuScale], ["Menus", "Match game UI skin and font", TIPS.matchGameUI], ["Menus", "Pause the game", TIPS.pauseGame], ["Menus", "Windows", TIPS.windows],
 	["QuickLoot", "Info bar and button", TIPS.quickLoot], ["QuickLoot", "Where items belong", TIPS.quickLootTags], ["QuickLoot", "Category icons", TIPS.quickLootIcons],
 	["World", "Categories in the prompt", `${TIPS.activatePrompt} ${TIPS.promptIcons}`], ["World", "Show", TIPS.overlay, "Icons over containers", "Show icons over containers"],
 	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],

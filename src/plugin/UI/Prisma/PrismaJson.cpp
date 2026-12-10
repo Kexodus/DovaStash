@@ -546,6 +546,7 @@ namespace dova::ui::prisma
 			f("selling", "confirm", v.selling.confirm);
 			f("ui", "scale", v.ui.scale);
 			f("ui", "matchGameUI", v.ui.matchGameUI);
+			f("ui", "pauseGame", v.ui.pauseGame);
 			f("integrations", "quickLoot", v.integrations.quickLoot);
 			f("integrations", "quickLootItemTags", v.integrations.quickLootItemTags);
 			f("integrations", "quickLootIcons", v.integrations.quickLootIcons);

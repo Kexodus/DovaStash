@@ -1218,8 +1218,10 @@ namespace dova
 			return;
 		}
 		auto* ui = RE::UI::GetSingleton();
-		if (!ui || ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->GameIsPaused()) {
-			// A menu is up: try again in a second, for up to a minute, then let the next learn bring it back.
+		if (!ui || ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->GameIsPaused() ||
+			UI().IsActive()) {
+			// A menu is up (Dova Stash's own too, which need not pause the game): try again in a second, for up to a
+			// minute, then let the next learn bring it back.
 			if (++_suggestionRetries > 60) {
 				_suggestionRetries = 0;
 				logger::debug("Learn: suggestion put off (menus stayed open); asked again after the next learn");
