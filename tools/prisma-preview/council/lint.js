@@ -17,7 +17,7 @@
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
 // and the design rules (docs/DESIGN-RULES.md): twice, echo, tipsays, noicon, mute, collide, tile, gap, twochoice, mixed,
-// count, toast, keys, slow (rules() below) and inplace, draft, carry, esc (flows, done step by step). Every state runs again in the
+// count, toast, keys, slow, gutter (rules() below) and inplace, draft, carry, esc, gutter (flows, done step by step). Every state runs again in the
 // Nordic UI theme (window.previewTheme('nordic'), the game's look) at 1920x1080.
 // Usage: node lint.js [outDir] (--selftest: plant one fault per design rule and check each fires)
 // node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -425,6 +425,32 @@ function rules() {
 			end = end == null ? b : Math.max(end, b);
 		}
 	}
+	// gutter: no invisible padding at a window's sides ("there's invisible padding on the sides of the main menu, why").
+	// The frame (.win) is its window's box, so no transparent margin takes clicks, and the corner grip is inside it; in the
+	// manager the head, the tabs' words, the rail's rows and the pane share one side inset (--inset).
+	for (const w of wins) {
+		const win = [...w.children].find((c) => !c.matches(".grip, .ghosts"));
+		if (!win) continue;
+		const wr = w.getBoundingClientRect(), r = win.getBoundingClientRect();
+		const margin = Math.max(r.left - wr.left, wr.right - r.right, r.top - wr.top, wr.bottom - r.bottom);
+		if (margin > 1) add("gutter", w, `the frame is ${Math.round(margin)}px bigger than its window: an invisible margin that takes clicks`);
+		const grip = w.querySelector(":scope > .grip");
+		if (grip && shown(grip)) {
+			const g = grip.getBoundingClientRect();
+			if (g.left < r.left - 1 || g.top < r.top - 1 || g.right > r.right + 1 || g.bottom > r.bottom + 1) add("gutter", grip, "the corner grip reaches past its window's edge");
+		}
+		const m = w.querySelector(":scope > .manager");
+		if (!m) continue;
+		const pad = (el, side) => (el && shown(el) ? parseFloat(getComputedStyle(el)["padding" + side]) : null);
+		const head = m.querySelector(".manager-head");
+		const inset = pad(head, "Left");
+		if (inset == null) continue;
+		const tab = m.querySelector(".tabs > .tab");
+		const sides = [[head, "the head's right", pad(head, "Right")], [tab, "the tabs' words", tab && shown(tab) ? pad(m.querySelector(".tabs"), "Left") + pad(tab, "Left") : null],
+			[m.querySelector(".rail .item"), "the rail's rows", pad(m.querySelector(".rail .item"), "Left")],
+			[m.querySelector(".detail"), "the pane's left", pad(m.querySelector(".detail"), "Left")], [m.querySelector(".detail"), "the pane's right", pad(m.querySelector(".detail"), "Right")]];
+		for (const [el, what, v] of sides) if (v != null && Math.abs(v - inset) > 1) add("gutter", el, `${what} inset ${Math.round(v)}px, the head's left ${Math.round(inset)}px: one side inset`);
+	}
 	// back: Back is the arrow, never the cross (that is Cancel), and its tip names where it goes (BackBtn).
 	for (const w of wins) for (const b of w.querySelectorAll("button")) {
 		if (!shown(b) || dimmed(b)) continue;
@@ -548,6 +574,29 @@ async function backCheck(s, p) {
 	await p.click('.win .search-filter[aria-label="Advanced"]');
 	await p.waitForTimeout(250);
 	if ((await name.inputValue().catch(() => "")) !== "Lint draft") found.push({ type: "back", el: "filter builder", detail: "Back threw away the builder's edits" });
+	return found;
+}
+
+// Gutter, by dragging: a window dragged into a screen corner touches both of that corner's edges, and the manager sized
+// as far as it goes fills the screen (1px for the saved size's quarter-rem rounding). No room is kept round a window.
+async function edgeCheck(s, p, card, head, frame) {
+	await s.open(card);
+	const found = [];
+	const gaps = () => p.evaluate((sel) => { const r = [...document.querySelectorAll(sel)].pop().getBoundingClientRect();
+		return { left: r.left, top: r.top, right: innerWidth - r.right, bottom: innerHeight - r.bottom }; }, `.win > ${frame}`);
+	const drag = async (sel, d) => { const b = await p.locator(sel).last().boundingBox(); const x = b.x + Math.min(40, b.width / 2), y = b.y + b.height / 2;
+		await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + d, y + d, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(200); };
+	const check = (g, sides, how, slack) => { for (const side of sides) if (g[side] > slack) found.push({ type: "gutter", el: `${card} window`, detail: `${how}, it stops ${Math.round(g[side])}px from the screen's ${side}` }); };
+	await drag(`.win ${head}`, -5000);
+	check(await gaps(), ["left", "top"], "dragged to the top left", 0.5);
+	await drag(`.win ${head}`, 5000);
+	check(await gaps(), ["right", "bottom"], "dragged to the bottom right", 0.5);
+	if (card === "manager") {
+		await drag(`.win ${head}`, -5000);
+		await drag(".win .grip", 5000);
+		check(await gaps(), ["right", "bottom"], "sized as far as it goes", 1.5);
+	}
+	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });  // the next state opens at the default place
 	return found;
 }
 
@@ -696,6 +745,12 @@ async function selftest() {
 	const planted = await p.evaluate(rules);
 	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back"]) expect(t, planted);
 	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
+	// gutter at rest: a frame with a transparent margin round its window, then a manager pane on an inset of its own.
+	await p.evaluate(() => { document.querySelector(".win").style.padding = "0 8px"; });
+	expect("gutter", (await p.evaluate(rules)).filter((x) => /frame/.test(x.detail)));
+	await s.open("manager");
+	await p.evaluate(() => { document.querySelector(".win .detail").style.paddingLeft = "2.5rem"; });
+	expect("gutter", (await p.evaluate(rules)).filter((x) => /inset/.test(x.detail)));
 	expect("twice", planted.filter((x) => /dragonfly/.test(x.detail)));  // a sub line's piece, past a search's highlight
 	// Flows: each check run against a page made to break its rule.
 	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
@@ -719,6 +774,19 @@ async function selftest() {
 		// A Back that closes the whole picker: the tree never comes back.
 		s.open = async (c) => { await open(c); await p.evaluate(() => document.addEventListener("click", (e) => { if (e.target.closest?.(".filter-builder .btn.back")) { e.stopImmediatePropagation(); window.dovaReceive({ t: "escape" }); setTimeout(() => window.dovaReceive({ t: "escape" }), 60); } }, true)); };
 		try { return await backCheck(s, p); } finally { s.open = open; }
+	});
+	await broken("gutter", async () => {}, async () => {
+		const open = s.open;
+		// The old 8 px kept round a window: dragged into a corner, it stops short of the screen's edges.
+		s.open = async (c) => { await open(c); await p.addStyleTag({ content: ".win { margin: 8px !important; }" }); };
+		try { return await edgeCheck(s, p, "manager", ".manager-head", ".manager"); } finally { s.open = open; }
+	});
+	await broken("keep", async () => {}, async () => {
+		const open = s.open;
+		// The old editor: leaving it saved a set with none of the home's rules.
+		s.open = async (c) => { await open(c); await p.evaluate(() => { const o = window.dovaSend; window.dovaSend = (j) => {
+			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
+		try { return await keepCheck(s, p); } finally { s.open = open; }
 	});
 	await broken("esc", async () => {}, () => escCheck(s, p, "planted Esc", async () => {
 		await s.open("container");
@@ -885,6 +953,9 @@ async function selftest() {
 		await flow("esc mannequin dressing", () => escCheck(s, p, "mannequin dressing", () => s.open("mannequin"), () => p.click('.win .dropdown-trigger[aria-label="Dressing"]'), gone(".win .dropdown-list")));
 		await flow("esc manager fill list", () => escCheck(s, p, "manager fill list", tab("Displays"), () => p.click(".win .fill-trigger"), gone(".win .fill-list")));
 		await flow("back builder to picker", () => backCheck(s, p));
+		await flow("gutter manager edges", () => edgeCheck(s, p, "manager", ".manager-head", ".manager"));
+		await flow("gutter card edges", () => edgeCheck(s, p, "container", ".card-head", ".card"));
+		await flow("gutter question edges", () => edgeCheck(s, p, "ask", ".ask .text", ".ask"));
 		// Save as template opens under its verb (no pane, no other tab), in Settings › Templates and the Home tab.
 		const templatesSection = async () => { await tab("Settings")(); await p.locator(".win .sections .item", { hasText: "Templates" }).first().click(); };
 		await flow("inplace settings save template", () => inPlace(p, "settings save template", templatesSection, p.locator(".win .detail button", { hasText: "Save as template for" })));

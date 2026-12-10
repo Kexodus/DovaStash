@@ -18,7 +18,10 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 
 1. **A window is as big as what it shows; no empty bands.** "the menu is still too big compared to what its
    showing" · "id like to reclaim that top space". Lint `gap` (over 2.5 rem empty across a window); manual: each card
-   at its default size, nothing but content and the 24 px inset.
+   at its default size, nothing but content and the 24 px inset. Its visible edge is its real edge: it goes up to every
+   screen edge, takes no clicks past its border, and keeps one side inset for its head, tabs, rail rows and pane. "there's
+   invisible padding on the sides of the main menu, why". Lint `gutter` (a frame bigger than its window, an inset of
+   its own, a window dragged into a corner or sized to the most that stops short of the screen's edge).
 2. **Controls are as wide as their words, never their pane's.** "I thought we fully retired the unnecessary wide
    buttons" · "not so stretchy and wide". Lint `stretch` (manager dragged wide included).
 3. **One button size: a list row's height, type and inset. No big, filled or tile verbs.** "button sizes and scaling
@@ -119,7 +122,7 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 ## Automated findings
 
 `twice` · `echo` · `tipsays` · `noicon` · `mute` · `collide` · `tile` · `gap` · `twochoice` · `mixed` · `count` · `toast`
-· `keys` · `slow` · `back` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` (done step by step), next to
+· `keys` · `slow` · `back` · `gutter` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` · `gutter` (done step by step), next to
 the older `clip` · `spill` · `scroll` · `overlap` · `offscreen` · `contrast` · `target` · `stretch` · `overflow` ·
 `tip` · `focus` · `error`. When the user raises a new kind of objection, add it here, then to the lint if a script
 can see it.

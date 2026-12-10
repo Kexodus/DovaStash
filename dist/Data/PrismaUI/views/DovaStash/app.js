@@ -4472,7 +4472,7 @@ function winStyle(kind) {
 	if (typeof l.x === "number" && typeof l.y === "number") {
 		const x = Math.min(Math.max(l.x, 0), 0.95);
 		const y = Math.min(Math.max(l.y, 0), 0.9);
-		Object.assign(style, { left: `${x * 100}vw`, top: `${y * 100}vh`, right: "auto", transform: "none", "--maxh": `${(0.97 - y) * 100}vh` });
+		Object.assign(style, { left: `${x * 100}vw`, top: `${y * 100}vh`, right: "auto", transform: "none", "--maxh": `${(1 - y) * 100}vh` });
 	}
 	if (l.w) style["--w"] = `${l.w}rem`;
 	if (l.h) style["--h"] = `${l.h}rem`;
@@ -4494,7 +4494,7 @@ function Win({ kind, leaving, behind, children }) {
 		const before = el.style.cssText;
 		// Pin the frame where it stands, so a centred one sizes from its corner and not from its middle.
 		Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, right: "auto", transform: "none" });
-		el.style.setProperty("--maxh", `${innerHeight * 0.97 - r.top}px`);
+		el.style.setProperty("--maxh", `${innerHeight - r.top}px`);
 		if (mode === "size") { el.querySelector(":scope > .card")?.style.removeProperty("min-width"); held.current = null; }
 		el.classList.add(mode === "move" ? "moving" : "sizing");
 		const [minW, minH] = WIN_MIN[kind];
@@ -4502,17 +4502,18 @@ function Win({ kind, leaving, behind, children }) {
 			const dx = ev.clientX - sx;
 			const dy = ev.clientY - sy;
 			if (mode === "move") {
-				const x = Math.min(Math.max(r.left + dx, 8), Math.max(8, innerWidth - r.width - 8));
-				// Flush with the screen's top at most (the user's ask, 2026-12-08: no forced room above the window).
-				const y = Math.min(Math.max(r.top + dy, 0), Math.max(0, innerHeight - r.height - 8));
+				// Flush with the screen's edges at most (the user's asks: 2026-12-08 the top, 2026-12-10 the sides, "invisible
+				// padding"): no room is kept around a window, so where it stops is its own edge.
+				const x = Math.min(Math.max(r.left + dx, 0), Math.max(0, innerWidth - r.width));
+				const y = Math.min(Math.max(r.top + dy, 0), Math.max(0, innerHeight - r.height));
 				el.style.left = `${x}px`;
 				el.style.top = `${y}px`;
-				el.style.setProperty("--maxh", `${innerHeight * 0.97 - y}px`);
+				el.style.setProperty("--maxh", `${innerHeight - y}px`);
 			} else {
-				const w = Math.min(Math.max(r.width + dx, minW * rem), innerWidth - r.left - 8);
+				const w = Math.min(Math.max(r.width + dx, minW * rem), innerWidth - r.left);
 				el.style.setProperty("--w", `${w / rem}rem`);
 				if (RESIZE_H[kind]) {
-					const h = Math.min(Math.max(r.height + dy, minH * rem), innerHeight * 0.97 - r.top);
+					const h = Math.min(Math.max(r.height + dy, minH * rem), innerHeight - r.top);
 					el.style.setProperty("--h", `${h / rem}rem`);
 				}
 			}
@@ -4597,23 +4598,23 @@ function Win({ kind, leaving, behind, children }) {
 				// pin: where the window rests (first place, or where it was dropped); lift: where an open search has it, which
 				// only rises for room as results come, and is dropped when the search closes.
 				if (pin.current === null) pin.current = r0.top / innerHeight;
-				const top = Math.max(0, Math.min(((searching ? lift.current : null) ?? pin.current) * innerHeight, innerHeight - r0.height - 8));
-				const left = Math.min(Math.max(r0.left, 8), Math.max(8, innerWidth - r0.width - 8));
+				const top = Math.max(0, Math.min(((searching ? lift.current : null) ?? pin.current) * innerHeight, innerHeight - r0.height));
+				const left = Math.min(Math.max(r0.left, 0), Math.max(0, innerWidth - r0.width));
 				lift.current = searching ? top / innerHeight : null;
 				Object.assign(el.style, { left: `${left}px`, top: `${top}px`, right: "auto", transform: "none" });
-				el.style.setProperty("--maxh", `${innerHeight - top - 8}px`);
+				el.style.setProperty("--maxh", `${innerHeight - top}px`);
 				return;
 			}
 			if (anchored) el.style.removeProperty("--maxh");  // measured at the normal cap, not the room left below
 			const r = el.getBoundingClientRect();
 			const want = anchored ? Math.min(Math.max(saved.y, 0), 0.9) * innerHeight : r.top;
 			const wantX = anchored && typeof saved.x === "number" ? Math.min(Math.max(saved.x, 0), 0.95) * innerWidth : r.left;
-			const x = Math.min(Math.max(wantX, 8), Math.max(8, innerWidth - r.width - 8));
-			const y = Math.min(Math.max(want, 0), Math.max(0, innerHeight - r.height - 8));
-			if (anchored) el.style.setProperty("--maxh", `${innerHeight - y - 8}px`);
+			const x = Math.min(Math.max(wantX, 0), Math.max(0, innerWidth - r.width));
+			const y = Math.min(Math.max(want, 0), Math.max(0, innerHeight - r.height));
+			if (anchored) el.style.setProperty("--maxh", `${innerHeight - y}px`);
 			if (Math.abs(x - r.left) <= 0.5 && Math.abs(y - r.top) <= 0.5) return;
 			Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: "auto", transform: "none" });
-			el.style.setProperty("--maxh", `${innerHeight - y - 8}px`);
+			el.style.setProperty("--maxh", `${innerHeight - y}px`);
 		};
 		fit();
 		addEventListener("resize", fit);

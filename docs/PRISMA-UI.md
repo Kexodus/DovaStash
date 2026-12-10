@@ -896,8 +896,10 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
 
 **Windows.** The player drags a window (card, manager, and the question window of §4.4) by its head and sizes it by the corner grip (a 1.5 rem target drawn with two borders; the
 manager in both directions, a card and a question in width). Each kind remembers its place and size across saves
-(`layout`), as fractions of the screen and rem, so another resolution keeps it on screen. A window goes as high as the
-screen's top edge (y = 0, no room kept above it), 8 px in from the sides and the bottom. A double click on the head
+(`layout`), as fractions of the screen and rem, so another resolution keeps it on screen. A window goes up to every
+edge of the screen, and the manager sizes up to the whole screen (the user's asks: 2026-12-08 the top, 2026-12-10 the
+sides, "there's invisible padding on the sides of the main menu"): no room is kept round a window, its frame (`.win`) is
+its box, and the grip sits inside its corner, so the visible edge is the real one (lint `gutter`). A double click on the head
 puts one back, both ways; Settings › Menus › Windows puts them all back. A card rests where it was dropped: a search
 picker may lift it for room, sizing it keeps that resting place, and closing the picker brings it back down. Moving or sizing a window leaves an open question open.
 
