@@ -366,7 +366,7 @@ namespace dova::ui::panel
 						const bool     known = item && game::FillBaseInfo(info, item);
 						auto           category = known ? engine.Classify(info) : std::nullopt;
 						categories.push_back(category.value_or(""));
-						itemIcons.push_back(known ? icons::ForItem(info) : core::IconRef{});
+						itemIcons.push_back(known ? icons::ForInventoryItem(info) : core::IconRef{});
 					}
 				}
 				if (!holds.empty()) {

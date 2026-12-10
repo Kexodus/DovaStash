@@ -229,6 +229,9 @@ namespace dova::ui::panel
 		std::map<std::string, std::string> keepNames;
 		// Their categories ("Skyrim.esm|0x0000000F" -> "misc.gold"), so a rule shows the player's icon for it.
 		std::map<std::string, std::string> keepCategories;
+		// The item's own icon (icons::ForInventoryItem: the player's I4 rules over SkyUI's pick; Gold's septim, not the
+		// clutter icon its category wears), the mark a rule naming one item shows; its category's only without one.
+		std::map<std::string, core::IconRef> keepIcons;
 
 		// Retrieve counts (managed, available containers). Only refreshed on open / after actions.
 		bool                                countsValid{ false };

@@ -2209,4 +2209,32 @@ namespace dova::core
 		}
 		return std::nullopt;
 	}
+
+	std::optional<std::string> DominantCategory(std::span<const std::string> a_categories)
+	{
+		// Each stack counts for its category and every one above it ("books.notes.journals" for "books.notes" and
+		// "books"); the deepest one past half wins. Two categories of one depth can't both hold more than half.
+		std::map<std::string, std::size_t, std::less<>> under;
+		std::size_t                                     total = 0;
+		for (const auto& category : a_categories) {
+			if (category.empty()) {
+				continue;
+			}
+			++total;
+			for (auto dot = category.find('.'); ; dot = category.find('.', dot + 1)) {
+				++under[ToLower(category.substr(0, dot))];
+				if (dot == std::string::npos) {
+					break;
+				}
+			}
+		}
+		const std::string* best = nullptr;
+		const auto         depth = [](const std::string& a_id) { return std::ranges::count(a_id, '.'); };
+		for (const auto& [id, n] : under) {
+			if (n * 2 > total && (!best || depth(id) > depth(*best))) {
+				best = &id;
+			}
+		}
+		return best ? std::optional<std::string>(*best) : std::nullopt;
+	}
 }

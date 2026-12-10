@@ -360,6 +360,7 @@ namespace dova::icons
 
 		std::mutex                                     g_filterIconsLock;
 		std::unordered_map<std::string, core::IconRef> g_filterIcons;  // user.<slug> -> what most of its items wear
+		std::unordered_map<std::string, std::string>   g_filterTakes;  // user.<slug> -> the category most of them belong to
 	}
 
 	core::IconRef ForInventoryItem(const core::ItemInfo& a_item)
@@ -370,14 +371,26 @@ namespace dova::icons
 		return ForItem(a_item);
 	}
 
-	bool SetFilterIcons(std::unordered_map<std::string, core::IconRef> a_icons)
+	bool SetFilterIcons(std::unordered_map<std::string, core::IconRef> a_icons, std::unordered_map<std::string, std::string> a_takes)
 	{
 		std::scoped_lock lock(g_filterIconsLock);
+		g_filterTakes = std::move(a_takes);  // the prompt's glyph: not on the page, so no change to report
 		if (a_icons == g_filterIcons) {
 			return false;
 		}
 		g_filterIcons = std::move(a_icons);
 		return true;
+	}
+
+	std::string FilterTakes(std::string_view a_pattern)
+	{
+		const auto id = core::ToLower(PatternCategory(a_pattern));
+		if (!core::IsUserCategoryId(id)) {
+			return {};
+		}
+		std::scoped_lock lock(g_filterIconsLock);
+		const auto       it = g_filterTakes.find(id);
+		return it != g_filterTakes.end() ? it->second : std::string{};
 	}
 
 	void Load()

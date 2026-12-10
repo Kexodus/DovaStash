@@ -259,12 +259,14 @@ function Mark({ p, quiet }) {
 
 // The displays' item icons (`itemIcons`: the player's inventory icon of what a display holds, PRISMA-UI §3.2) as data
 // URLs, made once per displays message; a row's `holdsIcons` indexes them beside `holdsNames` (-1: none).
-const itemIconCache = { of: null, urls: [] };
-function itemIconUrl(i) {
-	const list = store.displays?.itemIcons;
+// The home message has its own list for the items keep rules name (`keepIcons`, keepItemIcon).
+const itemIconCaches = new Map();
+function itemIconUrl(i, list = store.displays?.itemIcons) {
 	if (!(i >= 0) || !list?.[i]) return null;
-	if (itemIconCache.of !== list) itemIconCache.urls = (itemIconCache.of = list).map((svg) => "data:image/svg+xml," + encodeURIComponent(svg));
-	return itemIconCache.urls[i];
+	const key = list === store.home?.itemIcons ? "home" : "displays";
+	let cache = itemIconCaches.get(key);
+	if (cache?.of !== list) itemIconCaches.set(key, cache = { of: list, urls: list.map((svg) => "data:image/svg+xml," + encodeURIComponent(svg)) });
+	return cache.urls[i];
 }
 
 // What a held item shows before its name: its inventory icon (a cuirass, boots), else its category's mark.
@@ -2712,7 +2714,26 @@ function selectorName(sel) {
 	return patternName(sel);
 }
 
-// The category of an item a keep rule names (the plugin classifies it), for its icon.
+// The icon of the one item a keep rule names: the item's own (the player's I4 rules over SkyUI's pick: Gold's septim,
+// a lockpick), as its inventory shows it; null when it has none, and its category's mark stands in (keepCategoryOf).
+function keepItemIcon(sel) {
+	if (!sel.includes("|")) return null;
+	const icons = store.home?.keepIcons ?? {};
+	const key = refKey(sel);
+	const i = icons[sel] ?? Object.entries(icons).find(([k]) => refKey(k) === key)?.[1];
+	return itemIconUrl(i, store.home?.itemIcons);
+}
+
+// A keep rule's mark: a category's own, an item's own icon, else that item's category's; nothing for a token.
+function KeepMark({ sel }) {
+	if (!sel.includes("|")) return TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : html`<${Mark} p=${sel} />`;
+	const url = keepItemIcon(sel);
+	if (url) return html`<span class="icon-slot" aria-hidden="true"><img src=${url} alt="" /></span>`;
+	const p = keepCategoryOf(sel);
+	return p && iconOf(p) ? html`<${Mark} p=${p} />` : null;
+}
+
+// The category of an item a keep rule names (the plugin classifies it), for its icon when the item has none.
 function keepCategoryOf(sel) {
 	if (!sel.includes("|")) return null;
 	const cats = store.home?.keepCategories ?? {};
@@ -2813,7 +2834,7 @@ function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = 
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)} /></div></div></div>`;
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
 		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : "")}>
-			${!sel.includes("|") && !TOKENS.some((t) => t.id === sel) ? html`<${Mark} p=${sel} />` : keepCategoryOf(sel) && iconOf(keepCategoryOf(sel)) ? html`<${Mark} p=${keepCategoryOf(sel)} />` : null}
+			<${KeepMark} sel=${sel} />
 			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Always wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} expanded=${adding} onClick=${adding ? close : () => setAdding(true)} /></div></div>
 		${adding ? html`<${SelectorPicker} exclude=${list} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} />` : null}</div>`;
@@ -3686,7 +3707,7 @@ function keepEntries(keep, scope, nav, group, add) {
 	const at = scope === "This home" ? "h" : "g";
 	for (const [list, word] of [[keep.always, "Always keep"], [keep.never, "Never keep"]]) {
 		for (const sel of list ?? []) add({ group, tab: nav.tab, key: `keep:${at}:${sel}`, label: selectorName(sel), sub: `${word} · ${scope}`, terms: ["keep", word],
-			nav, ui: "remember", p: sel.includes("|") ? keepCategoryOf(sel) : TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : sel, boost: 1 });
+			nav, ui: "remember", img: keepItemIcon(sel), p: sel.includes("|") ? keepCategoryOf(sel) : TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : sel, boost: 1 });
 	}
 	for (const q of keep.quotas ?? keep.rules ?? []) {
 		add({ group, tab: nav.tab, key: `quota:${at}:${q.category ?? quotaName(q)}`, label: quotaName(q), sub: `Quota ${q.quota ?? 0}${q.restock ? " · Restock" : ""} · ${scope}`,
@@ -3817,6 +3838,7 @@ function whereOf(e) {
 // A result's mark: the master's logo, a category's icon (or dot), a display kind's icon, else one of ours.
 function ResultIcon({ e }) {
 	if (e.logo) return html`<span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.png" alt="" /></span>`;
+	if (e.img) return html`<span class="icon-slot" aria-hidden="true"><img src=${e.img} alt="" /></span>`;  // one item's own icon (a keep rule's)
 	if (e.p) return html`<span class="icon-slot" aria-hidden="true"><${Mark} p=${e.p} /></span>`;
 	if (e.kind && KIND_ICONS[e.kind]) return html`<span class="icon-slot" aria-hidden="true"><svg class="kind-icon" viewBox="0 0 32 32">${KIND_ICONS[e.kind]}</svg></span>`;
 	// A container with no mark (not set up, off, everything) keeps its row's room empty, as the rail does.

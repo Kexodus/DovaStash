@@ -1046,9 +1046,12 @@ design above:
   Deposit's keep rules are not applied to the list.
 - **Its icon is the items' own.** A filter's icon, wherever category icons show (QuickLoot badge, overlay, rail,
   chips, tree, notices), is the I4 icon (InventoryInjector rules, §10.3) that a strict majority (more than half) of
-  the stacks it takes get. Worked out when the menu opens and after a filter is saved or deleted
-  (`sort::RefreshFilterIcons`, `core::DominantIcon`), from the player's inventory and the home's containers, logged at
-  debug, never per frame. No majority (or no I4 icon): the icon of its group (`parent`), as before.
+  the stacks it takes get. Worked out on arriving in the home, when the menu opens and after a filter is saved or deleted
+  (`sort::RefreshFilterIcons`, `core::DominantIcon`), from the player's inventory and the home's containers (what the
+  filter takes among what the player owns there: the items in its containers, so an empty filter shows its group's),
+  logged at debug, never per frame. No majority (or no I4 icon): the icon of its group (`parent`), as before. The
+  activate prompt's glyph (§10.3) comes from the same stacks: the most specific category holding more than half of them
+  (`core::DominantCategory`; a Notes filter built on Books whose items are notes shows the notes glyph).
 - **Chips edit.** A category chip shows a pencil (*Edit*) before its × on hover or focus, its room kept so nothing
   shifts: a filter's opens the builder, a shipped category's opens the picker scrolled to it, its groups unfolded.
 
@@ -2187,7 +2190,8 @@ most 4 then *+N*, a name only for a category with no glyph, which with the shipp
 The glyphs are data: `Data/SKSE/Plugins/DovaStash/PromptIcons/*.json` (`dovastash-prompticons-1`: `font`, `icons`
 of category id → one character; files merge in name order, a later one replacing an entry; checked by
 `esm_dump.py check`). A category without a glyph takes its group's (*weapons.bows* → *weapons*), a player filter the
-category it is built on (its first *Category is*, else its group), unless the map names the filter itself. Each glyph
+category most of what it takes belongs to (§7.3, `core::DominantCategory`: *books.notes* for notes), else the category it
+is built on (its first *Category is*, else its group), unless the map names the filter itself. Each glyph
 is `<font face='$Iconographia' color='#E5C7AA'>f</font>`, the colour copied from the first tag in the same face in
 the game's prompt (the player's OII scheme), none when there is none. Detection is once at data load; without the
 font every style reads as names and the settings page shows the plain switch. The shipped map (`00_OII.json`) covers

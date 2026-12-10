@@ -245,9 +245,9 @@ of ours:
   the first frame shows, and an animation over the 1 MB cap is drawn as that still frame. The Flash surfaces (overlay,
   QuickLoot, lists) animate such sprites by themselves: `gotoAndStop` stops only the icon SWF's root.
   The page re-sends the icons when the player picks other SkyUI icons in game (`Host::IconsChanged`).
-- **Held items:** what a display holds shows the icon the player's inventory shows for it (`icons::ForItem`:
-  `core::SkyUIDefaultIcon`, a cuirass, boots, a sword, in the configured item SWF, uncoloured under SkyUI's
-  `icons.item.noColor`; I4 rules are not applied), else its category's. The `displays` message carries them as
+- **Held items:** what a display holds shows the icon the player's inventory shows for it
+  (`icons::ForInventoryItem`: the player's `InventoryInjector/*.json` rules over `core::SkyUIDefaultIcon`, a cuirass,
+  boots, a sword, in the configured item SWF, uncoloured under SkyUI's `icons.item.noColor`), else its category's. The `displays` message carries them as
   `itemIcons` (each SVG once) and a row's `holdsIcons` (indexes beside `holdsNames`, -1 for none): the Holds and
   Wears lists and the rail's pills.
 - **Sell chest, at runtime:** its composed icon is built each session from whatever SWFs the player's SkyUI config and
@@ -304,12 +304,16 @@ of ours:
   master's mark is the Dova Stash logo ("Master") and a sell chest's SkyUI's "All" icon with the gold icon as its
   badge, half size in its bottom-right corner (`icons::SellIcon`, `@sell` in the `icons` message, composed by
   `core::ComposeBadgeSvg`; "Sell chest"). Marks beside
-  their name (chips, pickers, lists) show none. A keep rule naming an item shows the icon of its category (the plugin
-  classifies it: home `keepCategories`).
+  their name (chips, pickers, lists) show none. A keep rule naming one item shows that item's own icon, as its inventory
+  shows it (`icons::ForInventoryItem`: Gold's septim, a lockpick, a torch; home `keepIcons` {ref: index into the home's
+  `itemIcons`}), the chip and its search result alike; only an item with no icon at all falls back to its category's
+  (the plugin classifies it: home `keepCategories`), since a broad category's icon (misc.clutter's) misnames it.
 - **A player's filter** shows the icon most of its items wear in their inventory (DESIGN §7.3): the I4 icon
   (`icons::ForInventoryItem`, the player's `InventoryInjector/*.json` rules over `ForItem`) of a strict majority of the
-  stacks it takes, worked out when the menu opens and after a filter is saved or deleted (`sort::RefreshFilterIcons`),
-  else its group's.
+  stacks it takes, worked out on arriving in the home, when the menu opens and after a filter is saved or deleted
+  (`sort::RefreshFilterIcons`), else its group's. The activate prompt's glyph follows the same stacks: the category most
+  of them belong to (`core::DominantCategory`, `icons::FilterTakes`), so a Notes filter built on Books shows the notes
+  glyph, not the book.
 
 ### 3.3 Adaptive UI skin theming and font
 

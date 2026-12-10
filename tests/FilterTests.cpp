@@ -546,3 +546,15 @@ TEST_CASE("A filter's icon: the one most of its stacks wear, else none", "[filte
 	other.color = 0x112233;
 	CHECK_FALSE(DominantIcon(std::vector{ scroll, other }));  // a colour makes it another icon
 }
+
+TEST_CASE("A filter's category: the deepest one holding most of its stacks", "[filters][icons]")
+{
+	using V = std::vector<std::string>;
+	CHECK(DominantCategory(V{ "books.notes", "books.notes", "books.skill" }) == "books.notes");
+	CHECK(DominantCategory(V{ "books.notes", "books.notes.journals", "books.notes.letters" }) == "books.notes");  // holds all three
+	CHECK(DominantCategory(V{ "books.notes.journals", "books.notes.journals", "books.notes" }) == "books.notes.journals");
+	CHECK(DominantCategory(V{ "books.skill", "books.spelltomes", "weapons" }) == "books");  // a group, when its children split
+	CHECK_FALSE(DominantCategory(V{ "books.skill", "weapons.swords" }));                    // half is not most
+	CHECK(DominantCategory(V{ "", "", "Books.Notes" }) == "books.notes");                    // unclassified stacks don't count
+	CHECK_FALSE(DominantCategory(V{}));
+}

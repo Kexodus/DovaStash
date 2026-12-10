@@ -77,10 +77,11 @@ namespace dova::core
 	[[nodiscard]] std::string PromptSeedOf(const CategorySet::Category& a_filter);
 
 	// The glyph for a container's category pattern: "a.b.*" and "a.b" look up "a.b", then "a", the first one whose font
-	// `a_fontAvailable` accepts; a player filter ("user.x") looks up its own id first, then PromptSeedOf's. "*" and
-	// "user.*" have none. `a_categories` may be null (no filter seeds then).
+	// `a_fontAvailable` accepts; a player filter ("user.x") looks up its own id first, then `a_takes` (the category most of
+	// what it takes belongs to, DominantCategory: Notes built on Books shows the notes glyph, as the overlay shows its
+	// items' note icon), then PromptSeedOf's. "*" and "user.*" have none. `a_categories` may be null (no filter seeds then).
 	[[nodiscard]] std::optional<PromptGlyph> PromptGlyphFor(const PromptIconMap& a_map, std::string_view a_pattern, const CategorySet* a_categories,
-		const std::function<bool(std::string_view)>& a_fontAvailable);
+		const std::function<bool(std::string_view)>& a_fontAvailable, std::string_view a_takes = {});
 
 	// How the prompt shows a container's categories ([Integrations] iPromptIcons).
 	enum class PromptStyle : std::uint8_t

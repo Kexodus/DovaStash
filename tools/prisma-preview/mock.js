@@ -45,6 +45,8 @@
 		inventory: [{ name: "Iron Dagger", ref: "Skyrim.esm|0x0001397E" }, { name: "Torch", ref: "Skyrim.esm|0x0001D4EC" }],
 		keepNames: { "Skyrim.esm|0x0000000F": "Gold", "Skyrim.esm|0x0000000A": "Lockpick" },
 		keepCategories: { "Skyrim.esm|0x0000000A": "misc.tools" },
+		itemIcons: window.PREVIEW_KEEP_ICONS ?? [],  // a keep rule naming one item shows the item's own icon (keepIcons: ref → index)
+		keepIcons: { "Skyrim.esm|0x0000000F": 0, "Skyrim.esm|0x0000000A": 1, "Skyrim.esm|0x0001D4EC": 2 },
 		keep: { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: true }] },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },  // the plugin sends every home's rules with the home
 		sales: [{ time: "Day 12, 14:02", chests: "Satchel", items: 14, gold: 862, timed: false, boughtBack: false,

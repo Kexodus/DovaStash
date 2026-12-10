@@ -17,6 +17,7 @@
 #include "Sort/SellChest.h"
 #include "Sort/CraftingStorage.h"
 #include "UI/Labels.h"
+#include "UI/Prisma/PrismaHost.h"
 #include "UI/Prisma/PrismaStashUI.h"
 #include "UI/MessageBox.h"
 
@@ -788,6 +789,11 @@ namespace dova
 		}
 		if (home && home->layout && !home->layoutBroken) {
 			sort::selling::CheckTimed("came home");  // timed selling, when it is on (DESIGN §8.8)
+			// A filter's icon (overlay, QuickLoot, the page) and its prompt glyph are what most of its items are: worked
+			// out on arrival too, not only when a menu opens, so the world shows them from the first look (DESIGN §7.3).
+			if (attached && sort::RefreshFilterIcons(home)) {
+				ui::prisma::Host::Get().IconsChanged();
+			}
 		}
 		if (!home || home->layout || home->layoutBroken) {
 			return;

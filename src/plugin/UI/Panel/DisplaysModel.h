@@ -83,7 +83,7 @@ namespace dova::ui::panel
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
 		std::vector<std::string>         holdsCategories;  // each held item's category id ("" when none), beside holdsNames: the rail's pills
-		std::vector<core::IconRef>       holdsIcons;       // each held item's inventory icon (icons::ForItem), beside holdsNames
+		std::vector<core::IconRef>       holdsIcons;       // each held item's inventory icon (icons::ForInventoryItem: I4 over SkyUI), beside holdsNames
 		std::string                      haystack;   // lowercase text the search box looks in
 	};
 

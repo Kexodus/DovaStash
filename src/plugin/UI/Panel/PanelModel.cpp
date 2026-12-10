@@ -11,6 +11,7 @@
 #include "Home/HomeRegistry.h"
 #include "Home/Store.h"
 #include "Home/TemplateDisplays.h"
+#include "Icons/IconService.h"
 #include "Settings.h"
 #include "Integrations/QuickLoot.h"
 #include "Sort/SellChest.h"
@@ -254,6 +255,7 @@ namespace dova::ui::panel
 						if (auto category = home::Store::Get().Categories().Classify(info)) {
 							snap->keepCategories.try_emplace(selector.form.ToString(), std::move(*category));
 						}
+						snap->keepIcons.try_emplace(selector.form.ToString(), icons::ForInventoryItem(info));
 					}
 				}
 			}

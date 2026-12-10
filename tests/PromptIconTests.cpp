@@ -136,6 +136,35 @@ TEST_CASE("Prompt icon for a pattern: groups, wildcards, filters, fonts", "[prom
 	}
 }
 
+TEST_CASE("A filter's glyph follows what it takes, not the group it was built on", "[prompt][filters]")
+{
+	// "Notes" built on Books (its seed, the open book), holding notes: the user's Notes container (2026-12-10).
+	const auto set = [] {
+		Diagnostics diags;
+		auto        defs = ParseCategoryText(R"({ "$schema": "dovastash-categories-1", "categories": [
+			{ "id": "books", "name": "Books" },
+			{ "id": "books.notes", "name": "Notes", "match": { "formTypes": "BOOK" } },
+			{ "id": "user.notes-only", "name": "Notes", "match": { "categories": "books", "nameContains": "note" } } ] })", "test", diags);
+		auto set = CategorySet::Compile(std::move(defs), {}, diags);
+		REQUIRE_FALSE(diags.HasErrors());
+		return set;
+	}();
+	const auto map = Map();
+	const auto glyph = [&](std::string_view a_takes) {
+		const auto g = PromptGlyphFor(map, "user.notes-only", &set, kAll, a_takes);
+		return g ? g->glyph : std::string{};
+	};
+	CHECK(glyph("") == "P");                      // nothing worked out yet: the seed's
+	CHECK(glyph("books.notes") == "w");           // most of it is notes: the notes glyph
+	CHECK(glyph("books.notes.journals") == "w");  // a category with no glyph of its own: its group's
+	CHECK(glyph("scrolls") == "P");               // no glyph for what it takes: the seed's still
+	CHECK(glyph("user.other") == "P");            // never another filter
+	PromptIconMap own = map;
+	Diagnostics   diags;
+	own.AddText(R"({ "$schema": "dovastash-prompticons-1", "font": "$Iconographia", "icons": { "user.notes-only": "x" } })", "own", diags);
+	CHECK(PromptGlyphFor(own, "user.notes-only", &set, kAll, "books.notes")->glyph == "x");  // the map naming it wins
+}
+
 TEST_CASE("Prompt font tags and their colour", "[prompt]")
 {
 	const std::string prompt = "<font face='$Iconographia' color='#E5C7AA'> V </font>\nChest";

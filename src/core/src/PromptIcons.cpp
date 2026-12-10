@@ -259,7 +259,7 @@ namespace dova::core
 	}
 
 	std::optional<PromptGlyph> PromptGlyphFor(const PromptIconMap& a_map, std::string_view a_pattern, const CategorySet* a_categories,
-		const std::function<bool(std::string_view)>& a_fontAvailable)
+		const std::function<bool(std::string_view)>& a_fontAvailable, std::string_view a_takes)
 	{
 		const auto usable = [&](const PromptGlyph* a_glyph) { return a_glyph && (!a_fontAvailable || a_fontAvailable(a_glyph->font)); };
 		std::string id = ToLower(a_pattern);
@@ -272,6 +272,12 @@ namespace dova::core
 		if (IsUserCategoryId(id)) {
 			if (const auto* own = a_map.Find(id); usable(own)) {
 				return *own;
+			}
+			// What it takes, when most of it is one category: its glyph (or its group's) before the seed's.
+			if (!a_takes.empty() && !IsUserCategoryId(ToLower(a_takes))) {
+				if (auto taken = PromptGlyphFor(a_map, a_takes, nullptr, a_fontAvailable)) {
+					return taken;
+				}
 			}
 			const auto* filter = a_categories ? a_categories->Find(id) : nullptr;
 			id = filter ? ToLower(PromptSeedOf(*filter)) : std::string{};

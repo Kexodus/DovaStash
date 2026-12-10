@@ -1,6 +1,7 @@
 #include "UI/PromptLabel.h"
 
 #include "Home/Store.h"
+#include "Icons/IconService.h"
 #include "Settings.h"
 #include "UI/Prisma/PrismaTheme.h"
 
@@ -30,9 +31,11 @@ namespace dova::ui
 			return std::ranges::any_of(a_config.mappings, [&](const core::FontMapping& a_m) { return core::IEquals(a_m.fontName, a_font); });
 		}
 
+		// A player filter shows the glyph of what most of its items are (icons::FilterTakes), as the overlay shows the
+		// icon most of them wear, before the group it was built on.
 		std::optional<core::PromptGlyph> GlyphFor(std::string_view a_pattern)
 		{
-			return core::PromptGlyphFor(g_map, a_pattern, &home::Store::Get().Categories(), FontAvailable);
+			return core::PromptGlyphFor(g_map, a_pattern, &home::Store::Get().Categories(), FontAvailable, icons::FilterTakes(a_pattern));
 		}
 	}
 

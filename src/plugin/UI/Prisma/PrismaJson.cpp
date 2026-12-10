@@ -108,6 +108,38 @@ namespace dova::ui::prisma
 			}
 			return out;
 		}
+
+		// Items' own icons as one `itemIcons` list (each SVG once); Index gives an icon's place, -1 for none or no SVG.
+		// What a display holds and what a keep rule names (PRISMA-UI §3.2).
+		class ItemIconTable
+		{
+		public:
+			explicit ItemIconTable(json& a_list) :
+				_list(a_list = json::array())
+			{}
+
+			int Index(const core::IconRef& a_icon)
+			{
+				if (a_icon.Empty()) {
+					return -1;
+				}
+				const auto id = std::format("{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u);
+				auto       it = _index.find(id);
+				if (it == _index.end()) {
+					std::optional<int> index;
+					if (auto svg = icons::Svg(a_icon)) {
+						index = static_cast<int>(_list.size());
+						_list.push_back(std::move(*svg));
+					}
+					it = _index.emplace(id, index).first;
+				}
+				return it->second.value_or(-1);
+			}
+
+		private:
+			json&                                     _list;
+			std::map<std::string, std::optional<int>> _index;
+		};
 	}
 
 	std::string FitKey(const core::DisplayFit& a_fit)
@@ -229,6 +261,16 @@ namespace dova::ui::prisma
 		if (!a_home.keepCategories.empty()) {
 			h["keepCategories"] = a_home.keepCategories;
 		}
+		// A rule naming one item shows that item's own icon: `keepIcons` {form ref: index into the home's `itemIcons`}.
+		if (!a_home.keepIcons.empty()) {
+			ItemIconTable table(h["itemIcons"]);
+			auto&         keepIcons = h["keepIcons"] = json::object();
+			for (const auto& [ref, icon] : a_home.keepIcons) {
+				if (const auto index = table.Index(icon); index >= 0) {
+					keepIcons[ref] = index;
+				}
+			}
+		}
 		auto& inventory = h["inventory"] = json::array();
 		for (const auto& entry : a_home.inventory) {
 			inventory.push_back({ { "name", entry.name }, { "ref", entry.refText } });
@@ -272,24 +314,8 @@ namespace dova::ui::prisma
 
 		// What the displays hold, as the player's inventory icons: each SVG once in `itemIcons`, a row's `holdsIcons` its
 		// indexes beside `holdsNames` (-1: none).
-		auto&                                      itemIcons = d["itemIcons"] = json::array();
-		std::map<std::string, std::optional<int>> itemIconIndex;
-		const auto                                 itemIconOf = [&](const core::IconRef& a_icon) -> int {
-			if (a_icon.Empty()) {
-				return -1;
-			}
-			const auto id = std::format("{}|{}|{}", core::ToLower(a_icon.source), a_icon.label, a_icon.color ? *a_icon.color : 0x1000000u);
-			auto       it = itemIconIndex.find(id);
-			if (it == itemIconIndex.end()) {
-				std::optional<int> index;
-				if (auto svg = icons::Svg(a_icon)) {
-					index = static_cast<int>(itemIcons.size());
-					itemIcons.push_back(std::move(*svg));
-				}
-				it = itemIconIndex.emplace(id, index).first;
-			}
-			return it->second.value_or(-1);
-		};
+		ItemIconTable itemIcons(d["itemIcons"]);
+		const auto    itemIconOf = [&](const core::IconRef& a_icon) { return itemIcons.Index(a_icon); };
 		auto& rows = d["rows"] = json::array();
 		for (const auto& row : a_displays.rows) {
 			json r{
