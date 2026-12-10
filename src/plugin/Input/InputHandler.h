@@ -18,6 +18,8 @@
 // opens the manager instead, and a quick key pressed while it is held cancels it. Not on VR.
 //
 // Esc while the Prisma page is open is forwarded to it (Host::Escape): Prisma UI's focus menu keeps it from the page.
+// While Typing Mode holds the hotkey mods' keys (Integrations/TypingMode.h), the hotkey and quick keys wait; Esc still
+// reaches the page.
 //
 // TODO(M4): hold-to-highlight managed containers (effect shaders, DESIGN §10.2).
 // TODO(VR): sneak + activate on a container (vtable hook on activation, DESIGN §11) — VR has no

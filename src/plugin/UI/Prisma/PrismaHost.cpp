@@ -3,6 +3,7 @@
 #include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Input/InputHandler.h"
+#include "Integrations/TypingMode.h"
 #include "Settings.h"
 #include "Sort/SortEngine.h"
 #include "UI/Panel/ArmorSetsModel.h"
@@ -213,6 +214,7 @@ namespace dova::ui::prisma
 	{
 		const auto type = a_message.value("t", ""s);
 		if (type == "close") {
+			integrations::typingmode::SetTyping(false);
 			if (_open) {
 				Unfocus(_view);
 				_open = false;
@@ -264,6 +266,9 @@ namespace dova::ui::prisma
 			SaveLayout(a_message.value("layout", Json::object()));
 		} else if (type == "prefs") {
 			SavePageFile(kViewFile, a_message.value("prefs", Json::object()));
+		} else if (type == "typing") {
+			// A text field on the page has the keys, or lost them: Typing Mode holds other mods' hotkeys meanwhile.
+			integrations::typingmode::SetTyping(_open && a_message.value("on", false));
 		} else if (type == "ready") {
 			// The DOM-ready callback already sent init; a reloaded page (the inspector's reload) asks again.
 			_domReady = true;
@@ -316,6 +321,7 @@ namespace dova::ui::prisma
 		}
 		Unfocus(_view);
 		_open = false;
+		integrations::typingmode::SetTyping(false);
 		Send({ { "t", "close" } });
 	}
 

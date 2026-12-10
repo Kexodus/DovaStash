@@ -57,6 +57,7 @@
 - Menus: every button that does something has its own icon beside its name (Deposit, Sort all, Restock, Open, Rename, Sell, Retrieve, Fill now, Dress by hand, Cancel and the rest), in your UI skin's colours.
 - Questions (Turn off, Remove from setup, Clear categories, Forget, Reset, Sell...) show inside the card or Manage home pane you are in, no longer as a separate window. A question asked with no menu open, such as a quick-key Sell, still gets its own small window.
 - Manage home: hovering a tab says what it holds instead of its key; the underlined letter still shows the key.
+- Typing Mode: while it is on (its key, or another mod's text box it watches), Dova Stash's hotkey and quick keys wait like the other mods' hotkeys. Add **DovaStash_Typing** to its menu list (its SKSE Menu Framework page) and it also holds the other mods' hotkeys while you type in a Dova Stash field, and only then. Without Typing Mode nothing changes.
 
 ### Dova Stash Editor (in development, not in a release yet)
 

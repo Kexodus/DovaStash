@@ -4815,6 +4815,21 @@ window.prismaUi?.controls?.addEventListener("gamepadbuttondown", (e) => {
 	}
 });
 
+// Typing Mode (DESIGN §11.3): while a text field here has the keys the plugin opens its marker menu, which Typing Mode
+// (once its list names it) takes for typing: other mods' hotkeys wait. Sent on a change only; a render that closes the
+// page or takes the field away ends it.
+const TEXT_FIELD = "textarea, input:not([type]), input[type=text], input[type=search], input[type=number], [contenteditable]:not([contenteditable=false])";
+let typingSent = false;
+function syncTyping() {
+	const on = !!store.open && !!document.activeElement?.matches?.(TEXT_FIELD);
+	if (on === typingSent) return;
+	typingSent = on;
+	send({ t: "typing", on });
+}
+document.addEventListener("focusin", syncTyping);
+document.addEventListener("focusout", () => setTimeout(syncTyping));  // field to field: the next focusin comes first
+new MutationObserver(syncTyping).observe(document.getElementById("root"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+
 // Right-click never reaches Ultralight as contextmenu (Prisma's limits page): nothing here needs it.
 
 const mount = document.getElementById("root");

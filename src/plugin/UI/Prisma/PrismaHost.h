@@ -6,7 +6,7 @@
 // Messages are JSON both ways:
 //   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "icons" | "open" | "close" |
 //                                          "toast" | "ask", ...}
-//   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh", ...}
+//   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh" | "typing", ...}
 //
 // Main thread only. Messages sent before the page's DOM is ready wait in a queue.
 

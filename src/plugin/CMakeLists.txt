@@ -130,6 +130,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Hooks/QuietHooks.cpp
 	Integrations/QuickLoot.h
 	Integrations/QuickLoot.cpp
+	Integrations/TypingMode.h
+	Integrations/TypingMode.cpp
 	Diagnostics/Environment.h
 	Diagnostics/Environment.cpp
 	AutoTest/AutoTest.h

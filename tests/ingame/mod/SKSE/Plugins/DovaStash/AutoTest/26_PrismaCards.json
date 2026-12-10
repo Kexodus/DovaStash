@@ -221,6 +221,21 @@
         {"do": "prismaClose"},
         {"check": "noErrors"}
       ]
+    },
+    {
+      "id": "prisma-typing-absent", "title": "Without Typing Mode (off in the AutoTest profiles), a field taking the keys opens no marker menu and leaves the page as it was",
+      "steps": [
+        {"do": "quickKey", "verb": "Search"},
+        {"check": "prismaCard", "kind": "spotlight", "within": 5},
+        {"do": "prismaSend", "message": {"t": "typing", "on": true}},
+        {"do": "wait", "seconds": 1},
+        {"check": "menu", "name": "DovaStash_Typing", "open": false},
+        {"check": "prismaCard", "kind": "spotlight"},
+        {"do": "prismaSend", "message": {"t": "typing", "on": false}},
+        {"do": "prismaClose"},
+        {"check": "prismaCard", "kind": "spotlight", "open": false},
+        {"check": "noErrors"}
+      ]
     }
   ]
 }

@@ -214,6 +214,7 @@ JS → C++: `window.dovaSend(json)`
 | `refresh` | `what: "home" \| "displays" \| "counts" \| "sets"`; `rescan` (displays), `all` (sets) |
 | `layout` | `layout {card \| manager \| ask: {x, y, w?, h?}}`: saved to `Documents/My Games/<edition>/SKSE/DovaStash/PrismaLayout.json` |
 | `prefs` | `prefs {key: value}` (§2): saved to `SKSE/DovaStash/PrismaView.json` beside it |
+| `typing` | `on`: a text field has the keys (true) or no longer has them; sent on a change, from focus moves and renders (a close ends it). With Typing Mode the plugin opens or closes `DovaStash_Typing` (DESIGN §11.3) |
 
 Refs travel as `"Plugin.esm|0x00ABCDEF"` (`core::FormRef::ToString`) and cells as numbers.
 

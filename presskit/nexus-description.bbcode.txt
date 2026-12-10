@@ -101,6 +101,7 @@ Press [b]K[/b] and choose [b]Manage home[/b] (outside a home, [b]K[/b] opens Set
 [list]
 [*][b]Runtimes:[/b] SE 1.5.97, AE 1.6.x and VR (experimental: keyboard hotkey). Tested in game on AE 1.6.1170.
 [*][b]Skyrim Souls & UI skins:[/b] Skyrim Souls is supported (master sorts while open). Any QuickLoot IE or SkyUI skin works, and the menus take its colours and font (tested with stock menus and Nordic UI on SkyUI 6).
+[*][b][url=https://www.nexusmods.com/skyrimspecialedition/mods/164851]Typing Mode[/url]:[/b] while it is on, Dova Stash's hotkey and quick keys wait like other mods' hotkeys. To have it hold other mods' keys while you type in a Dova Stash field, add [b]DovaStash_Typing[/b] to its menu list.
 [*][b]Scripted containers[/b] (bookshelves, display cases) are never learned automatically.
 [*][b]Self-sorting & rebuilt homes:[/b] Dova Stash skips homes that already sort themselves, backs off rebuilt homes whose shipped template no longer fits, and auto-disables its workbench feature if another crafting-from-storage mod is detected.
 [/list]

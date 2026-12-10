@@ -4,6 +4,7 @@
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
+#include "Integrations/TypingMode.h"
 #include "Settings.h"
 #include "UI/Prisma/PrismaHost.h"
 
@@ -146,6 +147,11 @@ namespace dova::input
 						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
 						continue;
 					}
+					if (integrations::typingmode::HoldsKeys()) {
+						// Typing Mode holds the hotkey mods' keys (a text box has them, or its own key): Dova Stash's wait too.
+						g_heldHotkey.reset();
+						continue;
+					}
 					if (g_heldHotkey && *code == input.hotkey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard && button->IsHeld() &&
 						button->HeldDuration() >= kLongPressSecs) {
 						// Held down: the manager, on the tab it was left on (outside a set-up home, what a tap does).
@@ -243,7 +249,7 @@ namespace dova::input
 					Blank(button);
 					continue;
 				}
-				if (!modifier || !button->IsDown()) {
+				if (!modifier || !button->IsDown() || integrations::typingmode::HoldsKeys()) {
 					continue;
 				}
 				const auto verb = Settings::QuickVerbOf(input, *code);

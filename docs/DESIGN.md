@@ -2323,6 +2323,36 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
   Dova Stash card instead of the container (vtable hook on container activation), configurable. To be
   validated by a VR tester.
 
+### 11.3 Typing Mode
+
+[Typing Mode](https://www.nexusmods.com/skyrimspecialedition/mods/164851) (QTR) stops hotkey mods (Wheeler, SKSE Menu
+Framework, dMenu...) from firing while the player types. It has no API: no exports beyond `aaaa_TypeMode.dll`'s
+`GetVanillaFunctionPointer`, no SKSE message, no mod event. How it works (its sources, `vinymayan/0_Type-Mode` and
+`Type-Mode`): `aaaa_TypeMode.dll` hooks the call in `BSInputDeviceManager::PollInputDevices` (ids 67315/68617, +0x7B,
+VR +0x81) that sends each frame's input events to their sinks, at its load, keeping the game's function;
+`zzzz_TypeMode.dll` hooks the same call last, at the first game load. While Typing Mode is on (its key, F4 by
+default; a message box, if set; or a menu named in its list, *Menu Input Exceptions*, is open), the last hook calls the
+game's function directly, so every hook in between is skipped. Input sinks still get every event: Dova Stash's sink and
+its MenuControls/PlayerControls hooks did not wait for it, and Prisma UI's keyboard (a WndProc subclass) and mouse and
+gamepad (input sinks) keep working. Its settings are `Data/SKSE/Plugins/TypeMode_Settings.json`.
+
+`integrations::typingmode` (`Integrations/TypingMode.h`), only when both DLLs are loaded and not on VR, logged once at
+debug:
+- **Dova Stash's keys wait while it is on.** At kDataLoaded, between Typing Mode's two hooks, Dova Stash hooks the same
+  call. A frame whose events reach the input sink without passing that hook is one Typing Mode held
+  (`HoldsKeys`): the hotkey (tap, long press, gamepad) and the quick keys, the search chord included, do nothing then,
+  as the other hotkey mods do. Esc still reaches an open page. The changes are logged at debug.
+- **Typing Mode knows when Dova Stash is typing.** While a text field on the page has the keys (the spotlight, the
+  searches, a rename, the filter builder, the template form...), the page sends `typing` (PRISMA-UI §3.1) and the
+  plugin opens `DovaStash_Typing`, an empty menu (no flags but saving, a hidden movie as Prisma UI's focus menu has);
+  it closes when the field loses the keys or the page closes. Typing Mode holds the other mods' hotkeys for it once
+  the player adds **DovaStash_Typing** to its list (its SKSE Menu Framework page, *Menu name*, *Add menu*), and only
+  while Dova Stash is typing. Adding `PrismaUI_FocusMenu` instead holds them whenever any Prisma UI page has the
+  keys, typing or not.
+- **Without Typing Mode** nothing is hooked, registered or opened, and the page's `typing` changes nothing. Dova Stash's
+  own keys already stand down while its page is open (§10.1b): the page reads tab letters, digits and F2 only outside
+  a text field; only the search chord works inside one (the modifier's own letter is taken back out of the field).
+
 ---
 
 ## 12. Road to central storage (v2 preview)

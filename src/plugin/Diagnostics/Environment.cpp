@@ -67,6 +67,7 @@ namespace dova::diagnostics
 		LogDll("DynamicInventoryIconInjector.dll", "DIII: not read by Dova Stash");
 		LogDll("po3_KeywordItemDistributor.dll", "KID: keywords used by categories");
 		LogDll("po3_Tweaks.dll", "editor IDs in logs");
+		LogDll("zzzz_TypeMode.dll", "Typing Mode: Dova Stash's keys wait while it holds hotkeys");
 		LogPlugin("SkyUI_SE.esp", "item/category icon SWFs");
 		LogPlugin("QuickLootIE.esp", "QuickLoot IE MCM");
 		logger::info("  In-world menus: {}", ui::PrismaStashUI::Get().Available() ? "Prisma UI" : "none (Prisma UI not installed)");

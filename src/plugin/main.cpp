@@ -14,6 +14,7 @@
 #include "Icons/IconService.h"
 #include "Input/InputHandler.h"
 #include "Integrations/QuickLoot.h"
+#include "Integrations/TypingMode.h"
 #include "Log.h"
 #include "Settings.h"
 #include "Sort/CraftingStorage.h"
@@ -66,6 +67,7 @@ namespace
 			dova::sort::selling::RegisterSinks();
 			dova::sort::crafting::ResolveMode("game data loaded");  // after InitFormUtil: reads the loaded plugins
 			dova::input::RegisterInputSink();
+			dova::integrations::typingmode::Init();  // between Typing Mode's two hooks (its first at its load, its last at a game load)
 			dova::hooks::InstallActivatePrompt();
 			dova::hooks::quiet::Install();  // Dova Stash's moves make no sound (DESIGN §8.2)
 			dova::ui::overlay::Install();
