@@ -980,7 +980,7 @@ design above:
   to add: a text value takes several, comma-separated ("journal, diary": any of them; with *excludes*, none of
   them), which the page sends as a group of its own. A filter whose groups don't fold back into one list (written
   by hand) shows its extra rows under a hairline.
-- **Minimal controls:** **Advanced** is the funnel in the picker's search field, not a row at its foot; the name takes
+- **Minimal controls:** **Advanced** is the sliders icon in the picker's search field, not a row at its foot; the name takes
   the search field's place (a tag icon) with the live count at its right ("3 items", the first names in its tooltip).
   Field and operator are quiet words, the value its box, a minus at the end. One line under the rows: + (add a row),
   All/Any (from two rows), a pin switch for **Beats learned**, the bin (**Delete**, asks in the card like every

@@ -251,7 +251,8 @@ of ours:
     chest, `export.svg`): Save as template; `hide` (the eye struck through): Hide;
   - `restore` (the clock turned back): Restore backup, Restore last setup; `reset` (the arrow alone): Reset setup,
     Reset settings, Put back; `search`: Look again;
-  - filters (DESIGN §7.3): `filter` (a funnel): the category picker's Advanced; `tag`: the filter's name field;
+  - filters (DESIGN §7.3): `tune` (three sliders, solid knobs; not a funnel, which reads as filtering a list's
+    results, 2026-12-10): the category picker's Advanced; `tag`: the filter's name field;
     `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off); the builder's
     row out is `remove`, its row in `add`, its Save `done`, its tree pencil `rename`. Alone (no word) they are icon
     buttons (`IconBtn`, `.btn.icon`: square, a row high, named by their tooltip).
@@ -346,7 +347,7 @@ End Table                                  Upstairs
   quota), opens the category picker under the chips, the rest of the card staying where it is (the user's
   rule, 2026-12-08: a picker expands below what opened it, never as a window of its own): the chips and the + give way
   to a search field and the category tree. The picker's exit, **Done** (a check; **Back**, a ×, while nothing is saved
-  yet), is an icon at the search field's right end, after the funnel, never a mark on a line of its own (the polish pass,
+  yet), is an icon at the search field's right end, after Advanced, never a mark on a line of its own (the polish pass,
   2026-12-08); a picker without a search field (a display's choices, Everything alone) ends its list with it as a row,
   its icon and word, as the fill menu ends its list. The tree opens folded, groups only, each opened by its chevron (by mouse) or
   Right / Left on the group's row (none opens on its own; opening one folds the others that aren't above it), and a search
@@ -369,10 +370,10 @@ End Table                                  Upstairs
   and removing it shows the exact one. A group's learned count shows
   only where its categories don't already show the same number. Retrieve and the
   keep-rule picker fold the same way.
-- **Advanced** is the funnel at the right of the category picker's search field (container cards only, DESIGN §7.3).
+- **Advanced** is the sliders (`tune`) at the right of the category picker's search field (container cards only, DESIGN §7.3).
   It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
   "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
-  `previewFilter`), the lit funnel goes back to the tree. Under it the rows, each a phrase: field and operator as quiet
+  `previewFilter`), the lit sliders go back to the tree. Under it the rows, each a phrase: field and operator as quiet
   dropdown words (Type, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type; is / is not, contains / excludes for
   Name), the value in its box (a dropdown, or text for Name, Keyword and Plugin, where commas list several), a minus to
   take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the

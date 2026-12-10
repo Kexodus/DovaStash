@@ -753,7 +753,7 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .question .sub-line { white-space: pre-line; }
 .question > .grow + .confirm-row { margin-top: 0.25rem; }
 
-/* ---- Filters (DESIGN §7.3): the funnel in the category picker's search field, and the builder it opens ------- */
+/* ---- Filters (DESIGN §7.3): Advanced in the category picker's search field, and the builder it opens --------- */
 /* The builder uses the button set: its +, minus, pin and bin are icon buttons (.btn.icon), Save a primary verb with its
    icon; field and operator are dropdowns without a frame (quiet words), the value a field. */
 .tree-row > .row-edit { flex: none; display: flex; align-items: center; justify-content: center; width: var(--control); padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; opacity: 0; }
@@ -783,7 +783,7 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .filter-field .chevron, .filter-op .chevron, .filter-match .chevron { color: var(--dim); }
 
 /* ---- Polish pass (2026-12-08): alignment and stray marks ---------------------------------------------------------- */
-/* A picker's exit: in its search field beside the funnel (PickerExit), else its list's last row (PickerFoot). */
+/* A picker's exit: in its search field beside Advanced (PickerExit), else its list's last row (PickerFoot). */
 .picker > .btn.opt-foot.picker-exit { flex: none; height: var(--control); }
 .picker > .btn.opt-foot.picker-exit:hover, .picker > .btn.opt-foot.picker-exit:focus { color: var(--text); }
 /* A key binding keeps its Off's room while it has none, so every key field in a section lines up. */

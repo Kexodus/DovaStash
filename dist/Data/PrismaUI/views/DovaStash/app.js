@@ -635,8 +635,9 @@ const UI_ICONS = {
 	back: html`<path d="M6 16 H26 M13 9 L6 16 L13 23" />`,
 	// More (Other ways: the card's other choices, one step in): a chevron right, in the verb's icon slot.
 	more: html`<path d="M12 7 L21 16 L12 25" />`,
-	// Filters (DESIGN §7.3). The funnel in the category picker's search field opens the builder.
-	filter: html`<path d="M5 6 H27 L18.5 16.5 V24.5 L13.5 27 V16.5 Z" />`,
+	// Filters (DESIGN §7.3). Three sliders, their knobs solid (a filter of your own, tuned row by row): the category
+	// picker's Advanced, in its search field, opens the builder. Not a funnel: that reads as filtering a list's results.
+	tune: html`<path d="M4 8 H28 M4 16 H28 M4 24 H28" /><path class="fill" d="M18 4 H22 V12 H18 Z M9 12 H13 V20 H9 Z M20 20 H24 V28 H20 Z" />`,
 	// A tag with its hole: a filter's name.
 	tag: html`<path d="M5 5 H15 L27 17 L17 27 L5 15 Z" /><circle cx="10.5" cy="10.5" r="1.5" />`,
 	// A pin: what it takes stays pinned here, over what was learned.
@@ -674,7 +675,7 @@ function IconBtn({ icon, label, tip, onClick, cls = "", on, buttonRef, disabled 
 
 // A search field reads as its magnifying glass, not as words; what it searches is its name and its tooltip. A list's
 // filters sit in the same field as icon buttons at its right end (one line for the whole head); `action`, more icon
-// buttons there (the category picker's funnel and its Done).
+// buttons there (the category picker's Advanced and its Done).
 function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, action }) {
 	const shown = filters?.filter(Boolean) ?? [];
 	const actions = [].concat(action ?? []).filter(Boolean);
@@ -684,7 +685,7 @@ function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, a
 }
 
 // A picker's exit where the picker has a search field: Done (a check), or Back (a cross) while nothing is saved yet, at
-// the field's right end beside its funnel, so it never stands alone on a line of its own.
+// the field's right end beside its Advanced, so it never stands alone on a line of its own.
 function PickerExit({ label, buttonRef, onClick }) {
 	return html`<button key="exit" ref=${buttonRef} class="search-filter picker-exit" aria-label=${label} data-tip=${`${label} · Esc`} onClick=${onClick}>
 		<${UiIcon} name=${label === "Back" ? "close" : "done"} /></button>`;
@@ -732,7 +733,7 @@ function Search({ value, onInput, placeholder, action }) {
 // ---- Filters (DESIGN §7.3) ------------------------------------------------------------------------------------
 
 // The player's own categories, "user.<slug>": in the tree under the group they name (Books > Journals), else under
-// "Filters"; made and changed behind the funnel in the category picker's search field. `spec` is the builder's form
+// "Filters"; made and changed behind Advanced (the sliders) in the category picker's search field. `spec` is the builder's form
 // of one (none: a filter written by hand that the builder can't show).
 const isFilterId = (id) => /^user\./i.test(id ?? "");
 function filterOf(id) {
@@ -767,7 +768,7 @@ const FILTER_FIELDS = [
 const filterField = (f) => FILTER_FIELDS.find((x) => x.value === f) ?? FILTER_FIELDS[0];
 const MATCH_OPTIONS = [{ value: "all", label: "All" }, { value: "any", label: "Any" }];
 const FILTER_TIPS = {
-	open: "Advanced: a filter of your own, by type, name, keyword or plugin",
+	open: "Your own filter: by type, name, keyword or plugin",
 	name: "Filter name",
 	values: "Several: separate with commas",
 	match: "All conditions, or any one of them",
@@ -863,10 +864,10 @@ function FilterRow({ c, onChange, onRemove }) {
 		<${IconBtn} cls="filter-x" icon="remove" label=${`${FILTER_TIPS.remove}: ${f.label}`} tip=${FILTER_TIPS.remove} onClick=${onRemove} />`;
 }
 
-// The funnel in the picker's search field: opens the builder in place of the tree, and closes it again.
+// Advanced (the sliders) in the picker's search field: opens the builder in place of the tree, and closes it again.
 function FilterToggle({ open, onClick, buttonRef }) {
 	return html`<button ref=${buttonRef} class=${"search-filter" + (open ? " on" : "")} aria-expanded=${open} aria-label=${open ? "Back to categories" : "Advanced"}
-		data-tip=${open ? "Back to categories · Esc" : FILTER_TIPS.open} onClick=${onClick}><${UiIcon} name="filter" /></button>`;
+		data-tip=${open ? "Back to categories · Esc" : FILTER_TIPS.open} onClick=${onClick}><${UiIcon} name="tune" /></button>`;
 }
 
 // The builder (DESIGN §7.3): the name where the search was, the conditions, one line of controls under them, on the
@@ -1000,7 +1001,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 	const learned = (pattern) => learnedBy ? Object.entries(learnedBy).filter(([id]) => patternMatches(pattern, id)).reduce((n, [, c]) => n + c, 0) : 0;
 	return html`<div key="tree" class="picker" ref=${box}>
 		<${Search} value=${query} onInput=${setQuery} placeholder="Category"
-			action=${[filterRef ? html`<${FilterToggle} key="funnel" open=${false} buttonRef=${advancedButton} onClick=${() => setAdvanced({ id: null })} />` : null, exit]} />
+			action=${[filterRef ? html`<${FilterToggle} key="advanced" open=${false} buttonRef=${advancedButton} onClick=${() => setAdvanced({ id: null })} />` : null, exit]} />
 		<div class="options">${rows.map((r) => {
 			const state0 = choiceState(patterns, r.pattern);
 			// A group whose own categories are chosen (Potions under Alchemy) shows a mark, still choosable as a whole.
