@@ -689,7 +689,7 @@ function IconBtn({ icon, label, tip, onClick, cls = "", on, buttonRef, disabled 
 // buttons there (the category picker's Advanced and its Done).
 function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, action }) {
 	const shown = filters?.filter(Boolean) ?? [];
-	const actions = [].concat(action ?? []).filter(Boolean);
+	const actions = [].concat(action ?? []).flat().filter(Boolean);
 	const n = shown.length + actions.length;
 	return html`<div class="search-box" style=${n ? `--filters: ${n}` : ""}><label data-tip=${label}><${UiIcon} name="search" /><input ref=${inputRef} class=${cls} value=${value} aria-label=${label}
 		onInput=${(e) => onInput(e.target.value)} /></label>${n ? html`<div class="search-filters">${shown.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}${actions}</div>` : null}</div>`;
@@ -697,9 +697,12 @@ function SearchBox({ value, onInput, label, inputRef, cls = "search", filters, a
 
 // A picker's exit where the picker has a search field: Done (a check), or Back (a cross) while nothing is saved yet, at
 // the field's right end beside its Advanced, so it never stands alone on a line of its own.
-function PickerExit({ label, buttonRef, onClick }) {
-	return html`<button key="exit" ref=${buttonRef} class="search-filter picker-exit" aria-label=${label} data-tip=${`${label} · Esc`} onClick=${onClick}>
-		<${UiIcon} name=${label === "Back" ? "close" : "done"} /></button>`;
+// With a draft (Categories) the check is Apply, lit (`apply`), and Discard changes (a cross) comes in before it.
+function PickerExit({ label, buttonRef, onClick, apply }) {
+	const back = label === "Back" || label === DISCARD;
+	return html`<button key="exit" ref=${buttonRef} class=${"search-filter picker-exit" + (back ? " discard" : " commit") + (apply ? " apply" : "")}
+		aria-label=${apply ? APPLY : label} data-tip=${apply ? `${APPLY} · Ctrl+Enter` : `${label} · Esc`} onClick=${onClick}>
+		<${UiIcon} name=${back ? "close" : "done"} /></button>`;
 }
 
 // One filter in a search field: its icon opens its choices, each with a box, its icon and its count. Several can be
@@ -914,7 +917,7 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 	};
 	// Delete asks in place of the card's body (Question); Cancel brings the builder back as it was.
 	const del = () => confirmBox(`Delete ${saved.name}?\nThis home's containers stop taking it. No items move.`, "Delete",
-		() => { act("deleteFilter", { id: saved.id }); onDone(); });
+		() => { act("deleteFilter", { id: saved.id }); onDone(saved.id); });
 	const items = preview?.items ?? 0;
 	const extraRows = (gi, g) => g.conditions.map((c, ci) => html`<${FilterRow} key=${`${gi}-${ci}`} c=${c}
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
@@ -940,7 +943,7 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, toggleRef }) 
 }
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
-function CategoryPicker({ patterns, onToggle, onClose, everything = true, learnedBy, filterRef, edit, exit }) {
+function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = true, learnedBy, filterRef, edit, exit }) {
 	const [query, setQuery] = useState("");
 	const [open, toggleOne] = useFolds();
 	const toggle = foldOne(open, toggleOne);
@@ -958,7 +961,7 @@ function CategoryPicker({ patterns, onToggle, onClose, everything = true, learne
 	const tree = categoryTree();
 	if (!tree) return null;
 	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef}
-		toggleRef=${advancedButton} onClose=${closeAdvanced} onDone=${onClose} /></div>`;
+		toggleRef=${advancedButton} onClose=${closeAdvanced} onDone=${onCommit ?? onClose} /></div>`;
 	if (all) return html`<div class="picker"><div class="options"><button ref=${only} class="opt" role="checkbox" aria-checked=${true} onClick=${() => { setQuery(""); onToggle("*"); }}>
 		<span class="box on"></span><span class="name">Everything</span></button></div>${exit ?? null}</div>`;
 	const q = query.trim().toLowerCase();
@@ -1079,24 +1082,54 @@ function ChoicePicker({ patterns, choices, onToggle, onClose, exit }) {
 
 // A picker's exit where it has no search field (a display's choices, Everything alone): the list's last row, as the
 // fill menu's verbs end its list.
-function PickerFoot({ label, buttonRef, onClick }) {
-	return html`<button ref=${buttonRef} class="btn opt-foot picker-exit" onClick=${onClick}><${UiIcon} name=${label === "Back" ? "close" : "done"} />${label}</button>`;
+function PickerFoot({ label, buttonRef, onClick, apply }) {
+	const back = label === "Back" || label === DISCARD;
+	return html`<button ref=${buttonRef} class=${"btn opt-foot picker-exit" + (back ? " discard" : " commit") + (apply ? " apply" : "")}
+		data-tip=${apply ? `${APPLY} · Ctrl+Enter` : undefined} onClick=${onClick}><${UiIcon} name=${back ? "close" : "done"} />${apply ? "Apply" : label}</button>`;
 }
 
-function Categories({ patterns, choices, onToggle, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef }) {
+// The category picker is a draft (the user's rule, 2026-12-10: "selections ... should only apply when 'checked' via the
+// check icon"): its ticks change `{add, remove}` over the saved patterns and nothing is sent until ✓ (Apply) sends them
+// in one action (`onApply`); Esc, Discard changes, Back and closing the card drop it. docs/PRISMA-UI.md §2.
+const DISCARD = "Discard changes";
+const APPLY = "Apply changes";
+const NO_DRAFT = { add: [], remove: [] };
+
+function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef }) {
 	const trigger = useRef(null);
 	const shown = open && !disabled;
 	const [editing, setEditing] = useState(null);  // the filter whose chip opened the picker, straight into its builder
 	useEffect(() => { if (!shown) setEditing(null); }, [shown]);
 	const close = () => { setOpen(false); if (headDone) refocusCard(refocus); else focusAfterRender(trigger); };
+	const [draft, setDraft] = useState(NO_DRAFT);  // the open picker's ticks, not yet applied (NO_DRAFT above)
+	useEffect(() => { if (!shown) setDraft(NO_DRAFT); }, [shown]);
+	// What the picker shows checked: the saved patterns with the draft over them.
+	const picked = shown ? [...patterns.filter((p) => !draft.remove.includes(p)), ...draft.add.filter((p) => !patterns.includes(p))] : patterns;
+	const changed = draft.add.length + draft.remove.length > 0;
+	const toggleDraft = (p) => setDraft((d) => (d.add.includes(p) ? { ...d, add: d.add.filter((x) => x !== p) }
+		: d.remove.includes(p) ? { ...d, remove: d.remove.filter((x) => x !== p) }
+		: patterns.includes(p) ? { ...d, remove: [...d.remove, p] } : { ...d, add: [...d.add, p] }));
+	// ✓: the whole draft in one action, then the picker closes. `gone`: a filter just deleted (the builder), never added.
+	// onApply returning false keeps the picker (and its draft) behind a question (a mannequin's set or outfit).
+	const apply = (gone) => {
+		const add = draft.add.filter((p) => p !== gone && !patterns.includes(p));
+		const remove = draft.remove.filter((p) => patterns.includes(p));
+		if ((add.length || remove.length) && onApply?.(add, remove) === false) return;
+		close();
+	};
 	const chips = useRef(null);
 	const removeAt = (pattern, i) => { onToggle(pattern); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
 	const Picker = choices ? ChoicePicker : CategoryPicker;
 	const full = choices ? choices.length > 0 && choices.every((c) => choiceState(patterns, c.pattern)) : patterns.includes("*");
 	const chipDots = !choices || new Set(choices.map((c) => markOf(c.pattern))).size > 1;
-	// Open, the + gives way to the picker's own exit: in its search field (the category tree), else its last row.
-	const exitIn = !shown || headDone ? null : !choices && !patterns.includes("*") ? "search" : "foot";
-	const exit = exitIn ? html`<${exitIn === "search" ? PickerExit : PickerFoot} buttonRef=${trigger} label=${exitLabel} onClick=${close} />` : null;
+	// Open, the + gives way to the picker's own exit: in its search field (the category tree), else its last row. With a
+	// draft it is Apply (lit) and Discard changes (Back while the role waits for its first category); the ✓ keeps the ref.
+	const exitIn = !shown || headDone ? null : !choices && !picked.includes("*") ? "search" : "foot";
+	const Exit = exitIn === "search" ? PickerExit : PickerFoot;
+	const backOnly = exitLabel === "Back" && !changed;
+	const back = changed || backOnly ? html`<${Exit} key="back" buttonRef=${backOnly ? trigger : undefined} label=${exitLabel === "Back" ? "Back" : DISCARD} onClick=${close} />` : null;
+	const commit = backOnly ? null : html`<${Exit} key="commit" buttonRef=${trigger} label="Done" apply=${changed} onClick=${() => apply()} />`;
+	const exit = !exitIn ? null : exitIn === "search" ? [back, commit] : changed ? html`<div class="picker-foot">${commit}${back}</div>` : back ?? commit;
 	return html`<div class="category-control">
 		${shown ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
@@ -1112,7 +1145,7 @@ function Categories({ patterns, choices, onToggle, open, setOpen, disabled, lear
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}</div>`}
-		${shown ? html`<${Picker} patterns=${patterns} choices=${choices} learnedBy=${learnedBy} onToggle=${onToggle} onClose=${close} filterRef=${filterRef} edit=${editing} exit=${exit} />` : null}
+		${shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} exit=${exit} />` : null}
 	</div>`;
 }
 
@@ -1363,7 +1396,8 @@ function ContainerCard({ row, inManager, railArea }) {
 			${row.note && r && !inManager && !unavailable && role !== null && row.note !== row.warning ? html`<div class="reason">${row.note}</div>` : null}
 		${!row.master && !unavailable ? roleControl : null}
 		${showCategories && r ? html`<${Categories} patterns=${row.patterns} open=${categoriesOpen} setOpen=${(on) => { setCategoriesOpen(on); if (!on) setPending(false); }} disabled=${unavailable} learnedBy=${inManager ? row.learnedBy : null} filterRef=${ref} exitLabel=${pending ? "Back" : "Done"}
-			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }} />` : null}
+			onToggle=${(pattern) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("toggleCategory", { ref, pattern }); }}
+			onApply=${(add, remove) => { if (pending) { setPending(false); act("setSell", { ref, on: false }); act("setIgnored", { ref, on: false }); } act("changeCategories", { ref, add, remove }); }} />` : null}
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>
 			${learnedOpen ? html`<div class="line">${row.learnedText ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
@@ -1906,7 +1940,7 @@ function DisplayCard({ ctx, inManager }) {
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
 			on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
-			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} />` : null}
+			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}
 		${!left && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
 		${!left && d.used && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
 		${d.holds && !d.empty && !takeName && (inManager || d.used || canTake) ? (holdsShown ? html`<button ref=${holdsButton} class="btn disclosure setting" aria-expanded=${holdsOpen} onClick=${() => setHoldsOpen(!holdsOpen)}>
@@ -2030,14 +2064,14 @@ function MannequinCard({ ctx, inManager }) {
 			onCancel=${() => { setOutfitAsk(false); focusAfterRender(modeButton); }} /></div><//>`;
 	// By category picked from Set or Outfit: the category picker opens under the dressing mode, and the first category
 	// applies it (asking first when it clears a set or a saved outfit).
-	const pickCat = (pattern) => { setCatAsk(null); setPendingAuto(false); act("toggleDisplayCategory", { ref, pattern });
-		requestAnimationFrame(() => document.querySelector(`.picker .opt[data-pattern="${pattern}"]`)?.focus()); };
-	const cancelCat = () => { const p = catAsk; setCatAsk(null); requestAnimationFrame(() => document.querySelector(`.picker .opt[data-pattern="${p}"]`)?.focus()); };
+	const pickCat = (change) => { setCatAsk(null); setCats(false); focusAfterRender(modeButton); act("changeDisplayCategories", { ref, ...change }); };
+	const cancelCat = () => { setCatAsk(null); requestAnimationFrame(() => document.querySelector(".picker .picker-exit.commit")?.focus()); };
+	const catName = (p) => choiceLabel(d.choices.find((x) => x.pattern === p) ?? { pattern: p, label: patternName(p) });
 	const pendingCats = cats && pendingAuto && d.choices.length ? html`
-		${catAsk ? html`<div class="ask-row"><span class="muted grow">${mode === "set" ? setLoss : outfitLoss}</span><${ConfirmActions} label=${`Use ${choiceLabel(d.choices.find((x) => x.pattern === catAsk) ?? { pattern: catAsk, label: patternName(catAsk) })}`} icon="dress"
+		${catAsk ? html`<div class="ask-row"><span class="muted grow">${mode === "set" ? setLoss : outfitLoss}</span><${ConfirmActions} label=${catAsk.add.length === 1 ? `Use ${catName(catAsk.add[0])}` : "Use categories"} icon="dress"
 			onYes=${() => pickCat(catAsk)} onCancel=${cancelCat} /></div>` : null}
 		<div hidden=${!!catAsk}><${Categories} patterns=${d.categories} choices=${d.choices} open=${true} setOpen=${setCats} exitLabel="Back" refocus=${'.dropdown-trigger[aria-label="Dressing"]'}
-		onToggle=${(pattern) => { if ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss)) setCatAsk(pattern); else pickCat(pattern); }} /></div>` : null;
+		onApply=${(add, remove) => { if ((mode === "outfit" && outfitLoss) || (mode === "set" && setLoss)) { setCatAsk({ add, remove }); return false; } pickCat({ add, remove }); }} /></div>` : null;
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
 		${why || left || (inManager && ctx.barHidden && fillBlocked(d)) ? html`<div class="muted note">${why || left || fillBlocked(d)}</div>` : null}
@@ -2056,7 +2090,7 @@ function MannequinCard({ ctx, inManager }) {
 				${savedOpen ? html`<div class="value wrap wears-list">${saved.join(", ")}</div>` : null}`
 				: html`<div class="line"><span class="grow">Saved outfit</span><span class=${"value wrap" + (saved.length ? "" : " muted")}>${saved.length ? saved.join(", ") : "None"}</span></div>`) : null}
 			${mode === "auto" && !picker && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
-				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} />` : null}` : null}
+				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}` : null}
 		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span></div>
 			<${HeldList} d=${d} />
 			${canRemember ? html`<div class="save-row">${remember}</div>` : null}</div>` : null}
@@ -3912,6 +3946,11 @@ window.addEventListener("keydown", (e) => {
 	if (!typing && (e.key === "ArrowRight" || e.key === "ArrowLeft") && crossPanes(e.target, e.key === "ArrowRight")) { e.preventDefault(); return; }
 	if (!typing && e.key === "ArrowRight") { e.preventDefault(); move(1, true); return; }
 	if (!typing && e.key === "ArrowLeft") { e.preventDefault(); move(-1, true); return; }
+	// Ctrl+Enter anywhere in a category picker presses its ✓ (Apply, else Done; docs/PRISMA-UI.md §2).
+	if (e.key === "Enter" && e.ctrlKey && !e.repeat && e.target.closest?.(".category-control")) {
+		const commit = e.target.closest(".category-control").querySelector(".picker-exit.commit");
+		if (commit) { e.preventDefault(); commit.click(); return; }
+	}
 	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".picker")) {
 		const hits = [...e.target.closest(".picker").querySelectorAll(".opt:not(:disabled)")].filter((o) => o.offsetParent);
 		if (hits.length === 1) { e.preventDefault(); hits[0].click(); return; }

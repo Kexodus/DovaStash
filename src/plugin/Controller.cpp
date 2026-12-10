@@ -59,6 +59,32 @@ namespace dova
 			return out;
 		}
 
+		// The category picker's applied draft (ChangeCategories, ChangeDisplayCategories): `a_remove` out of `a_patterns`,
+		// then `a_add` in (each once), matched case-insensitively. True when the list changed.
+		bool EditPatterns(std::vector<std::string>& a_patterns, std::span<const std::string> a_add, std::span<const std::string> a_remove)
+		{
+			bool changed = false;
+			for (const auto& p : a_remove) {
+				changed = std::erase_if(a_patterns, [&](const std::string& o) { return core::IEquals(o, p); }) > 0 || changed;
+			}
+			for (const auto& p : a_add) {
+				if (!p.empty() && std::ranges::none_of(a_patterns, [&](const std::string& o) { return core::IEquals(o, p); })) {
+					a_patterns.push_back(p);
+					changed = true;
+				}
+			}
+			return changed;
+		}
+
+		std::string JoinPatterns(std::span<const std::string> a_patterns)
+		{
+			std::string out;
+			for (const auto& p : a_patterns) {
+				out += (out.empty() ? "" : ", ") + p;
+			}
+			return out.empty() ? "nothing"s : out;
+		}
+
 		home::HomeRegistry& Registry()
 		{
 			return home::HomeRegistry::Get();
@@ -1617,6 +1643,23 @@ namespace dova
 		SaveLayout(*home);
 	}
 
+	void Controller::ChangeCategories(RE::FormID a_cellId, const core::FormRef& a_container, std::span<const std::string> a_add, std::span<const std::string> a_remove)
+	{
+		if (a_add.empty() && a_remove.empty()) {
+			return;
+		}
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !UsableContainer(*home, a_container)) {
+			return;
+		}
+		auto* binding = EnsureBinding(*home, a_container);
+		if (!binding || !EditPatterns(binding->categories, a_add, a_remove)) {
+			return;
+		}
+		logger::info("{}: bound {}; unbound {}", binding->label, JoinPatterns(a_add), JoinPatterns(a_remove));
+		SaveLayout(*home);
+	}
+
 	void Controller::SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec)
 	{
 		auto& store = home::Store::Get();
@@ -2054,16 +2097,29 @@ namespace dova
 		if (!home || !home->layout) {
 			return;
 		}
-		// A shield plaque has one category set: toggled for all its slots (each still takes only what it can hold).
+		const auto  slots = game::PlaqueSlotsAt(game::LookupRef(a_display));
+		const auto* binding = slots.empty() ? home->layout->FindDisplay(a_display) : nullptr;
+		if (slots.empty() && !binding) {
+			return;
+		}
+		const auto current = slots.empty() ? binding->categories : PlaqueCategories(slots, *home->layout);
+		const bool has = std::ranges::any_of(current, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
+		const std::span<const std::string> one{ &a_pattern, 1 };
+		ChangeDisplayCategories(a_cellId, a_display, has ? std::span<const std::string>{} : one, has ? one : std::span<const std::string>{});
+	}
+
+	void Controller::ChangeDisplayCategories(RE::FormID a_cellId, const core::FormRef& a_display, std::span<const std::string> a_add, std::span<const std::string> a_remove)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout || (a_add.empty() && a_remove.empty())) {
+			return;
+		}
+		// A shield plaque has one category set: changed for all its slots (each still takes only what it can hold).
 		if (const auto slots = game::PlaqueSlotsAt(game::LookupRef(a_display)); !slots.empty()) {
-			auto&      layout = *home->layout;
-			auto       patterns = PlaqueCategories(slots, layout);
-			const auto it = std::ranges::find_if(patterns, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
-			const bool remove = it != patterns.end();
-			if (remove) {
-				patterns.erase(it);
-			} else {
-				patterns.push_back(a_pattern);
+			auto& layout = *home->layout;
+			auto  patterns = PlaqueCategories(slots, layout);
+			if (!EditPatterns(patterns, a_add, a_remove)) {
+				return;
 			}
 			const bool used = game::PlaqueBinding(slots, layout) != nullptr;
 			for (const auto& d : slots) {
@@ -2082,7 +2138,7 @@ namespace dova
 					binding->categories = patterns;
 				}
 			}
-			logger::info("Display {}: shield plaque {} {}", game::Describe(RE::TESForm::LookupByID(slots.front().plaqueRef)), remove ? "unbound" : "bound", a_pattern);
+			logger::info("Display {}: shield plaque bound {}; unbound {}", game::Describe(RE::TESForm::LookupByID(slots.front().plaqueRef)), JoinPatterns(a_add), JoinPatterns(a_remove));
 			SaveLayout(*home);
 			return;
 		}
@@ -2090,21 +2146,18 @@ namespace dova
 		if (!binding) {
 			return;
 		}
-		// Toggling a category on a mannequin switches it into Auto (by category) mode.
+		auto patterns = binding->categories;
+		if (!EditPatterns(patterns, a_add, a_remove)) {
+			return;
+		}
+		// Changing the categories of a mannequin switches it into Auto (by category) mode.
 		if (binding->kind == core::DisplayKind::Mannequin) {
 			binding->set.reset();
 			binding->only = false;
 			binding->items.clear();
 		}
-		auto&      patterns = binding->categories;
-		const auto it = std::ranges::find_if(patterns, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
-		const bool remove = it != patterns.end();
-		if (remove) {
-			patterns.erase(it);
-		} else {
-			patterns.push_back(a_pattern);
-		}
-		logger::info("Display {}: {} {}", game::Describe(game::LookupRef(a_display)), remove ? "unbound" : "bound", a_pattern);
+		binding->categories = std::move(patterns);
+		logger::info("Display {}: bound {}; unbound {}", game::Describe(game::LookupRef(a_display)), JoinPatterns(a_add), JoinPatterns(a_remove));
 		SaveLayout(*home);
 	}
 

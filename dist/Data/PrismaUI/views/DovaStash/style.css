@@ -791,6 +791,17 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 /* A picker's exit: in its search field beside Advanced (PickerExit), else its list's last row (PickerFoot). */
 .picker > .btn.opt-foot.picker-exit { flex: none; height: var(--control); }
 .picker > .btn.opt-foot.picker-exit:hover, .picker > .btn.opt-foot.picker-exit:focus { color: var(--text); }
+/* The category picker's draft (docs/PRISMA-UI.md §2): while it differs from what is saved, its check (Apply) is lit in
+   the accent and Discard changes (a cross) fades in before it; at a list's end the two share the last row, Apply first. */
+.picker-exit { transition: color 180ms var(--ease), background-color 180ms var(--ease); }
+.search-filter.picker-exit.apply, .btn.opt-foot.picker-exit.apply { color: var(--accent); }
+.search-filter.picker-exit.apply { background: var(--bg3); }
+.picker-exit.discard:not(:only-child), .picker > .picker-foot { animation: fade-in 180ms var(--ease); }
+.picker > .picker-foot { flex: none; display: flex; border-top: 1px solid var(--line); }
+.picker-foot > .btn.opt-foot.picker-exit { width: auto; height: var(--control); border-top: 0; }
+.picker-foot > .btn.opt-foot.picker-exit.commit { flex: 1 1 auto; }
+.picker-foot > .btn.opt-foot.picker-exit.discard { flex: none; }
+.picker-foot > .btn.opt-foot.picker-exit:hover, .picker-foot > .btn.opt-foot.picker-exit:focus { color: var(--text); }
 /* A key binding keeps its Off's room while it has none, so every key field in a section lines up. */
 .keybind .off-slot { visibility: hidden; pointer-events: none; }
 /* The settings pane's headings and About end on the rows' right keyline, not past it. */

@@ -338,9 +338,10 @@ End Table                                  Upstairs
   closes (§4.4).
 - What it learned, its item bindings and its declined suggestions show only in the manager (§4.2).
 - A container that isn't set up shows the role control and **Manage home** alone (Open and Rename come with a
-  role): **Storage** opens the category picker, whose exit is **Back** (a ×) until a category is picked. So does Storage on
-  an Off container with nothing to route. Storage shows as chosen while that picker is open; nothing is saved until the
-  first category, so Back, Esc or another role (Off included) drops it and the container stays as it was. **Sell
+  role): **Storage** opens the category picker, whose exit is **Back** (a ×) until a category is ticked. So does Storage on
+  an Off container with nothing to route. Storage shows as chosen while that picker is open; nothing is saved until ✓
+  applies the ticked categories (it sets the container up, then binds them), so Back, Esc or another role (Off included)
+  drops it and the container stays as it was. **Sell
   chest** is offered only while no other container (in the same area) is the sell chest: like the master, it is
   changed from the sell chest's own card. **Remove from
   setup** shows on the card only for a container set Off; otherwise it is the manager's, whose detail reads *Not set
@@ -352,7 +353,16 @@ End Table                                  Upstairs
   to a search field and the category tree. The picker's exit, **Done** (a check; **Back**, a ×, while nothing is saved
   yet), is an icon at the search field's right end, after Advanced, never a mark on a line of its own (the polish pass,
   2026-12-08); a picker without a search field (a display's choices, Everything alone) ends its list with it as a row,
-  its icon and word, as the fill menu ends its list. The tree opens folded, groups only, each opened by its chevron (by mouse) or
+  its icon and word, as the fill menu ends its list.
+  The picker is a draft (the user's rule, 2026-12-10: "selections ... should only apply when 'checked' via the check
+  icon"): ticking, unticking, a tri-state group, Everything, Only and a filter change only what the picker shows, and
+  nothing is sent. While the ticks differ from what is saved the check is **Apply** (lit in the accent; tooltip *Apply
+  changes · Ctrl+Enter*) and **Discard changes** (a ×; **Back** for a role waiting for its first category) fades in
+  before it (at a list's end the two share the last row, Apply first). Apply sends the whole change in one action
+  (`changeCategories` / `changeDisplayCategories` with `add` and `remove`, one save) and closes the picker; Discard
+  changes, Back, Esc and closing the card drop it, and with nothing changed the check is **Done** and only closes. No
+  question asks first: nothing is lost either way. **Ctrl+Enter** anywhere in the picker presses the check; Space
+  toggles a row, Enter (A) on the check applies. A chip's × still removes that category at once. The tree opens folded, groups only, each opened by its chevron (by mouse) or
   Right / Left on the group's row (none opens on its own; opening one folds the others that aren't above it), and a search
   shows what matches and the groups above it as plain labels (not every child of a matching group) (a chosen group that covers a match shows as its checked
   option, so it can be unchecked in place). **Everything** comes last, after the groups; once chosen it is the
@@ -383,7 +393,8 @@ End Table                                  Upstairs
   operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
   switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
   verb does, §4.4: "Delete Journals?", Delete filter, Cancel) and **Save** (its ✓ icon; off without
-  a name and one filled row): it saves, binds a new filter to this container and closes the picker. A new filter starts
+  a name and one filled row): it saves, binds a new filter to this container, applies the picker's other ticks and
+  closes the picker (Delete applies them too, less the filter deleted). A new filter starts
   from the container's type and an empty Name row. Saved filters show in the tree under their group (Books ›
   Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Esc
   closes an open list, then a delete question, then the builder (back to the tree), then the picker. When
@@ -534,10 +545,11 @@ card shows; **Back** or Esc returns to the dropdown, and picking the set already
 clears the mannequin's categories and saved outfit (`ArmorSetMenu`), so picking one with either asks first, the
 picker kept behind it: "Clears routing: Heavy armor · Use Elven · Cancel" (or "Clears saved outfit"); Cancel returns to
 that row. **Outfit** asks the same when it would clear categories or the chosen set ("Clears set: Daedric · Use
-outfit"), and the first category picked after Outfit or Set asks when it would clear a saved outfit or the set
+outfit"), and the categories applied after Outfit or Set ask when they would clear a saved outfit or the set
 ("Clears saved outfit · Use Light armor", "Clears set: Daedric · Use All armor"), Cancel returning to that option. On the hotkey card **Wears** shows only while the mannequin is used (Auto-fill on). From Set or Outfit, **By
-category** opens the category picker (its exit is **Back**, a ×, until a category is picked, then **Done**, a check) and applies with the
-first category picked; Esc keeps the old mode and returns to **By category**. **Outfit** is offered only while the
+category** opens the category picker (its exit is **Back**, a ×, until a category is ticked, then **Apply**, a check, beside
+**Back**) and applies with ✓, asking first when it would clear the set or a saved outfit (Cancel returns to the picker
+with its ticks); Esc or Back keeps the old mode and returns to **By category**. **Outfit** is offered only while the
 mannequin wears something (or is already in Outfit mode). In Outfit mode, worn pieces that differ from the saved
 outfit show the saved one ("None" if there is none) and **Remember outfit**, for any number of pieces. **Return to stash** asks first, with the card to itself ("Takes off its 4
 armor pieces and puts them in your containers · Return to stash · Cancel"). The dressing mode lights the mode whose

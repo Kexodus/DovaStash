@@ -214,6 +214,8 @@
 		const d = drow(m.ref);
 		switch (m.a) {
 		case "toggleCategory": { const i = r.patterns.indexOf(m.pattern); i >= 0 ? r.patterns.splice(i, 1) : r.patterns.push(m.pattern); r.managed = true; break; }
+		// The category picker's ✓ (Controller::ChangeCategories): the whole draft at once.
+		case "changeCategories": r.patterns = [...r.patterns.filter((p) => !m.remove.includes(p)), ...m.add.filter((p) => !r.patterns.includes(p))]; r.managed = true; break;
 		case "setIgnored": r.ignored = m.on; r.managed = true; break;
 		case "previewFilter": {
 			const taken = homeItems.filter((i) => filterTakes(m.filter, i));
@@ -264,6 +266,7 @@
 			if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
 		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); delete d.holdsNames; break;
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
+		case "changeDisplayCategories": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } d.categories = [...d.categories.filter((p) => !m.remove.includes(p)), ...m.add.filter((p) => !d.categories.includes(p))]; break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }
 		case "rememberOutfit": d.set = undefined; d.setName = undefined; d.only = true; d.categories = []; d.madeFor = d.holdsNames ?? (d.holds ?? "").split(", ").filter(Boolean); break;
 		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill & 32 ? 32 : m.fill; syncUniques(); break;

@@ -71,6 +71,8 @@ namespace dova
 		// if any, is backed up first. A copy that does not load is never used (the HUD says so).
 		void RestoreBackup(RE::FormID a_cellId, std::filesystem::path a_backup = {});
 		void ToggleCategory(RE::FormID a_cellId, const core::FormRef& a_container, const std::string& a_pattern);
+		// The category picker's Done (docs/PRISMA-UI.md §2): `a_remove` out, `a_add` in, one save.
+		void ChangeCategories(RE::FormID a_cellId, const core::FormRef& a_container, std::span<const std::string> a_add, std::span<const std::string> a_remove);
 		void ClearCategories(RE::FormID a_cellId, const core::FormRef& a_container);
 		// The player's filters (DESIGN §7.3; the category picker's Advanced builder). SaveFilter adds a filter (no id)
 		// or changes one, and binds a new one to `a_container`; DeleteFilter takes the filter out of Filters.json and
@@ -105,6 +107,7 @@ namespace dova
 		void SetDisplayUsed(RE::FormID a_cellId, const core::FormRef& a_display, bool a_used);
 		// Racks and mannequins: the categories they take, like a container's (none: anything that fits).
 		void ToggleDisplayCategory(RE::FormID a_cellId, const core::FormRef& a_display, const std::string& a_pattern);
+		void ChangeDisplayCategories(RE::FormID a_cellId, const core::FormRef& a_display, std::span<const std::string> a_add, std::span<const std::string> a_remove);
 		void FillDisplay(RE::FormID a_cellId, const core::FormRef& a_display);
 		// Mannequins: swap armor immediately (stashes non-matching worn armor back to Dova Stash, then fills
 		// the newly chosen set / category / custom outfit), stash all worn armor, remember the currently worn

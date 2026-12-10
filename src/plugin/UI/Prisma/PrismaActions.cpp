@@ -30,6 +30,19 @@ namespace dova::ui::prisma
 				return it != msg.end() && it->is_string() ? it->get<std::string>() : ""s;
 			}
 			[[nodiscard]] bool Bool(const char* a_key) const { return msg.value(a_key, false); }
+			// An array of strings (anything else in it is left out).
+			[[nodiscard]] std::vector<std::string> Strs(const char* a_key) const
+			{
+				std::vector<std::string> out;
+				if (const auto it = msg.find(a_key); it != msg.end() && it->is_array()) {
+					for (const auto& v : *it) {
+						if (v.is_string()) {
+							out.push_back(v.get<std::string>());
+						}
+					}
+				}
+				return out;
+			}
 			[[nodiscard]] std::optional<core::FormRef> Ref(const char* a_key) const
 			{
 				const auto text = Str(a_key);
@@ -265,6 +278,8 @@ namespace dova::ui::prisma
 				{ "setSell",         { [](const Act& a) { C().SetSellChest(a.cell, *a.ref, a.Bool("on")); }, true, After::Counts } },
 				{ "remove",          { [](const Act& a) { C().RemoveContainer(a.cell, *a.ref); }, true, After::Counts } },
 				{ "toggleCategory",  { [](const Act& a) { C().ToggleCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Home } },
+				// The category picker's Done: the whole draft in one go (docs/PRISMA-UI.md §2).
+				{ "changeCategories", { [](const Act& a) { C().ChangeCategories(a.cell, *a.ref, a.Strs("add"), a.Strs("remove")); }, true, After::Home } },
 				{ "clearCategories", { [](const Act& a) { C().ClearCategories(a.cell, *a.ref); }, true, After::Home } },
 
 				// The player's filters (DESIGN §7.3): the category picker's Advanced builder
@@ -286,6 +301,7 @@ namespace dova::ui::prisma
 				// Displays
 				{ "setDisplayUsed",        { [](const Act& a) { C().SetDisplayUsed(a.cell, *a.ref, a.Bool("on")); }, true, After::Displays } },
 				{ "toggleDisplayCategory", { [](const Act& a) { C().ToggleDisplayCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Displays } },
+				{ "changeDisplayCategories", { [](const Act& a) { C().ChangeDisplayCategories(a.cell, *a.ref, a.Strs("add"), a.Strs("remove")); }, true, After::Displays } },
 				{ "fillDisplay",           { [](const Act& a) { C().FillDisplay(a.cell, *a.ref); }, true, After::Displays } },
 				{ "markDisplay",           { [](const Act& a) { overlay::SetMarked(*a.ref, a.Bool("on")); }, true, After::Displays } },
 				{ "takeDown",              { &TakeDown, true, After::Displays } },
