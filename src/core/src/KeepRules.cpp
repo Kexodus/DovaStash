@@ -46,7 +46,18 @@ namespace dova::core
 			KeepRules::Layer layer;
 			layer.always = CompileSelectors(a_cfg.always, a_where, a_diags);
 			layer.never = CompileSelectors(a_cfg.never, a_where, a_diags);
-			for (const auto& q : a_cfg.quotas) {
+			// The restock targets first: a target also says how many Deposit leaves (DESIGN §8.7), so a counted keep of the
+			// same thing never claims what Restock brings.
+			std::vector<const QuotaRule*> order;
+			for (const bool restock : { true, false }) {
+				for (const auto& q : a_cfg.quotas) {
+					if (q.restock == restock) {
+						order.push_back(&q);
+					}
+				}
+			}
+			for (const auto* qp : order) {
+				const auto&      q = *qp;
 				KeepRules::Quota quota;
 				quota.category = q.category;
 				if (q.keywordsAny) {
@@ -58,8 +69,18 @@ namespace dova::core
 				}
 				quota.forms = q.forms;
 				quota.quota = std::max(0, q.quota);
+				quota.keep = quota.quota;
 				quota.restock = q.restock;
 				layer.quotas.push_back(std::move(quota));
+			}
+			// "Keep 50 Arrows" and "Restock 20 Arrows" in one layer: the target claims the arrows (it comes first) and Deposit
+			// leaves the larger of the two, so neither rule undoes the other.
+			for (auto& target : layer.quotas) {
+				for (const auto& other : layer.quotas) {
+					if (target.restock && !other.restock && other.category == target.category && other.keywordsAny == target.keywordsAny && other.forms == target.forms) {
+						target.keep = std::max(target.keep, other.quota);
+					}
+				}
 			}
 			return layer;
 		}
@@ -123,7 +144,7 @@ namespace dova::core
 
 		std::string QuotaLabel(const KeepRules::Quota& a_q)
 		{
-			std::string out = "quota";
+			std::string out = a_q.restock ? "restock" : "keep";  // "restock ammo.arrows 50", "keep alchemy.potions 5"
 			if (a_q.category) {
 				out += " " + *a_q.category;
 			}
@@ -314,7 +335,7 @@ namespace dova::core
 
 		for (auto& [key, stacks] : ev.claims) {
 			const auto& quota = _layers[key.first].quotas[key.second];
-			std::int64_t remaining = quota.quota - Carried(ev, a_inventory, quota, nullptr);
+			std::int64_t remaining = quota.keep - Carried(ev, a_inventory, quota, nullptr);
 			std::ranges::stable_sort(stacks, [&](std::size_t a_lhs, std::size_t a_rhs) {
 				const auto& l = a_inventory[a_lhs];
 				const auto& r = a_inventory[a_rhs];

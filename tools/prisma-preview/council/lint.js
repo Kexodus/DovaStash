@@ -17,7 +17,7 @@
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
 // and the design rules (docs/DESIGN-RULES.md): twice, echo, tipsays, noicon, mute, collide, tile, gap, twochoice, mixed,
-// count, toast, keys, slow, gutter (rules() below) and inplace, draft, carry, esc, gutter (flows, done step by step). Every state runs again in the
+// count, toast, keys, slow, gutter (rules() below) and inplace, draft, carry, esc, gutter, keep (flows, done step by step). Every state runs again in the
 // Nordic UI theme (window.previewTheme('nordic'), the game's look) at 1920x1080.
 // Usage: node lint.js [outDir] (--selftest: plant one fault per design rule and check each fires)
 // node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, keep: 5 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -472,6 +472,8 @@ function rules() {
 //   esc       Esc does not close the open sub-task first (a picker, a question, a name edit), or then the menu
 //   back      Back from a view that replaced another (the filter builder) doesn't bring that view back as it was left:
 //             its draft ticks, focus on what opened it, and the builder's edits waiting for the next Advanced
+//   keep      a keep rule's count edited, then another fold clicked: more than one save, or a save that drops rules
+//             the player didn't remove or is sent as clearing them
 // What a window shows: its visible words (dimmed counts as shown), and where it stands.
 function windowWords() {
 	const w = [...document.querySelectorAll(".win:not(.leaving)")].pop();
@@ -601,6 +603,34 @@ async function edgeCheck(s, p, card, head, frame) {
 }
 
 // Esc: the sub-task first, the window stays; then the menu closes.
+// Keep (the 2026-12-10 data loss: a count edited, another fold clicked, the home's rules gone): in the Home tab's keep
+// rules, a restock target's count stepped up and another fold clicked. One save, it carries every rule shown before
+// (Keep, Never, Restock) with the new count, and it isn't marked as the player clearing them.
+async function keepCheck(s, p) {
+	const el = "manager Home keep rules";
+	await s.open("manager");
+	await p.locator("nav.tabs button", { hasText: "Home" }).first().click();
+	await p.click(".win .fold > [data-fold='keep']");
+	await p.waitForTimeout(300);
+	const shown = await p.locator(".win .keep-list .chips > .chip").count();
+	const chip = p.locator(".win .restock-targets .chip-open").first();
+	if (!(await chip.count())) return [{ type: "keep", el, detail: "no restock target's count to edit" }];
+	await chip.click();
+	await p.waitForTimeout(200);
+	for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowUp");
+	const sent = s.acts().length;
+	await p.click(".win .fold > [data-fold='selling']");
+	await p.waitForTimeout(500);
+	const saves = s.acts().slice(sent).map((a) => JSON.parse(a)).filter((m) => m.a === "setKeep");
+	if (saves.length !== 1) return [{ type: "keep", el, detail: `${saves.length} saves for one count edit (one expected)` }];
+	const [m] = saves;
+	const rules = ["always", "never", "restock"].reduce((n, k) => n + (m.keep?.[k]?.length ?? 0), 0);
+	const found = [];
+	if (rules < shown) found.push({ type: "keep", el, detail: `the save carries ${rules} of the ${shown} rules shown` });
+	if (m.clear) found.push({ type: "keep", el, detail: "a count edit was sent as clearing the rules" });
+	return found;
+}
+
 async function escCheck(s, p, label, open, step, gone) {
 	await open();
 	await step();
@@ -788,6 +818,13 @@ async function selftest() {
 			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
 		try { return await keepCheck(s, p); } finally { s.open = open; }
 	});
+	await broken("keep", async () => {}, async () => {
+		const open = s.open;
+		// The old editor: leaving it saved a set with none of the home's rules.
+		s.open = async (c) => { await open(c); await p.evaluate(() => { const o = window.dovaSend; window.dovaSend = (j) => {
+			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
+		try { return await keepCheck(s, p); } finally { s.open = open; }
+	});
 	await broken("esc", async () => {}, () => escCheck(s, p, "planted Esc", async () => {
 		await s.open("container");
 		// Esc that closes the menu past an open picker.
@@ -953,6 +990,7 @@ async function selftest() {
 		await flow("esc mannequin dressing", () => escCheck(s, p, "mannequin dressing", () => s.open("mannequin"), () => p.click('.win .dropdown-trigger[aria-label="Dressing"]'), gone(".win .dropdown-list")));
 		await flow("esc manager fill list", () => escCheck(s, p, "manager fill list", tab("Displays"), () => p.click(".win .fill-trigger"), gone(".win .fill-list")));
 		await flow("back builder to picker", () => backCheck(s, p));
+		await flow("keep count then another fold", () => keepCheck(s, p));
 		await flow("gutter manager edges", () => edgeCheck(s, p, "manager", ".manager-head", ".manager"));
 		await flow("gutter card edges", () => edgeCheck(s, p, "container", ".card-head", ".card"));
 		await flow("gutter question edges", () => edgeCheck(s, p, "ask", ".ask .text", ".ask"));

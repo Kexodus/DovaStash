@@ -66,20 +66,27 @@ namespace dova::core
 			return static_cast<std::int32_t>(v);
 		}
 
-		void ValidateKeepList(const std::vector<std::string>& a_list, const std::string& a_source, const std::string& a_where, Diagnostics& a_diags)
+		// `a_where` names the entry ("keep.always[1]").
+		void ValidateKeepEntry(const std::string& a_entry, const std::string& a_source, const std::string& a_where, Diagnostics& a_diags)
 		{
-			for (std::size_t i = 0; i < a_list.size(); ++i) {
-				if (KeepSelector::Parse(a_list[i]).kind == KeepSelector::Kind::Invalid) {
-					// A '|' means a form reference was meant: say what is wrong with it.
-					const auto err = a_list[i].find('|') != std::string::npos ? FormRefError(a_list[i]) : std::string();
-					const auto why = err.empty() ? err : ": " + err;
-					a_diags.Warn(a_source, a_where + "[" + std::to_string(i) + "]: \"" + a_list[i] +
-						"\" is not a token, form reference or category pattern (kept, but ignored)" + why);
-				}
+			if (KeepSelector::Parse(a_entry).kind == KeepSelector::Kind::Invalid) {
+				// A '|' means a form reference was meant: say what is wrong with it.
+				const auto err = a_entry.find('|') != std::string::npos ? FormRefError(a_entry) : std::string();
+				const auto why = err.empty() ? err : ": " + err;
+				a_diags.Warn(a_source, a_where + ": \"" + a_entry + "\" is not a token, form reference or category pattern (kept, but ignored)" + why);
 			}
 		}
 
-		std::optional<QuotaRule> ParseQuotaRule(const json& a_value, const std::string& a_source, const std::string& a_where, Diagnostics& a_diags)
+		void ValidateKeepList(const std::vector<std::string>& a_list, const std::string& a_source, const std::string& a_where, Diagnostics& a_diags)
+		{
+			for (std::size_t i = 0; i < a_list.size(); ++i) {
+				ValidateKeepEntry(a_list[i], a_source, a_where + "[" + std::to_string(i) + "]", a_diags);
+			}
+		}
+
+		// A counted entry (an `always` object, a restock target, or with `a_legacy` an older file's quota rule).
+		std::optional<QuotaRule> ParseQuotaRule(const json& a_value, const std::string& a_source, const std::string& a_where, Diagnostics& a_diags,
+			bool a_legacy = false)
 		{
 			if (!a_value.is_object()) {
 				a_diags.Error(a_source, a_where + ": expected an object, got " + detail::TypeName(a_value));
@@ -118,7 +125,7 @@ namespace dova::core
 					} else {
 						ok = false;
 					}
-				} else if (key == "quota") {
+				} else if (key == "count" || key == "quota") {  // "quota": the older name, read forever
 					if (auto q = ReadInt32(value); q && *q >= 0) {
 						rule.quota = *q;
 						haveQuota = true;
@@ -126,22 +133,24 @@ namespace dova::core
 						a_diags.Error(a_source, where + ": expected a non-negative integer");
 						ok = false;
 					}
-				} else if (key == "restock") {
+				} else if (key == "restock" && a_legacy) {
+					// An older file's quota: `"restock": true` made it a restock target (DESIGN §8.3).
 					if (value.is_boolean()) {
 						rule.restock = value.get<bool>();
 					} else {
-						a_diags.Warn(a_source, where + ": expected true or false (kept, restock off)");
+						a_diags.Warn(a_source, where + ": expected true or false (kept, not a restock target)");
 						rule.extra[key] = value;
 					}
 				} else {
 					if (key != "note") {  // a comment, as on containers and displays
-						a_diags.Warn(a_source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "category", "keywordsAny", "forms", "quota", "restock" }));
+						a_diags.Warn(a_source, where + ": unknown field (preserved)" +
+							(a_legacy ? detail::DidYouMean(key, { "category", "keywordsAny", "forms", "quota", "restock" }) : detail::DidYouMean(key, { "category", "keywordsAny", "forms", "count" })));
 					}
 					rule.extra[key] = value;
 				}
 			}
 			if (!haveQuota && ok) {
-				a_diags.Error(a_source, a_where + ": missing \"quota\"");
+				a_diags.Error(a_source, a_where + ": missing \"count\"");
 				ok = false;
 			}
 			if (!rule.category && !rule.keywordsAny && !rule.forms && ok) {
@@ -170,10 +179,7 @@ namespace dova::core
 				}
 				out["forms"] = std::move(forms);
 			}
-			out["quota"] = a_rule.quota;
-			if (a_rule.restock) {
-				out["restock"] = true;
-			}
+			out["count"] = a_rule.quota;  // a restock target is told by the list it is in, never by a flag
 			AppendExtra(out, a_rule.extra);
 			return out;
 		}
@@ -466,8 +472,12 @@ namespace dova::core
 			return std::nullopt;
 		}
 		KeepConfig keep;
-		bool       sawQuotas = false;
-		bool       sawRules = false;
+		const auto unparsed = [&](const std::string& a_key, const json& a_entry) {
+			if (!keep.unparsed.contains(a_key)) {
+				keep.unparsed[a_key] = json::array();
+			}
+			keep.unparsed[a_key].push_back(a_entry);
+		};
 		for (const auto& [key, value] : a_value.items()) {
 			const auto where = "keep." + key;
 			if (key == "inherit") {
@@ -477,39 +487,60 @@ namespace dova::core
 					a_diags.Error(source, where + ": expected true or false (kept verbatim; inherit defaults to true)");
 					keep.extra[key] = value;
 				}
-			} else if (key == "always" || key == "never") {
+			} else if (key == "never") {
 				auto list = detail::ReadStringList(value, source, where, a_diags);
 				if (!list) {
 					keep.extra[key] = value;
 					continue;
 				}
 				ValidateKeepList(*list, source, where, a_diags);
-				(key == "always" ? keep.always : keep.never) = std::move(*list);
-			} else if (key == "quotas" || key == "rules") {
-				(key == "rules" ? sawRules : sawQuotas) = true;
+				keep.never = std::move(*list);
+			} else if (key == "always") {
+				// A thing (all of it) or a counted entry ({"category": "ammo.arrows", "count": 10}); one entry may stand alone.
+				if (!value.is_array() && !value.is_string() && !value.is_object()) {
+					a_diags.Error(source, where + ": expected a list (kept verbatim)");
+					keep.extra[key] = value;
+					continue;
+				}
+				const json list = value.is_array() ? value : json::array({ value });
+				for (std::size_t i = 0; i < list.size(); ++i) {
+					const auto at = value.is_array() ? where + "[" + std::to_string(i) + "]" : where;
+					if (list[i].is_string()) {
+						keep.always.push_back(list[i].get<std::string>());
+						ValidateKeepEntry(keep.always.back(), source, at, a_diags);
+					} else if (auto rule = ParseQuotaRule(list[i], source, at, a_diags)) {
+						keep.quotas.push_back(std::move(*rule));
+					} else {
+						unparsed(key, list[i]);
+					}
+				}
+			} else if (key == "restock" || key == "quotas" || key == "rules") {
+				// Restock targets; or an older file's quotas, whose "restock": true ones are targets and the others counted keeps.
+				const bool legacy = key != "restock";
 				if (!value.is_array()) {
 					a_diags.Error(source, where + ": expected an array (kept verbatim)");
 					keep.extra[key] = value;
 					continue;
 				}
 				for (std::size_t i = 0; i < value.size(); ++i) {
-					if (auto rule = ParseQuotaRule(value[i], source, where + "[" + std::to_string(i) + "]", a_diags)) {
+					if (auto rule = ParseQuotaRule(value[i], source, where + "[" + std::to_string(i) + "]", a_diags, legacy)) {
+						rule->restock = legacy ? rule->restock : true;
 						keep.quotas.push_back(std::move(*rule));
 					} else {
-						keep.unparsedQuotas.push_back(value[i]);
-						keep.unparsedQuotaSlots.push_back(keep.quotas.size());
+						unparsed(key, value[i]);
 					}
 				}
 			} else {
-				a_diags.Warn(source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "inherit", "always", "never", "quotas", "rules" }));
+				a_diags.Warn(source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "inherit", "always", "never", "restock" }));
 				keep.extra[key] = value;
 			}
 		}
-		if (sawQuotas && sawRules) {
-			a_diags.Warn(source, "keep: both \"quotas\" and \"rules\" given; they are merged and saved as \"quotas\"");
-		}
-		keep.quotasKeyIsRules = sawRules && !sawQuotas;
 		return keep;
+	}
+
+	bool KeepDropsAllRules(const KeepConfig* a_before, const KeepConfig* a_next) noexcept
+	{
+		return a_before && a_before->HasRules() && !(a_next && a_next->HasRules());
 	}
 
 	ojson KeepConfigToJson(const KeepConfig& a_keep)
@@ -518,29 +549,32 @@ namespace dova::core
 		if (a_keep.inherit) {
 			out["inherit"] = *a_keep.inherit;
 		}
-		if (!a_keep.always.empty()) {
-			out["always"] = a_keep.always;
+		// One list per kind, each in file order: things, then counted entries, then what didn't parse.
+		const auto list = [&](std::string_view a_key, ojson a_list) {
+			if (const auto bad = a_keep.unparsed.find(std::string(a_key)); bad != a_keep.unparsed.end()) {
+				for (const auto& e : *bad) {
+					a_list.push_back(ToOrdered(e));
+				}
+			}
+			if (!a_list.empty()) {
+				out[std::string(a_key)] = std::move(a_list);
+			}
+		};
+		ojson always = ojson::array();
+		for (const auto& a : a_keep.always) {
+			always.push_back(a);
 		}
+		ojson restock = ojson::array();
+		for (const auto& q : a_keep.quotas) {
+			(q.restock ? restock : always).push_back(QuotaRuleToJson(q));
+		}
+		list("always", std::move(always));
 		if (!a_keep.never.empty()) {
 			out["never"] = a_keep.never;
 		}
-		if (!a_keep.quotas.empty() || !a_keep.unparsedQuotas.empty()) {
-			// Each invalid rule goes back where it was among the parsed ones (first match wins, so order counts).
-			ojson       rules = ojson::array();
-			std::size_t bad = 0;
-			const auto  slot = [&](std::size_t a_bad) {
-				return a_bad < a_keep.unparsedQuotaSlots.size() ? a_keep.unparsedQuotaSlots[a_bad] : a_keep.quotas.size();
-			};
-			for (std::size_t p = 0; p <= a_keep.quotas.size(); ++p) {
-				while (bad < a_keep.unparsedQuotas.size() && (slot(bad) <= p || p == a_keep.quotas.size())) {
-					rules.push_back(ToOrdered(a_keep.unparsedQuotas[bad++]));
-				}
-				if (p < a_keep.quotas.size()) {
-					rules.push_back(QuotaRuleToJson(a_keep.quotas[p]));
-				}
-			}
-			out[a_keep.quotasKeyIsRules ? "rules" : "quotas"] = std::move(rules);
-		}
+		list("restock", std::move(restock));
+		list("quotas", ojson::array());  // an older file's rules that don't parse, kept where they were
+		list("rules", ojson::array());
 		AppendExtra(out, a_keep.extra);
 		return out;
 	}

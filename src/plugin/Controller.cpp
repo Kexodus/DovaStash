@@ -946,7 +946,7 @@ namespace dova
 			return;
 		}
 		if (!sort::Restocks(*home)) {
-			logger::debug("Left {}: no keep quota restocks there", home->DisplayName());
+			logger::debug("Left {}: no restock targets there", home->DisplayName());
 			return;
 		}
 		// After the move: a load door out restocked already (OnDoorActivated) with everything in reach, so this
@@ -998,7 +998,7 @@ namespace dova
 			return;
 		}
 		if (!sort::Restocks(*home)) {
-			logger::debug("Door {} in {} {}: no keep quota restocks there", game::Describe(door), home->DisplayName(), decision.why);
+			logger::debug("Door {} in {} {}: no restock targets there", game::Describe(door), home->DisplayName(), decision.why);
 			return;
 		}
 		// The door is taken, the cell has not changed yet: every container of the home is in reach, as for the quick key.
@@ -2910,7 +2910,7 @@ namespace dova
 		}
 	}
 
-	void Controller::SetKeep(RE::FormID a_cellId, std::optional<core::KeepConfig> a_keep)
+	void Controller::SetKeep(RE::FormID a_cellId, std::optional<core::KeepConfig> a_keep, bool a_clear)
 	{
 		auto* home = Registry().CurrentIf(a_cellId);
 		if (!home || !home->layout) {
@@ -2920,10 +2920,19 @@ namespace dova
 			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
 			return;
 		}
+		const auto* before = home->layout->keep ? &*home->layout->keep : nullptr;
+		if (!a_clear && core::KeepDropsAllRules(before, a_keep ? &*a_keep : nullptr)) {
+			// Never lose a rule (2026-12-10: leaving a keep-rule editor sent an empty set and wiped a home's rules).
+			logger::warn("Keep rules of {}: refused a save that drops every rule of the home's own without the player removing the last one ({})",
+				home->name, before ? core::KeepConfigToJson(*before).dump() : "none"s);
+			Notify("Dova Stash: keep rules not changed (see DovaStash.log)", true);
+			UI().OnHomeChanged();  // the menu shows the rules as they still are
+			return;
+		}
 		if (!a_keep) {
 			home->layout->keep.reset();
 			SaveLayout(*home);
-			Notify(ui::Notice::Reset, "Dova Stash: keep rules reset to the defaults");
+			Notify(ui::Notice::Done, "Dova Stash: keep rules saved (every home's apply here)");
 			return;
 		}
 
@@ -2947,8 +2956,13 @@ namespace dova
 									std::format("Dova Stash: keep rules saved ({} warning{}, see DovaStash.log)", warnings, warnings == 1 ? "" : "s"));
 	}
 
-	void Controller::SetGlobalKeep(core::KeepConfig a_keep)
+	void Controller::SetGlobalKeep(core::KeepConfig a_keep, bool a_clear)
 	{
+		if (const auto& before = home::Store::Get().GlobalKeep(); !a_clear && core::KeepDropsAllRules(&before, &a_keep)) {
+			logger::warn("Keep defaults: refused a save that drops every rule without the player removing the last one ({})", core::KeepConfigToJson(before).dump());
+			Notify("Dova Stash: default keep rules not changed (see DovaStash.log)", true);
+			return;
+		}
 		core::Diagnostics diags;
 		auto              parsed = NormalizeKeep(std::move(a_keep), diags);
 		home::Store::LogDiagnostics(diags, "Keep defaults");

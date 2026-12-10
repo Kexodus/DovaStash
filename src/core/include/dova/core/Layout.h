@@ -36,11 +36,14 @@
 // - `learned` is written sorted by FormRef (plugin case-insensitive, then id) for stable diffs.
 // - Per-item explicit bindings (DESIGN §7 step 1) live in each container entry as
 //   `"forms": ["Plugin.esp|0x..."]`.
-// - keep: both spellings from the spec are accepted for quota rules — "quotas" (§8.3) and "rules"
-//   (§6.3). The key used on load is remembered and re-used on save. `inherit` defaults to TRUE when a
-//   layout has a keep block but omits it: a layout adding one quota should not silently drop the global
-//   gold/lockpick/torch keeps. Write `"inherit": false` to replace the globals. A quota rule's `restock`
-//   (bool) is written after `quota`, only when true; a value of another type is a warning and kept verbatim.
+// - keep (DESIGN §8.3): one list of what Deposit leaves on the player, `always`, each entry a thing (a token, a form
+//   reference or a category pattern: all of it) or an object with a count ({"category": "ammo.arrows", "count": 10}:
+//   up to 10); `never`; and `restock`, the restock targets ({"category": ..., "count": 50}: Restock tops the player up
+//   to 50, and Deposit leaves 50, §8.7). Read forever, written never: the older "quotas" (or "rules") list, whose
+//   `"restock": true` rules become restock targets and the others counted `always` entries (`quota` is read as
+//   `count`). Only the new form is written; an invalid entry is kept verbatim under the key it came from.
+//   `inherit` defaults to TRUE when a layout has a keep block but omits it: a layout adding one entry should not
+//   silently drop the global gold/lockpick/torch keeps. Write `"inherit": false` to replace the globals.
 
 #include <algorithm>
 #include <cstdint>
@@ -85,9 +88,9 @@ namespace dova::core
 		[[nodiscard]] static KeepSelector Parse(std::string_view a_text);
 	};
 
-	// "keep up to `quota` items matching all given selectors". At least one selector is required.
-	// `restock` ("restock": true; optional, off when absent): Restock also tops the player up to `quota`
-	// from the home's containers (DESIGN §8.7). Written only when on, so files without it read as before.
+	// A counted entry: "keep up to `quota` items matching all given selectors" (an `always` object), or with `restock`
+	// a restock target: Restock tops the player up to `quota` from the home's containers and Deposit leaves as many
+	// (DESIGN §8.7). At least one selector is required. In JSON the number is "count" (the older "quota" is read too).
 	struct QuotaRule
 	{
 		std::optional<std::string>              category;     // category pattern (wildcards allowed)
@@ -103,15 +106,18 @@ namespace dova::core
 		std::optional<bool>      inherit;  // nullopt = not written; treated as true (see header comment)
 		std::vector<std::string> always;   // tokens ("equipped", "favorited", "quest"), FormRefs or category patterns
 		std::vector<std::string> never;    // same vocabulary
+		// The counted entries: `always` objects (restock off) and the restock targets (restock on), each in file order.
+		// Evaluation (KeepRules): a layer's restock targets first, then its counted keeps.
 		std::vector<QuotaRule>   quotas;
-		nlohmann::json           unparsedQuotas = nlohmann::json::array();  // invalid rules, written back verbatim
-		// Parallel to unparsedQuotas: how many parsed rules came before each one, so it is written back in its place
-		// (rules are first-match). Missing entries: written last.
-		std::vector<std::size_t> unparsedQuotaSlots;
-		bool                     quotasKeyIsRules{ false };  // loaded from "rules" instead of "quotas"
+		// Entries that don't parse, written back verbatim under the key they came from ("always", "restock", or an older
+		// file's "quotas" / "rules"), after the parsed ones.
+		nlohmann::json           unparsed = nlohmann::json::object();
 		nlohmann::json           extra = nlohmann::json::object();
 
 		[[nodiscard]] bool Inherits() const noexcept { return inherit.value_or(true); }
+		// True when it holds a rule of its own: an always or never entry, a counted entry or restock target, or one kept
+		// verbatim.
+		[[nodiscard]] bool HasRules() const noexcept { return !always.empty() || !never.empty() || !quotas.empty() || !unparsed.empty(); }
 	};
 
 	struct ContainerBinding
@@ -228,6 +234,11 @@ namespace dova::core
 
 	[[nodiscard]] std::optional<KeepConfig> ParseKeepConfig(const nlohmann::json& a_value, std::string_view a_source, Diagnostics& a_diags);
 	[[nodiscard]] nlohmann::ordered_json     KeepConfigToJson(const KeepConfig& a_keep);
+
+	// Never lose an item's rule (the 2026-12-10 data loss): true when saving `a_next` (nullopt: no keep block) over
+	// `a_before` (null: none) would drop every rule the home had of its own. The menus send that only for the player's
+	// explicit removal of the last rule; anything else asking for it is refused.
+	[[nodiscard]] bool KeepDropsAllRules(const KeepConfig* a_before, const KeepConfig* a_next) noexcept;
 
 	// --- Layout JSON -----------------------------------------------------------------------------
 

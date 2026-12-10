@@ -220,7 +220,11 @@ TEST_CASE("The layout schema rejects what core rejects or warns about", "[schema
 	const auto bad = [&](const char* a_text) { return !v.Validate(json::parse(a_text)).empty(); };
 
 	CHECK_FALSE(bad(R"({"$schema": "dovastash-layout-1", "cell": "Skyrim.esm|0x000165A7", "containers": [{"ref": "Skyrim.esm|0x2", "categories": "weapons.*"}],
-		"keep": {"quotas": [{"category": "alchemy.potions", "quota": 5, "restock": true}]}})"));
+		"keep": {"quotas": [{"category": "alchemy.potions", "quota": 5, "restock": true}]}})"));  // an older file
+	CHECK_FALSE(bad(R"({"$schema": "dovastash-layout-1", "cell": "Skyrim.esm|0x000165A7",
+		"keep": {"always": ["Skyrim.esm|0x0000000F", {"category": "ammo.arrows", "count": 10}], "restock": [{"category": "alchemy.potions", "count": 5}]}})"));
+	CHECK(bad(R"({"cell": "Skyrim.esm|0x1", "keep": {"restock": [{"category": "ammo.*", "count": 3, "restock": true}]}})"));  // no flag in the new form
+	CHECK(bad(R"({"cell": "Skyrim.esm|0x1", "keep": {"restock": [{"category": "ammo.*"}]}})"));                    // no count
 	CHECK(bad(R"({"$schema": "dovastash-layout-1"})"));                                              // no cell
 	CHECK(bad(R"({"cell": "Skyrim|0x1"})"));                                                         // not a plugin file
 	CHECK(bad(R"({"cell": "Skyrim.esm|0x123456789"})"));                                            // more than 8 hex digits

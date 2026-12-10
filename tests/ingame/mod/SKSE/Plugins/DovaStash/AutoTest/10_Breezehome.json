@@ -502,11 +502,15 @@
       ]
     },
     {
-      "id": "3.8a", "title": "Restock to a keep quota, nothing more; Deposit restocks",
+      "id": "3.8a", "title": "Restock to a restock target, nothing more; Deposit restocks",
       "steps": [
         {"do": "op", "op": "Deposit"},
         {"do": "keep", "keep": {"quotas": [{"category": "alchemy.potions", "quota": 3, "restock": true}]}},
-        {"check": "layout", "pointer": "/keep/quotas", "contains": {"category": "alchemy.potions", "quota": 3, "restock": true}},
+        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "alchemy.potions", "count": 3}},
+        {"check": "layout", "pointer": "/keep/quotas", "absent": true},
+        {"do": "keep", "keep": null, "clear": false},
+        {"check": "notify", "since": "action", "contains": "Dova Stash: keep rules not changed"},
+        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "alchemy.potions", "count": 3}},
         {"do": "op", "op": "Restock"},
         {"check": "notify", "contains": "Dova Stash: restocked 3 items"},
         {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 3},
@@ -516,13 +520,18 @@
         {"do": "op", "op": "Deposit"},
         {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 3},
         {"check": "notify", "since": "action", "regex": "restocked 1"},
+        {"do": "keep", "keep": {"always": [{"category": "alchemy.potions", "count": 2}]}},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 2},
+        {"do": "op", "op": "Restock"},
+        {"check": "notify", "since": "action", "contains": "Dova Stash: no restock targets here"},
         {"do": "keep", "keep": null},
         {"do": "op", "op": "Deposit"},
         {"check": "count", "item": "Skyrim.esm|0x0003EADD", "eq": 0}
       ]
     },
     {
-      "id": "3.8c", "title": "Restock on leaving: the front door tops you up to the quota; off, nothing comes",
+      "id": "3.8c", "title": "Restock on leaving: the front door tops you up to the restock target; off, nothing comes",
       "steps": [
         {"do": "settings", "set": {"bRestockOnLeave": true}},
         {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 3},

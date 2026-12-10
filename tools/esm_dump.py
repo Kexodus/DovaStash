@@ -1463,8 +1463,9 @@ DOOR_KEYS = {"ref", "label", "restock", "note"}
 # items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).
 FILL_DISPLAYS = {"all", "uniquesonly", "off"}
 PLAYER_ONLY_KEYS = ("learned", "declined", "basedOn", "hiddenTemplates")
-KEEP_KEYS = {"inherit", "always", "never", "quotas", "rules"}
-QUOTA_KEYS = {"category", "keywordsAny", "forms", "quota", "restock", "note"}
+KEEP_KEYS = {"inherit", "always", "never", "restock", "quotas", "rules"}
+COUNTED_KEYS = {"category", "keywordsAny", "forms", "count", "note"}  # a counted keep entry or a restock target
+QUOTA_KEYS = {"category", "keywordsAny", "forms", "quota", "count", "restock", "note"}  # older files' "quotas"/"rules"
 KEEP_TOKENS = {"equipped", "favorited", "quest"}
 SELF_SORTING_KEYS = {"plugin", "name", "note", "cells", "containers"}
 PLUGIN_EXTS = (".esp", ".esm", ".esl")
@@ -1655,8 +1656,9 @@ def check_prompt_icons(doc, errors, warnings, category_ids):
 
 
 def check_keep(keep, errors, warnings, category_ids, item_refs, keyword_uses):
-    """The keep block (DESIGN 8.3), as core's ParseKeepConfig reads it. Form refs go to item_refs, quota keywords to
-    keyword_uses (checked against the load order by the caller)."""
+    """The keep block (DESIGN 8.3), as core's ParseKeepConfig reads it: "always" (strings, or {thing, "count"}), "never",
+    "restock" ([{thing, "count"}]) and older files' "quotas"/"rules" (read, migrated on save). Form refs go to item_refs,
+    keywords of counted entries to keyword_uses (checked against the load order by the caller)."""
     if keep is None:
         return
     if not isinstance(keep, dict):
@@ -1667,11 +1669,36 @@ def check_keep(keep, errors, warnings, category_ids, item_refs, keyword_uses):
             warnings.append(f"keep: unknown key {k!r}")
     if "inherit" in keep and not isinstance(keep["inherit"], bool):
         errors.append("keep.inherit must be true or false")
+    def counted(q, where, keys, legacy):
+        for key in q:
+            if key not in keys:
+                warnings.append(f"{where}: unknown key {key!r}")
+        n = q.get("count", q.get("quota") if legacy else None)
+        if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+            errors.append(f"{where}: 'count' must be an integer of 0 or more")
+        if not any(x in q for x in ("category", "keywordsAny", "forms")):
+            errors.append(f"{where}: needs at least one of 'category', 'keywordsAny', 'forms'")
+        if legacy and "restock" in q and not isinstance(q["restock"], bool):
+            errors.append(f"{where}: 'restock' must be true or false")
+        if "category" in q:
+            cat = q["category"]
+            if not isinstance(cat, str):
+                errors.append(f"{where}: 'category' must be a category pattern string")
+            elif category_ids is not None and not _pattern_known(cat, category_ids):
+                errors.append(f"{where}: unknown category {cat!r}")
+        keyword_uses.extend((f"{where}.keywordsAny", e) for e in _as_list(q.get("keywordsAny", [])))
+        for i, f in enumerate(_as_list(q.get("forms", []))):
+            fk = _check_ref_syntax(f, f"{where}.forms[{i}]", errors)
+            if fk:
+                item_refs.append((f"{where}.forms[{i}]", fk))
+
     for k in ("always", "never"):
         for j, e in enumerate(_as_list(keep.get(k, []))):
             where = f"keep.{k}[{j}]"
-            if not isinstance(e, str):
-                errors.append(f"{where}: expected a string")
+            if k == "always" and isinstance(e, dict):
+                counted(e, where, COUNTED_KEYS, False)
+            elif not isinstance(e, str):
+                errors.append(f"{where}: expected a string" + (" or {thing, \"count\"}" if k == "always" else ""))
             elif e.lower() in KEEP_TOKENS:
                 continue
             elif "|" in e:
@@ -1683,8 +1710,8 @@ def check_keep(keep, errors, warnings, category_ids, item_refs, keyword_uses):
             elif category_ids is not None and not _pattern_known(e, category_ids):
                 warnings.append(f"{where}: unknown category {e!r}")
     if "quotas" in keep and "rules" in keep:
-        warnings.append("keep: both 'quotas' and 'rules' given (merged, saved as 'quotas')")
-    for k in ("quotas", "rules"):
+        warnings.append("keep: both 'quotas' and 'rules' given (both read, saved as 'always' and 'restock')")
+    for k in ("restock", "quotas", "rules"):
         rules = keep.get(k, [])
         if not isinstance(rules, list):
             errors.append(f"keep.{k}: expected a list")
@@ -1694,27 +1721,8 @@ def check_keep(keep, errors, warnings, category_ids, item_refs, keyword_uses):
             if not isinstance(q, dict):
                 errors.append(f"{where}: expected an object")
                 continue
-            for key in q:
-                if key not in QUOTA_KEYS:
-                    warnings.append(f"{where}: unknown key {key!r}")
-            quota = q.get("quota")
-            if not isinstance(quota, int) or isinstance(quota, bool) or quota < 0:
-                errors.append(f"{where}: 'quota' must be an integer of 0 or more")
-            if not any(x in q for x in ("category", "keywordsAny", "forms")):
-                errors.append(f"{where}: needs at least one of 'category', 'keywordsAny', 'forms'")
-            if "restock" in q and not isinstance(q["restock"], bool):
-                errors.append(f"{where}: 'restock' must be true or false")
-            if "category" in q:
-                cat = q["category"]
-                if not isinstance(cat, str):
-                    errors.append(f"{where}: 'category' must be a category pattern string")
-                elif category_ids is not None and not _pattern_known(cat, category_ids):
-                    errors.append(f"{where}: unknown category {cat!r}")
-            keyword_uses += [(f"{where}.keywordsAny", e) for e in _as_list(q.get("keywordsAny", []))]
-            for i, f in enumerate(_as_list(q.get("forms", []))):
-                fk = _check_ref_syntax(f, f"{where}.forms[{i}]", errors)
-                if fk:
-                    item_refs.append((f"{where}.forms[{i}]", fk))
+            legacy = k != "restock"
+            counted(q, where, QUOTA_KEYS if legacy else COUNTED_KEYS, legacy)
 
 
 def catch_all_warnings(lo, home_cells, cell_key, ref_cell, cell_refs, mk, area_masters, cell_names, warnings, info):

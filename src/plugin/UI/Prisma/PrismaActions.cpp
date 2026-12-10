@@ -277,13 +277,15 @@ namespace dova::ui::prisma
 					}
 				}, false, After::Home } },
 				{ "setKeep",           { [](const Act& a) {
+					// `clear`: the player removed the last rule (the only way a save may drop them all, Controller::SetKeep).
+					const bool clear = a.msg.value("clear", false);
 					const auto it = a.msg.find("keep");
 					if (it == a.msg.end() || it->is_null()) {
-						C().SetKeep(a.cell, std::nullopt);
+						C().SetKeep(a.cell, std::nullopt, clear);
 						return;
 					}
 					if (auto keep = KeepFrom(*it)) {
-						C().SetKeep(a.cell, std::move(keep));
+						C().SetKeep(a.cell, std::move(keep), clear);
 					}
 				}, false, After::Home } },
 
@@ -301,7 +303,7 @@ namespace dova::ui::prisma
 						return;
 					}
 					if (auto keep = KeepFrom(*it)) {
-						C().SetGlobalKeep(std::move(*keep));
+						C().SetGlobalKeep(std::move(*keep), a.msg.value("clear", false));
 						panel::PanelModel::Get().BuildGlobal();
 					}
 				}, false, After::Home } },

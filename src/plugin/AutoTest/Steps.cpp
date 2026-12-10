@@ -1996,8 +1996,11 @@ namespace dova::autotest
 				if (!cell) {
 					return std::nullopt;
 				}
+				// A plan sets rules outright ("clear" defaults to true); "clear": false saves as the menu does, where dropping
+				// every rule of the home is refused (Controller::SetKeep).
+				const bool clear = s.value("clear", true);
 				if (s["keep"].is_null()) {
-					Controller::Get().SetKeep(*cell, std::nullopt);
+					Controller::Get().SetKeep(*cell, std::nullopt, clear);
 					return std::nullopt;
 				}
 				core::Diagnostics diags;
@@ -2006,7 +2009,7 @@ namespace dova::autotest
 					AbortTest(c, "keep", "the keep block does not parse");
 					return std::nullopt;
 				}
-				Controller::Get().SetKeep(*cell, std::move(keep));
+				Controller::Get().SetKeep(*cell, std::move(keep), clear);
 				return std::nullopt;
 			}
 			if (a_kind == "fillDisplays") {

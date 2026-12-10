@@ -102,10 +102,10 @@
       ]
     },
     {
-      "id": "3.8a-pinegrove", "title": "Restock to a keep quota",
+      "id": "3.8a-pinegrove", "title": "Restock to a restock target",
       "steps": [
-        {"do": "keep", "keep": {"quotas": [{"category": "alchemy.potions", "quota": 3, "restock": true}]}},
-        {"check": "layout", "pointer": "/keep/quotas", "contains": {"category": "alchemy.potions", "quota": 3, "restock": true}},
+        {"do": "keep", "keep": {"restock": [{"category": "alchemy.potions", "count": 3}]}},
+        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "alchemy.potions", "count": 3}},
         {"do": "op", "op": "Restock"},
         {"check": "notify", "regex": "Dova Stash: (restocked \\d+ items?|nothing to restock)"},
         {"do": "keep", "keep": null},

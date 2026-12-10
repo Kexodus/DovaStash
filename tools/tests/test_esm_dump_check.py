@@ -107,6 +107,34 @@ class Doors(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
 
+class Keep(unittest.TestCase):
+    """The keep block (DESIGN 8.3): one list with amounts, restock targets of their own, older files' quotas."""
+
+    def check(self, keep):
+        errors, warnings, refs, keywords = [], [], [], []
+        E.check_keep(keep, errors, warnings, ["ammo.arrows", "alchemy.potions"], refs, keywords)
+        return errors, warnings, refs, keywords
+
+    def test_new_form(self):
+        errors, warnings, refs, keywords = self.check({"always": ["ammo.arrows", {"category": "alchemy.potions", "count": 3}],
+                                                       "never": ["alchemy.potions"],
+                                                       "restock": [{"keywordsAny": ["VendorItemArrow"], "forms": ["Skyrim.esm|0x0001397D"], "count": 50}]})
+        self.assertEqual((errors, warnings), ([], []))
+        self.assertEqual([w for w, _k in refs], ["keep.restock[0].forms[0]"])
+        self.assertEqual(keywords, [("keep.restock[0].keywordsAny", "VendorItemArrow")])
+
+    def test_older_quotas_still_read(self):
+        self.assertEqual(self.check({"quotas": [{"category": "ammo.arrows", "quota": 6, "restock": True}]})[:2], ([], []))
+
+    def test_bad_entries(self):
+        errors, warnings, _refs, _kw = self.check({"always": [{"category": "ammo.arrows"}], "never": [{"category": "ammo.arrows", "count": 1}],
+                                                   "restock": [{"category": "ammo.bolts", "count": 2, "restock": True}]})
+        self.assertTrue(any("keep.always[0]: 'count'" in e for e in errors))
+        self.assertTrue(any("keep.never[0]: expected a string" in e for e in errors))
+        self.assertTrue(any("unknown category 'ammo.bolts'" in e for e in errors))
+        self.assertTrue(any("keep.restock[0]: unknown key 'restock'" in w for w in warnings))
+
+
 class FakeRec:
     def __init__(self, persistent=False):
         self.flags = E.REC_FLAG_PERSISTENT if persistent else 0

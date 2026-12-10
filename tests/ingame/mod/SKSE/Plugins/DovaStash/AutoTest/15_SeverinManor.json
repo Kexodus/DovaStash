@@ -205,7 +205,7 @@
     },
     {
       "id": "3.8a",
-      "title": "Restock to a keep quota (Severin's potion sack)",
+      "title": "Restock to a restock target (Severin's potion sack)",
       "steps": [
         {
           "do": "clearContainer",
@@ -226,22 +226,20 @@
         {
           "do": "keep",
           "keep": {
-            "quotas": [
+            "restock": [
               {
                 "category": "alchemy.potions",
-                "quota": 3,
-                "restock": true
+                "count": 3
               }
             ]
           }
         },
         {
           "check": "layout",
-          "pointer": "/keep/quotas",
+          "pointer": "/keep/restock",
           "contains": {
             "category": "alchemy.potions",
-            "quota": 3,
-            "restock": true
+            "count": 3
           }
         },
         {

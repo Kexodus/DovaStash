@@ -146,7 +146,24 @@
       "anyOf": [{"enum": ["equipped", "favorited", "quest"]}, {"$ref": "#/$defs/formRef"}, {"$ref": "#/$defs/categoryPattern"}]
     },
     "keepList": {"anyOf": [{"$ref": "#/$defs/keepEntry"}, {"type": "array", "items": {"$ref": "#/$defs/keepEntry"}}]},
+    "counted": {
+      "description": "A thing and how many: in keep.always, Deposit leaves up to `count` on you; in keep.restock, Restock tops you up to `count` and Deposit leaves as many (DESIGN 8.3, 8.7).",
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "anyOf": [{"required": ["category"]}, {"required": ["keywordsAny"]}, {"required": ["forms"]}],
+      "properties": {
+        "category": {"$ref": "#/$defs/categoryPattern"},
+        "keywordsAny": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+        "forms": {"$ref": "#/$defs/formRefs"},
+        "count": {"type": "integer", "minimum": 0},
+        "note": {"type": "string"}
+      }
+    },
+    "alwaysList": {"anyOf": [{"$ref": "#/$defs/keepEntry"}, {"$ref": "#/$defs/counted"},
+      {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/keepEntry"}, {"$ref": "#/$defs/counted"}]}}]},
     "quota": {
+      "description": "Older files only (read forever, never written): a quota rule. With \"restock\": true it is read as a restock target, else as a counted keep.",
       "type": "object",
       "required": ["quota"],
       "additionalProperties": false,
@@ -166,10 +183,11 @@
       "additionalProperties": false,
       "properties": {
         "inherit": {"type": "boolean"},
-        "always": {"$ref": "#/$defs/keepList"},
+        "always": {"$ref": "#/$defs/alwaysList", "description": "Keep: a thing (all of it) or {thing, count}."},
         "never": {"$ref": "#/$defs/keepList"},
-        "quotas": {"type": "array", "items": {"$ref": "#/$defs/quota"}},
-        "rules": {"type": "array", "items": {"$ref": "#/$defs/quota"}}
+        "restock": {"type": "array", "items": {"$ref": "#/$defs/counted"}, "description": "Restock targets: carry `count`."},
+        "quotas": {"type": "array", "items": {"$ref": "#/$defs/quota"}, "description": "Older files: read, then written as always and restock."},
+        "rules": {"type": "array", "items": {"$ref": "#/$defs/quota"}, "description": "Older files: another name for quotas."}
       }
     }
   }

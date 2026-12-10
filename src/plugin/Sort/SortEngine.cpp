@@ -421,7 +421,7 @@ namespace dova::sort
 			{
 				const auto keep = CompileKeep(layout);
 				if (!keep.Restocks()) {
-					result.message = "Dova Stash: no keep quota restocks";
+					result.message = "Dova Stash: no restock targets here";
 					return result;
 				}
 				const auto inventory = game::SnapshotInventory(player, stacks);

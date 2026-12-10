@@ -47,7 +47,7 @@
 		keepCategories: { "Skyrim.esm|0x0000000A": "misc.tools" },
 		itemIcons: window.PREVIEW_KEEP_ICONS ?? [],  // a keep rule naming one item shows the item's own icon (keepIcons: ref → index)
 		keepIcons: { "Skyrim.esm|0x0000000F": 0, "Skyrim.esm|0x0000000A": 1, "Skyrim.esm|0x0001D4EC": 2 },
-		keep: { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: true }] },
+		keep: { inherit: true, always: ["alchemy.potions", { category: "misc.lights", count: 3 }], restock: [{ category: "ammo.arrows", count: 50 }] },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },  // the plugin sends every home's rules with the home
 		sales: [{ time: "Day 12, 14:02", chests: "Satchel", items: 14, gold: 862, timed: false, boughtBack: false,
 			lines: [{ name: "Iron Sword", count: 3, gold: 72 }, { name: "Leather Armor", count: 2, gold: 130 }] }],
@@ -193,6 +193,8 @@
 	const drow = (ref) => displays.rows.find((r) => r.ref === ref);
 	// As Host::Toast: the text, the icon of what it is about, failed (the warning mark) or idle (nothing done: the icon dimmed).
 	const say = (text, icon, { failed = false, idle = false } = {}) => deliver({ t: "toast", text, icon, failed, idle });
+	// A keep block holds a rule of its own (core::KeepConfig::HasRules).
+	const keepRules = (k) => !!k && ["always", "never", "restock", "quotas", "rules"].some((x) => k[x]?.length);
 
 	// As DisplaysModel: Uniques only (32) uses every unique display the setup does not list (`auto`), and Use all leaves them out.
 	const syncUniques = () => {
@@ -319,8 +321,14 @@
 		}
 		case "resetSettings": say("Settings reset", "reset"); return;
 		case "exportTemplate": say(`Saved as template "${m.name}"`, "share"); break;
-		case "setGlobalKeep": global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
-		case "setKeep": home.keep = m.keep ?? undefined; break;
+		// As Controller::SetKeep / SetGlobalKeep: a save that drops every rule of its own needs `clear` (the player removed
+		// the last one), else it is refused and the rules stay (core::KeepDropsAllRules).
+		case "setGlobalKeep":
+			if (!m.clear && keepRules(global.globalKeep) && !keepRules(m.keep)) { say("Default keep rules not changed", "warn"); break; }
+			global.globalKeep = m.keep; home.globalKeep = m.keep; deliver({ t: "global", data: global }); break;
+		case "setKeep":
+			if (!m.clear && keepRules(home.keep) && !keepRules(m.keep)) { say("Keep rules not changed", "warn"); break; }
+			home.keep = m.keep ?? undefined; break;
 		case "setDoorRestock": {
 			// As SetDoorRestock: a mark adds or changes the door's entry, Automatic takes it off.
 			const name = Object.values(fixtures).find((f) => f.kind === "door" && f.ref === m.ref)?.name ?? m.ref;
@@ -436,7 +444,7 @@
 		const setup = name === "setup" || name === "spotlightOutside";
 		home.enabled = !setup;
 		if (name === "home" || name === "homeNoRestock") {
-			home.keep = { inherit: true, always: ["alchemy.potions"], quotas: [{ category: "ammo.arrows", quota: 50, restock: name === "home" }] };
+			home.keep = { inherit: true, always: ["alchemy.potions", ...(name === "home" ? [] : [{ category: "ammo.arrows", count: 50 }])], ...(name === "home" ? { restock: [{ category: "ammo.arrows", count: 50 }] } : {}) };
 		}
 		push();
 		deliver({ t: "sets", data: sets });
@@ -457,7 +465,7 @@
 		["deposit", "Nothing deposited (3 items left: visit Cellar first)", "idle"], ["sort", "Sorted 12 items into 3 containers"],
 		["sort", "Everything is already in place", "idle"], ["retrieve", "Retrieved 5 items from 2 containers"],
 		["retrieve", "Nothing to retrieve", "idle"], ["restock", "Restocked 10 items"], ["restock", "Nothing to restock", "idle"],
-		["restock", "No keep quota restocks", "idle"], ["retrieve", "34 materials at hand"], ["deposit", "Put 20 back"],
+		["restock", "No restock targets here", "idle"], ["retrieve", "34 materials at hand"], ["deposit", "Put 20 back"],
 		["sell", "Sold 14 items for 862 gold"], ["sell", "Nothing to sell (3 stay: quest items)", "idle"], ["sell", "Strongbox is now the sell chest"],
 		["off", "Strongbox is no longer the sell chest"], ["undo", "Bought back 14 items for 862 gold"], ["master", "Large chest is now the master container"],
 		["template", "Breezehome is set up (press K)"], ["template", "Breezehome setup may not fit (press K)"],

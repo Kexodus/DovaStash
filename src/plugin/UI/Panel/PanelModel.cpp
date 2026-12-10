@@ -240,23 +240,30 @@ namespace dova::ui::panel
 			std::ranges::sort(snap->inventory, {}, &InventoryEntry::name);
 		}
 		auto nameKeep = [&](const core::KeepConfig& a_keep) {
+			std::vector<core::FormRef> refs;
 			for (const auto* list : { &a_keep.always, &a_keep.never }) {
 				for (const auto& entry : *list) {
-					const auto selector = core::KeepSelector::Parse(entry);
-					if (selector.kind != core::KeepSelector::Kind::Form) {
-						continue;
+					if (const auto selector = core::KeepSelector::Parse(entry); selector.kind == core::KeepSelector::Kind::Form) {
+						refs.push_back(selector.form);
 					}
-					const auto* form = game::LookupForm(selector.form);
-					const char* name = form ? form->GetName() : nullptr;
-					snap->keepNames.try_emplace(selector.form.ToString(), name && *name ? name : (form ? selector.form.ToString() : ""s));
-					auto*          object = form ? const_cast<RE::TESBoundObject*>(form->As<RE::TESBoundObject>()) : nullptr;
-					core::ItemInfo info;
-					if (object && game::FillBaseInfo(info, object)) {
-						if (auto category = home::Store::Get().Categories().Classify(info)) {
-							snap->keepCategories.try_emplace(selector.form.ToString(), std::move(*category));
-						}
-						snap->keepIcons.try_emplace(selector.form.ToString(), icons::ForInventoryItem(info));
+				}
+			}
+			for (const auto& q : a_keep.quotas) {  // counted entries and restock targets naming items ("10 Lockpicks")
+				if (q.forms) {
+					refs.insert(refs.end(), q.forms->begin(), q.forms->end());
+				}
+			}
+			for (const auto& ref : refs) {
+				const auto* form = game::LookupForm(ref);
+				const char* name = form ? form->GetName() : nullptr;
+				snap->keepNames.try_emplace(ref.ToString(), name && *name ? name : (form ? ref.ToString() : ""s));
+				auto*          object = form ? const_cast<RE::TESBoundObject*>(form->As<RE::TESBoundObject>()) : nullptr;
+				core::ItemInfo info;
+				if (object && game::FillBaseInfo(info, object)) {
+					if (auto category = home::Store::Get().Categories().Classify(info)) {
+						snap->keepCategories.try_emplace(ref.ToString(), std::move(*category));
 					}
+					snap->keepIcons.try_emplace(ref.ToString(), icons::ForInventoryItem(info));
 				}
 			}
 		};

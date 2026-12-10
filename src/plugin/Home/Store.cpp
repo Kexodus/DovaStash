@@ -275,7 +275,7 @@ namespace dova::home
 		}
 		_globalKeep = std::move(a_keep);
 		_settingsDiags.Clear();
-		logger::info("Keep defaults: saved to {} (always {}, never {}, quotas {})", PathText(path), _globalKeep.always.size(),
+		logger::info("Keep defaults: saved to {} (always {}, never {}, counted and restock {})", PathText(path), _globalKeep.always.size(),
 			_globalKeep.never.size(), _globalKeep.quotas.size());
 		return true;
 	}
@@ -314,7 +314,7 @@ namespace dova::home
 			_settingsDiags = diags;
 			if (keep) {
 				_globalKeep = std::move(*keep);
-				logger::info("Keep defaults: loaded from Settings.json (always {}, never {}, quotas {})",
+				logger::info("Keep defaults: loaded from Settings.json (always {}, never {}, counted and restock {})",
 					_globalKeep.always.size(), _globalKeep.never.size(), _globalKeep.quotas.size());
 			} else {
 				logger::warn("Keep defaults: Settings.json keep block unusable, using built-in defaults");

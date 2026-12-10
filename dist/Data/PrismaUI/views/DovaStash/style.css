@@ -718,10 +718,17 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .chip.split > .chip-open { border-radius: 1rem 0 0 1rem; }
 .chip.split > .chip-open:hover, .chip.split > .chip-open:focus { background: var(--bg3); }
 body.mouse .chip.split > .chip-open:focus { outline: none; }
-.quota-fold + .quota-fold { margin-top: 0.25rem; }
-.quota-row .dot, .quota-row .icon-slot { display: inline-block; vertical-align: middle; margin: 0 0.5rem 0.125rem 0; }
-.quota-row .icon-slot > .dot { margin: 0.5rem; }
-.line.quota-edit { flex-wrap: wrap; gap: 0.5rem; padding: 0.25rem 0 0.5rem; }
+/* A keep entry or restock target (CountChip): "10 Arrows"; its count opens in the chip, a field as wide as four digits
+   in the chip's own type, the selection quiet (as a name being renamed). */
+.chip.split > .chip-open > .num { font-variant-numeric: tabular-nums; }
+.chip.split.editing { border-color: var(--accent); }
+.chip.split.editing > .chip-open { display: inline-flex; align-items: center; gap: 0.375rem; align-self: stretch; padding: 0 0.5rem 0 0.75rem; }
+.chip-count { width: 3rem; height: 1.5rem; padding: 0 0.25rem; background: var(--bg3); border: 0; border-radius: 0.25rem; color: var(--text); font: inherit;
+	text-align: center; outline: none; font-variant-numeric: tabular-nums; }
+.chip-count::placeholder { color: var(--muted); }
+.chip-count::selection { background: var(--line); color: var(--text); }
+/* "+ Restock targets" after the Keep chips: what else Deposit leaves, said once. */
+.chips-note { font-size: calc(0.875rem * var(--font-scale)); }
 .rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
 .rail .search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem - 1px); }
 .change-list > .list-row { flex-wrap: wrap; }

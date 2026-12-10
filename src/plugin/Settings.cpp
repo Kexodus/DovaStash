@@ -290,7 +290,7 @@ namespace dova
 		}
 		if (!ini.GetValue("Sorting", "bRestockOnLeave")) {  // new key in an older INI: with its comment
 			ini.SetValue("Sorting", "bRestockOnLeave", Str(current.sorting.restockOnLeave).c_str(),
-				"; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked \"Restock\" only).");
+				"; true = leaving a home tops you up the same way, from that home's containers (to its restock targets only).");
 		}
 		if (!ini.GetValue("UI", "bPauseGame")) {  // new key in an older INI: with its comment
 			ini.SetValue("UI", "bPauseGame", Str(current.ui.pauseGame).c_str(),

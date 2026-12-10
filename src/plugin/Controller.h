@@ -171,10 +171,12 @@ namespace dova
 		void ClearDeclined(RE::FormID a_cellId, const core::FormRef& a_container, const std::string& a_category);
 		// The suggestion the panel shows for a container, if any (main thread; the live layout).
 		[[nodiscard]] std::optional<core::CategorySuggestion> SuggestionFor(home::Home& a_home, const core::FormRef& a_container);
-		// Replaces the layout's keep block (nullopt = remove it, i.e. use the global defaults only).
-		void SetKeep(RE::FormID a_cellId, std::optional<core::KeepConfig> a_keep);
-		// Keep defaults for every home (Data/SKSE/Plugins/DovaStash/Settings.json).
-		void SetGlobalKeep(core::KeepConfig a_keep);
+		// Replaces the layout's keep block (nullopt = remove it, i.e. use the global defaults only). Never lose a rule: a
+		// save that would drop every rule the home has of its own (core::KeepDropsAllRules) needs `a_clear`, the player's
+		// explicit removal of the last one; without it the save is refused and logged.
+		void SetKeep(RE::FormID a_cellId, std::optional<core::KeepConfig> a_keep, bool a_clear = false);
+		// Keep defaults for every home (Data/SKSE/Plugins/DovaStash/Settings.json). The same guard, with `a_clear`.
+		void SetGlobalKeep(core::KeepConfig a_keep, bool a_clear = false);
 
 		struct ExportRequest
 		{

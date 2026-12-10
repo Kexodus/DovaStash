@@ -1,4 +1,4 @@
-// Restock (DESIGN §8.7): quota rules with "restock" top the player up from the home's containers.
+// Restock (DESIGN §8.7): restock targets (keep.restock) top the player up from the home's containers.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -95,42 +95,125 @@ namespace
 	}
 }
 
-TEST_CASE("Quota rules read and write \"restock\"", "[restock][layout]")
+TEST_CASE("Keep rules read the new form: counted always entries and restock targets", "[restock][layout]")
 {
 	Diagnostics diags;
 	const auto  layout = ParseLayoutText(R"({
 		"$schema": "dovastash-layout-1", "name": "Home", "cell": "Skyrim.esm|0x1", "containers": [],
-		"keep": { "quotas": [
-			{ "category": "alchemy.potions", "quota": 10, "restock": true },
+		"keep": {
+			"always": ["Skyrim.esm|0x0000000F", { "category": "ammo.arrows", "count": 10 }],
+			"never": ["misc.clutter"],
+			"restock": [{ "category": "alchemy.potions", "count": 5 }]
+		}
+	})", "test.json", diags);
+	REQUIRE(layout);
+	CHECK(diags.Empty());
+	REQUIRE(layout->keep);
+	const auto& keep = *layout->keep;
+	CHECK(keep.always == std::vector<std::string>{ "Skyrim.esm|0x0000000F" });
+	REQUIRE(keep.quotas.size() == 2);
+	CHECK(keep.quotas[0].category == "ammo.arrows");
+	CHECK(keep.quotas[0].quota == 10);
+	CHECK_FALSE(keep.quotas[0].restock);  // "10 Arrows": Deposit leaves up to 10, Restock brings none
+	CHECK(keep.quotas[1].category == "alchemy.potions");
+	CHECK(keep.quotas[1].restock);
+
+	const auto text = SerializeLayout(*layout);
+	const auto out = KeepConfigToJson(keep);
+	CHECK(out["always"] == nlohmann::ordered_json::parse(R"(["Skyrim.esm|0x0000000F", {"category": "ammo.arrows", "count": 10}])"));
+	CHECK(out["restock"] == nlohmann::ordered_json::parse(R"([{"category": "alchemy.potions", "count": 5}])"));
+	CHECK(text.find(R"("count": 10)") != std::string::npos);
+	Diagnostics again;
+	const auto  round = ParseLayoutText(text, "round.json", again);
+	REQUIRE(round);
+	CHECK(SerializeLayout(*round) == text);
+}
+
+TEST_CASE("An older file's quotas migrate: restock ones become restock targets, the others counted keeps", "[restock][layout]")
+{
+	Diagnostics diags;
+	const auto  layout = ParseLayoutText(R"({
+		"$schema": "dovastash-layout-1", "name": "Home", "cell": "Skyrim.esm|0x1", "containers": [],
+		"keep": { "always": ["Skyrim.esm|0x0000000A"], "quotas": [
 			{ "category": "ammo.arrows", "quota": 50 },
+			{ "category": "alchemy.potions", "quota": 10, "restock": true },
 			{ "category": "misc.gems", "quota": 2, "restock": false },
 			{ "category": "keys", "quota": 1, "restock": "yes" }
 		] }
 	})", "test.json", diags);
 	REQUIRE(layout);
-	INFO((diags.Empty() ? std::string() : diags.Items().front().ToString()));
 	CHECK_FALSE(diags.HasErrors());
 	CHECK(diags.Items().size() == 1);  // the "yes": a warning, kept
 	REQUIRE(layout->keep);
 	const auto& q = layout->keep->quotas;
 	REQUIRE(q.size() == 4);
-	CHECK(q[0].restock);
-	CHECK_FALSE(q[1].restock);  // absent: off, as before restock existed
+	CHECK_FALSE(q[0].restock);  // absent: a counted keep, as it meant before
+	CHECK(q[1].restock);        // a restock target, and no separate keep entry: the target implies it
 	CHECK_FALSE(q[2].restock);
 	CHECK_FALSE(q[3].restock);
 	CHECK(q[3].extra.at("restock") == "yes");
 
-	const auto text = SerializeLayout(*layout);
-	CHECK(text.find(R"("restock": true)") != std::string::npos);
-	CHECK(text.find(R"("restock": true)") > text.find(R"("quota": 10)"));  // after the quota
-	CHECK(text.find(R"("restock": false)") == std::string::npos);  // off is not written
-	CHECK(text.find(R"("restock": "yes")") != std::string::npos);  // kept verbatim
+	// Written in the new form only: no "quotas", no restock flag on a rule, "count" for the number.
+	const auto out = KeepConfigToJson(*layout->keep);
+	CHECK_FALSE(out.contains("quotas"));
+	REQUIRE(out["always"].size() == 4);
+	CHECK(out["always"][0] == "Skyrim.esm|0x0000000A");
+	CHECK(out["always"][1] == nlohmann::ordered_json::parse(R"({"category": "ammo.arrows", "count": 50})"));
+	CHECK(out["always"][2] == nlohmann::ordered_json::parse(R"({"category": "misc.gems", "count": 2})"));
+	CHECK(out["always"][3]["restock"] == "yes");  // a value that never meant anything, kept verbatim
+	REQUIRE(out["restock"].size() == 1);
+	CHECK(out["restock"][0] == nlohmann::ordered_json::parse(R"({"category": "alchemy.potions", "count": 10})"));
 
-	Diagnostics again;
-	const auto  round = ParseLayoutText(text, "round.json", again);
-	REQUIRE(round);
-	CHECK(SerializeLayout(*round) == text);
-	CHECK(round->keep->quotas[0].restock);
+	// The migrated file means what the old one did.
+	const CategorySet categories = CompileCategories(kStandardCategories);
+	const auto        rules = KeepRules::Compile(KeepConfig{}, &*layout->keep, diags);
+	const auto        stored = HealthPotion(kHealth, 4, 17, 7);
+	CHECK(rules.RestockRuleFor(stored, categories).has_value());
+	CHECK_FALSE(rules.RestockRuleFor(Arrow(kSteelArrow, 20, 1, 8), categories).has_value());
+}
+
+TEST_CASE("A restock target also says how many Deposit leaves, ahead of a counted keep of the same thing", "[restock][keep]")
+{
+	const CategorySet categories = CompileCategories(kStandardCategories);
+	KeepConfig        cfg;
+	cfg.inherit = false;
+	cfg.quotas = { QuotaRule{ .category = "alchemy.potions", .quota = 2 }, Restocking("alchemy.potions", 6) };
+	const auto  rules = Compile(cfg);
+	const auto  carried = std::vector<ItemInfo>{ HealthPotion(kHealth, 10, 17, 1) };
+	const auto  keep = rules.ComputeKeepCounts(carried, categories);
+	REQUIRE(keep.size() == 1);
+	CHECK(keep[0] == 6);  // the target's 6, not the counted keep's 2: Deposit never strips what Restock brings
+	const auto goals = rules.RestockGoals(carried, categories);
+	REQUIRE(goals.size() == 1);
+	CHECK(goals[0].quota == 6);
+	CHECK(goals[0].Missing() == 0);  // carried 10: nothing to bring
+	CHECK(goals[0].label == "restock alchemy.potions 6 (global)");
+
+	// A counted keep of the same thing above the target: Deposit leaves the larger, Restock still brings up to its 6.
+	cfg.quotas[0].quota = 8;
+	const auto more = Compile(cfg);
+	CHECK(more.ComputeKeepCounts(carried, categories)[0] == 8);
+	CHECK(more.RestockGoals(carried, categories)[0].quota == 6);
+	CHECK(more.RestockRuleFor(HealthPotion(kHealth, 4, 17, 2), categories).has_value());
+}
+
+TEST_CASE("Removing the last rule of a home is told apart from a save that keeps them", "[keep][layout]")
+{
+	KeepConfig rules;
+	rules.quotas.push_back(QuotaRule{ .category = "ammo.arrows", .quota = 10 });
+	KeepConfig empty;
+	empty.inherit = true;
+	KeepConfig onlyNever;
+	onlyNever.never = { "misc.clutter" };
+	CHECK(KeepDropsAllRules(&rules, nullptr));  // no keep block at all: every rule gone
+	CHECK(KeepDropsAllRules(&rules, &empty));
+	CHECK_FALSE(KeepDropsAllRules(&rules, &rules));
+	CHECK_FALSE(KeepDropsAllRules(&rules, &onlyNever));  // one rule stays
+	CHECK_FALSE(KeepDropsAllRules(nullptr, nullptr));    // nothing to lose
+	CHECK_FALSE(KeepDropsAllRules(&empty, nullptr));
+	KeepConfig verbatim;
+	verbatim.unparsed["quotas"] = nlohmann::json::array({ nlohmann::json::object({ { "quota", 3 } }) });
+	CHECK(KeepDropsAllRules(&verbatim, nullptr));  // an entry kept verbatim is the player's too
 }
 
 TEST_CASE("RestockApplies follows the layers in force", "[restock][keep]")
@@ -176,7 +259,7 @@ TEST_CASE("Restock tops the player up to the quota, most valuable first, never o
 	CHECK(lines[0].quota == 10);
 	CHECK(lines[0].have == 3);
 	CHECK(lines[0].taken == 7);
-	CHECK(lines[0].label == "quota alchemy.potions 10 (global)");
+	CHECK(lines[0].label == "restock alchemy.potions 10 (global)");
 
 	SECTION("nothing when the player already carries the quota")
 	{

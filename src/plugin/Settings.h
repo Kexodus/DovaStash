@@ -136,8 +136,8 @@ namespace dova
 			std::int32_t fillDisplays{ 31 };
 
 			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return core::DisplayFillBits(fillDisplays); }
-			// DESIGN §8.7: Deposit then tops you up to every keep quota marked "Restock" from the home's containers
-			// (nothing happens without such a quota).
+			// DESIGN §8.7: Deposit then tops you up to every restock target from the home's containers
+			// (nothing happens without one).
 			bool restockAfterDeposit{ true };
 			// DESIGN §8.7: leaving a home (its load door, or any move to a cell outside it) tops you up the same way.
 			bool restockOnLeave{ true };

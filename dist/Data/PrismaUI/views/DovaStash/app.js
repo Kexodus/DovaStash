@@ -1805,7 +1805,7 @@ function SellBlock({ sell, quiet, hotkey, buyBackKey }) {
 }
 
 function restocks(home) {
-	const any = (k) => (k?.quotas ?? k?.rules ?? []).some((q) => q.restock && (q.quota ?? 0) > 0);
+	const any = (k) => (k?.restock ?? []).some((q) => (q.count ?? 0) > 0);
 	if (home?.keep || home?.globalKeep) return any(home?.keep) || ((!home?.keep || home.keep.inherit !== false) && any(home?.globalKeep));
 	return store.ctx?.kind === "home" && !!store.ctx.restock;
 }
@@ -2011,7 +2011,7 @@ function DoorCard({ ctx }) {
 	const meta = [ctx.load ? "Door" : "", ctx.area].filter(Boolean).join(" · ");
 	return html`<${Card} title=${ctx.name} meta=${meta} nav=${html`<${ManageHome} tab="home" />`}>
 		<${Dropdown} label="Restock" first=${true} tip=${TIPS.doorRestock} value=${mark} options=${doorMarks(!!ctx.load, mark)} onChange=${pick} />
-		${!ctx.restocks && mark !== "never" ? html`<div class="reason">No keep quota restocks</div>` : null}
+		${!ctx.restocks && mark !== "never" ? html`<div class="reason">No restock targets</div>` : null}
 	<//>`;
 }
 
@@ -2850,13 +2850,14 @@ function SelectorPicker({ categoriesOnly, onPick, onClose, exclude = [], kept = 
 			${!rows.length && !raw && !added.length ? html`<div class="picker-empty muted">${hidAdded || (typedRef && excluded.has(refKey(typed))) ? "Already added" : hidKept || (typedRef && taken.has(refKey(typed))) ? "Always kept here" : had ? "Already added" : "No match"}</div>` : null}</div></div>`;
 }
 
-function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [], tip }) {
+// The Never row: things Deposit always takes. `onChange(list, removed)`.
+function SelectorList({ label, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [], tip }) {
 	const trigger = useRef(null);
 	const chips = useRef(null);
 	const close = () => { setAdding(false); focusAfterRender(trigger); };
-	const removeAt = (sel, i) => { onChange(list.filter((x) => x !== sel)); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
-	// Picking: one heading ("Always keep") with Done at its end.
-	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
+	const removeAt = (sel, i) => { onChange(list.filter((x) => x !== sel), true); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
+	// Picking: one heading ("Never keep") with Back at its end.
+	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep</span>
 		<${BackBtn} buttonRef=${trigger} to="Keep rules" onClick=${close} /></div>
 		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} /></div>`;
 	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
@@ -2864,7 +2865,7 @@ function SelectorList({ label, scope, list, onChange, adding, setAdding, kept = 
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
 		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : "")}>
 			<${KeepMark} sel=${sel} />
-			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Always wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
+			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Keep wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} expanded=${adding} onClick=${adding ? close : () => setAdding(true)} /></div></div>
 		${adding ? html`<${SelectorPicker} exclude=${list} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} />` : null}</div>`;
 }
@@ -2892,92 +2893,173 @@ function Stepper({ value, min, max, step = 1, format, onChange, disabled, field,
 		<button class="btn framed" disabled=${disabled || base() >= max} aria-label=${name ? `Increase ${name}` : "More"} onClick=${() => by(step)}>+</button></span>`;
 }
 
+// ---- Keep entries and restock targets (DESIGN §8.3, §8.7) ----------------------------------------------------------
+// A keep entry is a thing (a string: all of it) or a counted one ({category | forms | keywordsAny, count}); a restock
+// target is always counted. One chip each: "Gold", "10 Arrows".
+
+const keepThings = (list) => (list ?? []).filter((x) => typeof x === "string");
+
+// The thing an entry names as a plain entry can: its category, or its one item (null for a keyword rule).
+function entryThing(e) {
+	if (typeof e === "string") return e;
+	if (e.keywordsAny?.length) return null;
+	if (e.category && !e.forms?.length) return e.category;
+	return !e.category && e.forms?.length === 1 ? e.forms[0] : null;
+}
+const entryName = (e) => (typeof e === "string" ? selectorName(e) : quotaName(e));
+const entryCount = (e) => (typeof e === "string" ? null : e.count ?? e.quota ?? null);
+// "10 Arrows"; all of a thing reads as the thing alone.
+const entryText = (e) => (entryCount(e) == null ? entryName(e) : `${grouped(entryCount(e))} ${entryName(e)}`);
+function EntryMark({ e }) {
+	const t = entryThing(e) ?? e.category;
+	return t ? html`<${KeepMark} sel=${t} />` : null;
+}
+// A picked thing as a counted entry.
+const counted = (thing, count) => (thing.includes("|") ? { forms: [thing], count } : { category: thing, count });
+
+// One entry as a chip; clicking it opens its count in place, in the chip (the user's rule: a sub-task opens where it
+// is). Typed, or ↑ ↓ (Shift: by 10); Enter or leaving the field saves once, Esc drops the draft. `all`: emptied, the
+// count keeps all of the thing (a keep entry); a restock target always has one. × removes it.
+function CountChip({ entry, all, editing, onEdit, onCount, onRemove }) {
+	const name = entryName(entry);
+	const count = entryCount(entry);
+	const [draft, setDraft] = useState("");
+	const settled = useRef(true);
+	const field = useRef(null);
+	const open = useRef(null);
+	useLayoutEffect(() => {
+		if (!editing) return;
+		setDraft(count == null ? "" : String(count));
+		settled.current = false;
+		requestAnimationFrame(() => { field.current?.focus(); field.current?.select(); });
+	}, [editing]);
+	const parsed = (text) => { const n = parseInt(text, 10); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : null; };
+	// One save per edit, however it ends (Enter, then the blur that follows, is one).
+	const finish = (save, refocus) => {
+		if (settled.current) return;
+		settled.current = true;
+		const v = parsed(draft) ?? (all ? null : count);
+		if (save && v !== count) onCount(v);
+		onEdit(false);
+		if (refocus) requestAnimationFrame(() => open.current?.focus());
+	};
+	useLayer(editing, () => finish(false, true));
+	const step = (d) => { const n = (parsed(draft) ?? 0) + d; setDraft(n >= 1 ? String(Math.min(n, 9999)) : all ? "" : "1"); };
+	const x = html`<button class="x" aria-label=${`Remove ${entryText(entry)}`} onClick=${onRemove}>×</button>`;
+	if (editing) return html`<span class="chip split editing"><span class="chip-open"><${EntryMark} e=${entry} /><input ref=${field} class="chip-count num" inputmode="numeric" maxlength="4"
+		aria-label=${`How many ${name}`} placeholder=${all ? "all" : ""} value=${draft} data-tip=${all ? TIPS.countKeep : TIPS.countRestock}
+		onInput=${(e) => setDraft(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
+		onKeyDown=${(e) => {
+			// The arrows count here; they don't move the focus as elsewhere (the page's key handler).
+			if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); step((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)); }
+			else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); finish(true, true); }
+		}}
+		onBlur=${() => finish(true, false)} /><span>${name}</span></span>${x}</span>`;
+	return html`<span class="chip split"><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${TIPS.countChip} onClick=${() => onEdit(true)}>
+		<${EntryMark} e=${entry} />${count != null ? html`<span class="num">${grouped(count)}</span>` : null}<span>${name}</span></button>${x}</span>`;
+}
+
+// A list of counted chips with its +: Keep (`all` allowed) or Restock. The + opens the picker in place of the row, with
+// Back; a pick adds the thing (Keep: all of it; Restock: 1, its count open to type the number).
+// `landing`: marks the + as where the home card's dimmed Restock and its quick key land (RESTOCK_LANDING).
+function CountList({ label, tip, addLabel, list, onChange, adding, setAdding, all, everyHome = [], note, inherited, landing }) {
+	const trigger = useRef(null);
+	const chips = useRef(null);
+	const [editing, setEditing] = useState(-1);
+	const [opening, setOpening] = useState(null);  // a thing just picked: its count opens once its chip is there
+	useEffect(() => {
+		if (opening == null) return;
+		const i = list.findIndex((e) => entryThing(e) && refKey(entryThing(e)) === refKey(opening));
+		if (i >= 0) { setEditing(i); setOpening(null); }
+	});
+	const close = () => { setAdding(false); focusAfterRender(trigger); };
+	const taken = list.map(entryThing).filter(Boolean);
+	const setCount = (i, count) => {
+		const e = list[i];
+		const thing = entryThing(e);
+		if (count == null && !thing) return;
+		const next = count == null ? thing : typeof e === "string" ? counted(e, count) : (({ quota, ...rest }) => ({ ...rest, count }))(e);
+		onChange(list.map((x, j) => (j === i ? next : x)));
+	};
+	const removeAt = (i) => {
+		setEditing(-1);
+		onChange(list.filter((_, j) => j !== i), true);
+		requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus());
+	};
+	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label}</span>
+		<${BackBtn} buttonRef=${trigger} to="Keep rules" onClick=${close} /></div>
+		<${SelectorPicker} exclude=${taken} everyHome=${everyHome} onPick=${(id) => {
+			setAdding(false);
+			if (taken.some((x) => refKey(x) === refKey(id))) return focusAfterRender(trigger);
+			onChange([...list, all ? id : counted(id, 1)]);
+			if (all) focusAfterRender(trigger); else setOpening(id);
+		}} onClose=${close} /></div>`;
+	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
+		${list.map((e, i) => html`<${CountChip} key=${"e:" + (entryThing(e) ?? i)} entry=${e} all=${all && !!entryThing(e)} editing=${editing === i}
+			onEdit=${(on) => setEditing(on ? i : -1)} onCount=${(c) => setCount(i, c)} onRemove=${() => removeAt(i)} />`)}
+		<${AddTrigger} buttonRef=${(el) => { trigger.current = el; if (el && landing) el.dataset.landing = landing; }} label=${addLabel} onClick=${() => { setEditing(-1); setAdding(true); }} />
+		${note ? html`<span class="chips-note muted" data-tip=${note.tip}>${note.text}</span>` : null}</div></div>
+		${inherited?.length ? html`<div class="inherited"><div class="line"><span class="label">Every home</span>
+			<span class="grow value wrap muted">${inherited.map(entryText).join(", ")}</span></div></div>` : null}</div>`;
+}
+
 // One keep config, edited in place: every change is saved at once (the plugin writes it and the snapshot comes back).
-function KeepEditor({ keep, onSave, inherited, onActive, scope }) {
-	// The one picker open: "always", "never", "quota" (a new one) or a quota's index.
+// Keep (things, all or a number) and Never; the restock targets have their own section (RestockEditor).
+// `onSave(next, removed)`: `removed` when the player took a rule off (the only save that may leave none, Controller::SetKeep).
+// `after`: what follows the Never row, before Inherited rules (the restock targets).
+function KeepEditor({ keep, onSave, inherited, onActive, after }) {
+	// The one picker open: "always" or "never".
 	const [active, setActive] = useState(null);
-	const [openQuota, setOpenQuota] = useState(-1);
 	// A picker opens under the row that opened it and the rest of the rules stay (the user's rule, 2026-12-08), so the
 	// editor never takes the pane: onActive only ever says so.
 	useEffect(() => { onActive?.(false); }, []);
-	const addQuota = useRef(null);
-	const quotaButtons = useRef([]);
-	const addingQuota = active === "quota";
-	const changing = typeof active === "number" ? active : -1;
-	const closeQuota = (i) => { setActive(null); requestAnimationFrame(() => (i === undefined ? addQuota.current : quotaButtons.current[i])?.focus()); };
-	const shows = () => true;
-	const plainQuota = (q) => !q.keywordsAny?.length && !q.forms?.length;
-	const quotaTaken = (skip) => (keep.quotas ?? keep.rules ?? []).filter((q, j) => j !== skip && plainQuota(q)).map((q) => q.category);
-	useLayer(openQuota >= 0 && active === null, () => { const i = openQuota; setOpenQuota(-1); requestAnimationFrame(() => quotaButtons.current[i]?.focus()); });
-	const editing = openQuota >= 0 && active === null;
-	const quotaPane = useRef(null);
-	const fromRow = useRef(false);
-	const changeButton = useRef(null);
-	useLayoutEffect(() => {
-		if (!editing) return;
-		if (fromRow.current) { fromRow.current = false; const f = quotaPane.current?.querySelector(".quota-edit .amount"); f?.focus(); f?.select(); }
-		else changeButton.current?.focus();
-	}, [editing]);
-	const foldQuota = () => { const i = openQuota; setOpenQuota(-1); requestAnimationFrame(() => quotaButtons.current[i]?.focus()); };
+	// Saves build on the rules as the latest snapshot has them, never on an older render's copy: leaving an edit can't
+	// drop a rule (the 2026-12-10 data loss).
+	const now = useRef(keep);
+	now.current = keep;
+	const save = (patch, removed) => onSave({ ...now.current, ...patch }, removed);
 	const [showInherited, setShowInherited] = useState(false);
 	const inheritedButton = useRef(null);
-	const save = (patch) => onSave({ ...keep, ...patch });
-	const own = [...(keep.always ?? []), ...(keep.never ?? [])];
-	const notOwn = (list) => (list ?? []).filter((x) => !keptBy(own, x));
-	const others = inherited ? { ...inherited, always: notOwn(inherited.always), never: notOwn(inherited.never) } : null;
-	const inheritedShown = !!others && active === null && openQuota < 0 && hasInherited(others);
+	const always = keep.always ?? [];
+	const own = [...keepThings(always), ...(keep.never ?? [])];
+	const notOwn = (list) => (list ?? []).filter((x) => typeof x !== "string" || !keptBy(own, x));
+	const others = inherited ? { always: notOwn(inherited.always), never: notOwn(inherited.never) } : null;
+	const inheritedShown = !!others && active === null && hasInherited(others);
 	useLayer(showInherited && inheritedShown, () => { setShowInherited(false); focusAfterRender(inheritedButton); });
 	useEffect(() => { if (showInherited && !(others && hasInherited(others))) setShowInherited(false); });
-	// A file may call its quotas "rules" (an older name): read and written under the key it uses.
-	const key = keep.quotas ? "quotas" : keep.rules ? "rules" : "quotas";
-	const quotas = keep[key] ?? [];
-	const saveQuotas = (list) => save({ [key]: list });
-	const setQuota = (i, patch) => saveQuotas(quotas.map((q, j) => (j === i ? { ...q, ...patch } : q)));
-	const part = (q) => [q.keywordsAny?.length && q.category ? q.keywordsAny.join(", ") : "", q.forms?.length && q.category ? q.forms.map(selectorName).join(", ") : ""].filter(Boolean).join(" · ");
+	const restocking = (keep.restock?.length ?? 0) + (inherited?.restock?.length ?? 0) > 0;
 	return html`<div class="keep">
-		${shows("always") ? html`<${SelectorList} label="Always" scope=${scope} tip=${TIPS.keepAlways} list=${keep.always ?? []} everyHome=${inherited?.always ?? []} onChange=${(always) => save({ always })}
-			adding=${active === "always"} setAdding=${(on) => setActive(on ? "always" : null)} />` : null}
-		${shows("never") ? html`<${SelectorList} label="Never" scope=${scope} tip=${scope === "This home" ? TIPS.keepNeverHome : TIPS.keepNever} list=${keep.never ?? []} kept=${keep.always ?? []} wins=${keep.always ?? []} onChange=${(never) => save({ never })}
-			adding=${active === "never"} setAdding=${(on) => setActive(on ? "never" : null)} />` : null}
-		${addingQuota ? html`<div class="keep-list"><div class="line"><span class="grow fold-title">New quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
-			<${BackBtn} buttonRef=${addQuota} to="Keep rules" onClick=${() => closeQuota()} /></div>
-			<${SelectorPicker} categoriesOnly=${true} exclude=${quotaTaken(-1)} onPick=${(category) => { closeQuota(); saveQuotas([...quotas, { category, quota: 1 }]); }}
-				onClose=${() => closeQuota()} /></div>` : null}
-		${changing >= 0 ? html`<div class="keep-list"><div class="line"><span class="grow fold-title">Change ${quotaName(quotas[changing])} quota</span>
-			<${BackBtn} to=${`${quotaName(quotas[changing])} quota`} onClick=${() => closeQuota(changing)} /></div>
-			<${SelectorPicker} categoriesOnly=${true} exclude=${[quotas[changing].category, ...(plainQuota(quotas[changing]) ? quotaTaken(changing) : [])].filter(Boolean)}
-				onPick=${(category) => { const i = changing; closeQuota(i); if (category !== quotas[i].category) setQuota(i, { category }); }}
-				onClose=${() => closeQuota(changing)} /></div>` : null}
-		${active === null && !quotas.length ? html`<div class="keep-list"><div class="line"><span class="label" data-tip=${TIPS.keepQuotas}>Quotas</span><div class="grow chips">
-			<${AddTrigger} buttonRef=${addQuota} label="Add quota" onClick=${() => setActive("quota")} /></div></div></div>` : null}
-		${editing ? (() => { const i = openQuota; const q = quotas[i]; return q ? html`<div class="keep-list" ref=${quotaPane}><div class="line"><span class="grow fold-title">${quotaName(q)} quota${scope ? html`<span class="muted scope">· ${scope}</span>` : null}</span>
-				<${BackBtn} to="Keep rules" onClick=${foldQuota} /></div>
-				<div class="line quota-edit"><${Stepper} value=${q.quota ?? 0} min=${0} max=${999} field="Quota amount" onChange=${(quota) => setQuota(i, { quota })} />
-					${(q.quota ?? 0) > 0 ? html`<button class="btn restock" role="switch" aria-checked=${!!q.restock} data-tip=${TIPS.quotaRestock} onClick=${() => setQuota(i, { restock: !q.restock })}>Restock<span aria-hidden="true" class=${"switch" + (q.restock ? " on" : "")}></span></button>` : null}
-					<${Btn} buttonRef=${changeButton} icon="swap" onClick=${() => setActive(i)}>Change category<//>
-					<${Btn} icon="remove" onClick=${() => { setOpenQuota(-1); saveQuotas(quotas.filter((_, j) => j !== i)); requestAnimationFrame(() => (quotaButtons.current[Math.min(i, quotas.length - 2)] ?? addQuota.current)?.focus()); }}>Remove<//></div></div>` : null; })() : null}
-			${active === null && !editing && quotas.length ? html`<div class="line"><span class="label" data-tip=${TIPS.keepQuotas}>Quotas</span><div class="grow quota-list">
-			${quotas.map((q, i) => (changing >= 0 && changing !== i) || addingQuota ? null : html`<div key=${i} class="quota-fold">
-				<button class="btn disclosure quota-row" ref=${(el) => { quotaButtons.current[i] = el; }} aria-expanded=${false} onClick=${() => { fromRow.current = true; setOpenQuota(i); }}>
-					<span class="grow">${q.category ? html`<${Mark} p=${q.category} />` : null}${quotaName(q)}${part(q) ? html`<span class="muted"> · ${part(q)}</span>` : null}</span>
-					<span class="muted num">${q.quota ?? 0}${q.restock && q.quota > 0 ? " · Restock" : ""}</span><span class="chevron" aria-hidden="true"></span></button>
-
-				</div>`)}
-			${changing < 0 && openQuota < 0 ? html`<${AddTrigger} buttonRef=${addQuota} label="Add quota" expanded=${false} onClick=${() => setActive("quota")} />` : null}</div></div>` : null}
-			${inheritedShown ? html`<button ref=${inheritedButton} class="btn disclosure setting" aria-expanded=${showInherited} data-tip=${TIPS.inheritedRules} onClick=${() => setShowInherited(!showInherited)}>
+		<${CountList} label="Keep" tip=${TIPS.keepAlways} addLabel="Add keep rule" list=${always} all=${true} everyHome=${keepThings(inherited?.always)}
+			onChange=${(next, removed) => save({ always: next }, removed)} adding=${active === "always"} setAdding=${(on) => setActive(on ? "always" : null)}
+			note=${restocking && active === null ? { text: "+ Restock targets", tip: TIPS.keepRestocked } : null} />
+		<${SelectorList} label="Never" tip=${inherited ? TIPS.keepNeverHome : TIPS.keepNever} list=${keep.never ?? []} kept=${keepThings(always)} wins=${keepThings(always)}
+			onChange=${(never, removed) => save({ never }, removed)} adding=${active === "never"} setAdding=${(on) => setActive(on ? "never" : null)} />
+		${after ?? null}
+		${inheritedShown ? html`<button ref=${inheritedButton} class="btn disclosure setting" aria-expanded=${showInherited} data-tip=${TIPS.inheritedRules} onClick=${() => setShowInherited(!showInherited)}>
 			<span class="grow">Inherited rules</span><span class="chevron" aria-hidden="true"></span></button>
 			${showInherited ? html`<${InheritedKeep} keep=${others} heading=${false} />` : null}` : null}</div>`;
 }
 
+// The restock targets of a home or of every home: "Carry this many". `inherited`: every home's, shown under this home's.
+function RestockEditor({ keep, onSave, inherited, onActive }) {
+	const [adding, setAdding] = useState(false);
+	useEffect(() => { onActive?.(false); }, []);
+	const now = useRef(keep);
+	now.current = keep;
+	const mine = keep.restock ?? [];
+	const others = (inherited?.restock ?? []).filter((e) => !mine.some((m) => entryThing(m) && entryThing(e) && refKey(entryThing(m)) === refKey(entryThing(e))));
+	return html`<div class="keep restock-targets"><${CountList} label="Restock" tip=${TIPS.restockTargets} addLabel="Add restock target" list=${mine} all=${false} landing="restock-add"
+		onChange=${(restock, removed) => onSave({ ...now.current, restock }, removed)} adding=${adding} setAdding=${setAdding} inherited=${adding ? null : others} /></div>`;
+}
+
 // Every home's rules, read-only under a home's own (they apply too while "Also every home's rules" is on).
 function hasInherited(keep) {
-	return ["always", "never", "quotas", "rules"].some((k) => keep?.[k]?.length);
+	return ["always", "never"].some((k) => keep?.[k]?.length);
 }
 
 function InheritedKeep({ keep, heading = true }) {
-	const list = (l) => (l ?? []).map(selectorName).join(", ");
-	const quotas = (keep.quotas ?? keep.rules ?? []).map((q) => `${quotaName(q)} ${q.quota ?? 0}`).join(", ");
-	const lines = [["Always", list(keep.always)], ["Never", list(keep.never)], ["Quotas", quotas]].filter(([, v]) => v);
+	const list = (l) => (l ?? []).map(entryText).join(", ");
+	const lines = [["Keep", list(keep.always)], ["Never", list(keep.never)]].filter(([, v]) => v);
 	if (!lines.length) return null;
 	return html`<div class="inherited">${heading ? html`<div class="muted">Every home</div>` : null}${lines.map(([label, v]) => html`<div class="line"><span class="label">${label}</span>
 		<span class="grow value wrap muted">${v}</span></div>`)}</div>`;
@@ -3099,10 +3181,11 @@ function HomeTab() {
 	const inUse = home.templates.find((t) => t.applied);
 	const headLine = inUse ? "" : [ownName ? home.layoutName : "", inUse ? "" : home.basedOn ? `Based on ${home.basedOn}` : "", inUse ? "" : home.layoutAuthor,
 		inUse ? "" : home.layoutVersion && "v" + home.layoutVersion].filter(Boolean).join(" · ");
-	const ownOf = (k) => !!k && ["always", "never", "quotas", "rules"].some((x) => k[x]?.length);
+	const ownOf = (k) => !!k && ["always", "never", "restock"].some((x) => k[x]?.length);
 	const everyOn = !keep || keep.inherit !== false;
-	// Nothing of its own and every home's rules on is the same as no keep block: saved as none.
-	const saveKeep = (next) => act("setKeep", { keep: ownOf(next) || next.inherit === false ? next : null });
+	// Nothing of its own and every home's rules on is the same as no keep block: saved as none. Only the player's removal of
+	// a rule (`removed`) may leave none: the plugin refuses any other save that drops them all (Controller::SetKeep).
+	const saveKeep = (next, removed) => act("setKeep", { keep: ownOf(next) || next.inherit === false ? next : null, ...(removed ? { clear: true } : {}) });
 	// A question (Use a template, Restore a backup, Reset, Remove an area) opens in place at its verb or row and a name is
 	// edited where it stands: none of them hides the rest of the tab (the user's rule, 2026-12-10). Pickers still do.
 	// Save as template and the backup dates open in place too, under their verb (the user, 2026-12-10).
@@ -3141,7 +3224,8 @@ function HomeTab() {
 
 		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
 			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
-			<${KeepEditor} keep=${keep ?? {}} scope="This home" onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking} /><//>` : null}
+			<${KeepEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking}
+				after=${html`<${RestockEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} />`} /><//>` : null}
 
 		${home.enabled && home.doors?.length ? html`<${Fold} id="doors" title="Doors" tip=${TIPS.foldDoors} summary=${String(home.doors.length)} ...${f}>
 			${home.doors.map((d) => html`<${DoorRow} key=${d.ref} door=${d} />`)}<//>` : null}
@@ -3217,7 +3301,7 @@ function setting(section, key, value) {
 const QUICK_WHERE = " Held with the modifier in a home you set up; elsewhere the key works as usual.";
 const QUICK = [{ key: "quickDeposit", label: "Deposit", tip: "Moves your items into their containers; keep rules decide what stays with you." },
 	{ key: "quickSortAll", label: "Sort all", tip: "Moves everything in the master and in containers with categories to where it belongs." },
-	{ key: "quickRestock", label: "Restock", tip: "Tops you up from your containers to your keep quotas marked Restock." },
+	{ key: "quickRestock", label: "Restock", tip: "Tops you up from your containers to your restock targets." },
 	{ key: "quickOpenMaster", label: "Open master", tip: "Opens the master, or the area's own master where an area has one." },
 	{ key: "quickSell", label: "Sell", tip: "Sells what is in the sell chest; asks first while Ask before selling is on." },
 	// Not a verb (docs/PRISMA-UI.md §4.5): it works wherever the hotkey does, so its tip says where of its own.
@@ -3308,10 +3392,10 @@ const TIPS = {
 	// Settings › Sorting
 	sortOnArrival: "What you put into the master moves on to its container about half a second later, even with the menu open.",
 	sortOnClose: "Closing the master sorts what is left in it.",
-	restockAfterDeposit: "After a Deposit, tops you up from your containers to every keep quota marked Restock. Without one, nothing happens.",
-	restockOnLeave: "When you leave a home, tops you up from its containers to every keep quota marked Restock. Without one, nothing happens. A door can be marked to always or never do it: press the hotkey at the door.",
+	restockAfterDeposit: "After a Deposit, tops you up from your containers to every restock target. Without one, nothing happens.",
+	restockOnLeave: "When you leave a home, tops you up from its containers to every restock target. Without one, nothing happens. A door can be marked to always or never do it: press the hotkey at the door.",
 	// A door's card
-	doorRestock: "What taking this door does about Restock: tops you up from this home's containers to every keep quota marked Restock, before the door moves you.",
+	doorRestock: "What taking this door does about Restock: tops you up from this home's containers to every restock target, before the door moves you.",
 	doorAuto: "As Restock on leaving says: restocks when the door leads out of the home and it can tell.",
 	doorAutoPlain: "Nothing: this door leads to no other cell.",
 	doorAlways: "Restocks every time you take this door, wherever it leads, even with Restock on leaving off.",
@@ -3327,11 +3411,14 @@ const TIPS = {
 	autoSell: "What has been in the sell chest this long sells by itself when you come home, close a container or wake up there. Never: only Sell sells.",
 	confirmSell: "Sell shows the total first, with Look inside to check the chest. Off: it sells at once; the last sale can still be bought back.",
 	// Keep rules (Settings › Keep rules and the Home tab)
-	keepAlways: "Deposit leaves these in your inventory, and a sell chest never sells them. Worn, favorited and quest items stay without a rule.",
-	keepNever: "Deposit takes these even when a quota would keep them. Always wins over Never.",
-	keepNeverHome: "Deposit takes these even when a quota or every home's rules would keep them. Always wins over Never.",
-	keepQuotas: "Deposit leaves up to this many of a category on you. Marked Restock, it also tops you back up from your containers.",
-	quotaRestock: "Restock, Restock after Deposit and Restock on leaving top you up to this many from your containers. Off: the quota only limits what Deposit leaves on you.",
+	keepAlways: "Deposit leaves these on you: all of each, or the number before it. What is kept whole a sell chest never sells. Worn, favorited and quest items stay without a rule.",
+	keepNever: "Deposit takes these even when a keep rule or a restock target would leave some. Keep wins over Never.",
+	keepNeverHome: "Deposit takes these even when a keep rule, a restock target or every home's rules would leave some. Keep wins over Never.",
+	keepRestocked: "Deposit also leaves what Restock tops you up to.",
+	restockTargets: "Carry this many: Restock tops you up from your containers, and Deposit leaves them on you.",
+	countChip: "Set how many",
+	countKeep: "How many to keep; empty keeps all. ↑ ↓ change it, Enter saves.",
+	countRestock: "How many to carry. ↑ ↓ change it, Enter saves.",
 	inheritedRules: "Every home's rules (Settings › Keep rules). They apply here after this home's own.",
 	keepInherit: "This home's rules come first; every home's rules cover the rest. Off: only this home's rules.",
 	// Settings › Templates
@@ -3350,7 +3437,7 @@ const TIPS = {
 	// Home tab
 	foldTemplates: "Templates made for this home. Using one sets the master, sell chest and categories; learned items and keep rules stay, and nothing is moved.",
 	foldAreas: "The cells this home spans. Containers in another area are used while it is loaded or when persistent; displays fill only in the area you are in.",
-	foldKeep: "What Deposit leaves in your inventory in this home.",
+	foldKeep: "What Deposit leaves on you in this home, and what Restock tops you up to.",
 	foldDoors: "Doors you marked to restock when used, or never. Mark one with the hotkey at the door; Automatic takes it off this list.",
 	foldSelling: "Sells what is in the sell chest at a merchant's price, only when you choose Sell or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
 	foldFile: "This home's setup and its last 5 versions, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts. Restore one or start over.",
@@ -3523,6 +3610,8 @@ function SettingsTab() {
 	const overlayOff = g.vr || !v.overlay.enabled;
 	const supplyNow = g.craftingMode === "off" ? 1 : g.craftingMode === "move" ? 2 : g.craftingMode ? 3 : -1;
 	const hasLayout = Object.keys(store.layout ?? {}).length > 0;
+	// Only the player's removal of a rule may leave none (Controller::SetGlobalKeep).
+	const saveGlobalKeep = (keep, removed) => act("setGlobalKeep", { keep, ...(removed ? { clear: true } : {}) });
 	// Each section lists every setting under the rail's name for it: nothing hides behind a disclosure (the user's rule,
 	// 2026-12-08: "Its just 3 more options"). The rail names the section, so the pane doesn't again; a group inside a
 	// section gets a heading (Quick keys).
@@ -3582,7 +3671,8 @@ function SettingsTab() {
 		<${Row} label="Icons at most" tip=${TIPS.maxIcons} disabled=${overlayOff}>${step("overlay", "maxIcons", 1, 32, 1, null, overlayOff)}<//>
 		<${Row} label="Icon size" tip=${TIPS.iconSize} disabled=${overlayOff}>${step("overlay", "iconSize", 8, 128, 4, null, overlayOff)}<//>`}
 		` : null}
-		${active === "Keep rules" ? html`		${g.globalKeep ? html`<${KeepEditor} keep=${g.globalKeep} scope="Every home" onSave=${(keep) => act("setGlobalKeep", { keep })} onActive=${setKeepPicking} />` : null}
+		${active === "Keep rules" ? html`		${g.globalKeep ? html`<${KeepEditor} keep=${g.globalKeep} onSave=${saveGlobalKeep} onActive=${setKeepPicking}
+			after=${html`<${RestockEditor} keep=${g.globalKeep} onSave=${saveGlobalKeep} />`} />` : null}
 		` : null}
 		${active === "Templates" ? html`		<${HomeTemplates} />
 		${homeTemplatesShown() ? head("Every home", TIPS.everyHomeTemplates) : null}
@@ -3737,17 +3827,17 @@ function searchIndex() {
 	return out;
 }
 
-// A home's or every home's keep rules: each Always and Never rule and each quota.
+// A home's or every home's keep rules: each Keep and Never rule and each restock target.
 function keepEntries(keep, scope, nav, group, add) {
 	if (!keep) return;
 	const at = scope === "This home" ? "h" : "g";
-	for (const [list, word] of [[keep.always, "Always keep"], [keep.never, "Never keep"]]) {
-		for (const sel of list ?? []) add({ group, tab: nav.tab, key: `keep:${at}:${sel}`, label: selectorName(sel), sub: `${word} · ${scope}`, terms: ["keep", word],
-			nav, ui: "remember", img: keepItemIcon(sel), p: sel.includes("|") ? keepCategoryOf(sel) : TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : sel, boost: 1 });
-	}
-	for (const q of keep.quotas ?? keep.rules ?? []) {
-		add({ group, tab: nav.tab, key: `quota:${at}:${q.category ?? quotaName(q)}`, label: quotaName(q), sub: `Quota ${q.quota ?? 0}${q.restock ? " · Restock" : ""} · ${scope}`,
-			terms: ["quota", "keep", q.restock ? "restock" : ""], nav, ui: "restock", boost: 1 });
+	for (const [list, word, ui] of [[keep.always, "Keep", "remember"], [keep.never, "Never keep", "remember"], [keep.restock, "Restock", "restock"]]) {
+		for (const e of list ?? []) {
+			const sel = entryThing(e);
+			const n = entryCount(e);
+			add({ group, tab: nav.tab, key: `keep:${at}:${word}:${sel ?? entryName(e)}`, label: entryName(e), sub: `${word}${n == null ? "" : ` ${grouped(n)}`} · ${scope}`, terms: ["keep", word],
+				nav, ui, img: sel ? keepItemIcon(sel) : null, p: !sel ? null : sel.includes("|") ? keepCategoryOf(sel) : TOKENS.some((t) => t.id === sel.toLowerCase()) ? null : sel, boost: 1 });
+		}
 	}
 }
 

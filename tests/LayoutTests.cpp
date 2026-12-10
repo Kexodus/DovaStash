@@ -86,8 +86,8 @@ TEST_CASE("DESIGN 6.3 layout example parses completely", "[layout]")
 	CHECK(layout->displays[4].categories == std::vector<std::string>{ "books.skill" });
 	REQUIRE(layout->keep);
 	CHECK(layout->keep->inherit == true);
-	CHECK(layout->keep->quotasKeyIsRules);
-	REQUIRE(layout->keep->quotas.size() == 1);
+	REQUIRE(layout->keep->quotas.size() == 1);  // an older file's "rules": a counted keep
+	CHECK_FALSE(layout->keep->quotas[0].restock);
 	CHECK(layout->keep->quotas[0].category == "ammo.arrows");
 	CHECK(layout->keep->quotas[0].quota == 50);
 	REQUIRE(layout->learned.size() == 1);
@@ -117,9 +117,10 @@ TEST_CASE("Layout round-trip is stable and ordered", "[layout]")
 	CHECK(pos("containers") < pos("keep"));
 	CHECK(pos("keep") < pos("learned"));
 	CHECK(pos("learned") < pos("basedOn"));
-	// "rules" spelling is preserved, tabs are used, trailing newline.
-	CHECK(first.find("\"rules\"") != std::string::npos);
+	// The older "rules" is written in the new form (a counted `always` entry), tabs are used, trailing newline.
+	CHECK(first.find("\"rules\"") == std::string::npos);
 	CHECK(first.find("\"quotas\"") == std::string::npos);
+	CHECK(first.find(R"({"category": "ammo.arrows", "count": 50})") != std::string::npos);
 	CHECK(first.find("\n\t\"name\"") != std::string::npos);
 	CHECK(first.back() == '\n');
 }
@@ -176,8 +177,8 @@ TEST_CASE("Layouts are written compactly, one container per line", "[layout]")
 	              "\t\t{\"ref\": \"Skyrim.esm|0x00000005\", \"ignored\": true, \"note\": \"Leave the mask wall to me\"}\n"
 	              "\t],\n"
 	              "\t\"keep\": {\n"
-	              "\t\t\"rules\": [\n"
-	              "\t\t\t{\"category\": \"ammo.arrows\", \"quota\": 50}\n"
+	              "\t\t\"always\": [\n"
+	              "\t\t\t{\"category\": \"ammo.arrows\", \"count\": 50}\n"
 	              "\t\t]\n"
 	              "\t}\n"
 	              "}\n");
@@ -329,7 +330,8 @@ TEST_CASE("Unknown fields survive a round-trip", "[layout]")
 	CHECK(text.find("\"remote\": \"central\"") != std::string::npos);
 	CHECK(text.find("\"note\": \"hi\"") != std::string::npos);
 	CHECK(text.find("\"mode\": \"strict\"") != std::string::npos);
-	CHECK(text.find("\"quotas\"") != std::string::npos);
+	CHECK(text.find("\"quotas\"") == std::string::npos);  // written in the new form
+	CHECK(text.find(R"({"category": "ammo.*", "count": 5, "note": "hi"})") != std::string::npos);
 	// Unknown keys come after the known ones.
 	CHECK(text.find("\"containers\"") < text.find("\"aaFuture\""));
 	CHECK(SerializeLayout(ParseOk(text)) == text);
@@ -388,7 +390,7 @@ TEST_CASE("Malformed entries are reported but never dropped", "[layout]")
 	CHECK(layout->unparsedLearned.size() == 2);
 	REQUIRE(layout->keep);
 	CHECK(layout->keep->quotas.size() == 1);
-	CHECK(layout->keep->unparsedQuotas.size() == 2);
+	CHECK(layout->keep->unparsed.at("quotas").size() == 2);
 
 	const auto text = SerializeLayout(*layout);
 	CHECK(text.find("\"master\": \"garbage\"") != std::string::npos);
@@ -649,7 +651,7 @@ TEST_CASE("Wrong-typed name, author, version and priority are kept verbatim, not
 	CHECK(big.HasErrors());
 	CHECK(huge->priority == 0);
 	CHECK(huge->keep->quotas.empty());
-	CHECK(huge->keep->unparsedQuotas.size() == 1);
+	CHECK(huge->keep->unparsed.at("quotas").size() == 1);
 	CHECK(SerializeLayout(*huge).find("2147483648") != std::string::npos);
 }
 
@@ -677,34 +679,35 @@ TEST_CASE("A keep entry or declined key that is a broken form reference says wha
 	CHECK(layout->unparsedDeclined.contains("Skyrim.esm|0x0100000B"));
 }
 
-TEST_CASE("A keep rule that does not parse is written back in its place (rules are first-match)", "[layout][keep]")
+TEST_CASE("A keep entry that does not parse is written back verbatim under its key", "[layout][keep]")
 {
 	Diagnostics diags;
-	const auto  keep = ParseKeepConfig(nlohmann::json::parse(R"({ "quotas": [
-		{ "category": "ammo.arrows", "quota": 20 },
-		{ "category": "ammo.*", "quota": -1 },
-		{ "category": "ammo.*", "quota": 5 },
-		{ "quota": 3 }
-	] })"),
+	const auto  keep = ParseKeepConfig(nlohmann::json::parse(R"({
+		"always": ["Skyrim.esm|0x0000000F", { "category": "ammo.arrows", "count": 20 }, { "category": "ammo.*", "count": -1 }],
+		"restock": [{ "count": 3 }, { "category": "alchemy.potions", "count": 10 }],
+		"quotas": [{ "category": "ammo.*", "quota": 5 }, { "quota": 3 }]
+	})"),
 		"keep.json", diags);
 	REQUIRE(keep);
-	CHECK(keep->quotas.size() == 2);
-	CHECK(keep->unparsedQuotas.size() == 2);
+	CHECK(keep->quotas.size() == 3);
+	CHECK(diags.ErrorCount() == 3);
 	const auto out = KeepConfigToJson(*keep);
-	REQUIRE(out["quotas"].size() == 4);
-	CHECK(out["quotas"][0]["quota"] == 20);
-	CHECK(out["quotas"][1]["quota"] == -1);
-	CHECK(out["quotas"][2]["quota"] == 5);
-	CHECK_FALSE(out["quotas"][3].contains("category"));
+	// The parsed ones in the new form, file order within each list; the bad ones after them, where they came from.
+	REQUIRE(out["always"].size() == 4);
+	CHECK(out["always"][0] == "Skyrim.esm|0x0000000F");
+	CHECK(out["always"][1]["count"] == 20);
+	CHECK(out["always"][2]["count"] == 5);  // the older quota, now a counted keep
+	CHECK(out["always"][3]["count"] == -1);
+	REQUIRE(out["restock"].size() == 2);
+	CHECK(out["restock"][0]["category"] == "alchemy.potions");
+	CHECK_FALSE(out["restock"][1].contains("category"));
+	REQUIRE(out["quotas"].size() == 1);
+	CHECK(out["quotas"][0]["quota"] == 3);
 
-	// A rule added later goes after the bad one that followed the last parsed rule.
-	auto edited = *keep;
-	edited.quotas.push_back({ .category = "potions.*", .quota = 2 });
-	const auto again = KeepConfigToJson(edited);
-	REQUIRE(again["quotas"].size() == 5);
-	CHECK(again["quotas"][1]["quota"] == -1);
-	CHECK(again["quotas"][3]["quota"] == 3);
-	CHECK(again["quotas"][4]["category"] == "potions.*");
+	Diagnostics again;
+	const auto  round = ParseKeepConfig(nlohmann::json::parse(out.dump()), "keep.json", again);
+	REQUIRE(round);
+	CHECK(KeepConfigToJson(*round) == out);
 }
 
 TEST_CASE("The master or an area master also listed in containers is a warning", "[layout][cells]")

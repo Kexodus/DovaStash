@@ -48,7 +48,7 @@
     },
     {
       "id": "3.8a-goldenhills",
-      "title": "Restock to a keep quota, nothing more (the satchel is an upgrade: enabled first)",
+      "title": "Restock to a restock target, nothing more (the satchel is an upgrade: enabled first)",
       "steps": [
         {
           "do": "enable",
@@ -67,11 +67,10 @@
         {
           "do": "keep",
           "keep": {
-            "quotas": [
+            "restock": [
               {
                 "category": "alchemy.potions",
-                "quota": 3,
-                "restock": true
+                "count": 3
               }
             ]
           }

@@ -15,7 +15,7 @@ namespace dova::sort
 		Distribute,  // master -> destinations
 		SortAll,     // every managed container -> its destination
 		Retrieve,    // destinations -> player, by category pattern
-		Restock      // destinations -> player, up to the restocking keep quotas (DESIGN §8.7)
+		Restock      // destinations -> player, up to the restock targets (DESIGN §8.7)
 	};
 
 	[[nodiscard]] std::string_view OpName(Op a_op) noexcept;
@@ -34,7 +34,7 @@ namespace dova::sort
 	// goes on display is never restocked.
 	[[nodiscard]] Result Run(home::Home& a_home, Op a_op, std::string_view a_pattern = {}, const std::optional<core::FormRef>& a_source = std::nullopt);
 
-	// A keep quota in force in this home restocks (the hotkey menus then offer Restock).
+	// A restock target is in force in this home (the hotkey menus then offer Restock).
 	[[nodiscard]] bool Restocks(const home::Home& a_home);
 
 	// Restock on leaving (DESIGN §8.7, [Sorting] bRestockOnLeave) after the player is out of `a_home`

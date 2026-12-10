@@ -65,7 +65,7 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
 | Items put in a container become its default destination | Same: **learned destinations**, recorded from `TESContainerChangedEvent`           |
 | Homeless items stay in master                          | Same                                                                                |
 | Ignored containers                                     | Same: an `ignored` flag excludes a container from sorting and learning; **Remove from setup** forgets one instead |
-| Keep / always-remove / quotas, per cell or global      | Same: keep rules with quotas, global defaults plus per-home overrides              |
+| Keep / always-remove / quotas, per cell or global      | Same: keep rules with amounts ("10 Arrows") and restock targets, global defaults plus per-home overrides |
 | Keeps equipped / hotkeyed / pinned gear                | Keeps equipped, favorited, and quest items, plus gold, lockpicks and torches by default |
 | Retrieve by category / perk / repair / crafting list   | Retrieve by category; crafting materials come by themselves at a station (§8.5)   |
 | Hotkey into the air → highlight managed containers     | Planned (§10.2): a timed effect shader on managed containers                       |
@@ -346,10 +346,8 @@ On entering an eligible cell:
   "doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}],  // optional: doors marked to restock when used (true) or never (false), §8.7
   "keep": {
     "inherit": true,
-    "rules": [
-      {"category": "ammo.arrows", "quota": 50},
-      {"category": "alchemy.potions", "keywordsAny": ["MagicAlchRestoreHealth"], "quota": 10, "restock": true}  // §8.7
-    ]
+    "always": ["Skyrim.esm|0x0000000A", {"category": "ammo.arrows", "count": 50}],  // lockpicks (all), 50 arrows (§8.3)
+    "restock": [{"category": "alchemy.potions", "keywordsAny": ["MagicAlchRestoreHealth"], "count": 10}]  // §8.7
   },
 
   // Player layouts only (never in shipped templates):
@@ -428,8 +426,8 @@ each file's content (`ShippedTemplateTests`), so a change also updates that list
 **Checking files by hand.** JSON Schemas for editing in an editor are in `tools/schema/`
 (`dovastash-layout-1`, `dovastash-categories-1`); the core tests validate the shipped data against them.
 `tools/esm_dump.py check` validates a file against the load order: containers and displays (refs, kinds,
-respawn flags, `cells`), marked doors (a door reference in one of the home's cells, `restock` true or false), category ids, `requires`, `keep` (tokens, form refs, quota fields, `restock`,
-keywords) and container `forms` and keep form refs (they exist, are items, and their plugins are in
+respawn flags, `cells`), marked doors (a door reference in one of the home's cells, `restock` true or false), category ids, `requires`, `keep` (tokens, form refs, counted entries and
+restock targets with their `count`, older files' quotas, keywords) and container `forms` and keep form refs (they exist, are items, and their plugins are in
 `requires`). It knows `autoDraft` and `hiddenTemplates` (player layouts only). A category keyword missing from
 the load order is a warning (*KID?*); `--kid <path>` reads the keywords KID creates (a `*_KID.ini`, a folder of
 them, or a keyword list). *Same category on several containers* is warned only when two of them start enabled.
@@ -1204,11 +1202,16 @@ design above:
 
 ```jsonc
 "keep": {
-  "always":  ["Skyrim.esm|0x0000000F" /* gold */, "Skyrim.esm|0x0000000A" /* lockpick */],
+  "always":  ["Skyrim.esm|0x0000000F" /* gold */, "Skyrim.esm|0x0000000A" /* lockpick */, {"category": "ammo.arrows", "count": 10}],
   "never":   ["misc.clutter"],
-  "quotas":  [ { "category": "alchemy.potions", "keywordsAny": ["MagicAlchRestoreHealth"], "quota": 5, "restock": true } ]
+  "restock": [ { "category": "alchemy.potions", "keywordsAny": ["MagicAlchRestoreHealth"], "count": 5 } ]
 }
 ```
+
+"Keep gold, lockpicks and 10 arrows": one list, each entry a thing and an amount. A string keeps all of it; an object
+(`category`, `keywordsAny`, `forms`, and `count`) keeps up to `count`. `never` lists what Deposit always takes.
+`restock` lists the restock targets (§8.7): Restock brings the player up to `count`, and Deposit leaves at least that
+many, so a target needs no keep entry of its own (the UI says *+ Restock targets* after the keep list).
 
 Global defaults live in `DovaStash.ini`/`Settings.json`; built in (`core::DefaultKeepConfig`): gold, lockpicks
 and torches (worn, favorited and quest items need no entry, below). A layout's `keep` block comes first; `inherit`
@@ -1219,23 +1222,34 @@ that applies decides, so a layout can override a global keep with `never`. The r
   (hard rules, whatever a keep block says; the
   `equipped`, `favorited` and `quest` tokens stay valid but are redundant, so the keep pickers do not offer
   them).
-- Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats quotas.
+- Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats counted entries and targets.
 - Entries are the tokens `equipped`, `favorited` and `quest`, category patterns, or form refs
   (`"Skyrim.esm|0x0000000F"`). Patterns test the item's *primary* category; an item without one only
   matches `"*"`.
-- A quota selects stacks by every selector it has (`category` AND `keywordsAny` AND `forms`); the first
-  matching quota in file order claims a stack. Stacks already kept by `always` that match it count against N
-  first; the rest of N goes to the most valuable copies.
-- `rules` is accepted as another name for `quotas`, and a quota may carry a `note` (a comment).
+- A counted entry or a target selects stacks by every selector it has (`category` AND `keywordsAny` AND `forms`); the
+  first match claims a stack, the layer's restock targets before its counted entries, each in file order. Stacks
+  already kept whole (an `always` string) that match it count against N first; the rest of N goes to the most
+  valuable copies. When a counted entry and a target name the same thing, Deposit leaves the larger of the two and
+  Restock still brings only the target (`KeepRules::Quota::keep`). An entry may carry a `note` (a comment).
+- **Older files** (before 2026-12-10) wrote `"quotas"` (or `"rules"`): `[{…, "quota": N, "restock": true}]`. They are
+  read forever and saved only in the new form: a quota with `"restock": true` becomes a restock target, one without
+  becomes a counted `always` entry, and both mean what they meant (`quota` is read as `count`). An entry that does not
+  parse stays in the file verbatim under the key it came from.
+- **Saving.** The page saves a home's whole keep block on each change (`setKeep`). A save that would leave a home
+  without any of its own rules is applied only when the player removed the last one (`"clear": true`): otherwise
+  `Controller::SetKeep` refuses it (`core::KeepDropsAllRules`), logs the rules it kept at warn and says *Dova Stash:
+  keep rules not changed (see DovaStash.log)*. The same for the global block (`setGlobalKeep`). It closes the
+  2026-12-10 loss: the old quota editor sent an empty block, which the plugin took as a reset to the defaults.
 - Unknown tokens and malformed entries are ignored with a warning. A `keep.always`/`never` category pattern
   that matches no category gets a near-miss hint (`core::ValidateLayoutCategories`): *keep.always: category
   pattern "equiped" matches no known category; did you mean "equipped"?*. The global block in `Settings.json` is
   checked the same way (the plugin validates a layout holding only that block): a typo shows under *Diagnostics*
   (*Settings.json (default keep rules)*) and in the log.
 
-A quota says "Deposit leaves up to N on you". With `"restock": true` it also says "Restock brings you up to
-N" (§8.7); a target of 0 brings nothing, so Restock isn't offered for it. `restock` is optional and off when absent, so files written before it mean what they meant; it is
-written only when on, and an older DLL keeps it as an unknown key of the rule.
+A counted entry says "Deposit leaves up to N on you". A restock target also says "Restock brings you up to N" (§8.7);
+a target of 0 brings nothing, so Restock isn't offered for it. An older DLL (1.0.0) cannot read an object in `always`:
+it keeps that whole list verbatim and applies none of it (an error under *Diagnostics*), and keeps `restock` as an
+unknown field, unused. Nothing is lost, and this DLL reads the file again as written.
 
 ---
 
@@ -2028,8 +2042,8 @@ non-playable and nameless items, items that come back when stored (§8.2), worn 
 forms without a load-order identity (potions and poisons the player made), customized copies (tempered, enchanted
 by the player, renamed, poisoned), soul-trapped gems and copies with any extra data besides a count or a unique id,
 stolen copies (any owner), anything an `always` keep rule protects (`KeepRules::AlwaysKeeps`, the layers decide as
-for Deposit: by default gold, lockpicks and torches; quotas say how many to carry, not what may be sold, so they
-do not protect), and items worth nothing. Only plain copies are sold, so a buy-back gives back exactly what went.
+for Deposit: by default gold, lockpicks and torches; counted keeps and restock targets say how many to carry, not what
+may be sold, so they do not protect), and items worth nothing. Only plain copies are sold, so a buy-back gives back exactly what went.
 
 **Price** (`core::sell::UnitPrice`), the vanilla barter formula without a merchant:
 `factor = fBarterMax - (fBarterMax - fBarterMin) × clamp(Speech, 0, 100) / 100` (3.3 at Speech 0, 2.0 at 100
@@ -2525,8 +2539,9 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
   pattern wins, then a sell chest over a storage container (§8.8), then list order. Unavailable containers are skipped, for example unbuilt Hearthfire wings
   (disabled refs).
 - **Explicit per-item bindings:** `"forms": [FormRef…]` on a container entry.
-- **Keep:** both `quotas` and `rules` are accepted. `inherit` defaults to true. Quotas keep the most
-  valuable stacks first. Quest and non-playable items are always kept. A quota with `"restock": true` also
+- **Keep:** one list with amounts (`always`: a thing, all of it, or `{thing, "count": N}`), `never`, and the restock
+  targets (`restock`); older files' `quotas`/`rules` are read and migrated (§8.3). `inherit` defaults to true. A
+  count keeps the most valuable stacks first. Quest and non-playable items are always kept. A restock target also
   brings the player up to N, the most valuable stored copies first (Restock, §8.7).
 - **Learn:** an unknown container that passes the safety checks is added to the layout with no
   categories. Learning is skipped when the container is already the item's rule-based destination.

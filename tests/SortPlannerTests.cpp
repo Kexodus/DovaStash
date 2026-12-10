@@ -248,7 +248,7 @@ TEST_CASE("Deposit explains every stack: moved where and why, or why it stays", 
 	CHECK(why[5].outcome == Move);
 	CHECK(why[5].moved == 7);
 	CHECK(why[5].kept == 3);
-	CHECK(why[5].keepRule == "quota alchemy.potions 3 (layout)");
+	CHECK(why[5].keepRule == "keep alchemy.potions 3 (layout)");
 	REQUIRE(why[5].destination.has_value());
 	CHECK(why[5].destination->container == kSatchel);
 	CHECK(why[5].destination->reason == Destination::Reason::Category);

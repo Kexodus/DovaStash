@@ -168,9 +168,10 @@ format.) To write one from scratch:
      exist (when its plugin is loaded) and its plugin must be in `requires`. `categories` may be one pattern or a
      list.
    - The `keep` block is checked as Dova Stash reads it: `always`/`never` entries are `equipped`, `favorited`,
-     `quest`, a form ref or a category pattern; each quota rule needs `quota` (an integer of 0 or more) and at
-     least one of `category`, `keywordsAny`, `forms`, and `restock` is `true` or `false`; unknown keys (a typo
-     such as `restok`) are warnings, and so are quota keywords no loaded plugin has.
+     `quest`, a form ref or a category pattern; an `always` entry may also be a counted object, and each `restock`
+     target is one: `count` (an integer of 0 or more) and at least one of `category`, `keywordsAny`, `forms`. Older
+     files' `quotas`/`rules` are still checked (`quota` for the count, `restock` `true` or `false`); unknown keys (a
+     typo such as `cuont`) are warnings, and so are keywords no loaded plugin has.
    - Marked doors (`doors`, DESIGN §8.7) are soft references, never needed in `requires`: each entry needs a `ref`
      and a `restock` of `true` or `false` (without one, a warning: the door follows Restock on leaving), and where
      the door's plugin is loaded it must be a reference in one of the home's cells whose base is a DOOR. A door

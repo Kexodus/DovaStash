@@ -9,8 +9,9 @@
 // - Layers: the layout's keep block (if any) is consulted first; the global defaults are consulted
 //   after it when the layout has no keep block or its `inherit` is true (the default). The first layer
 //   with an applicable rule decides, so a layout can override a global keep with `never`.
-// - Within a layer: `always` beats `never` (keeping is the safe side), `never` beats quotas, and the
-//   first matching quota rule (in file order) claims the stack.
+// - Within a layer: `always` beats `never` (keeping is the safe side), `never` beats counted entries, and the
+//   first matching counted entry claims the stack: the restock targets first (a target also says how many Deposit
+//   leaves), then the counted keeps, each in file order. ("Quota" below is a counted entry of either kind.)
 // - Category patterns (in always/never/quota.category) are tested against the item's *primary*
 //   category (CategorySet::Classify). Items without a category only match "*".
 // - Quota rules select stacks by every selector they have (category AND keywordsAny AND forms).
@@ -21,14 +22,14 @@
 //   part of its count and the rest is deposited.
 // - Unknown tokens / malformed entries are ignored (reported once at compile time as warnings).
 //
-// Restock (DESIGN §8.7): a quota rule with `restock` also tops the player up to its quota from storage.
+// Restock (DESIGN §8.7): a restock target (a quota with `restock`) also tops the player up to its count from storage.
 // - Goal: the rule's quota minus what the player carries of it, counted exactly as Deposit counts against
 //   the quota (stacks kept whole by `always` or the hard rule that match the rule's selectors, plus the
 //   stacks the rule claims). So a Deposit right after a Restock leaves everything restocked on the player.
 // - Owner: a stored stack belongs to the first quota rule that matches it (layers in order, rules in file
 //   order). A `never` rule of the same or an earlier layer that matches it (and no `always` rule of that
 //   layer does) means it is never restocked. `always` does not block: it only says what you carry stays.
-//   A stack whose owning rule does not restock is not restocked by a later rule either. Quest, non-playable
+//   A stack whose owning rule does not restock (a counted keep) is not restocked by a later rule either. Quest, non-playable
 //   items and items that come back when stored never belong to a rule.
 
 #include <compare>
@@ -107,7 +108,8 @@ namespace dova::core
 			std::optional<std::string>              category;
 			std::optional<std::vector<std::string>> keywordsAny;  // lower-cased
 			std::optional<std::vector<FormRef>>     forms;
-			std::int32_t                            quota{ 0 };
+			std::int32_t                            quota{ 0 };  // a restock target: what Restock brings you up to
+			std::int32_t                            keep{ 0 };   // what Deposit leaves: the quota, or a same-thing counted keep if larger
 			bool                                    restock{ false };
 		};
 
