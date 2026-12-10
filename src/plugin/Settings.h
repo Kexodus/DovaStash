@@ -186,6 +186,9 @@ namespace dova
 			bool quickLootIcons{ true };
 			// Container role in the activate prompt ("Chest (Weapons)"); every runtime including VR.
 			bool activatePrompt{ true };
+			// How the prompt shows the categories when an icon font is in the game (core::PromptStyle): 0 names,
+			// 1 the font's glyphs (names where a category has none), 2 each name after its glyph. No icon font: names.
+			std::int32_t promptIcons{ 1 };
 
 			bool operator==(const Integrations&) const = default;
 		};

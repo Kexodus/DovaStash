@@ -1629,6 +1629,31 @@ def check_self_sorting(lo, doc, errors, warnings):
     return {"homes": len(homes)}
 
 
+def check_prompt_icons(doc, errors, warnings, category_ids):
+    """Category glyphs for the activate prompt (PromptIcons/*.json, DESIGN 10.3; core/PromptIcons.h, keep the two in
+    step): the icon font, then category id -> one character of it. A bad entry only skips itself (a warning), as in the DLL."""
+    font, icons = doc.get("font"), doc.get("icons")
+    if not isinstance(font, str) or not font:
+        errors.append("'font' must name the icon font (\"$Iconographia\")")
+    if not isinstance(icons, dict):
+        errors.append("'icons' must be an object of category id -> glyph")
+        return {}
+    for k in doc:
+        if k not in ("$schema", "font", "icons", "description") and not k.startswith(("_", "$")):
+            warnings.append(f"unknown top-level key {k!r}")
+    known = {c.lower() for c in (category_ids or [])}
+    for cid, glyph in icons.items():
+        if cid.startswith(("_", "$")):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*", cid):
+            warnings.append(f"icons: {cid!r} is not a category id (skipped)")
+        elif known and cid.lower() not in known and not cid.lower().startswith("user."):
+            warnings.append(f"icons: {cid!r} is no known category")
+        if not isinstance(glyph, str) or len(glyph) != 1 or glyph.isspace() or ord(glyph) < 0x20:
+            warnings.append(f"icons.{cid}: expected one character of the font (skipped)")
+    return {"icons": len([k for k in icons if not k.startswith(("_", "$"))])}
+
+
 def check_keep(keep, errors, warnings, category_ids, item_refs, keyword_uses):
     """The keep block (DESIGN 8.3), as core's ParseKeepConfig reads it. Form refs go to item_refs, quota keywords to
     keyword_uses (checked against the load order by the caller)."""
@@ -2261,6 +2286,8 @@ def cmd_check(lo, args):
                 info = check_layout(lo, doc, errors, warnings, cats, cat_defs, kid_keywords)
             elif schema == "dovastash-selfsorting-1":
                 info = check_self_sorting(lo, doc, errors, warnings)
+            elif schema == "dovastash-prompticons-1":
+                info = check_prompt_icons(doc, errors, warnings, cats)
             else:
                 errors.append(f"unknown $schema {schema!r}")
         results.append({"file": str(f), "errors": errors, "warnings": warnings, **info})

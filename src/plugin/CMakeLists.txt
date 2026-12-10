@@ -105,6 +105,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	UI/ArmorSetMenu.cpp
 	UI/Labels.h
 	UI/Labels.cpp
+	UI/PromptLabel.h
+	UI/PromptLabel.cpp
 	UI/Panel/ModelEvents.h
 	UI/Prisma/PrismaApi.h
 	UI/Prisma/PrismaApi.cpp

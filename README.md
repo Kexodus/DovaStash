@@ -60,9 +60,9 @@ No ESP is needed.
 - **One in-game interface:** the hotkey opens a card for what you look at, and *Manage home* opens a manager of the
   whole home (containers, displays, learned items, templates, settings), on Prisma UI. Its colours and font follow
   your UI skin.
-- **Looks like your game, not like a mod:** chests show their role in the activate prompt, QuickLoot IE shows
-  what a chest holds and where the selected item goes, and icons above containers use your own SkyUI/I4 icons.
-  Any skin works.
+- **Looks like your game, not like a mod:** chests show their role in the activate prompt (as your Oblivion
+  Interaction Icons, if you have them), QuickLoot IE shows what a chest holds and where the selected item goes, and
+  icons above containers use your own SkyUI/I4 icons. Any skin works.
 
 ## Install and use
 - **Requires** SKSE, Address Library for SKSE Plugins (VR: SKSEVR and VR Address Library) and Prisma UI (every

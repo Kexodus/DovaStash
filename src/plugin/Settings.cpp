@@ -86,6 +86,7 @@ namespace dova
 				DOVA_BOOL("Integrations", "bQuickLootItemTags", integrations.quickLootItemTags),
 				DOVA_BOOL("Integrations", "bQuickLootIcons", integrations.quickLootIcons),
 				DOVA_BOOL("Integrations", "bActivatePrompt", integrations.activatePrompt),
+				DOVA_INT("Integrations", "iPromptIcons", integrations.promptIcons),
 				DOVA_BOOL("Overlay", "bEnabled", overlay.enabled),
 				DOVA_FLOAT("Overlay", "fRadius", overlay.radius),
 				DOVA_INT("Overlay", "iMaxIcons", overlay.maxIcons),
@@ -160,6 +161,10 @@ namespace dova
 			v.sorting.craftingSupply = def.sorting.craftingSupply;
 		}
 		v.ui.scale = core::ClampMenuSize(v.ui.scale);  // same range as the settings page
+		if (v.integrations.promptIcons < 0 || v.integrations.promptIcons > 2) {
+			logger::warn("Settings: iPromptIcons={} is not 0-2, using default {}", v.integrations.promptIcons, def.integrations.promptIcons);
+			v.integrations.promptIcons = def.integrations.promptIcons;
+		}
 		v.sorting.suggestCategoryAfter = std::clamp(v.sorting.suggestCategoryAfter, 0, 20);  // same ranges as the settings page
 		v.sorting.learnUndoSeconds = std::clamp(v.sorting.learnUndoSeconds, 0, 30);
 		v.selling.pricePercent = std::clamp(v.selling.pricePercent, 10, 200);
@@ -269,6 +274,10 @@ namespace dova
 		if (!ini.GetValue("Sorting", "bRestockOnLeave")) {  // new key in an older INI: with its comment
 			ini.SetValue("Sorting", "bRestockOnLeave", Str(current.sorting.restockOnLeave).c_str(),
 				"; true = leaving a home tops you up the same way, from that home's containers (keep quotas marked \"Restock\" only).");
+		}
+		if (!ini.GetValue("Integrations", "iPromptIcons")) {  // new key in an older INI: with its comment
+			ini.SetValue("Integrations", "iPromptIcons", Str(current.integrations.promptIcons).c_str(),
+				"; With an interaction-icon mod (Oblivion Interaction Icons): 0 = category names, 1 = its icons, 2 = icons and names.");
 		}
 		for (const auto& key : Keys()) {
 			ini.SetValue(key.section, key.name, key.write(current).c_str());

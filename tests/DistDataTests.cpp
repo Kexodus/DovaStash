@@ -10,7 +10,10 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <nlohmann/json.hpp>
+
 #include "TestHelpers.h"
+#include "dova/core/PromptIcons.h"
 
 using namespace dova::core;
 
@@ -115,5 +118,36 @@ TEST_CASE("Shipped categories: torches have one, every name tells its category a
 	for (const auto& c : set.Categories()) {
 		INFO(c.id << " " << c.name);
 		CHECK(names.insert(c.name).second);  // "Books" and "Other books", never two of one name
+	}
+}
+
+TEST_CASE("Shipped prompt icons: clean, and every id a shipped category", "[dist][prompt]")
+{
+	Diagnostics diags;
+	const auto  map = LoadPromptIconDirectory(kDist / "PromptIcons", diags);
+	Report(diags);
+	CHECK(diags.Empty());
+	REQUIRE(map.Size() > 0);
+	Diagnostics catDiags;
+	auto        defs = LoadCategoryDirectory(kDist / "Categories", catDiags);
+	std::set<std::string> ids;
+	for (const auto& d : defs) {
+		ids.insert(d.id);
+	}
+	const auto  text = [&] {
+		std::ifstream in(kDist / "PromptIcons" / "00_OII.json", std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	}();
+	const auto doc = nlohmann::json::parse(text);
+	for (const auto& [id, glyph] : doc.at("icons").items()) {
+		INFO(id);
+		CHECK(ids.contains(id));
+	}
+	// Every top-level group has a glyph of its own (a category without one takes its group's).
+	for (const auto& d : defs) {
+		if (d.id.find('.') == std::string::npos) {
+			INFO(d.id);
+			CHECK(map.Find(d.id));
+		}
 	}
 }

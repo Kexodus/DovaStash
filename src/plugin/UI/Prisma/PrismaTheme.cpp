@@ -372,6 +372,16 @@ namespace dova::ui::prisma
 		}
 	}
 
+	std::optional<std::string> GameFontConfig()
+	{
+		for (const auto& candidate : FontConfigCandidates()) {
+			if (auto text = ReadResourceText(candidate); text && !text->empty()) {
+				return text;
+			}
+		}
+		return std::nullopt;
+	}
+
 	nlohmann::json ThemePayload(bool a_enabled)
 	{
 		if (!a_enabled) {

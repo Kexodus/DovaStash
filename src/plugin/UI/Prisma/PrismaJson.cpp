@@ -5,6 +5,7 @@
 #include "UI/Overlay.h"
 #include "UI/Panel/EditorInfo.h"
 #include "UI/Panel/KeyCapture.h"
+#include "UI/PromptLabel.h"
 
 namespace dova::ui::prisma
 {
@@ -421,6 +422,7 @@ namespace dova::ui::prisma
 			{ "hotkey", a_global.hotkeyName },
 			{ "vr", a_global.isVR },
 			{ "quickLoot", a_global.quickLootReady },
+			{ "promptIcons", ui::PromptIconsAvailable() },  // an icon font for the activate prompt (Settings › World)
 			{ "categoryCount", a_global.categoryCount },
 			{ "craftingMode", a_global.craftingMode },
 			{ "craftingWhy", a_global.craftingWhy },
@@ -544,6 +546,7 @@ namespace dova::ui::prisma
 			f("integrations", "quickLootItemTags", v.integrations.quickLootItemTags);
 			f("integrations", "quickLootIcons", v.integrations.quickLootIcons);
 			f("integrations", "activatePrompt", v.integrations.activatePrompt);
+			f("integrations", "promptIcons", v.integrations.promptIcons);
 			f("overlay", "enabled", v.overlay.enabled);
 			f("overlay", "radius", v.overlay.radius);
 			f("overlay", "maxIcons", v.overlay.maxIcons);

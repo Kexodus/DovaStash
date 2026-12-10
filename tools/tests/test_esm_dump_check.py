@@ -168,5 +168,25 @@ class CatchAll(unittest.TestCase):
         self.assertEqual(info["areasWithoutContainers"], ["cells[0] (Foyer)"])
 
 
+
+class PromptIcons(unittest.TestCase):
+    def check(self, doc, cats=("books", "books.notes")):
+        errors, warnings = [], []
+        info = E.check_prompt_icons({"$schema": "dovastash-prompticons-1", **doc}, errors, warnings, list(cats))
+        return errors, warnings, info
+
+    def test_clean(self):
+        self.assertEqual(self.check({"font": "$Iconographia", "icons": {"books": "P", "books.notes": "w", "_note": "x"}}),
+                         ([], [], {"icons": 2}))
+
+    def test_bad_entries_warn(self):
+        errors, warnings, _ = self.check({"font": "$Iconographia", "icons": {"books": "PP", "bad id": "x", "scrolls": "n", "user.mine": "w"}})
+        self.assertEqual(errors, [])
+        self.assertEqual(len(warnings), 3)  # two characters, not an id, unknown category (a filter id is fine)
+
+    def test_no_font_or_icons(self):
+        self.assertEqual(len(self.check({"icons": {}})[0]), 1)
+        self.assertEqual(len(self.check({"font": "F", "icons": []})[0]), 1)
+
 if __name__ == "__main__":
     unittest.main()

@@ -2934,6 +2934,13 @@ const SUPPLY = [
 	{ value: 1, label: "Off", tip: "Stations use only what you carry." },
 	{ value: 2, label: "Move", tip: "Sitting down brings the materials to you; getting up puts back what you didn't use. What you made stays with you." },
 	{ value: 3, label: "From storage", tip: "The crafting menu counts your containers and takes what you lack from them. Nothing moves, so a big store causes no lag." }];
+// Categories in the prompt with an interaction-icon mod's font in the game (g.promptIcons): Off is bActivatePrompt false,
+// the others its iPromptIcons (core::PromptStyle).
+const PROMPT = [
+	{ value: -1, label: "Off", tip: "The prompt shows the container's own name only." },
+	{ value: 0, label: "Names", tip: "As “Chest (Weapons, Armor)”." },
+	{ value: 1, label: "Icons", tip: "Your interaction icons, one per category, in their colour; a name only where a category has none." },
+	{ value: 2, label: "Icons and names", tip: "Each category's name after its icon." }];
 
 // Hover help (data-tip) for the settings and the manager's setup controls: what the control does, as a verb, in one or
 // two short sentences (DovaStash.ini.default explains the same settings).
@@ -2952,7 +2959,8 @@ const TIPS = {
 	quickLootTags: "Tags items that belong elsewhere in QuickLoot's list, as “Iron Sword > Weapon Rack”. Only in your homes.",
 	quickLootIcons: "Shows a container's categories as your SkyUI or I4 icons in QuickLoot's corner, instead of their names.",
 	// Settings › World
-	activatePrompt: "Looking at a container shows its role, as “Chest (Weapons)”. Nothing is written to your save.",
+	activatePrompt: "Looking at a container shows what it takes, as “Chest (Weapons)”. Off: just its name. Nothing is written to your save.",
+	promptIcons: "Looking at a container shows what it takes: by name, as “Chest (Weapons)”, or with your interaction icons. Off: just its name. Nothing is written to your save.",
 	overlay: "Floats your own category icons above the containers around you, in your homes.",
 	lineOfSight: "Hides the icons of containers behind walls.",
 	range: "Icons show for containers up to this far away.",
@@ -3187,7 +3195,10 @@ function SettingsTab() {
 			${!qlOff ? html`${tog("Where items belong", "integrations", "quickLootItemTags", TIPS.quickLootTags)}${tog("Category icons", "integrations", "quickLootIcons", TIPS.quickLootIcons)}` : null}`
 			: html`<div class="muted note">QuickLoot IE not installed</div>`}
 		` : null}
-		${active === "World" ? html`		${tog("Role in the activate prompt", "integrations", "activatePrompt", TIPS.activatePrompt)}
+		${active === "World" ? html`		${g.promptIcons ? html`<${Row} label="Categories in the prompt" tip=${TIPS.promptIcons}><${Dropdown} label="Categories in the prompt" shown=${false}
+			value=${v.integrations.activatePrompt ? v.integrations.promptIcons : -1} options=${PROMPT}
+			onChange=${(x) => act("applySettings", { settings: { integrations: x < 0 ? { activatePrompt: false } : { activatePrompt: true, promptIcons: x } } })} /><//>`
+			: tog("Categories in the prompt", "integrations", "activatePrompt", TIPS.activatePrompt)}
 		${head("Icons over containers", TIPS.overlay)}
 		${g.vr ? html`<div class="muted note">No floating icons on VR</div>` : html`${tog("Show", "overlay", "enabled", TIPS.overlay)}
 		${tog("Only in line of sight", "overlay", "requireLineOfSight", TIPS.lineOfSight, overlayOff)}
