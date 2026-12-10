@@ -95,7 +95,7 @@ standing objections, into a checklist with a lint finding or a manual check for 
      slid sideways to fit, above it when there is no room below, never wider than the window; only a window too short
      for it lets it use the screen's height, and it never leaves the screen (the lint's `tip` check shows every tip
      and measures it). One line where it can be. Mouse only, never on a gamepad. Every setting, every choice of a
-     dressing dropdown, the Storage switch and the setup controls (role verbs, fill modes, folds, template and keep-rule verbs) have one, held in
+     dressing dropdown, the *Use as storage?* switch and the setup controls (role verbs, fill modes, folds, template and keep-rule verbs) have one, held in
      one `TIPS` table. A tip says what the control does and when it applies, never the label again; buttons whose label
      says it all (Remove, Rename, Back) have none.
    - Gamepad A/B map to accept/cancel (Prisma's `controls` events), and the d-pad moves focus.
@@ -363,7 +363,7 @@ Storage                                        (●)   (on: Storage; off: Off)
 - A category suggestion never shows on the card or the rail: it is asked once, as a question, when the container
   closes (§4.4).
 - What it learned, its item bindings and its declined suggestions show only in the manager (§4.2).
-- A container that isn't set up shows the Storage switch (off) and **Manage home** alone (Open and the name's pencil come
+- A container that isn't set up shows the *Use as storage?* switch (off) and **Manage home** alone (Open and the name's pencil come
   with a role): switching **Storage** on opens the category picker, whose exit is **Back** (a ×) until a category is ticked. So
   does Storage on an Off container with nothing to route. The switch reads on while that picker is open; nothing is saved
   until ✓ applies the ticked categories (it sets the container up, then binds them), so Back, Esc, switching it off or
@@ -443,7 +443,7 @@ Storage                                        (●)   (on: Storage; off: Off)
   suggestions count too ("1 declined suggestion"), for Make master, Change master and Remove alike. **Make sell chest**
   asks only with timed selling on ("Make End Table the sell chest? Auto-sells after 24 h."); otherwise nothing is sold
   until **Sell**, which asks, so the role applies at once. Cancel or Esc puts focus back on the verb; a role that
-  applies puts it on the Storage switch. One question is open at a time.
+  applies puts it on the *Use as storage?* switch. One question is open at a time.
 - The name renames in place (the user's rule, 2026-12-10: no Rename verb, a pencil next to the name): the pencil after
   the title (`InPlaceName`, tooltip "Rename · F2"; F2 presses it) turns the name into a field at the same font, size and
   place, with ✓ (Save · Enter; off while blank), ↶ (**Restore name**, once renamed: the snapshot's `gameName` is the
@@ -1008,7 +1008,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Retrieve by category | lists, panel | The master's card in the manager, Retrieve row ✓ ("Retrieve · 10,005 items": what is stored); not on the hotkey card (2026-12-08) |
 | Sell now / Buy back | home menu, container menu, panel | Home card ✓; sell chest card ✓; manager Home tab ✓ |
 | Browse a container | Advanced › Browse, panel | Container card Open ✓; manager rail |
-| Container role (master, sell, ignore, remove) | Container setup list | Storage switch; Make master, Make sell chest, Stop selling; Remove ✓ |
+| Container role (master, sell, ignore, remove) | Container setup list | *Use as storage?* switch; Make master, Make sell chest, Stop selling; Remove ✓ |
 | Categories (2-level picker, `*`) | lists, panel | Chips + picker ✓ |
 | Rename / restore name | UIExt text box, panel | Inline title edit ✓ |
 | Learned per container | lists, panel | Card Learned row ✓; manager Learned tab |

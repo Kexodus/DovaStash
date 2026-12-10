@@ -1615,7 +1615,7 @@ function ContainerCard({ row, inManager, railArea }) {
 	// saved (waiting for its first category) reads on.
 	const storageOn = pending || role === "sorted" || role === "sell";
 	const roleControl = html`<button ref=${roleButton} class="btn disclosure setting" role="switch" aria-checked=${storageOn} data-first="" data-tip=${TIPS.storage}
-		onClick=${() => setRole(storageOn ? "off" : "sorted")}><span class="grow">Storage</span><span aria-hidden="true" class=${"switch" + (storageOn ? " on" : "")}></span></button>`;
+		onClick=${() => setRole(storageOn ? "off" : "sorted")}><span class="grow">Use as storage?</span><span aria-hidden="true" class=${"switch" + (storageOn ? " on" : "")}></span></button>`;
 	const r = true;
 	const changeMaster = row.master && inManager && r && masterCandidates(home, row).length
 		? html`<${Btn} kind="head-action change-master" icon="swap" onClick=${() => set({ changingMaster: true })}>Change master<//>` : null;
