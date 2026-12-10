@@ -27,6 +27,11 @@ namespace dova::icons
 	[[nodiscard]] core::IconRef MasterIcon();
 	// The icon is a whole image file (loadMovie shows it as is; no frame label to go to).
 	[[nodiscard]] bool IsImage(const core::IconRef& a_icon) noexcept;
+	// The icon "Mark in the world" floats over a display (overlay::SetMarked), by its kind (overlay::MarkIconKey: "rack",
+	// "mannequin", "item", "case", "bookshelf"): Dova Stash's own display-kind art, the page's KIND_ICONS drawn white
+	// (Data/Interface/DovaStash/mark-<key>.dds, tools/prisma-preview/mark-icons.js), since the game has no icon for a weapon
+	// rack or a mannequin. An image, like MasterIcon. Empty when the file is missing (loose or in an archive; checked once).
+	[[nodiscard]] core::IconRef ForDisplayMark(std::string_view a_key);
 
 	// ForCategory, plus "*" -> SkyUI's "All" category icon. For showing every pattern a container is
 	// bound to.

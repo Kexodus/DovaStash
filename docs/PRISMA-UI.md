@@ -760,8 +760,11 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   the items it expects, `core::IsUniqueDisplay`; the page never guesses it from the kind; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
   the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of
-  a display's detail, in the manager; not on VR) floats the display's icon over it (`markDisplay`, `overlay::SetMarked`:
-  its first category's icon, else its kind's) at full size, through walls, with no range or icon limit and whether or
+  a display's detail, in the manager; not on VR) floats the display's kind icon over it (`markDisplay`, `overlay::SetMarked`:
+  the rack, mannequin, plaque, case or bookshelf of `KIND_ICONS`, a glass case's slot the case's, drawn white with a dark
+  edge as `Interface/DovaStash/mark-<kind>.dds`, made from `KIND_ICONS` by `tools/prisma-preview/mark-icons.js`; without
+  that file its first category's icon, else its kind's category's). The switch shows the same icon before it (the row's
+  `markIcon`, `overlay::MarkIconKey`; muted until on), the one to look for. It floats at full size, through walls, with no range or icon limit and whether or
   not container icons are on, until it is turned off or the game quits; its rail row says "Marked". A search that finds a held item names it on the rail ("Ebony Boots"), or counts
   several ("4 matches"). Using more displays applies at once, whatever their number (ignored ones stay off; nothing is lost). *Can't fill* lists displays in use
   that can't be dressed where they are (not built, another area: `dressWhy`); the home's own fill choice is the rail head's,

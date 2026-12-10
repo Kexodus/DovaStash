@@ -183,6 +183,8 @@
 	};
 	syncFilters();
 
+	// As PrismaJson: the kind icon a display's mark floats (overlay::MarkIconKey: a glass case's slot the case's).
+	for (const x of displays.rows) x.markIcon = x.caseRef ? "case" : x.kind;
 	const deliver = (m) => window.dovaReceive(JSON.stringify(m));
 	const push = () => { home.serial++; deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
 	const row = (ref) => home.containers.find((r) => r.ref === ref);
@@ -296,6 +298,7 @@
 				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put 1 item on display", "fill"); break; }
 			if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
 		case "takeDown": Object.assign(d, { full: false, empty: true, holds: "" }); delete d.holdsNames; break;
+		case "markDisplay": if (m.on) d.marked = true; else delete d.marked; break;
 		case "toggleDisplayCategory": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } const i = d.categories.indexOf(m.pattern); i >= 0 ? d.categories.splice(i, 1) : d.categories.push(m.pattern); break; }
 		case "changeDisplayCategories": { if (d.kind === "mannequin") { d.set = undefined; d.setName = undefined; d.only = false; } d.categories = [...d.categories.filter((p) => !m.remove.includes(p)), ...m.add.filter((p) => !d.categories.includes(p))]; break; }
 		case "chooseSet": { const s = [...sets.sets, ...unowned].find((x) => x.id === m.set); d.set = m.set ?? undefined; d.setName = s ? s.name : "Auto"; d.only = !!s; if (s) { d.categories = []; d.madeFor = []; } break; }

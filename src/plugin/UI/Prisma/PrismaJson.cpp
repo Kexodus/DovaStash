@@ -311,6 +311,10 @@ namespace dova::ui::prisma
 			if (overlay::IsMarked(row.ref)) {
 				r["marked"] = true;
 			}
+			if (row.kind) {
+				// The kind icon its mark floats (KIND_ICONS' key), shown beside the Mark in the world switch.
+				r["markIcon"] = std::string(overlay::MarkIconKey(*row.kind, row.caseRef.has_value()));
+			}
 			if (row.unique) {
 				r["unique"] = true;  // the Kind filter's Uniques, and what Uniques only fills
 			}

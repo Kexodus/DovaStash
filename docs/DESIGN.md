@@ -36,7 +36,11 @@ Design principles, in priority order:
    icon wherever a container icon shows (over it in the world, in QuickLoot's corner, on the manager's rail). Those
    icons use a 64 px copy of the logo (`tools/logo.dds`, not shipped) with mips (`logo-icon.dds`, made by
    `tools/logo_icon_dds.py`), drawn smoothed (`forceSmoothing`), since the 256 px logo aliases when Scaleform shrinks
-   it. Every integration but Prisma UI is detected at runtime and optional. See §10.3.
+   it. A second exception, also the user's (2026-12-10): a display marked with *Mark in the world* floats its kind's
+   icon (a rack, a mannequin, a plaque, a case, a bookshelf), the menus' own `KIND_ICONS` drawn white with a dark edge
+   (`Interface/DovaStash/mark-<kind>.dds`, 64 px with mips, made by `tools/prisma-preview/mark-icons.js`), since the
+   game has no icon for a weapon rack or a mannequin. Every integration but Prisma UI is detected at runtime and
+   optional. See §10.3.
 
 ### Non-goals (v1)
 
@@ -1273,7 +1277,7 @@ stand 28 units apart, Hjerim's stacked ones 48). `game::FindDisplays` works it o
 cell's doors in the same pass); `game::DisplayAt` and `DeclaredDisplay` look it up for one rack (`game::CaseOf`). The
 hotkey at a lid opens its slot's display card (the first that is not full), named after the case; the manager lists
 the case once under *Display cases* with its slots' cards inside it (`docs/PRISMA-UI.md` §4.2); *Mark in the world*
-on a slot floats its icon over the lid. A slot follows the **Display cases** fill switch (above).
+on a slot floats the display case's icon over the lid. A slot follows the **Display cases** fill switch (above).
 
 **Shield plaques** (`game::FoundDisplay::plaqueRef`, `core::GroupPlaques`, `core::PlaqueName`). The coat-of-arms
 plaque is three `WeaponRackActivateSCRIPT` activators ("Left Weapon Rack", "Shield Rack", "Right Weapon Rack":
@@ -1300,7 +1304,7 @@ category no slot can hold. Its name is the player's own label on a slot, else "S
 label "&lt;slot name&gt; (&lt;place&gt;)", else "Shield Plaque". The hotkey at any slot, or a weapon on one, opens the plaque's card;
 *Fill now* fills every slot not yet full; the plaque is full when every built slot is; the manager lists it once
 under *Weapon racks* with pills for everything it holds (left, shield, right), and counts it once for *Use n more*;
-*Mark in the world* marks the shield rack with the weapons icon. `esm_dump.py cell` gives each slot a `plaque` key.
+*Mark in the world* marks the shield rack with the weapon rack's icon. `esm_dump.py cell` gives each slot a `plaque` key.
 
 Furniture and harvestables (chopping blocks list firewood and axes) are never displays. A container the
 layout uses for storage is not a case or a bookshelf (templates keep bookshelves in `containers` as `ignored`, so
@@ -2164,7 +2168,7 @@ Principle 6 in practice. The menus are our Prisma UI page, which takes the skin'
 | Retrieving items | **The real `ContainerMenu`** of the bound container, opened by us. We never draw our own item lists | SkyUI 6 lists, I4/I5 item icons, sorting and search | Same (vanilla menu) |
 | Menus: cards, the manager, questions, toasts | **Prisma UI**, our page (`docs/PRISMA-UI.md`) | The skin's colours and font (PRISMA-UI §3.3); the player's SkyUI icon SWFs, converted to SVG | None: without Prisma UI, *Dova Stash needs Prisma UI* (§10.1) |
 | Feedback | Toasts on the Prisma page, each led by the icon of the verb it reports (dimmed when nothing was done, the warning mark when it failed; PRISMA-UI §4.3); `RE::DebugNotification` without Prisma UI, plain text. No sounds: moves are silent (§8.2) | The skin's colours and font on the page; HUD skin without it | — |
-| Floating container icons (off by default) | Empty clips on the vanilla HUD movie: `loadMovie` the player's icon SWF, `gotoAndStop` the label. No art of ours | The player's SkyUI category/item icon SWFs (and packs replacing them) | Off on VR (activate prompt covers it) |
+| Floating container icons (off by default) | Empty clips on the vanilla HUD movie: `loadMovie` the player's icon SWF, `gotoAndStop` the label. No art of ours but the master's logo and a marked display's kind icon (§1 principle 6) | The player's SkyUI category/item icon SWFs (and packs replacing them) | Off on VR (activate prompt covers it) |
 | Text | `Interface/Translations/DovaStash_<LANG>.txt` (`$DOVA_*` keys) | Game language, translations | English |
 
 **Skin-agnostic contracts.** Dova Stash targets the *mod's* interface, never a particular skin:

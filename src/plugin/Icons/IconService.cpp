@@ -525,6 +525,23 @@ namespace dova::icons
 		return { .source = "DovaStash/logo-icon.dds", .label = "logo" };
 	}
 
+	core::IconRef ForDisplayMark(std::string_view a_key)
+	{
+		static std::mutex                   lock;
+		static std::map<std::string, bool, std::less<>> present;  // key -> its image is in the game's files
+		const auto                          source = std::format("DovaStash/mark-{}.dds", a_key);
+		std::scoped_lock                    guard(lock);
+		auto                                it = present.find(a_key);
+		if (it == present.end()) {
+			const bool found = ReadResource("Interface/" + source).has_value();
+			if (!found) {
+				logger::warn("Icons: Interface/{} is missing; a marked {} shows the icon of what it holds", source, a_key);
+			}
+			it = present.emplace(std::string(a_key), found).first;
+		}
+		return it->second ? core::IconRef{ .source = source, .label = std::string(a_key) } : core::IconRef{};
+	}
+
 	bool IsImage(const core::IconRef& a_icon) noexcept
 	{
 		const std::string_view source = a_icon.source;

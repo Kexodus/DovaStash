@@ -126,9 +126,10 @@ The tstack `council` and `sol-loop` skills read their settings from here.
   `node lint.js --selftest` after touching the lint), not by judging stills. A new kind of objection goes on that list.
 - Outside the menus, in-game UI borrows the player's own UI (DESIGN §1 principle 6): QuickLoot IE through its public
   API, and the player's SkyUI icon art in QuickLoot and the world overlay, never a particular skin; plain text
-  only. The one piece of our art there is the Dova Stash logo as the master's icon
+  only. Our art there is the Dova Stash logo as the master's icon
   (`dist/Data/Interface/DovaStash/logo-icon.dds`, a 64 px copy of `tools/logo.dds`, rebuilt with
-  `python -I tools/logo_icon_dds.py`; user-approved).
+  `python -I tools/logo_icon_dds.py`) and a marked display's kind icon (`mark-<kind>.dds`, the page's `KIND_ICONS`,
+  rebuilt with `node tools/prisma-preview/mark-icons.js` after a change to them); both user-approved.
 
 - C++23, MSVC. Tabs for indentation (matches CommonLib `.clang-format`).
 - Logging via spdlog to `My Games/Skyrim Special Edition/SKSE/DovaStash.log`. Shipped default is

@@ -2049,7 +2049,7 @@ function displayOf(ctx) {
 		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
 		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames, holdsCategories: row?.holdsCategories, holdsIcons: row?.holdsIcons,
 		available: row?.available ?? true, madeFor: row?.madeFor ?? [], here: row?.here ?? true, loaded: row?.loaded ?? true,
-		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, inCase: row ? !!row.caseRef : !!ctx.inCase, unique: row ? !!row.unique : !!ctx.unique, auto: !!row?.auto,
+		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, markIcon: row?.markIcon, inCase: row ? !!row.caseRef : !!ctx.inCase, unique: row ? !!row.unique : !!ctx.unique, auto: !!row?.auto,
 		categories: row ? row.categories : ctx.categories ?? [], choices,
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
 		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
@@ -2059,6 +2059,8 @@ function displayOf(ctx) {
 // The display kinds' icons: Dova Stash's own (the game has no icon for a weapon rack or a mannequin), in the press kit's
 // line style (presskit/src/icons: square caps, mitred joins, outlines with solid cut-outs), drawn small on a 32 grid.
 // Lines and solid parts are currentColor, so the theme (the player's skin, PRISMA-UI §3.3) colours them; no tile behind.
+// The world's marks are this art too (Interface/DovaStash/mark-<kind>.dds): after a change, run
+// `node tools/prisma-preview/mark-icons.js`.
 const KIND_ICONS = {
 	// A rack's back board, a sword on its pegs and an axe below (displays.svg, redrawn).
 	rack: html`<rect x="9" y="5" width="14" height="22" /><path class="k" d="M3 12 L5 11 H21 V13 H5 Z" /><path class="k" d="M21 9.5 H22.5 V14.5 H21 Z" />
@@ -2488,10 +2490,14 @@ function displayStatus(row, q) {
 	return heldMatch(row, q) || (row.marked ? "Marked" : "");
 }
 
-// "Mark in the world": the display's icon floats over it so it can be found (UI/Overlay.h). The manager only, not VR.
+// "Mark in the world": the display's kind icon floats over it so it can be found (UI/Overlay.h). The switch shows that
+// icon before it, the one to look for: the plugin names it (`markIcon`, overlay::MarkIconKey: a glass case's slot the
+// case's) and draws the same KIND_ICONS art in the world (mark-<kind>.dds). The manager only, not VR.
 function MarkToggle({ d, inManager }) {
 	if (!inManager || store.init?.vr || !d.loaded || !d.available) return null;
-	return html`<${Toggle} label="Mark in the world" on=${d.marked} tip="Floats an icon over this display so you can find it, even through walls. Stays until you turn it off or quit the game."
+	const art = KIND_ICONS[d.markIcon];
+	return html`<${Toggle} label="Mark in the world" on=${d.marked} tip="Floats this icon over the display so you can find it, even through walls. Stays until you turn it off or quit the game."
+		mark=${art ? html`<span class="mark-icon" aria-hidden="true"><svg class="kind-icon" viewBox="0 0 32 32">${art}</svg></span>` : null}
 		onChange=${(on) => act("markDisplay", { ref: d.ref, on })} />`;
 }
 
@@ -3192,10 +3198,11 @@ function settingDim(section, label) {
 }
 
 // `first`: the card's first focus (a display with no verb to run: its state, not Manage home).
-function Toggle({ label, on, onChange, disabled, tip, first }) {
+// `mark`: what the switch puts in the world, shown before it (Mark in the world's icon); a switch has no verb icon.
+function Toggle({ label, on, onChange, disabled, tip, first, mark }) {
 	const { found, dim } = settingDim(useContext(SettingsSection), label);
 	return html`<button class=${"btn disclosure setting" + dim} role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} data-first=${first ? "" : undefined} onClick=${() => onChange(!on)}>
-		<span class="grow">${hi(label, found)}</span><span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
+		<span class="grow">${hi(label, found)}</span>${mark ?? null}<span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
 }
 
 function Row({ label, children, disabled, tip }) {

@@ -564,6 +564,9 @@ body.pad .hover-tip { display: none; }
 .kind-icon { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 10; }
 .kind-icon .k, .ui-icon .k { fill: currentColor; }
 .group.fold-group:hover:not(:disabled) .kind-tile, .group.fold-group:focus .kind-tile { color: var(--text); }
+/* Mark in the world: the icon it floats over the display, before the switch; muted until it is on. */
+.mark-icon { flex: none; display: inline-flex; margin-right: 0.75rem; color: var(--muted); }
+.btn[aria-checked="true"] > .mark-icon { color: var(--text); }
 
 /* Change master: what each column is. */
 .change-list .list-head { display: flex; padding: 0.5rem 0.75rem 0.25rem; color: var(--dim); font-size: calc(1rem * var(--font-scale)); }

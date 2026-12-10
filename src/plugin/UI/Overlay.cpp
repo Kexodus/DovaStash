@@ -723,10 +723,12 @@ namespace dova::ui::overlay
 			logger::debug("Overlay: {} is no display here; not marked", a_display.ToString());
 			return;
 		}
-		// The player's own icon for what it holds: its first category, else its kind's.
-		Mark mark{ .anchor = a_display };
+		const RE::FormID lid = found->kind == core::DisplayKind::Rack ? game::CaseOf(*found) : 0;
+		// Its kind's icon, the one the page shows beside the switch (the player looks for a rack, not for what is on it);
+		// without that image, the player's own icon for what it holds: its first category, else its kind's.
+		Mark mark{ .icon = icons::ForDisplayMark(MarkIconKey(found->kind, lid != 0)), .anchor = a_display };
 		const auto& layout = home::HomeRegistry::Get().Display();
-		if (layout && layout->layout) {
+		if (mark.icon.Empty() && layout && layout->layout) {
 			for (const auto& d : layout->layout->displays) {
 				if (d.ref == a_display && !d.categories.empty()) {
 					mark.icon = icons::ForPattern(d.categories.front());
@@ -755,9 +757,9 @@ namespace dova::ui::overlay
 		}
 		if (found->kind == core::DisplayKind::Rack) {
 			// A slot of a display case: over the case's glass lid, the thing the player sees.
-			auto* lid = RE::TESForm::LookupByID<RE::TESObjectREFR>(game::CaseOf(*found));
+			auto* lidRef = lid ? RE::TESForm::LookupByID<RE::TESObjectREFR>(lid) : nullptr;
 			auto* trigger = found->trigger ? RE::TESForm::LookupByID<RE::TESObjectREFR>(found->trigger) : nullptr;
-			if (auto* anchor = lid ? lid : trigger) {
+			if (auto* anchor = lidRef ? lidRef : trigger) {
 				mark.anchor = game::ToFormRef(anchor).value_or(a_display);
 			}
 		}
@@ -770,6 +772,11 @@ namespace dova::ui::overlay
 	{
 		std::scoped_lock lock(g_marksLock);
 		return g_marks.contains(a_display);
+	}
+
+	std::string_view MarkIconKey(core::DisplayKind a_kind, bool a_inCase) noexcept
+	{
+		return a_inCase ? core::DisplayKindName(core::DisplayKind::Case) : core::DisplayKindName(a_kind);
 	}
 
 	void Install()
