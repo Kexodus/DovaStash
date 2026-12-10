@@ -304,8 +304,6 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .tab.on:focus { color: var(--accent); }
 .manager-main { flex: 1; display: flex; min-height: 0; }
 .rail { width: 21rem; max-width: 40%; flex: none; background: var(--bg1); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.rail-search { padding: var(--inset) var(--inset) 0.75rem; }
-.rail .search { border: 1px solid var(--line); border-radius: var(--r); }
 .rail-list { flex: 1; overflow-y: auto; overflow-x: hidden; }
 .group { padding: 1rem var(--inset) 0.25rem; color: var(--muted); font-size: calc(1rem * var(--font-scale)); display: flex; justify-content: space-between; }
 .item { display: flex; align-items: center; gap: 0.75rem; width: 100%; height: var(--control); padding: 0 var(--inset); background: transparent; border: 0;
@@ -526,7 +524,7 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 
 .quota > .btn:last-child { margin-right: -0.75rem; }
 .card-body > .setup-template ~ .btn:not([data-key]) { margin-left: 0; }
-.learned-search { margin-bottom: 0.75rem; max-width: 40rem; }
+.learned-head { margin-bottom: 0.75rem; }
 /* Learned: the destination and its warning share one column, so a warning never moves a destination. */
 .learned-list > .list-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) max-content; }
 .learned-list .dest { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; line-height: 1.25; overflow-wrap: break-word; }
@@ -609,7 +607,6 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
    the search field, both starting at its edges. */
 .displays-tab { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .rail-head { display: flex; align-items: center; gap: var(--gap); padding: var(--inset) calc(var(--inset) - 0.5rem) 0; flex: none; }
-.rail-head + .rail-search { padding-top: var(--gap); }
 /* Displays to fill: a dropdown at row height, "Fill" and what it fills (All, the gem and Uniques only, the kinds' icons,
    None); its checklist opens under it, over the rail, in the Kind filter's look (a box, an icon, a name). */
 .fill-menu { position: relative; flex: 0 1 auto; min-width: 0; }
@@ -742,8 +739,6 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .chip-count::selection { background: var(--line); color: var(--text); }
 /* "+ Restock targets" after the Keep chips: what else Deposit leaves, said once. */
 .chips-note { font-size: calc(0.875rem * var(--font-scale)); }
-.rail-search { padding-inline: calc(var(--inset) - 0.5rem); }
-.rail .search-box input { padding-right: calc(var(--filters, 0) * var(--control) + 0.5rem - 1px); }
 .change-list > .list-row { flex-wrap: wrap; }
 .name-why { margin: -0.25rem 0 0 6rem; }
 .stepper .field.amount { width: 4.5rem; text-align: center; padding-inline: 0.25rem; }
@@ -914,6 +909,27 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
 .tabs.searching > .tab { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
 .gs-field { position: relative; flex: 1 1 14rem; min-width: 12rem; max-width: 26rem; margin-left: auto; }
 .manager-head > .gs-field { max-width: 22rem; }
+/* Open, the bar grows from its icon and reads as part of the tab row (the user, 2026-12-10: the boxed field with its ×
+   cell looked bolted on): no box and no cells, the row's height and its line; the accent line under it while it has the
+   focus, as under the chosen tab. Its tab's filters, the scope (Everywhere, lit while on) and × sit inside, quiet until
+   pointed at, each a row-high square. */
+.tabs > .gs-field { align-self: stretch; min-width: min(calc(var(--filters, 1) * (var(--control) + 0.125rem) + 9rem), 62%); }
+/* A narrow window gives the open bar its room: the tabs shrink to their first letters (each keeps its mnemonic). */
+.tabs.searching > .tab { overflow: hidden; text-overflow: ellipsis; }
+.gs-field .search { height: 2.5rem; background: transparent; border-bottom: 2px solid transparent; transition: background-color 120ms var(--ease), border-color 120ms var(--ease); }
+.gs-field .search:hover { background: var(--bg2); }
+.gs-field .search:focus { outline: none; background: var(--bg2); border-bottom-color: var(--accent); }
+.manager-head > .gs-field .search { border-bottom-color: var(--line); }
+.manager-head > .gs-field .search:focus { border-bottom-color: var(--accent); }
+.gs-field .search::placeholder { color: var(--muted); opacity: 1; }
+.gs-field .search-box input { padding-right: calc(var(--filters, 1) * (var(--control) + 0.125rem) + 0.5rem); }
+.gs-field .search-filters { right: 0.25rem; top: 0; bottom: 2px; align-items: center; gap: 0.125rem; }
+.gs-field .search-filter { width: var(--control); height: var(--control); border-left: 0; border-radius: var(--r); }
+.gs-field .search-filter > .ui-icon { width: 1.125rem; height: 1.125rem; }
+.gs-field .gs-ghost { right: calc(var(--filters, 1) * (var(--control) + 0.125rem) + 0.5rem); }
+.gs-list .gs-wide { border-top: 1px solid var(--line); }
+/* The bar ends at the window's edge: its suggestions open leftward from there, never past it. */
+.gs-field > .gs-list { left: auto; right: 0; max-width: calc(100vw - 2rem); }
 /* Google's completion: the rest of the best name after the caret, in the muted grey; the typed part keeps its place unseen. */
 .gs-ghost { position: absolute; left: calc(2.5rem + 1px); right: calc(var(--control) + 0.5rem); top: 0; bottom: 0; display: flex; align-items: center;
 	white-space: pre; overflow: hidden; color: var(--muted); pointer-events: none; font: inherit; }

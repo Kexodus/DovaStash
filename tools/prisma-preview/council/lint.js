@@ -285,6 +285,12 @@ function rules() {
 				}
 			}
 		}
+		// onesearch: a search field of its own (a tab's, a card's list): the manager's bar is the one search (DESIGN-RULES
+		// 35). A picker's search (a sub-task), the filter builder's name and the spotlight's field are not one.
+		for (const el of w.querySelectorAll(".search-box")) {
+			if (!shown(el) || el.closest(".gs-field, .picker, .filter-builder, .spot-field")) continue;
+			add("onesearch", el, "a search field of its own: the manager's search bar is the one search");
+		}
 		// echo: an icon whose tooltip names it, and beside it in the same row the same name in words.
 		for (const el of w.querySelectorAll("[data-tip]")) {
 			if (!shown(el) || words(el)) continue;
@@ -798,6 +804,7 @@ async function selftest() {
 		body.insertAdjacentHTML("beforeend", `<div data-planted>
 			<div class="line"><span class="label">Ebony Sword</span><span class="grow muted">Ebony Sword</span></div>
 			<button class="spot-row"><span class="spot-label">Dragonfly in a <mark class="hit">Jar</mark></span><span class="spot-sub">Plaque · Dragonfly in a Jar</span></button>
+			<div class="search-box"><label data-tip="Find"><input class="search" aria-label="Find" /></label></div>
 			<button class="item"><span class="name">Satchel</span><span class="muted">Sell</span><span data-tip="Sell chest">${art("M4 4 H28 V28 H4 Z")}</span></button>
 			<button class="btn iconed" data-tip="Deposit">${art("M5 5 L27 27")}Deposit</button>
 			<button class="btn">Sort now</button>
@@ -817,7 +824,7 @@ async function selftest() {
 	});
 	await p.waitForTimeout(400);  // past the fade-ins
 	const planted = await p.evaluate(rules);
-	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back"]) expect(t, planted);
+	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back", "onesearch"]) expect(t, planted);
 	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
 	// gutter at rest: a frame with a transparent margin round its window, then a manager pane on an inset of its own.
 	await p.evaluate(() => { document.querySelector(".win").style.padding = "0 8px"; });
@@ -996,6 +1003,13 @@ async function selftest() {
 		await run("manager search Settings restock", () => managerSearch("restock", "Settings"));
 		await run("manager search Displays ebony", () => managerSearch("ebony", "Displays"));
 		await run("manager search picked potion", async () => { await managerSearch("potion"); await p.keyboard.press("Enter"); });
+		// The one bar (DESIGN-RULES 35): scoped to a tab with its filters, everywhere, a long query, Esc back to the icon.
+		await run("manager search Containers ingredients", () => managerSearch("ingredients", "Containers"));
+		await run("manager search Displays filters", async () => { await managerSearch("", "Displays"); await p.click('.gs-field .search-filter[aria-label="Status"]'); });
+		await run("manager search everywhere res", async () => { await managerSearch("res"); await p.click(".gs-field .search-filter.scope"); });
+		await run("manager search long", () => managerSearch("a long query that runs on past the end of the field"));
+		await run("manager search esc", async () => { await managerSearch("res", "Learned");
+			for (let k = 0; k < 2; k++) { await p.evaluate(() => window.dovaReceive({ t: "escape" })); await p.waitForTimeout(150); } });
 		await run("spotlight res", async () => { await s.open("spotlight"); await p.keyboard.type("res"); });
 		await run("spotlight many", async () => { await s.open("spotlight"); await p.keyboard.type("e"); });
 		await run("spotlight none", async () => { await s.open("spotlight"); await p.keyboard.type("zzzq"); });

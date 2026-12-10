@@ -714,6 +714,8 @@ function Confirm({ label, confirmLabel, onYes, kind = "", hotkey }) {
 const UI_ICONS = {
 	// A magnifying glass: the lens and its handle.
 	search: html`<circle cx="13.5" cy="13.5" r="8" /><path d="M19.5 19.5 L27 27" />`,
+	// Everywhere (the manager's search over every tab): a globe, its rim, a meridian and the equator.
+	everywhere: html`<circle cx="16" cy="16" r="11" /><path d="M16 5 C10 10 10 22 16 27 C22 22 22 10 16 5 M5 16 H27" />`,
 	// Settings (a setting in search results, PRISMA-UI §4.5; "as in Settings"): a gear, eight teeth round a hole. The
 	// sliders are `tune`, the player's own filter, and nothing else.
 	settings: html`<path d="M13.5 6.8 L14.3 3.6 L17.7 3.6 L18.5 6.8 L20.8 7.8 L23.5 6 L26 8.5 L24.2 11.2 L25.2 13.5 L28.4 14.3 L28.4 17.7 L25.2 18.5 L24.2 20.8 L26 23.5 L23.5 26 L20.8 24.2 L18.5 25.2 L17.7 28.4 L14.3 28.4 L13.5 25.2 L11.3 24.2 L8.5 26 L6 23.5 L7.8 20.8 L6.8 18.5 L3.6 17.7 L3.6 14.3 L6.8 13.5 L7.8 11.2 L6 8.5 L8.5 6 L11.2 7.8 Z" /><circle cx="16" cy="16" r="4" />`,
@@ -2501,7 +2503,7 @@ function Rail({ groups, sel, onSelect, filter, setFilter, placeholder, empty }) 
 	const marks = groups.some((g) => g.items.some((it) => it.dots?.length || it.logo));
 	// The manager's search (§4.5): a container it doesn't find dims, a heading with none it finds too.
 	const found = searchNow();
-	return html`<div class="rail"><div class="rail-search"><${SearchBox} value=${filter} label=${placeholder} onInput=${setFilter} /></div>
+	return html`<div class="rail">
 		<div class="rail-list">${groups.map((g) => html`<div key=${g.name}>
 			${g.name && !g.items.every((it) => it.name.toLowerCase().includes(g.name.toLowerCase())) ? html`<div class=${"group" + (found && !g.items.some((it) => found.keys.has("c:" + it.ref)) ? " gs-dim" : "")}><span>${g.name}</span></div>` : null}
 			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.match && it.sub ? " match" : "") + dimUnless("c:" + it.ref, found)} aria-current=${sel === it.ref}
@@ -2551,7 +2553,8 @@ function ContainersTab() {
 		set({ view: "card" });
 		requestAnimationFrame(focusFirst);
 	}, [masterRef]);
-	const [filter, setFilter] = usePref("containers.search", "");
+	const filter = scopedQuery("containers");
+	const setFilter = (q) => setSearch({ q });
 	const shown = useRef(null);
 	const track = useRef({ filter, sel: store.sel });
 	const q = filter.trim().toLowerCase();
@@ -2561,7 +2564,7 @@ function ContainersTab() {
 	for (const row of home.containers) {
 		const nameList = [...row.patterns.map(patternName), ...(q && tree ? tree.nodes.filter((n) => row.patterns.some((p) => patternMatches(p, n.id))).map((n) => n.name) : [])];
 		const names = nameList.join(", ");
-		if (q && !(row.label.toLowerCase().includes(q) || names.toLowerCase().includes(q))) continue;
+		if (q && !(row.label.toLowerCase().includes(q) || names.toLowerCase().includes(q) || barFinds("c:" + row.ref))) continue;
 		const area = row.area || home.hereArea || "";
 		if (!groups.has(area)) groups.set(area, []);
 		const role = roleOf(row);
@@ -2641,10 +2644,39 @@ function StateMark({ ring, warn }) {
 	return html`<span class=${"row-status" + (warn ? " warn" : "")} role="img" aria-label=${ring.tip} data-tip=${ring.tip}><${UiIcon} name=${ring.icon} /></span>`;
 }
 
-// The Kind and Status filters keep a set of choices (none is All); a value saved when they took one is that one.
+// The Displays tab's narrowing for the search bar scoped to it (§4.5): the query (a name, what it holds, its kind, area or
+// categories, or what the bar finds), its Kind and Status (store.gs.kind, .show; none is All) with their counts.
+function displayFilters() {
+	const entries = displayEntries(store.displays?.rows ?? []);
+	const q = scopedQuery("displays").trim().toLowerCase();
+	const on = scopedTo("displays");
+	const stateOf = (row) => displayRing(row).state;
+	const nameOf = (row) => displayName(row, entries);
+	const textHit = (row) => !q || barFinds("d:" + row.ref)
+		|| [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
+	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what Uniques only
+	// fills) only beside another kind.
+	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
+	const unique = (row) => !!row.unique;
+	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
+	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Displays made for their own items: item plaques, display cases that show certain items. Uniques only fills every one." }] : []),
+		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
+	// The choices that apply here (a kind the home no longer has drops out); none is All, several show any of them.
+	const kindNow = (on ? choiceSet(store.gs.kind) : NO_CHOICE).filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
+	const kindHit = (row) => !kindNow.length || kindNow.some((k) => (k === "uniques" ? unique(row) : row.kind === k));
+	const matched = entries.filter((row) => textHit(row) && kindHit(row));
+	const counts = Object.fromEntries(SHOW.map((o) => [o.value, 0]));
+	counts.all = matched.length;
+	for (const row of matched) counts[stateOf(row)]++;
+	const showNow = showValues(on ? choiceSet(store.gs.show) : NO_CHOICE).filter((v) => v !== "all" && SHOW.some((o) => o.value === v));
+	const keep = (row) => !showNow.length || showNow.includes(stateOf(row));
+	return { nameOf, stateOf, matched, kindOptions, kindNow, counts, showNow, keep };
+}
+
+// The Kind and Status filters keep a set of choices (none is All).
 const NO_CHOICE = [];
 const choiceSet = (v) => (Array.isArray(v) ? v : v && v !== "all" ? [v] : NO_CHOICE);
-const choicePref = (v) => typeof v === "string" || (Array.isArray(v) && v.every((c) => typeof c === "string"));
 
 // A rail row's words beside its status ring: what the ring can't say (why it can't fill, a search hit, Marked); Off
 // is the ring's own.
@@ -2742,16 +2774,10 @@ function FillMenu({ displays }) {
 
 function DisplaysTab() {
 	const displays = store.displays;
-	const [filter, setFilter] = usePref("displays.search", "");
-	const [showPref, setShowPref] = usePref("displays.show", NO_CHOICE, choicePref);
-	const [kindPref, setKindPref] = usePref("displays.kind", NO_CHOICE, choicePref);
-	const show = choiceSet(showPref);
-	const kindFilter = choiceSet(kindPref);
-	const setShow = (v) => setShowPref(v.length ? v : NO_CHOICE);
-	const setKindFilter = (v) => setKindPref(v.length ? v : NO_CHOICE);
+	const filter = scopedQuery("displays");
 	const [folds, setFolds] = usePref("displays.folds", {}, (v) => typeof v === "object" && !Array.isArray(v));  // kind -> open, where the player folded or unfolded it
 	const shown = useRef(null);
-	const track = useRef({ filter: `${filter}|${show.join()}|${kindFilter.join()}`, sel: store.sel });
+	const track = useRef({ filter: `${filter}|${(store.gs?.show ?? []).join()}|${(store.gs?.kind ?? []).join()}`, sel: store.sel });
 	// No snapshot yet: the plugin is building it (a moment), so the tab waits blank rather than say there are none.
 	if (!displays) return html`<div class="manager-main"><div class="detail"></div></div>`;
 	if (!displays.rows.length) return html`<div class="manager-main"><div class="detail"><div class="empty">No displays</div><${Rescan} /></div></div>`;
@@ -2762,27 +2788,7 @@ function DisplaysTab() {
 	const caseOf = new Map([...entries.filter((e) => e.isCase).flatMap((e) => e.slots.map((r) => [r.ref, e.ref])),
 		...entries.filter((e) => e.plaque).flatMap((e) => (e.slots ?? []).filter((s) => s !== e.ref).map((s) => [s, e.ref]))]);
 	if (caseOf.has(store.sel)) store.sel = caseOf.get(store.sel);  // a slot was selected: its case or plaque is listed
-	// Each display's state, as its ring shows it and the Status filter takes it (SHOW, displayRing).
-	const stateOf = (row) => displayRing(row).state;
-	const nameOf = (row) => displayName(row, entries);
-	const textHit = (row) => !q || [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
-	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what Uniques only
-	// fills) only beside another kind.
-	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
-	const unique = (row) => !!row.unique;
-	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
-	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Displays made for their own items: item plaques, display cases that show certain items. Uniques only fills every one." }] : []),
-		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
-	// The choices that apply here (a kind the home no longer has drops out); none is All, several show any of them.
-	const kindNow = kindFilter.filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
-	const kindHit = (row) => !kindNow.length || kindNow.some((k) => (k === "uniques" ? unique(row) : row.kind === k));
-	const matched = entries.filter((row) => textHit(row) && kindHit(row));
-	const counts = Object.fromEntries(SHOW.map((o) => [o.value, 0]));
-	counts.all = matched.length;
-	for (const row of matched) counts[stateOf(row)]++;
-	const showNow = showValues(show).filter((v) => v !== "all" && SHOW.some((o) => o.value === v));
-	const keep = (row) => !showNow.length || showNow.includes(stateOf(row));
+	const { nameOf, stateOf, matched, kindNow, showNow, keep } = displayFilters();
 	// One group per kind, in fill order (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves).
 	const groups = new Map();
 	for (const kind of [...FILL_KINDS.map((k) => k.kind), ""]) {
@@ -2817,9 +2823,6 @@ function DisplaysTab() {
 	return html`<div class="displays-tab">
 		${html`<div class="manager-main">
 		${store.detailSolo ? null : html`<div class="rail">${editable ? html`<div class="rail-head"><${FillMenu} displays=${displays} /><${Rescan} /></div>` : null}
-			<div class="rail-search"><${SearchBox} value=${filter} label="Display or item" onInput=${setFilter}
-			filters=${[kindOptions.length ? { label: "Kind", icon: "kind", value: kindNow, options: kindOptions, onChange: setKindFilter } : null,
-				{ label: "Status", icon: "status", value: showNow, options: SHOW.map((o) => ({ ...o, count: counts[o.value] })), onChange: setShow }]} /></div>
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
 				${groups.size > 1 ? html`<button class=${"group fold-group" + (found && !items.some((it) => found.keys.has("d:" + it.ref)) ? " gs-dim" : "")} aria-expanded=${isOpen(kind)} disabled=${!folding}
 					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
@@ -2832,7 +2835,7 @@ function DisplaysTab() {
 					${it.sub && !it.pills?.some((x) => x.name === it.sub) ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
 					<${StateMark} ring=${it.ring} warn=${it.warn} /></button>`)}</div>`)}
 				${!groups.size ? html`<div class="rail-empty"><div class="empty">No matching displays</div>
-					<${Btn} icon="close" onClick=${() => { setFilter(""); setShow(NO_CHOICE); setKindFilter(NO_CHOICE); }}>Clear<//></div>` : null}</div></div>`}
+					<${Btn} icon="close" onClick=${() => setSearch({ q: "", kind: [], show: [] })}>Clear<//></div>` : null}</div></div>`}
 		<div class=${"detail" + (store.detailSolo ? " solo" : "")}>
 			${displays.broken ? html`<div class="reason err">Setup file broken · the Home tab can restore or reset it</div>` : null}
 			${slotCards && editable ? slotCards : null}
@@ -2842,15 +2845,14 @@ function DisplaysTab() {
 
 function LearnedTab() {
 	const home = store.home;
-	const [filter, setFilter] = usePref("learned.search", "");
+	const filter = scopedQuery("learned");
 	const q = filter.trim().toLowerCase();
-	const rows = home.learned.filter((l) => !q || l.name.toLowerCase().includes(q) || l.containerLabel.toLowerCase().includes(q));
+	const rows = home.learned.filter((l) => !q || l.name.toLowerCase().includes(q) || l.containerLabel.toLowerCase().includes(q) || barFinds("l:" + l.item));
 	const unused = home.learned.filter((l) => l.unused).length;
 	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again.`,
 		"Forget unused", () => act("forgetStale", {}));
 	return html`<div class="manager-main"><div class="detail">
-		<div class="line learned-search"><${SearchBox} cls="field" value=${filter} label="Item or container" onInput=${setFilter} />
-			${unused > 1 && !q ? html`<${Btn} icon="forget" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
+		${unused > 1 && !q ? html`<div class="line learned-head"><${Btn} icon="forget" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//></div>` : null}
 		<div class="list learned-list">${rows.map((l) => html`<div class=${"list-row" + dimUnless("l:" + l.item)} data-gs=${"l:" + l.item}><span class="grow">${hi(l.name)}</span>
 			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>
 			<${Btn} icon="forget" onClick=${() => act("removeLearned", { item: l.item })}>Forget<//></div>`)}</div>
@@ -4117,9 +4119,10 @@ function searchGo(e) {
 	const patch = { view: "manager", tab: n.tab, nav: (store.nav ?? 0) + 1, detailSolo: false };
 	if (store.view !== "manager" || store.ctx?.kind === "spotlight") patch.ctx = store.ctx?.kind === "spotlight" ? managerCtx() : store.ctx;
 	if (n.sel) patch.sel = n.sel;
-	if (n.tab === "containers") savePref("containers.search", n.rail ?? "", "");
-	if (n.tab === "displays") { savePref("displays.search", "", ""); savePref("displays.show", NO_CHOICE, NO_CHOICE); savePref("displays.kind", NO_CHOICE, NO_CHOICE); }
-	if (n.tab === "learned") savePref("learned.search", "", "");
+	// A category lists the containers that take it: its name in the bar, scoped to Containers. Anything else stays listed:
+	// the bar's query is its name, its filters cleared.
+	if (n.rail) patch.gs = { q: n.rail, wide: false };
+	else if (store.gs && store.view === "manager") patch.gs = { ...store.gs, kind: [], show: [] };
 	if (n.learned) savePref(`card.learned.${n.learned}`, true, false);
 	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
 	if (n.catalogue) savePref("settings.catalogue", true, false);  // a template found in it: the catalogue opens
@@ -4148,16 +4151,27 @@ function searchFocus(e) {
 	if (el) { el.focus(); el.scrollIntoView?.({ block: "nearest" }); } else focusFirst();
 }
 
+// The manager's one search bar (§4.5; the user, 2026-12-10: "This is the search bar going forward"): no tab has a search
+// of its own. It searches the tab it is on: that tab's list narrows to the query and the tab's filters (Displays' Kind
+// and Status) sit in the bar; one press widens it to every tab (`wide`: the matches of each, the rest dimmed, a count on
+// each tab), and a tab switched to while searching takes the query, scoped to it again. `store.gs = { q, wide, kind,
+// show }`, null while closed; nothing of it is kept for the next open. The spotlight over the game is always everywhere.
+const scopedTo = (tab) => store.view === "manager" && !!store.gs && !store.gs.wide && store.tab === tab;
+const scopedQuery = (tab) => (scopedTo(tab) ? store.gs.q : "");
+const setSearch = (patch) => set({ gs: { q: "", wide: false, ...store.gs, ...patch } });
+// Rows a tab narrowed to: what its own matching finds (a name, a category, a held item), and what the bar finds there.
+const barFinds = (key) => !!searchNow()?.keys.has(key);
+
 // Opens the manager's search (the icon, or the chord in any menu), keeping a query already typed; focus in its field.
 function openManagerSearch() {
-	const patch = { gs: { q: store.gs?.q ?? "" } };
+	const patch = { gs: { q: store.gs?.q ?? "", wide: store.gs?.wide ?? false } };
 	if (store.view !== "manager") patch.view = "manager";
 	set(patch);
 	requestAnimationFrame(() => { const f = document.querySelector(".gs-field input"); f?.focus(); f?.select(); });
 }
 
 function closeManagerSearch() {
-	set({ gs: null });
+	set({ gs: null });  // its query and filters with it: no tab is left narrowed
 	requestAnimationFrame(() => (document.querySelector(".tab-search") ?? document.querySelector(".tabs .tab.on"))?.focus());
 }
 
@@ -4169,17 +4183,47 @@ function ManagerSearch() {
 	const [active, setActive] = useState(-1);
 	const [focused, setFocused] = useState(false);
 	const [picked, setPicked] = useState(false);
+	// Esc: the query, then the tab's filters, then the bar (focus back on its icon).
 	useLayer(!!gs, () => {
-		if (store.gs?.q) { set({ gs: { q: "" } }); setPicked(false); requestAnimationFrame(() => field.current?.focus()); } else closeManagerSearch();
+		const now = store.gs;
+		if (now?.q || now?.kind?.length || now?.show?.length) {
+			setSearch(now.q ? { q: "" } : { kind: [], show: [] });
+			setPicked(false);
+			requestAnimationFrame(() => field.current?.focus());
+		} else closeManagerSearch();
 	});
-	if (!gs) return html`<${IconBtn} icon="search" label="Search everything" cls="tab-search" onClick=${openManagerSearch} />`;
+	// A tab switched to while searching: the query stays, scoped to that tab (a result gone to from everywhere too); the
+	// tab left takes its filters with it.
+	const tabWas = useRef(store.tab);
+	useEffect(() => {
+		if (tabWas.current === store.tab) return;
+		tabWas.current = store.tab;
+		if (store.gs && (store.gs.wide || store.gs.kind?.length || store.gs.show?.length)) setSearch({ wide: false, kind: [], show: [] });
+	});
+	const tabs = tabsNow();
+	const here = tabs.find((t) => t.id === store.tab) ?? tabs[0];
+	const several = tabs.length > 1;
+	if (!gs) return html`<${IconBtn} icon="search" label=${several ? `Search ${here.label}` : "Search"} cls="tab-search" onClick=${openManagerSearch} />`;
+	const wide = !!gs.wide || !several;
+	const label = wide ? (several ? "Search everywhere" : `Search ${here.label}`) : `Search ${here.label}`;
 	const r = gs.q.trim() ? searchResults(gs.q) : null;
-	const sugs = searchSuggestions(r);
-	const ghost = focused ? searchGhost(gs.q, r) : "";
+	// Scoped: this tab's matches, then one row that widens it when other tabs have some.
+	const elsewhere = !wide && r ? r.list.filter((e) => e.tab !== here.id).length : 0;
+	const sugs = [...searchSuggestions(wide || !r ? r : { ...r, list: r.list.filter((e) => e.tab === here.id) }),
+		...(elsewhere ? [{ key: "@wide", wide: true, label: "Search everywhere", value: plural(elsewhere, "more match", "more matches") }] : [])];
+	const ghost = focused ? searchGhost(gs.q, wide || !r ? r : { ...r, list: r.list.filter((e) => e.tab === here.id) }) : "";
 	const listOpen = focused && !picked && sugs.length > 0;
 	const at = Math.min(active, sugs.length - 1);
-	const setQ = (q) => { set({ gs: { q } }); setActive(-1); setPicked(false); };
-	const pick = (e) => { setPicked(true); setActive(-1); set({ gs: { q: e.label } }); searchGo(e); };
+	const setQ = (q) => { setSearch({ q }); setActive(-1); setPicked(false); };
+	const widen = (on) => { setSearch({ wide: on }); setActive(-1); requestAnimationFrame(() => field.current?.focus()); };
+	const pick = (e) => {
+		if (e.wide) { widen(true); return; }
+		setPicked(true); setActive(-1); setSearch({ q: e.label, kind: [], show: [] }); searchGo(e);
+	};
+	// The tab's own filters, in the bar while it is scoped to that tab.
+	const df = !wide && here.id === "displays" ? displayFilters() : null;
+	const filters = df ? [df.kindOptions.length ? { label: "Kind", icon: "kind", value: df.kindNow, options: df.kindOptions, onChange: (v) => setSearch({ kind: v }) } : null,
+		{ label: "Status", icon: "status", value: df.showNow, options: SHOW.map((o) => ({ ...o, count: df.counts[o.value] })), onChange: (v) => setSearch({ show: v }) }].filter(Boolean) : [];
 	const onKey = (ev) => {
 		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
 		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
@@ -4196,15 +4240,21 @@ function ManagerSearch() {
 			if (e) pick(e);
 		}
 	};
-	return html`<div class="gs-field">
-		<div class="search-box" style="--filters: 1"><label data-tip="Search everything"><${UiIcon} name="search" />
+	// The scope in the bar, one press: this tab, or everywhere (lit). Outside a home there is one tab, so none.
+	const scope = several ? html`<button key="scope" class=${"search-filter scope" + (wide ? " on" : "")} aria-pressed=${wide} aria-label="Everywhere"
+		data-tip=${wide ? `Searching every tab · press for ${here.label} only` : "Search every tab"} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => widen(!wide)}><${UiIcon} name="everywhere" /></button>` : null;
+	const close = html`<button key="close" class="search-filter" aria-label="Close search" data-tip="Close search · Esc" onClick=${closeManagerSearch}><${UiIcon} name="close" /></button>`;
+	const icons = `--filters: ${filters.length + (scope ? 2 : 1)}`;
+	return html`<div class=${"gs-field" + (wide ? " wide" : "")} style=${icons}>
+		<div class="search-box" style=${icons}><label data-tip=${label}><${UiIcon} name="search" />
 			<span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${gs.q}</span>${ghost}</span>
-			<input ref=${field} class="search" value=${gs.q} aria-label="Search everything" role="combobox" aria-autocomplete="both" aria-expanded=${listOpen}
+			<input ref=${field} class="search" value=${gs.q} aria-label=${label} placeholder=${label} role="combobox" aria-autocomplete="both" aria-expanded=${listOpen}
 				onInput=${(ev) => setQ(ev.target.value)} onKeyDown=${onKey} onFocus=${() => setFocused(true)} onBlur=${() => setFocused(false)} /></label>
-			<div class="search-filters"><button class="search-filter" aria-label="Close search" data-tip="Close search · Esc" onClick=${closeManagerSearch}><${UiIcon} name="close" /></button></div></div>
+			<div class="search-filters">${filters.map((x) => html`<${FilterMenu} key=${x.label} section=${x} />`)}${scope}${close}</div></div>
 		${listOpen ? html`<div class="dropdown-list gs-list" role="listbox" aria-label="Suggestions">${sugs.map((e, i) => html`<button key=${e.key} role="option" tabIndex="-1"
-			aria-selected=${i === at} class=${i === at ? "on" : ""} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => pick(e)}>
-			<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${whereOf(e)}</span>${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`)}</div>` : null}</div>`;
+			aria-selected=${i === at} class=${(i === at ? "on" : "") + (e.wide ? " gs-wide" : "")} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => pick(e)}>
+			${e.wide ? html`<span class="icon-slot" aria-hidden="true"><${UiIcon} name="everywhere" /></span><span class="grow">${e.label}</span><span class="muted where">${e.value}</span>`
+				: html`<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${wide ? whereOf(e) : e.tab === "settings" ? e.sub : ""}</span>${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}`}</button>`)}</div>` : null}</div>`;
 }
 
 // ---- Key art: the player's own button art -----------------------------------------------------------------------------
@@ -4335,7 +4385,7 @@ function spotOpenManager(q) {
 	const r = q.trim() ? searchResults(q) : null;
 	const ctx = managerCtx();
 	const tab = ctx.kind === "settings" ? "settings" : r?.list[0]?.tab ?? (store.prefs.tab ?? "containers");
-	set({ view: "manager", ctx, gs: { q }, tab, nav: (store.nav ?? 0) + 1 });
+	set({ view: "manager", ctx, gs: { q, wide: true }, tab, nav: (store.nav ?? 0) + 1 });
 	requestAnimationFrame(() => document.querySelector(".gs-field input")?.focus());
 }
 
@@ -5328,11 +5378,6 @@ window.addEventListener("keydown", (e) => {
 	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".picker")) {
 		const hits = [...e.target.closest(".picker").querySelectorAll(".opt:not(:disabled)")].filter((o) => o.offsetParent);
 		if (hits.length === 1) { e.preventDefault(); hits[0].click(); return; }
-	}
-	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".rail-search")) {
-		const hits = [...e.target.closest(".rail").querySelectorAll(".rail-list .item")].filter((o) => o.offsetParent);
-		if (hits.length === 1) { e.preventDefault(); crossPanes(hits[0], true); return; }
-		if (hits.length) { e.preventDefault(); hits[0].focus(); return; }
 	}
 	if (!typing && !e.repeat && /^[0-9]$/.test(e.key)) {
 		const target = scope()?.querySelector(`[data-key="${e.key}"]:not([disabled])`);

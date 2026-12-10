@@ -69,7 +69,7 @@ standing objections, into a checklist with a lint finding or a manual check for 
      dropdown's choices (a dressing mode), switches and folds get none. Never a borrowed
      prompt or interaction glyph (Oblivion Interaction Icons were tried on the verbs and rejected).
 4. **A menu opens the way it was left** (the user's rule, 2026-12-08). The manager's tab (the hotkey's long press
-   opens the last one), each tab's search, the Displays *Kind* and *Show* filters and folded kinds, the Settings section
+   opens the last one), the Displays folded kinds (the search bar and its filters start closed, §4.5), the Settings section
    and open disclosure, the template catalogue, the Home part and sales list, and a card's open lists (Learned,
    Routing, per container) and the manager's selection per tab (`sel.<tab>`: the long press opens on the row left) are
    kept in `store.prefs` (`usePref`), saved to
@@ -774,17 +774,16 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter lists the same states with the same marks and
   names (All, Full, Partly filled, Empty, Not used, Off, Can't fill, each with its count; they don't overlap, so they
   add up to All), so the filter's list is the legend and there is no legend row; a saved "Used" choice reads as the
-  three used states. It is there whenever the tab lists displays, and applies to the search's matches. Search fields carry a magnifying glass
-  instead of placeholder words (what they search is their tooltip and name). A list's filters are icon buttons inside
-  the same field, at its right end, so the whole rail head is one line: **Kind** (a grid of four shapes; while filtered,
+  three used states. It applies to the search's matches. The tab has no search field of its own: its filters are icon
+  buttons inside the manager's search bar, at its right end, while the bar is scoped to Displays (§4.5): **Kind** (a grid of four shapes; while filtered,
   the chosen kind's own icon) and **Status** (an empty, a half and a full ring in a row; while filtered, the chosen
   state's mark). Each opens its own list, every choice with a box (the category
   picker's), its icon and its count, and takes several choices: each toggles, and a row shows what matches any of them
   (Kind: Weapon racks and Mannequins); All clears the others, and none chosen is All. The list stays open while
   choosing; Esc or a click away closes it. A filtered button takes the accent and shows the one chosen choice's icon, or
-  its own for several; its tooltip names them ("Kind: Weapon racks, Mannequins"). The chosen sets are kept
-  (`displays.kind`, `displays.show`: lists; a single value saved before reads as that one choice), and the empty
-  rail's **Clear** resets the search and both. Display-kind icons stand alone, no tile behind them.
+  its own for several; its tooltip names them ("Kind: Weapon racks, Mannequins"). The chosen sets live with the bar's
+  query (`store.gs.kind`, `.show`) and go when it closes (Esc clears the query, then them, then closes it); the empty
+  rail's **Clear** resets the query and both. Display-kind icons stand alone, no tile behind them.
   **Clear categories** (an eraser after the +, shown from two chips on: one chip's × already clears one) and **Forget**
   ask in place ("Clear 4 categories?", "Forget 12 learned items? They go by category again."). Right on a rail row selects it and goes into its detail. **Change master** is the
   only way to move the master once there is one (a container's card offers **Make master** only while the home, or that
@@ -796,7 +795,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   warning or note under it ("Respawns: what you store here can disappear."). Back and Esc return to the card that
   opened it; focus on the first. Picking one always asks, in that row with the others kept: "Make <it> the master?
   <old> keeps its items.", then what it would clear, and **Make master** / Cancel; yes makes it the master and the former master's card comes back with its row focused.
-- **Displays tab:** what applies to the whole home heads the rail, one row over its search field and on its edges:
+- **Displays tab:** what applies to the whole home heads the rail, one row at its top and on its edges:
   the **Displays to fill** dropdown, then **Look for displays again**, an icon button (`refresh`, two arrows chasing
   round a ring; `refresh {what: displays, rescan}`; it is also the empty tab's one control under "No displays"). Not
   a full-width fold (the user's ask: the open fold took seven tall rows of the manager's width), and not a bar of its
@@ -821,7 +820,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Use n more of each kind the home fills (`useDisplays`; its + in the icon column), when there are any. It
   stays open while choosing; Esc or a click away closes it, Esc with focus back on the control. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
-  or more a **Kind** filter (an icon button in the search field, beside Status) filters it: All, **Uniques** (the rows the plugin marks
+  or more a **Kind** filter (an icon button in the search bar, beside Status) filters it: All, **Uniques** (the rows the plugin marks
   `unique`, by the same rule Uniques only fills: an item plaque or a scripted display case whose script properties name
   the items it expects, `core::IsUniqueDisplay`; the page never guesses it from the kind; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
@@ -1069,17 +1068,33 @@ start), then what else it is found by, then the tooltip (there only from four le
 finds Restock and Reset settings, not every tooltip that says "resized"). Every word typed must match. What is found only
 inside a word ("res" in Ores) is listed only when nothing matches at a word's start.
 
-**In the manager.** A search icon ends the tab row (*Search everything*). It, or the search chord while any menu is
-open, turns the row's free end into the search field with focus in it; the tabs stay, each with its count of matches.
+**In the manager: one search bar** (the user, 2026-12-10: "remove all other search bars for each main menu option.
+This is the search bar going forward"). No tab has a search field of its own (Containers', Displays' and Learned's are
+gone); a picker's search inside a card (categories, Retrieve, sets, keep rules) is a sub-task's and stays. A search icon
+ends the tab row (*Search Displays*, the tab it is on). It, or the search chord while any menu is open, grows the bar
+from the icon into the row's free end, focus in it: no box and no cells, the row's height and line, the accent line
+under it while focused as under the chosen tab, its icons inside and quiet until pointed at. **Scope:** the bar searches
+the tab it is on (its placeholder says so, "Search Displays"): that tab's list narrows to what the query finds, as the
+tab's own field did (a container by its name or a category it takes, "ingredients via Alchemy"; a display by its name,
+what it holds, its kind, area or categories; a learned item by its name or container) and to what the bar finds there,
+and the tab's filters sit in the bar (Displays' **Kind** and **Status**). **Everywhere** is one press: the globe in the bar
+(lit while on; its tooltip says how to go back), or the suggestions' last row, *Search everywhere* with how many more
+matches the other tabs hold, one arrow press up from the field. Everywhere, nothing narrows: every tab's matches show,
+the rest dims, each tab counts its matches, and the suggestions say where each lives. A tab switched to while searching
+takes the query, scoped to it again; nothing of the bar is kept for the next open. The spotlight's *Open in Dova Stash*
+opens it everywhere, as the spotlight searched. Outside a home there is one tab (Settings), so no globe. Why the globe:
+it is the same component as the tab's filters, in the same place, one press with its state always in view, and the
+suggestions' row reaches it from the keyboard without a new key (Tab already takes the completion).
 Typing works as Google's search box: the best completion shows after the caret in grey (Tab or Right takes it), and up
-to six completions open under the field, the typed part muted, each with where it lives: its tab, or for a setting the
-line the spotlight gives it (*Sorting*, *Hotkey · Quick keys*) beside the Settings gear;
+to six completions open under the field (scoped, the tab's own), the typed part muted, each with where it lives when
+everywhere: its tab, or for a setting the line the spotlight gives it (*Sorting*, *Hotkey · Quick keys*) beside the
+Settings gear;
 arrows move, Enter goes to the highlighted one (the first without one). Everything that is not a match dims, still
 usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
-what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Switching tabs keeps the query. Going to a result opens its tab, selects
-its row (the tab's own search and filters give way so it is listed; a category fills the Containers rail's search, which
+what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Going to a result opens its tab, selects its row (the bar takes its
+name and drops the tab's filters so it is listed; a category puts its name in the bar, scoped to Containers, which
 lists the containers that take it), opens its Home fold or Settings section and focuses it, the setting's control
-itself. Esc clears the field, then closes it.
+itself. Esc clears the query, then the tab's filters, then closes the bar with focus back on its icon; then the rest as before.
 
 **Over the game: the spotlight.** The search chord (the quick-key modifier with `[Input] iQuickSearch`, F by default,
 DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaStashUI::OpenSearch`), taking the keys

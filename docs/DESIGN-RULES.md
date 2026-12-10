@@ -119,10 +119,15 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
     (a picker, a question, a form) has none: Done, Cancel or Esc. Back is never a ×. Lint `back`; manual: each such
     view, Back then Esc.
 
+35. **One search bar.** "remove all other search bars for each main menu option. This is the search bar going forward."
+    The manager has one search, in the tab row: it searches the tab it is on, its filters inside it, and everywhere
+    on one press; no tab grows a field of its own. A picker's search inside a card is a sub-task's and stays. The
+    spotlight over the game searches everything. Lint `onesearch`; manual: every tab, scoped and everywhere.
+
 ## Automated findings
 
 `twice` · `echo` · `tipsays` · `noicon` · `mute` · `collide` · `tile` · `gap` · `twochoice` · `mixed` · `count` · `toast`
-· `keys` · `slow` · `back` · `gutter` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` · `gutter` (done step by step), next to
+· `keys` · `slow` · `back` · `onesearch` · `gutter` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` · `gutter` (done step by step), next to
 the older `clip` · `spill` · `scroll` · `overlap` · `offscreen` · `contrast` · `target` · `stretch` · `overflow` ·
 `tip` · `focus` · `error`. When the user raises a new kind of objection, add it here, then to the lint if a script
 can see it.
