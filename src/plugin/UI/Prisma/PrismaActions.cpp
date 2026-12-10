@@ -316,6 +316,7 @@ namespace dova::ui::prisma
 				{ "setIgnored",      { [](const Act& a) { C().SetIgnored(a.cell, *a.ref, a.Bool("on")); }, true, After::Counts } },
 				{ "setSell",         { [](const Act& a) { C().SetSellChest(a.cell, *a.ref, a.Bool("on")); }, true, After::Counts } },
 				{ "remove",          { [](const Act& a) { C().RemoveContainer(a.cell, *a.ref); }, true, After::Counts } },
+				{ "removeToMaster",  { [](const Act& a) { C().RemoveContainerToMaster(a.cell, *a.ref); }, true, After::Counts } },
 				{ "toggleCategory",  { [](const Act& a) { C().ToggleCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Home } },
 				// The category picker's Done: the whole draft in one go (docs/PRISMA-UI.md §2).
 				{ "changeCategories", { [](const Act& a) { C().ChangeCategories(a.cell, *a.ref, a.Strs("add"), a.Strs("remove")); }, true, After::Home } },
@@ -356,7 +357,6 @@ namespace dova::ui::prisma
 					}
 					C().UseDisplays(a.cell, refs);
 				}, false, After::Displays } },
-				{ "removeToMaster",  { [](const Act& a) { C().RemoveContainerToMaster(a.cell, *a.ref); }, true, After::Counts } },
 				{ "setDoorRestock", { [](const Act& a) {
 					if (const auto mark = core::ParseDoorRestock(a.Str("mark"))) {
 						C().SetDoorRestock(a.cell, *a.ref, *mark);
