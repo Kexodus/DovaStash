@@ -45,7 +45,7 @@ namespace dova::ui::prisma
 			if (a_row.items) {
 				c["items"] = *a_row.items;  // Remove from setup's Empty to master
 			}
-			// The name before a rename (SetLabel writes the custom name onto the reference, so its display name has it):
+			// The name before a rename (the game's base name; the rename is the layout's `names`, DESIGN §6.4):
 			// the card offers Restore name when the two differ.
 			if (a_row.originalName != a_row.label) {
 				PutIf(c, "gameName", a_row.originalName);
