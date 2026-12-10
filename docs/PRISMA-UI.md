@@ -1134,7 +1134,12 @@ Each action maps one to one onto a Controller call, with the cell checked there:
   `setFillDisplays {fill|null}`;
 - `setDoorRestock {mark: auto|always|never}` (a door's mark, DESIGN §8.7; the home snapshot carries `doors [{ref, name,
   mark}]`, the marked ones);
-- `redress`, `stashArmor`, `rememberOutfit`, `clearMode`, `dressByHand`, `chooseSet {set|null}`;
+- `redress`, `stashArmor`, `rememberOutfit` (Keep outfit, What it wears), `clearMode`, `dressByHand`, `chooseSet {set|null}`;
+- saved outfits (DESIGN §8.4): `saveOutfit {name}` (what it wears, named, becomes its outfit), `useOutfit {id}` (then
+  Redress), and with no `ref`: `renameOutfit {id, name}`, `deleteOutfit {id}` (mannequins keep their pieces),
+  `restoreOutfits` (Outfits.json's newest copy). The displays snapshot carries `outfits [{id, name, pieces, missing?}]`,
+  `outfitsProblem` ("broken" or "missing"), `outfitsBackup` (the copy's date), and per mannequin `outfit`, `outfitName`
+  and `custom`;
 - `setKeep {keep|null}`, `setGlobalKeep {keep}`, `applySettings {settings: {section: {key: value}}}`, `resetSettings`
   (defaults, the hotkeys kept);
 - the page opens §4.2 itself (no action).

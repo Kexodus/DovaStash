@@ -126,6 +126,15 @@ namespace dova
 		void RememberMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, bool a_fromHandClose = false);
 		void ClearMannequinMode(RE::FormID a_cellId, const core::FormRef& a_mannequin);
 		void OpenMannequinInventory(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+		// Saved outfits (core/Outfit.h, DESIGN §8.4): SaveMannequinOutfit saves what the mannequin wears under `a_name`
+		// (Outfits.json) and makes it the mannequin's outfit (nothing moves); UseOutfit makes a saved outfit the mannequin's
+		// and redresses it (Redress's safe moves); RenameOutfit and DeleteOutfit change the list only: a mannequin keeps the
+		// pieces it was given, and Delete drops this home's links to it. The HUD says what went wrong.
+		void SaveMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, const std::string& a_name);
+		void UseOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, const std::string& a_id);
+		void RenameOutfit(const std::string& a_id, const std::string& a_name);
+		void DeleteOutfit(RE::FormID a_cellId, const std::string& a_id);
+		void RestoreOutfits();
 		// The panel's "Use all racks" (Displays page): adds the displays that are not in the layout yet, as
 		// SetDisplayUsed does, with one save and one line. Ones the layout lists (used, or turned off) stay as
 		// they are; a case the layout uses for storage is skipped. Nothing is moved.

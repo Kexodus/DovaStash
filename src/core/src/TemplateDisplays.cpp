@@ -39,6 +39,9 @@ namespace dova::core
 					a_diags.Warn(source, where + ": \"only\" is ignored next to \"set\" (the set decides what the mannequin wears)");
 				}
 			}
+			if (!d.outfit.empty() && (d.set || !d.only || d.items.empty())) {
+				a_diags.Warn(source, where + ": \"outfit\" names the saved outfit of its \"items\" with \"only\" and no \"set\" (ignored)");
+			}
 			const auto* container = a_layout.FindContainer(d.ref);
 			if (a_layout.IsMaster(d.ref) || (container && !container->ignored)) {
 				a_diags.Warn(source, where + ": also listed as " + (a_layout.IsMaster(d.ref) ? "the master" : "a container") +

@@ -356,6 +356,7 @@ On entering an eligible cell:
   "names": {"Skyrim.esm|0x000AAAAA": "Master"},   // what the game calls renamed references, the master's too (§6.4); optional
   "hiddenTemplates": ["Templates/User/Old Breezehome.json"],   // templates removed from this home (§6.2 step 5); optional
   "categories": [{"id": "user.journals", "name": "Journals", "parent": "books", "priority": 150, "match": {"formTypes": ["BOOK"], "nameContains": ["journal"]}}],  // templates only: the player's filters it binds (§7.3)
+  "outfits": [{"id": "dawnguard-heavy", "name": "Dawnguard Heavy", "pieces": ["Dawnguard.esm|0x0000F3F7"]}],  // templates only: the saved outfits its mannequins name (§8.4)
   "basedOn": "Templates/Vanilla/Breezehome.json@1.0.0"
 }
 ```
@@ -403,8 +404,10 @@ container's note under its name, so that is where a template says why it ignores
 
 A display entry has one shape in layouts and templates (§8.4, *Displays in templates*): `ref`, then the
 optional `kind`, `label`, `categories` (racks, mannequins, bookshelves), `items`, `only` (racks, mannequins,
-bookshelves), `set` (mannequins), `ignored` and `note`, written in that order (`kind` is `rack`, `mannequin`,
-`item`, `case` or `bookshelf`). `set` names the armor set the mannequin wears by
+bookshelves), `set` (mannequins), `outfit` (mannequins), `ignored` and `note`, written in that order (`kind` is `rack`, `mannequin`,
+`item`, `case` or `bookshelf`). `outfit` names the saved outfit (§8.4 *Saved outfits*) a mannequin's `items` with
+`only` are: its name only, so the entry works without it; a template carries the outfits it names in a top-level
+`outfits` list of the same entries as Outfits.json (`{"id", "name", "pieces"}`). `set` names the armor set the mannequin wears by
 any one of its pieces (an ARMO form; Dova Stash writes the set's first body piece). Without it the mannequin
 picks a set itself ("Auto"). `only` makes a rack, mannequin or bookshelf take nothing but its `items`. A rack's,
 mannequin's or bookshelf's items and a set are soft references: one from a plugin that is not loaded is skipped (a template's
@@ -480,10 +483,12 @@ What is written:
   a `_` too, since Windows reserves it with any extension.
 - `core::ExportAsTemplate` copies the layout and drops `basedOn`. Everything a template can hold is kept:
   master, containers (categories, explicit `forms`, label, note, ignored, unknown keys), displays (kind,
-  label, note, categories, items, `only`, `set`, ignored), keep rules, the names given to references (`names`), the
+  label, note, categories, items, `only`, `set`, `outfit`, ignored), keep rules, the names given to references (`names`), the
   top-level note, unknown keys and unparsed entries. Containers that only learned items made known stay listed, without categories.
 - **Filters** (§7.3) the layout binds (containers, displays, keep rules) go into the template's `categories` block
   (`core::CarryFilters`), so the template works for someone who doesn't have them.
+- **Saved outfits** (§8.4) its mannequins name go into the template's `outfits` block (`core::CarryOutfits`); applying
+  it adds the ones the player lacks to Outfits.json.
 - **Learned items** (`core::ExportOptions::learnedAsForms`): a template has no `learned`, so each learned
   item becomes an explicit item binding instead, in the `forms` of the container it points at (a plain
   entry is added for a container the layout does not list). The items then go to the same containers for
@@ -1463,6 +1468,7 @@ order (one line per entry, fields lined up, like containers):
 | `items` | all | Rack, mannequin, bookshelf: preferred items, chosen by the file. Item plaque, case: what its script is made for |
 | `only` | rack, mannequin, bookshelf | `true`: nothing but its `items` goes on it, and no other display takes them |
 | `set` | mannequin | The armor set it wears, by any one of its pieces |
+| `outfit` | mannequin | The saved outfit its `items` (with `only`) are, by id: `"dawnguard-heavy"` (§8.4 *Saved outfits*) |
 | `ignored` | all | Listed but never filled |
 
 ```jsonc
@@ -1588,6 +1594,28 @@ Auto-fill on is all it takes; more control is on the mannequin card, which also 
   player has first, complete ones first; choosing a set assigns it, also one the player does not have yet: it fills when the pieces arrive.
   The picker shows only for a mannequin in use (otherwise *Use it to choose its armor set.*); choosing a set for a
   mannequin turned off with *Stop using* is refused (*Dova Stash: &lt;name&gt; isn't used*).
+- *Saved outfits* (`core/Outfit.h`, unit-tested; `Home/Outfits.cpp`; the user's ask, 2026-12-10: "like the advanced
+  filters, these can be saved to be reused or applied within the template"). An outfit is armor the player dressed a
+  mannequin in, kept by name in `Outfits.json` in the player data folder (§6.6; `dovastash-outfits-1`:
+  `{"outfits": [{"id": "dawnguard-heavy", "name": "Dawnguard Heavy", "pieces": ["Dawnguard.esm|0x0000F3F7", ...]}]}`),
+  kept exactly as Filters.json is: atomic writes, a history beside it, a broken file never written (its good entries
+  still load; saving is refused until it is fixed or its copy restored), unreadable entries and unknown keys written
+  back as they were. Pieces are soft references. A mannequin wears an outfit as before, its entry's `items` with
+  `only`, plus `outfit` naming it; the pieces stay in the entry, so deleting an outfit (or a missing file) leaves every
+  mannequin wearing its own copy, and nothing moves. A saved outfit's pieces never change (a taken name is refused),
+  so the entry's copy and the list never disagree; renaming touches only the list. The outfit picker (PRISMA-UI) lists
+  them for every mannequin in every home: *Use* writes the pieces and the id, then redresses with Redress's path (what
+  it wore that the outfit lacks goes to the home's containers, arrival verified, then the outfit goes on); *New
+  outfit* saves what it wears under a name and makes it its outfit, nothing moving; *Keep outfit* makes what it wears
+  its outfit, named when a saved outfit has the same pieces. *Save as template* carries the outfits its mannequins name
+  (`CarryOutfits`); applying a template adds the ones the player lacks (`ImportOutfits`): the same id and pieces are
+  the same outfit, the same pieces under another id are relinked to the player's, and an id or name taken by other
+  pieces comes in under a new id or "Name (2)"; the player's own entries are never changed.
+- *Auto-fill and dressing by hand.* Auto-fill off leaves a mannequin as the player dressed it: Deposit and Sort all
+  never touch it, Dress by hand never turns it on and teaches it nothing, and *Return to stash* is offered. With
+  Auto-fill on, closing its inventory after Dress by hand (with learning on) makes what it wears its outfit (undo with
+  the hotkey for `learnUndoSeconds`), and *Return to stash* is greyed (the next Deposit would dress it again).
+  *Custom* on the card marks a mannequin wearing what its set or outfit would not put on.
 
 **Filling** (`display::Fill`, over the next frames after the sort's own moves): mannequins and cases at once,
 then racks one at a time (drop, out of sight until it is up, wait every 100 ms for 3D for at most 5 s, place, the script's bookkeeping a

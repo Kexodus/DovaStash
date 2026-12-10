@@ -337,15 +337,17 @@ namespace dova::core
 					d.only = value.get<bool>();
 				} else if (key == "set" && value.is_string() && FormRef::Parse(value.get<std::string>())) {
 					d.set = FormRef::Parse(value.get<std::string>());
+				} else if (key == "outfit" && value.is_string() && !value.get<std::string>().empty()) {
+					d.outfit = value.get<std::string>();  // the saved outfit its items came from (Outfit.h)
 				} else {
 					if (key == "kind") {
 						a_diags.Error(a_source, where + ": " + DisplayKindError(value));
 					} else if (key == "set") {
 						a_diags.Error(a_source, where + ": expected a form reference to a piece of the set (kept verbatim, ignored)");
-					} else if (key == "label" || key == "note" || key == "ignored" || key == "items" || key == "categories" || key == "only") {
+					} else if (key == "label" || key == "note" || key == "ignored" || key == "items" || key == "categories" || key == "only" || key == "outfit") {
 						a_diags.Error(a_source, where + ": unexpected type " + detail::TypeName(value) + " (kept verbatim, ignored)");
 					} else {
-						a_diags.Warn(a_source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "ref", "kind", "label", "note", "categories", "ignored", "items", "only", "set" }));
+						a_diags.Warn(a_source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "ref", "kind", "label", "note", "categories", "ignored", "items", "only", "outfit", "set" }));
 					}
 					d.extra[key] = value;
 				}
@@ -378,6 +380,9 @@ namespace dova::core
 			}
 			if (a_d.only) {
 				out["only"] = true;
+			}
+			if (!a_d.outfit.empty()) {
+				out["outfit"] = a_d.outfit;
 			}
 			if (a_d.set) {
 				out["set"] = a_d.set->ToString();
@@ -809,6 +814,14 @@ namespace dova::core
 					continue;
 				}
 				layout.categories = value;
+			} else if (key == "outfits") {
+				// The saved outfits a template carries (Outfit.h): Outfits.json entries, parsed where they are used.
+				if (!value.is_array() || !std::ranges::all_of(value, [](const nlohmann::json& a_entry) { return a_entry.is_object(); })) {
+					a_diags.Error(source, "outfits: expected a list of outfit entries (kept verbatim)");
+					layout.extra[key] = value;
+					continue;
+				}
+				layout.outfits = value;
 			} else if (key == "hiddenTemplates") {
 				// Templates the player removed from this home: a list of template sources. Anything else is kept
 				// verbatim, never dropped (and then nothing is hidden, nor can be until it is fixed by hand).
@@ -959,6 +972,9 @@ namespace dova::core
 		}
 		if (a_layout.categories.is_array() && !a_layout.categories.empty()) {
 			out["categories"] = ojson::parse(a_layout.categories.dump());
+		}
+		if (a_layout.outfits.is_array() && !a_layout.outfits.empty()) {
+			out["outfits"] = ojson::parse(a_layout.outfits.dump());
 		}
 		if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty()) {
 			ojson learned = ojson::object();

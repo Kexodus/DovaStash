@@ -155,6 +155,7 @@ namespace dova::core
 		std::vector<std::string>   unparsedItems;  // malformed "items" entries, written back verbatim
 		bool                       only{ false };  // Rack/Mannequin/Bookshelf with items: takes nothing but them ("only": true; optional)
 		std::optional<FormRef>     set;  // Mannequin: any piece of the armor set it wears (ArmorSets.h); nullopt: it picks a set
+		std::string                outfit;  // Mannequin wearing its `items` ("only"): the saved outfit they came from (Outfit.h); "" none
 		bool                       ignored{ false };  // never fill it
 		nlohmann::json             extra = nlohmann::json::object();
 	};
@@ -201,6 +202,10 @@ namespace dova::core
 		// file, so the template brings them along (core::CarryFilters writes it, applying a template imports what the player
 		// lacks). Kept verbatim; written only when there is one.
 		nlohmann::json categories = nlohmann::json::array();
+		// "outfits" (templates): the saved outfits (Outfit.h) its mannequins wear, as Outfits.json entries, so the template
+		// brings them along (core::CarryOutfits writes it, applying a template adds what the player lacks). Kept verbatim;
+		// written only when there is one.
+		nlohmann::json outfits = nlohmann::json::array();
 
 		nlohmann::json extra = nlohmann::json::object();               // unknown top-level keys
 		nlohmann::json unparsedContainers = nlohmann::json::array();   // entries we could not parse

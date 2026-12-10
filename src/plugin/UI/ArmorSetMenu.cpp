@@ -91,6 +91,7 @@ namespace dova::ui
 		// Switching to a specific set or Auto clears any remembered custom outfit; a specific set also clears categories.
 		binding->only = false;
 		binding->items.clear();
+		binding->outfit.clear();
 		if (binding->set) {
 			binding->categories.clear();
 		}

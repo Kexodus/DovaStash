@@ -75,6 +75,11 @@
       "type": "array",
       "items": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "pattern": "^[uU][sS][eE][rR]\\."}}}
     },
+    "outfits": {
+      "description": "Templates: the saved outfits (Outfits.json, dovastash-outfits-1) its mannequins name by `outfit`. Applying the template adds the ones the player lacks; one whose id or name is taken by other pieces comes in under a new id or name (DESIGN 8.4).",
+      "type": "array",
+      "items": {"$ref": "#/$defs/outfit"}
+    },
     "hiddenTemplates": {
       "description": "Player layouts only: templates the player removed from this home.",
       "type": "array",
@@ -138,7 +143,19 @@
         "items": {"$ref": "#/$defs/formRefs", "description": "Preferred items (soft references: skipped when their plugin is not loaded)."},
         "only": {"type": "boolean", "description": "Nothing but its items."},
         "set": {"$ref": "#/$defs/formRef", "description": "Mannequins: the armor set it wears, by any one of its pieces."},
+        "outfit": {"$ref": "#/$defs/outfitId", "description": "Mannequins: the saved outfit its items are (with only and items, never with set). Its name only: the items stay the outfit if the saved one is gone."},
         "ignored": {"type": "boolean"}
+      }
+    },
+    "outfitId": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$", "description": "A saved outfit's id: lower case letters, digits and '-'."},
+    "outfit": {
+      "description": "A saved outfit (DESIGN 8.4): what the player called it and its armor pieces (soft references).",
+      "type": "object",
+      "required": ["id", "name", "pieces"],
+      "properties": {
+        "id": {"$ref": "#/$defs/outfitId"},
+        "name": {"type": "string", "minLength": 1},
+        "pieces": {"$ref": "#/$defs/formRefs"}
       }
     },
     "keepEntry": {

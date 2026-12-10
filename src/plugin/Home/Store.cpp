@@ -145,6 +145,7 @@ namespace dova::home
 			logger::info("Categories: {} left out (the plugins they require are not loaded)", dropped);
 		}
 		LoadFilters();
+		LoadOutfits();
 		try {
 			auto defs = _shippedCategories;
 			defs.insert(defs.end(), _filters.begin(), _filters.end());
@@ -857,7 +858,7 @@ namespace dova::home
 			}
 		}
 		for (const auto& name : names(backups)) {
-			if (isJson(name) && name != core::kFiltersFileName) {
+			if (isJson(name) && name != core::kFiltersFileName && name != core::kOutfitsFileName) {
 				layouts.insert(name);
 			}
 		}
@@ -877,6 +878,7 @@ namespace dova::home
 			}
 		}
 		migrate(std::string(core::kFiltersFileName), true);
+		migrate(std::string(core::kOutfitsFileName), true);
 		migrate("Settings.json", false);
 
 		// The Backups folder is consumed: its history entries join their file's history (one set per file), and each
@@ -884,7 +886,7 @@ namespace dova::home
 		std::size_t adopted = 0;
 		std::set<std::filesystem::path> touched;
 		const auto folderFor = [&](std::string_view a_file) {
-			return a_file == core::kFiltersFileName ? player : player / "Layouts";
+			return a_file == core::kFiltersFileName || a_file == core::kOutfitsFileName ? player : player / "Layouts";
 		};
 		for (const auto& name : FolderNames(backups)) {
 			const auto from = PathIn(backups, name);

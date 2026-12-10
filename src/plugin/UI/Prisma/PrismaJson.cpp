@@ -392,6 +392,11 @@ namespace dova::ui::prisma
 				if (row.only) {
 					r["only"] = true;
 				}
+				PutIf(r, "outfit", row.outfitId);
+				PutIf(r, "outfitName", row.outfitName);
+				if (row.custom) {
+					r["custom"] = true;
+				}
 			}
 			if (!row.madeFor.empty()) {
 				r["madeFor"] = row.madeFor;
@@ -416,6 +421,18 @@ namespace dova::ui::prisma
 				out.push_back({ { "pattern", choice.pattern }, { "label", choice.label } });
 			}
 		}
+
+		// The saved outfits (core/Outfit.h): {id, name, pieces[] (names), missing?}.
+		auto& outfits = d["outfits"] = json::array();
+		for (const auto& o : a_displays.outfits) {
+			json e{ { "id", o.id }, { "name", o.name }, { "pieces", o.pieces } };
+			if (o.missing > 0) {
+				e["missing"] = o.missing;
+			}
+			outfits.push_back(std::move(e));
+		}
+		PutIf(d, "outfitsProblem", a_displays.outfitsProblem);
+		PutIf(d, "outfitsBackup", a_displays.outfitsBackup);
 		return d;
 	}
 

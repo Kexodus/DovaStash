@@ -380,6 +380,11 @@ namespace dova::ui::prisma
 				{ "clearMode",      { [](const Act& a) { C().ClearMannequinMode(a.cell, *a.ref); }, true, After::Displays } },
 				{ "dressByHand",    { [](const Act& a) { C().OpenMannequinInventory(a.cell, *a.ref); }, true, After::None } },
 				{ "chooseSet",      { [](const Act& a) { ChooseArmorSet(a.cell, *a.ref, a.Ref("set")); }, true, After::Displays } },
+				{ "saveOutfit",     { [](const Act& a) { C().SaveMannequinOutfit(a.cell, *a.ref, a.Str("name")); }, true, After::Displays } },
+				{ "useOutfit",      { [](const Act& a) { C().UseOutfit(a.cell, *a.ref, a.Str("id")); }, true, After::Displays } },
+				{ "renameOutfit",   { [](const Act& a) { C().RenameOutfit(a.Str("id"), a.Str("name")); }, false, After::Displays } },
+				{ "deleteOutfit",   { [](const Act& a) { C().DeleteOutfit(a.cell, a.Str("id")); }, false, After::Displays } },
+				{ "restoreOutfits", { [](const Act&) { C().RestoreOutfits(); }, false, After::Displays } },
 			};
 			// clang-format on
 			return table;

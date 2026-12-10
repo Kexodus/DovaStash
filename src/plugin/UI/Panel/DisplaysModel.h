@@ -79,6 +79,12 @@ namespace dova::ui::panel
 		std::string                      setName;  // mannequins: "Ebony", "Auto"
 		std::vector<std::string>         madeFor;  // plaques, cases: what it is made for; racks, mannequins: preferred items
 		bool                             only{ false };
+		// Mannequins (core/Outfit.h): the saved outfit it wears (linked, same pieces; "" none), and whether it wears a piece
+		// its dressing would not put on (a chosen set's or its own outfit's; dressed by hand or changed since): the card's
+		// Custom mark.
+		std::string                      outfitId;
+		std::string                      outfitName;
+		bool                             custom{ false };
 		std::string                      takesText;  // one line: categories, set, made for
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
@@ -105,6 +111,19 @@ namespace dova::ui::panel
 		std::vector<DisplayRow>                                 rows;
 		std::vector<DisplayKindInfo>                            kinds;    // kinds present, in enum order
 		std::map<core::DisplayFit, std::vector<DisplayChoice>> choices;  // category picker per fit (none for plaques, cases)
+		// The player's saved outfits (Outfits.json): the mannequin card's outfit picker. `pieces` are names ("" for a piece
+		// whose plugin is not loaded is left out; `missing` counts those). `outfitsProblem`: "" fine, "missing", "broken";
+		// `outfitsBackup` the copy's date when there is a problem.
+		struct OutfitRow
+		{
+			std::string              id;
+			std::string              name;
+			std::vector<std::string> pieces;
+			std::size_t              missing{ 0 };
+		};
+		std::vector<OutfitRow> outfits;
+		std::string            outfitsProblem;
+		std::string            outfitsBackup;
 		// The display the player looks at, found as the hotkey finds it (the crosshair, else the one in view):
 		// marked "(looking at it)", selected when nothing is, and scrolled into view once each time it changes.
 		std::optional<std::size_t> aimedRow;

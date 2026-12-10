@@ -521,6 +521,7 @@ namespace dova::core
 		layout.hiddenTemplates.clear();  // the player's, never a template's
 		layout.replaces.clear();  // which retired files the template takes over: the template's business
 		layout.categories = nlohmann::json::array();  // its filters go to the player's Filters.json (DESIGN §7.3), not the setup
+		layout.outfits = nlohmann::json::array();  // its saved outfits go to the player's Outfits.json (Outfit.h), not the setup
 
 		if (!a_existing) {
 			return layout;
@@ -625,6 +626,7 @@ namespace dova::core
 				d.items = old->items;
 				d.unparsedItems = old->unparsedItems;
 				d.only = old->only;  // "only" belongs to the items it limits the display to
+				d.outfit = old->outfit;  // and so does the saved outfit they came from
 			}
 			if (!d.set) {
 				d.set = old->set;

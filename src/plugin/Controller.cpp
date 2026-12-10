@@ -2275,6 +2275,7 @@ namespace dova
 			binding->set.reset();
 			binding->only = false;
 			binding->items.clear();
+			binding->outfit.clear();
 		}
 		binding->categories = std::move(patterns);
 		logger::info("Display {}: bound {}; unbound {}", game::Describe(game::LookupRef(a_display)), JoinPatterns(a_add), JoinPatterns(a_remove));
@@ -2435,6 +2436,9 @@ namespace dova
 		binding->categories.clear();
 		binding->items = pieces;
 		binding->only = true;
+		// The pieces of a saved outfit are that outfit again (its name shows); any others are its own.
+		const auto* saved = core::OutfitWithPieces(home::Store::Get().Outfits(), pieces);
+		binding->outfit = saved ? saved->id : std::string{};
 		SaveLayout(*home);
 
 		const auto count = pieces.size();
@@ -2466,6 +2470,7 @@ namespace dova
 		binding->set.reset();
 		binding->only = false;
 		binding->items.clear();
+		binding->outfit.clear();
 		SaveLayout(*home);
 		RedressMannequin(a_cellId, a_mannequin);
 	}
@@ -2487,6 +2492,159 @@ namespace dova
 		// The page closes first: a bare activation 150 ms later was dropped while it was still closing (nothing opened).
 		// Opened with Actor.OpenInventory(true), as the mannequin's script does: activating it from code opened nothing.
 		ActivateWatched(ref, player, [](RE::TESObjectREFR* a_ref) { return game::PapyrusOpenInventory(a_ref); });
+	}
+
+	void Controller::SaveMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, const std::string& a_name)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			return;
+		}
+		auto&      store = home::Store::Get();
+		auto*      ref = game::LookupRef(a_mannequin);
+		const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+		auto*      binding = home->layout->FindDisplay(a_mannequin);
+		if (!found || found->kind != core::DisplayKind::Mannequin || !binding || binding->ignored) {
+			return;  // the card offers Save only on a mannequin in use
+		}
+		const auto name = DisplayName(ref, core::DisplayKind::Mannequin);
+		std::vector<core::FormRef> pieces;
+		for (auto* obj : game::DisplayHolds(*found)) {
+			if (auto f = game::ToFormRef(obj); f && std::ranges::find(pieces, *f) == pieces.end()) {
+				pieces.push_back(std::move(*f));
+			}
+		}
+		if (pieces.empty()) {
+			Notify(std::format("Dova Stash: {} is not wearing anything to save", name), true);
+			return;
+		}
+		if (const auto why = core::OutfitNameProblem(store.Outfits(), a_name)) {
+			Notify("Dova Stash: " + *why, true);
+			return;
+		}
+		auto        list = store.Outfits();
+		core::Outfit outfit;
+		outfit.id = core::NewOutfitId(a_name, [&](std::string_view a_id) { return core::FindOutfit(list, a_id) != nullptr; });
+		outfit.name = a_name;
+		while (!outfit.name.empty() && std::isspace(static_cast<unsigned char>(outfit.name.back()))) {
+			outfit.name.pop_back();
+		}
+		outfit.name.erase(0, outfit.name.find_first_not_of(" \t"));
+		outfit.pieces = pieces;
+		list.outfits.push_back(outfit);
+		if (const auto why = store.SaveOutfits(std::move(list))) {
+			Notify("Dova Stash: outfit not saved: " + *why, true);
+			return;
+		}
+		core::WearOutfit(*binding, outfit);
+		SaveLayout(*home);
+		logger::info("Mannequin {} in {}: saved outfit {} ({}, {} pieces)", game::Describe(ref), home->name, outfit.id, outfit.name, pieces.size());
+		Notify(ui::Notice::Remember, std::format("Dova Stash: saved outfit {} ({} piece{})", outfit.name, pieces.size(), pieces.size() == 1 ? "" : "s"));
+	}
+
+	void Controller::UseOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, const std::string& a_id)
+	{
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout) {
+			return;
+		}
+		if (home->layoutBroken) {
+			Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+			return;
+		}
+		const auto* saved = core::FindOutfit(home::Store::Get().Outfits(), a_id);
+		if (!saved) {
+			Notify("Dova Stash: that outfit is no longer saved", true);
+			return;
+		}
+		const auto outfit = *saved;
+		auto*      ref = game::LookupRef(a_mannequin);
+		const auto name = DisplayName(ref, core::DisplayKind::Mannequin);
+		auto*      binding = home->layout->FindDisplay(a_mannequin);
+		if (binding && binding->ignored) {
+			Notify(std::format("Dova Stash: {} isn't used", name), true);
+			return;
+		}
+		if (!binding) {
+			SetDisplayUsed(a_cellId, a_mannequin, true);  // with every check Use makes
+			home = Registry().CurrentIf(a_cellId);
+			binding = home && home->layout ? home->layout->FindDisplay(a_mannequin) : nullptr;
+			if (!binding || binding->ignored) {
+				return;
+			}
+		}
+		core::WearOutfit(*binding, outfit);
+		SaveLayout(*home);
+		logger::info("Mannequin {} in {}: wears saved outfit {} ({} pieces)", game::Describe(ref), home->name, outfit.id, outfit.pieces.size());
+		Notify(ui::Notice::Dress, std::format("Dova Stash: {} wears {}", name, outfit.name));
+		if (ref && ref->GetParentCell() && ref->GetParentCell()->GetFormID() == a_cellId) {
+			RedressMannequin(a_cellId, a_mannequin);  // what it wears that is not the outfit goes to the containers first
+		}
+	}
+
+	void Controller::RenameOutfit(const std::string& a_id, const std::string& a_name)
+	{
+		auto& store = home::Store::Get();
+		auto  list = store.Outfits();
+		auto* outfit = core::FindOutfit(list, a_id);
+		if (!outfit) {
+			return;
+		}
+		if (const auto why = core::OutfitNameProblem(list, a_name, a_id)) {
+			Notify("Dova Stash: " + *why, true);
+			return;
+		}
+		const auto before = outfit->name;
+		const auto first = a_name.find_first_not_of(" \t");
+		outfit->name = a_name.substr(first, a_name.find_last_not_of(" \t") - first + 1);  // OutfitNameProblem: not blank
+		if (const auto why = store.SaveOutfits(std::move(list))) {
+			Notify("Dova Stash: outfit not renamed: " + *why, true);
+			return;
+		}
+		logger::info("Outfits: {} renamed from {} to {}", a_id, before, a_name);
+		UI().OnHomeChanged();
+	}
+
+	void Controller::DeleteOutfit(RE::FormID a_cellId, const std::string& a_id)
+	{
+		auto& store = home::Store::Get();
+		auto  list = store.Outfits();
+		const auto it = std::ranges::find(list.outfits, a_id, &core::Outfit::id);
+		if (it == list.outfits.end()) {
+			return;
+		}
+		const auto name = it->name;
+		list.outfits.erase(it);
+		if (const auto why = store.SaveOutfits(std::move(list))) {
+			Notify("Dova Stash: outfit not deleted: " + *why, true);
+			return;
+		}
+		// This home's mannequins keep the pieces; only the link goes (other homes' links name nothing from now on).
+		if (auto* home = Registry().CurrentIf(a_cellId); home && home->layout && !home->layoutBroken) {
+			bool changed = false;
+			for (auto& d : home->layout->displays) {
+				if (d.outfit == a_id) {
+					d.outfit.clear();
+					changed = true;
+				}
+			}
+			if (changed) {
+				SaveLayout(*home);
+			}
+		}
+		logger::info("Outfits: deleted {} ({})", a_id, name);
+		Notify(ui::Notice::Remove, std::format("Dova Stash: deleted outfit {}", name));
+	}
+
+	void Controller::RestoreOutfits()
+	{
+		if (!home::Store::Get().RestoreOutfits()) {
+			Notify("Outfits not restored (see DovaStash.log)", true);
+		}
 	}
 
 	void Controller::SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill)
@@ -3053,6 +3211,9 @@ namespace dova
 		auto tpl = core::ExportAsTemplate(layout, { .learnedAsForms = a_request.learnedAsForms }, &result.learnedKept);
 		if (const auto carried = core::CarryFilters(tpl, home::Store::Get().Categories()); carried > 0) {
 			logger::debug("Template export: carries {} filter(s)", carried);  // DESIGN §7.3
+		}
+		if (const auto carried = core::CarryOutfits(tpl, home::Store::Get().Outfits()); carried > 0) {
+			logger::debug("Template export: carries {} saved outfit(s)", carried);  // DESIGN §8.4
 		}
 		tpl.name = result.name;
 		tpl.author = author;

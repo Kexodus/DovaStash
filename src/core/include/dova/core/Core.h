@@ -21,6 +21,7 @@
 #include "dova/core/Layout.h"
 #include "dova/core/Learning.h"
 #include "dova/core/MenuSize.h"
+#include "dova/core/Outfit.h"
 #include "dova/core/Preview.h"
 #include "dova/core/SortPlanner.h"
 #include "dova/core/Template.h"

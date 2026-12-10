@@ -308,6 +308,12 @@ namespace dova::ui::panel
 					}
 				}
 			}
+			if (row.mannequin && a_binding) {
+				if (const auto* outfit = core::WornOutfit(*a_binding, home::Store::Get().Outfits())) {
+					row.outfitId = outfit->id;
+					row.outfitName = outfit->name;
+				}
+			}
 			if (row.mannequin) {
 				if (row.hasSet) {
 					if (!index) {
@@ -368,6 +374,24 @@ namespace dova::ui::panel
 						categories.push_back(category.value_or(""));
 						itemIcons.push_back(known ? icons::ForInventoryItem(info) : core::IconRef{});
 					}
+				}
+				// Custom: a worn piece the mannequin's set or own outfit would not put on (Redress would take it off).
+				if (row.mannequin && a_binding && !a_binding->ignored && (a_binding->set || core::HasOwnOutfit(*a_binding))) {
+					std::optional<std::size_t> wantSet;
+					if (a_binding->set) {
+						if (!index) {
+							index = game::GetArmorIndex();
+						}
+						wantSet = game::SetOf(*index, *a_binding->set);
+					}
+					row.custom = std::ranges::any_of(held, [&](RE::TESBoundObject* a_item) {
+						const auto form = game::ToFormRef(a_item);
+						if (!form) {
+							return false;
+						}
+						return a_binding->set ? (!wantSet || game::SetOf(*index, *form) != wantSet) :
+						                        std::ranges::find(a_binding->items, *form) == a_binding->items.end();
+					});
 				}
 				if (!holds.empty()) {
 					row.holdsText = Names(holds);
@@ -605,6 +629,25 @@ namespace dova::ui::panel
 			}
 			if (!choices.empty()) {
 				snap->choices.emplace(*row.fit, std::move(choices));
+			}
+		}
+		// The saved outfits (core/Outfit.h), for the mannequin card's outfit picker.
+		{
+			const auto& store = home::Store::Get();
+			for (const auto& o : store.Outfits().outfits) {
+				DisplaysSnapshot::OutfitRow out{ o.id, o.name, {}, o.unparsedPieces.size() };
+				for (const auto& p : o.pieces) {
+					if (game::LookupForm(p)) {
+						out.pieces.push_back(FormName(p));
+					} else {
+						++out.missing;  // its plugin is not loaded: kept, skipped
+					}
+				}
+				snap->outfits.push_back(std::move(out));
+			}
+			if (store.OutfitFileState() != home::Store::FiltersState::Ok) {
+				snap->outfitsProblem = store.OutfitFileState() == home::Store::FiltersState::Broken ? "broken" : "missing";
+				snap->outfitsBackup = store.OutfitsBackupDate();
 			}
 		}
 		publish();

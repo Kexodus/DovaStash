@@ -1457,7 +1457,7 @@ MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms"
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates"}
+               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates", "outfits"}
 DOOR_KEYS = {"ref", "label", "restock", "note"}
 # "fillDisplays" names (DESIGN 8.4); a kind name or a list of kinds also does. "UniquesOnly" is every display made for its own
 # items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).
@@ -1476,7 +1476,9 @@ def _is_plugin_name(s):
 
 
 CONTAINER_KEYS = {"ref", "label", "note", "categories", "ignored", "forms", "sell"}
-DISPLAY_KEYS = {"ref", "kind", "label", "note", "categories", "items", "only", "set", "ignored"}
+DISPLAY_KEYS = {"ref", "kind", "label", "note", "categories", "items", "only", "set", "outfit", "ignored"}
+OUTFIT_KEYS = {"id", "name", "pieces"}
+OUTFIT_ID = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 DISPLAY_KINDS = {"rack", "mannequin", "item", "case", "bookshelf"}
 
 
@@ -1979,6 +1981,30 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
     # Displays (DESIGN 8.4 "Displays in templates"): the display refs need their plugins in 'requires'; the items
     # and sets of racks and mannequins are soft references (skipped in games without their plugin), never required.
     display_refs, soft_refs, display_entries = [], [], []
+    # The saved outfits a template carries (DESIGN 8.4): their pieces are soft references, like a mannequin's items.
+    outfit_ids = None
+    if "outfits" in doc:
+        outfits_val = doc["outfits"]
+        if not isinstance(outfits_val, list):
+            errors.append("outfits must be a list of {\"id\", \"name\", \"pieces\"} entries")
+            outfits_val = []
+        outfit_ids = set()
+        for i, o in enumerate(outfits_val):
+            where = f"outfits[{i}]"
+            if not isinstance(o, dict) or not isinstance(o.get("id"), str) or not OUTFIT_ID.match(o["id"]) \
+                    or not isinstance(o.get("name"), str) or not o["name"].strip() or "pieces" not in o:
+                errors.append(f"{where}: expected \"id\" (lower case letters, digits, '-'), \"name\" and \"pieces\"")
+                continue
+            for k in o:
+                if k not in OUTFIT_KEYS:
+                    warnings.append(f"{where}: unknown key {k!r}")
+            if o["id"] in outfit_ids:
+                warnings.append(f"{where}: id {o['id']!r} is listed twice; the first entry is used")
+            outfit_ids.add(o["id"])
+            for j, piece in enumerate(_as_list(o["pieces"])):
+                pk = _check_ref_syntax(piece, f"{where}.pieces[{j}]", errors)
+                if pk:
+                    soft_refs.append((f"{where}.pieces[{j}]", pk))
     storage = {kl(mk)} if mk else set()
     storage |= {kl(r[1]) for r in refs if not r[0].endswith("master") and not r[2].get("ignored")}
     storage |= {kl(a) for _w, a, _c in area_masters}
@@ -2017,6 +2043,13 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             sk = _check_ref_syntax(d["set"], f"{where}.set", errors)
             if sk:
                 soft_refs.append((f"{where}.set", sk))
+        if "outfit" in d:  # the saved outfit a mannequin's items are (DESIGN 8.4): its name only, the items stay
+            if not isinstance(d["outfit"], str) or not OUTFIT_ID.match(d["outfit"]):
+                errors.append(f"{where}: 'outfit' must be a saved outfit's id (lower case letters, digits, '-')")
+            elif "set" in d or d.get("only") is not True or not d.get("items"):
+                warnings.append(f"{where}: 'outfit' names the outfit its items are; it needs 'only' and 'items', and no 'set'")
+            elif outfit_ids is not None and d["outfit"] not in outfit_ids:
+                warnings.append(f"{where}: outfit {d['outfit']!r} is not in 'outfits': the mannequin wears its items, unnamed")
     door_refs = check_doors(doc, errors, warnings)
     for section in ("containers", "displays"):
         entries_ = doc.get(section, [])
@@ -2178,7 +2211,7 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         for where, key in soft_refs:
             if key[0].lower() not in loaded:
                 continue  # optional: skipped in games without that plugin (optionalPlugins)
-            if where.endswith(".set"):
+            if where.endswith(".set") or ".pieces[" in where:
                 if lo.lookup(key, ["ARMO"]) is None:
                     errors.append(f"{where}: {fmt_ref(key)} is not an armor piece (ARMO)")
             elif lo.lookup(key, DISPLAY_ITEM_TYPES) is None:

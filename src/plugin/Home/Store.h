@@ -14,7 +14,7 @@
 // folder or reinstalling the mod loses none of it:
 //   Layouts/<cell>.json             player layouts
 //   Templates/User/<name>.json      Save as template (DESIGN §6.5), offered with the templates under Data
-//   Filters.json                    the player's filters (DESIGN §7.3; Home/Filters.cpp)
+//   Filters.json, Outfits.json      the player's filters (DESIGN §7.3; Home/Filters.cpp) and saved outfits (Home/Outfits.cpp)
 //   Settings.json                   optional: { "keep": { ...global keep defaults... } }
 //   <file>.<YYYYMMDD-HHMMSS>.bak    each file's history, next to it: the newest 5, never two alike in a row (KeepInHistory)
 //   Migration.json                  which legacy files were brought over (core/PlayerData.h)
@@ -163,11 +163,24 @@ namespace dova::home
 		// Bumps whenever the categories are compiled again (a filter saved, deleted, restored or imported).
 		[[nodiscard]] std::uint64_t CategoriesSerial() const noexcept { return _categoriesSerial; }
 
+		// --- the player's saved outfits (core/Outfit.h; Home/Outfits.cpp), kept as Filters.json is -------------------
+		[[nodiscard]] FiltersState            OutfitFileState() const noexcept { return _outfitsState; }
+		[[nodiscard]] std::string             OutfitsBackupDate() const;
+		[[nodiscard]] const core::OutfitList& Outfits() const noexcept { return _outfits; }
+		// Writes Outfits.json with `a_list` (the session's first write keeps the old file in its history). The reason when
+		// it cannot (a broken file is never overwritten).
+		[[nodiscard]] std::optional<std::string> SaveOutfits(core::OutfitList a_list);
+		// The outfits a template carries that the player lacks (core::ImportOutfits); the player's own never change.
+		core::OutfitImport ImportOutfits(const core::OutfitList& a_carried);
+		// The newest copy in its history back over Outfits.json (the file there, broken or not, goes to history first).
+		bool RestoreOutfits();
+
 	private:
 		Store() = default;
 
 		void LoadCategories();
 		void LoadFilters();
+		void LoadOutfits();
 		void CompileCategories();
 		[[nodiscard]] bool WriteFilters(std::vector<core::CategoryDef> a_filters);
 		void LoadTemplates();
@@ -187,6 +200,9 @@ namespace dova::home
 		std::vector<core::CategoryDef>       _filters;            // Filters.json
 		FiltersState                         _filtersState{ FiltersState::Ok };
 		bool                                 _filtersBackedUp{ false };  // this session's first write kept the old copy
+		core::OutfitList                     _outfits;                   // Outfits.json
+		FiltersState                         _outfitsState{ FiltersState::Ok };
+		bool                                 _outfitsBackedUp{ false };
 		std::uint64_t                        _categoriesSerial{ 0 };
 		std::vector<core::TemplateCandidate> _templates;
 		std::optional<std::vector<std::string>> _testTemplates;  // ScopeTestTemplates (lower case); nullopt = all

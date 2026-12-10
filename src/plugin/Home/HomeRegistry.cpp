@@ -512,7 +512,19 @@ namespace dova::home
 				logger::info("Template {}: {} filter(s) added to Filters.json", source, added);
 			}
 		}
-		auto       layout = core::ApplyTemplate(a_template, a_home.layout ? &*a_home.layout : nullptr);
+		// The saved outfits its mannequins wear (core/Outfit.h) join the player's; the template follows any new id.
+		std::optional<core::TemplateCandidate> relinked;
+		{
+			core::Diagnostics outfitDiags;
+			const auto        carried = core::CarriedOutfits(a_template.layout, a_template.source, outfitDiags);
+			Store::LogDiagnostics(outfitDiags, "Template outfits");
+			if (const auto import = Store::Get().ImportOutfits(carried); import.added > 0 || !import.relinked.empty()) {
+				logger::info("Template {}: {} outfit(s) added to Outfits.json, {} relinked", source, import.added, import.relinked.size());
+				relinked = a_template;
+				core::RelinkOutfits(relinked->layout, import.relinked);
+			}
+		}
+		auto       layout = core::ApplyTemplate(relinked ? *relinked : a_template, a_home.layout ? &*a_home.layout : nullptr);
 		layout.cell = a_home.cell;
 		a_home.layout = std::move(layout);
 		Resolve(a_home);
