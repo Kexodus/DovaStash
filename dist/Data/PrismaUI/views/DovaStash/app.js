@@ -1335,18 +1335,7 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
 			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
-			// The pencil (on hover or focus; its room is always kept, so the chip never changes width): a filter's builder, else
-			// the picker on this category.
-			const filterChip = !choices && !!filterRef && !!filterOf(pattern)?.spec;
-			const edit = () => { if (filterChip) setEditing(pattern); else if (!choices && pattern !== "*") setFocusing(pattern); setOpen(true); };
-			const pencil = html`<button class="chip-edit" aria-label=${`Edit ${name}`} data-tip="Edit" onClick=${edit}><${UiIcon} name="rename" /></button>`;
-			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
-				onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button>${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
-			// A filter's chip opens its builder; × still takes it off the container.
-			if (!disabled && filterChip) return html`<span key=${pattern} class="chip split"><button class="chip-open" aria-label=${`Edit ${name}`}
-				onClick=${edit}>${content}</button>${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
-			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
-				: html`<span key=${pattern} class="chip removable">${content}${pencil}<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button></span>`;
+			// The chip itself edits (the user, 2026-12-10: no pencil, a "Click to edit" tip): a filter's builder, else the picker
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}

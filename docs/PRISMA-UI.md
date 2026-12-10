@@ -430,7 +430,7 @@ Storage                                        (●)   (on: Storage; off: Off)
   keeps it where it is (the reason its tooltip, the pin when Beats learned would bring it); eight lines, then it
   scrolls, *and N more* past 50. Saved filters show in the tree under their group (Books ›
   Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Every
-  category chip has the same pencil (*Edit*, before its ×, same size, shown on hover or focus, its room kept): a
+  category chip edits by a click on its name (no pencil; the tip says *Click to edit*; the user, 2026-12-10): a
   filter's opens the builder, a shipped category's the picker scrolled to it with its groups unfolded. Esc
   closes an open list, then a delete question, then the builder (back to the tree), then the picker. When
   `Filters.json` is broken or missing the builder says so with **Restore** (the backup copy); Save stays off while it is

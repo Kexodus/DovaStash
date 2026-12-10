@@ -924,12 +924,6 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
 .filter-rows > .flag-reason { grid-column: 3 / -1; margin-left: 0.25rem; padding-top: 0; }
 
 /* A chip's pencil: on hover or focus; its room is always kept, so the chip's width never moves. Same size as the ×. */
-.chip > button.chip-edit { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; min-inline-size: calc(1.75rem + 2px);
-	padding: 0; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; opacity: 0; }
-.chip > button.chip-edit .ui-icon, .chip > button.chip-edit svg { width: 1rem; height: 1rem; }
-.chip:hover > button.chip-edit, .chip:focus-within > button.chip-edit { opacity: 1; }
-.chip > button.chip-edit:hover, .chip > button.chip-edit:focus { color: var(--text); background: var(--bg3); outline: none; }
-.chip.removable > button.chip-edit { margin-right: -0.375rem; }
 
 /* A Category row's value: the tree in its list, indented, several ticked. */
 .category-value > .dropdown-trigger > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
