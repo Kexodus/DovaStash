@@ -23,10 +23,14 @@ node lint.js         # LINT SCORE n (0 is clean), writes build/council/lint/lint
 ```
 
 It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 22rem minimum,
-82 states in all. It counts:
+and with each dropdown and filter list open in turn, 88 states in all. It counts:
 - clipped text (no ellipsis);
 - text past the window's edge;
-- overlapping text;
+- a sideways scrollbar or the risk of one: the window, an open list or a scrolling box wider inside than out, or a box
+  that scrolls up and down (or an open list) without `overflow-x: hidden`. Ultralight draws a bar wherever x overflows
+  and measures some skins' fonts a pixel wider than Chromium (Nordic UI's *Displays to fill* list); only the tab bar
+  scrolls sideways on purpose;
+- overlapping text (not text an open list covers);
 - a window off screen;
 - WCAG AA contrast over the real backdrop;
 - controls under 24×24 px;

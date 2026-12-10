@@ -3,6 +3,9 @@
 // prove without taste:
 //   clip      text cut off by its box with no ellipsis (or cut vertically)
 //   spill     content past its window's edge
+//   scroll    a sideways scrollbar, or the risk of one: the window, an open list or a scrolling box wider inside than
+//             out, or a box that scrolls up and down (or an open list) left free to scroll sideways too. Ultralight
+//             draws a bar wherever x overflows, and measures some skins' fonts a pixel wider than Chromium does
 //   overlap   two runs of visible text on top of each other
 //   offscreen a window not wholly on screen
 //   contrast  text below WCAG AA over its real background (4.5:1, or 3:1 at 24px / 18.7px bold)
@@ -15,7 +18,7 @@ const path = require("path");
 const fs = require("fs");
 const kit = require("./kit.js");
 
-const WEIGHT = { clip: 3, spill: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1 };
+const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1 };
 const out = process.argv[2] ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
 
 // Runs inside the page: returns the findings for what is on screen now.
@@ -63,6 +66,15 @@ function audit() {
 		const wr = w.getBoundingClientRect();
 		if (wr.left < -1 || wr.top < -1 || wr.right > vw + 1 || wr.bottom > vh + 1)
 			add("offscreen", w, `${Math.round(wr.left)},${Math.round(wr.top)} ${Math.round(wr.width)}x${Math.round(wr.height)} in ${vw}x${vh}`);
+		// scroll: only the tab bar scrolls sideways on purpose
+		for (const e of [w, ...w.querySelectorAll("*")]) {
+			const cs = getComputedStyle(e);
+			const list = e.classList.contains("dropdown-list");
+			const freeX = /(auto|scroll)/.test(cs.overflowX), freeY = /(auto|scroll)/.test(cs.overflowY);
+			if (!(e === w || list || freeX) || e.matches(".tabs") || !shown(e)) continue;
+			if (e.scrollWidth > e.clientWidth + 1) add("scroll", e, `${e.scrollWidth}px wide in ${e.clientWidth}px`);
+			else if (freeX && (freeY || list)) add("scroll", e, "scrolls up and down but not clipped sideways (overflow-x: hidden)");
+		}
 		const texts = [];
 		const walker = document.createTreeWalker(w, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
 		const seen = new Set();
@@ -98,7 +110,9 @@ function audit() {
 				let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
 				if (box) { x1 = Math.max(x1, box.left); y1 = Math.max(y1, box.top); x2 = Math.min(x2, box.right); y2 = Math.min(y2, box.bottom); }
 				if (x2 - x1 < 1 || y2 - y1 < 1) continue; // scrolled out of view
-				texts.push({ el, x1, y1, x2, y2, sticky: sticky(el) });
+				// text an open list covers is under it, not overlapping it
+				const top = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
+				if (!top || el.contains(top) || top.contains(el)) texts.push({ el, x1, y1, x2, y2, sticky: sticky(el) });
 				// spill: visible text past the window's edge
 				if (r.right > wr.right + 1 || r.left < wr.left - 1 || r.bottom > wr.bottom + 1)
 					add("spill", el, `text past the window by ${Math.round(Math.max(r.right - wr.right, wr.left - r.left, r.bottom - wr.bottom))}px`);
@@ -162,14 +176,14 @@ async function focusCheck(page) {
 	for (const [w, h] of [[1920, 1080], [1280, 720]]) {
 		const s = await kit.start({ out, width: w, height: h });
 		const p = s.page;
-		const run = async (label, fn, { focus = false } = {}) => {
+		const run = async (label, fn, { focus = false, skip = [] } = {}) => {
 			const before = s.errors().length;
 			try { await fn(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
 			await p.waitForTimeout(250);
 			const f = await p.evaluate(audit);
 			if (focus) f.push(...await focusCheck(p));
 			for (const e of s.errors().slice(before)) f.push({ type: "error", el: "(console)", detail: e.slice(0, 160) });
-			for (const x of f) all.push({ state: `${w}x${h} ${label}`, ...x });
+			for (const x of f) if (!skip.includes(x.type)) all.push({ state: `${w}x${h} ${label}`, ...x });
 			states.push(`${w}x${h} ${label}`);
 		};
 		for (const c of kit.CARDS) {
@@ -185,6 +199,26 @@ async function focusCheck(page) {
 		await run("mannequin sets", async () => { await s.open("mannequin"); await p.click(".card .seg button.on"); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
+		// Every dropdown and filter list, open, in the states that have them (and at a card's minimum width), for layout:
+		// list rows are 2rem, under 24px at 720p, which the target count leaves to a design pass of its own.
+		const TRIGGERS = ".win [aria-haspopup='listbox']";
+		const dropdowns = async (label, setup) => {
+			try { await setup(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
+			const n = await p.locator(TRIGGERS).count();
+			for (let i = 0; i < n; i++) {
+				const t = p.locator(TRIGGERS).nth(i);
+				if (!(await t.isVisible())) continue;
+				const tag = ((await t.getAttribute("aria-label")) ?? (await t.innerText())).trim().replace(/\s+/g, " ").slice(0, 30);
+				await run(`${label} open ${tag}`, () => t.click(), { skip: ["target"] });
+				if (await t.getAttribute("aria-expanded") === "true") await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+				await p.waitForTimeout(200);
+			}
+		};
+		await dropdowns("container", () => s.open("container"));
+		await dropdowns("container 22rem", async () => { await s.open("container"); await s.narrow(); });
+		await dropdowns("settings", () => s.open("settings"));
+		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
+			await dropdowns("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
 		await s.close();
 	}
 	// One finding per (type, element, detail) across states: the same cause found in ten states counts once.

@@ -2136,12 +2136,12 @@ function heldMatch(row, q) {
 
 function UseAll({ kind, onUse }) {
 	const n = kind.unlistedCount ?? kind.unlisted.length;  // a display case once, however many slots
-	return html`<button data-tip=${TIPS.useAll} onClick=${() => { act("useDisplays", { refs: kind.unlisted }); onUse?.(); }}><${UiIcon} name="add" />${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}</button>`;
+	return html`<button data-tip=${TIPS.useAll} onClick=${() => { act("useDisplays", { refs: kind.unlisted }); onUse?.(); }}><${UiIcon} name="add" /><span class="grow">${n === 1 ? `Use 1 more ${(kind.name ?? "").toLowerCase()}` : `Use ${n} more ${kind.plural}`}</span></button>`;
 }
 
 // Displays to fill: one control over the rail (not a full-width fold, the user's ask): its name and the kinds the home
 // fills as their icons ("Default" first while it follows Settings, "None" for none). It opens a checklist under it, in
-// the Kind filter's look: Use the default (Settings › Sorting), then a box per kind the home has (a kind ticked while
+// the Kind filter's look: Use the default (its tooltip names Settings › Sorting), then a box per kind the home has (a kind ticked while
 // the default is on starts the home's own set from Settings' set), then Use n more of a kind it fills and Look again at
 // its foot. It stays open while choosing; Esc or a click away closes it.
 function FillMenu({ displays }) {
@@ -2179,13 +2179,13 @@ function FillMenu({ displays }) {
 				<button role="option" aria-selected=${asSettings} class=${asSettings ? "on" : ""}
 					data-tip="On: this home fills the kinds of display chosen in Settings › Sorting › Default display fill. Off: it keeps its own choice, below."
 					onClick=${() => act("setFillDisplays", { fill: asSettings ? displays.globalFill : null })}>
-					${box(asSettings)}<span class="kind-tile blank" aria-hidden="true"></span><span class="grow">Use the default <span class="muted">· Settings › Sorting</span></span></button>
+					${box(asSettings)}<span class="kind-tile blank" aria-hidden="true"></span><span class="grow">Use the default</span></button>
 				<div class="list-rule" aria-hidden="true"></div>
 				${homeKinds.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
 					onClick=${() => flip(k.bit, !(mode & k.bit))}>${box(mode & k.bit)}<${KindIcon} kind=${k.kind} /><span class="grow">${k.label}</span></button>`)}</div>
 			<div class="list-rule" aria-hidden="true"></div>
 			${more.map((k) => html`<${UseAll} key=${k.kind} kind=${k} onUse=${() => focusAfterRender(again)} />`)}
-			<button ref=${again} data-tip=${TIPS.lookAgain} onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}><${UiIcon} name="search" />Look again</button></div>` : null}</div>`;
+			<button ref=${again} data-tip=${TIPS.lookAgain} onClick=${() => send({ t: "refresh", what: "displays", rescan: true })}><${UiIcon} name="search" /><span class="grow">Look again</span></button></div>` : null}</div>`;
 }
 
 function DisplaysTab() {

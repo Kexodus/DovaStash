@@ -38,7 +38,8 @@ These rules come before anything else in this document.
    "Respawns". Every question shows inside the card or pane that asked, never as a window of its own (§4.4).
 3. **State is a control, not a sentence. No buttons unless needed** (the user's rule, 2026-12-08): choosing among
    options, a filter or a setting with three or more choices, is one dropdown (`Dropdown`: "Kind  All", the list opens
-   under it, the page's own since Ultralight draws no `<select>` popup), never a row of buttons. Buttons are for verbs,
+   under it, the page's own since Ultralight draws no `<select>` popup, and never scrolls sideways: a row too wide for it
+   ellipsizes), never a row of buttons. Buttons are for verbs,
    and for the two controls whose choice is the action itself on a card (a container's role, a mannequin's dressing).
    - A container's role is one segmented control: Sorted · Master · Sell · Off. A container not in the setup reads
      Off (it sorts nothing), and Sorted or Sell sets it up. A segmented control's first focus is the chosen option,
@@ -616,8 +617,8 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   icons, "Default" before them while it follows Settings, "None" for none (counted over the kinds the home has; its
   name and tooltip give the summary in words: "Default · All", "Racks · Bookshelves", "3 kinds"; unused displays are
   the rail's to show). It opens a checklist under it, over the rail, in the Kind filter's look (a box, the kind's icon,
-  its name): **Use the default · Settings › Sorting** (on, the home follows Settings › Sorting › *Default display
-  fill*), a rule, then one box per kind of display the home has (Weapon racks, Mannequins, Item plaques, Display cases,
+  its name): **Use the default** (on, the home follows Settings › Sorting › *Default display fill*, which its tooltip
+  names; the path left the row, which ran past a Nordic UI list's width in game), a rule, then one box per kind of display the home has (Weapon racks, Mannequins, Item plaques, Display cases,
   Bookshelves): all, any mix, or none. Ticking a kind while the default is on starts the home's own set from Settings'
   set (`setFillDisplays {fill}`; the default's box sends `{fill: null}` or Settings' set). Its foot, under a rule, has
   Use n more of each kind the home fills (`useDisplays`) and **Look again** (`refresh {what: displays, rescan}`). It
