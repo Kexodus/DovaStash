@@ -1759,7 +1759,7 @@ namespace dova
 		Notify(ui::Notice::Off, std::format("Dova Stash: {} is now ignored", binding->label));
 	}
 
-	void Controller::RemoveContainer(RE::FormID a_cellId, const core::FormRef& a_container)
+	void Controller::RemoveContainer(RE::FormID a_cellId, const core::FormRef& a_container, bool a_notify)
 	{
 		auto* home = Registry().CurrentIf(a_cellId);
 		if (!home || !home->layout) {
@@ -1787,7 +1787,39 @@ namespace dova
 		}
 		SaveLayout(*home);
 		logger::debug("{} removed from the layout of {} ({} learned destination(s) forgotten)", a_container.ToString(), home->name, learned);
-		Notify(ui::Notice::Remove, std::format("Dova Stash: {} removed (what's inside stays)", label));
+		if (a_notify) {
+			Notify(ui::Notice::Remove, std::format("Dova Stash: {} removed (what's inside stays)", label));
+		}
+	}
+
+	void Controller::RemoveContainerToMaster(RE::FormID a_cellId, const core::FormRef& a_container)
+	{
+		RunWhenContainerMenuClosed([this, a_cellId, a_container]() {
+			auto* home = Registry().CurrentIf(a_cellId);
+			if (!home || !home->layout) {
+				Notify("Dova Stash: you are no longer in that home", true);
+				return;
+			}
+			if (home->layoutBroken) {
+				Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
+				return;
+			}
+			if (home->layout->IsMaster(a_container)) {
+				Notify("Dova Stash: the master can't be removed; make another container the master first", true);
+				return;
+			}
+			// The items first; the container leaves the setup only once the move has run (never when it could not).
+			const auto result = sort::EmptyToMaster(*home, a_container);
+			if (result.failed) {
+				Notify(ui::Notice::Deposit, result.message, ui::Outcome::Failed);
+				return;
+			}
+			Registry().Flush();
+			integrations::quickloot::Refresh();
+			RemoveContainer(a_cellId, a_container, false);
+			Notify(ui::Notice::Deposit, result.message, OutcomeOf(result));
+			UI().OnHomeChanged();
+		});
 	}
 
 	void Controller::SetSellChest(RE::FormID a_cellId, const core::FormRef& a_container, bool a_sell)

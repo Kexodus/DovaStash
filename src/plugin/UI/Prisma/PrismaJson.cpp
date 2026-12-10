@@ -42,6 +42,9 @@ namespace dova::ui::prisma
 				{ "learned", a_row.learnedCount },
 				{ "forms", a_row.explicitForms },
 			};
+			if (a_row.items) {
+				c["items"] = *a_row.items;  // Remove from setup's Empty to master
+			}
 			// The name before a rename (SetLabel writes the custom name onto the reference, so its display name has it):
 			// the card offers Restore name when the two differ.
 			if (a_row.originalName != a_row.label) {

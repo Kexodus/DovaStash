@@ -62,6 +62,9 @@ namespace dova::ui::panel
 		std::string              patternsText;  // display names, comma separated
 		std::size_t              explicitForms{ 0 };
 		std::size_t              learnedCount{ 0 };
+		// What it holds that a move may take (sort::MovableCount): Remove from setup offers Empty to master when any. Not
+		// for the master, or a container out of reach.
+		std::optional<std::int32_t> items;
 		std::map<std::string, std::int32_t> learnedByCategory;  // learned items per primary category id
 		std::string              learnedText;  // their category names, most items first ("Books, Potions")
 		// Category suggestion (DESIGN §8.6): the category a few learned items share that this container does

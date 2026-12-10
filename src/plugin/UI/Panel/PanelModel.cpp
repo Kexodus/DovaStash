@@ -400,6 +400,9 @@ namespace dova::ui::panel
 			row.available = verdict.ok;
 			row.reason = verdict.reason;
 			row.warning = verdict.warning;
+			if (verdict.ok && !a_master && ref) {
+				row.items = sort::MovableCount(ref);
+			}
 			if (home->MultiCell() && ref && reach != core::Reach::Here) {
 				const auto* area = home::AreaOf(*home, ref);
 				row.area = area ? area->name : std::string{};

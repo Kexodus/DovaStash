@@ -53,6 +53,16 @@ namespace dova::sort
 	// `a_keepForms` stay on the mannequin (for swapping sets without stripping pieces that already belong).
 	[[nodiscard]] Result StashMannequinArmor(home::Home& a_home, const core::FormRef& a_mannequin, const std::set<core::FormRef>& a_keepForms = {});
 
+	// The items `a_container` holds that a move may take: its own stock (the base record's pre-stocked items left out),
+	// never quest items or unplayable tokens. What Remove from setup's Empty to master would send (the page shows it).
+	[[nodiscard]] std::int32_t MovableCount(RE::TESObjectREFR* a_container);
+
+	// Remove from setup's Empty to master: every stack MovableCount counts goes from `a_container` to the home's master
+	// through ItemMover (each stack re-validated first; worn, favorited or quest ones stay where they are, and count
+	// mismatches are logged). `failed` when it could not run (the master or the container out of reach, the player
+	// elsewhere) or nothing it held could move: then nothing moved. The home must be the player's current cell.
+	[[nodiscard]] Result EmptyToMaster(home::Home& a_home, const core::FormRef& a_container);
+
 	// Item count per primary category id ("" = homeless) across the home's managed, available
 	// containers, and per player filter ("user.*", DESIGN §7.3: those items are counted under their primary category
 	// too). Used by the Retrieve menu.

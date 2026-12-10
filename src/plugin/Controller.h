@@ -101,7 +101,12 @@ namespace dova
 		// Takes the container out of the layout: its entry (categories, explicit items, label) and the
 		// learned destinations pointing at it go; what is inside stays. Not the master. Unlike Ignore,
 		// nothing is kept, so Learn may add it again when items are put in by hand.
-		void RemoveContainer(RE::FormID a_cellId, const core::FormRef& a_container);
+		// `a_notify` false: no "removed" line (Empty to master says what happened in its own).
+		void RemoveContainer(RE::FormID a_cellId, const core::FormRef& a_container, bool a_notify = true);
+		// Remove from setup's Empty to master: moves what the container holds to the home's master (sort::EmptyToMaster),
+		// then, only once the move has run, removes it as RemoveContainer does. When the move can't run (the master or
+		// the container out of reach) nothing moves and nothing is removed. One notice with the result.
+		void RemoveContainerToMaster(RE::FormID a_cellId, const core::FormRef& a_container);
 		// Displays (DESIGN §8.4): only the ones the layout uses are filled, by Deposit and Sort all (or Fill
 		// now). Turning one off keeps it in the layout as ignored (nothing is taken down).
 		void SetDisplayUsed(RE::FormID a_cellId, const core::FormRef& a_display, bool a_used);

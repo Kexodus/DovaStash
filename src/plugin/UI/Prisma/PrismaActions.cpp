@@ -316,6 +316,7 @@ namespace dova::ui::prisma
 					}
 					C().UseDisplays(a.cell, refs);
 				}, false, After::Displays } },
+				{ "removeToMaster",  { [](const Act& a) { C().RemoveContainerToMaster(a.cell, *a.ref); }, true, After::Counts } },
 				{ "setDoorRestock", { [](const Act& a) {
 					if (const auto mark = core::ParseDoorRestock(a.Str("mark"))) {
 						C().SetDoorRestock(a.cell, *a.ref, *mark);

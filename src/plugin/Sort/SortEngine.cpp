@@ -760,6 +760,87 @@ namespace dova::sort
 	std::map<std::string, std::int32_t> LearnedByCategory(const core::Layout& a_layout, const core::FormRef& a_container)
 	{
 		std::map<std::string, std::int32_t> out;
+	namespace
+	{
+		// What a container holds that a move may take: its own stock, never a quest item or an unplayable token.
+		std::vector<core::ItemInfo> MovableItems(RE::TESObjectREFR* a_ref, game::StackTable& a_stacks)
+		{
+			auto items = game::SnapshotInventory(a_ref, a_stacks);
+			game::SubtractBaseStock(a_ref, items, &a_stacks);
+			std::erase_if(items, [](const core::ItemInfo& a_item) { return a_item.count <= 0 || a_item.questItem || !a_item.playable; });
+			return items;
+		}
+	}
+
+	std::int32_t MovableCount(RE::TESObjectREFR* a_container)
+	{
+		if (!a_container) {
+			return 0;
+		}
+		game::StackTable stacks;
+		std::int32_t     count = 0;
+		for (const auto& item : MovableItems(a_container, stacks)) {
+			count += item.count;
+		}
+		return count;
+	}
+
+	Result EmptyToMaster(home::Home& a_home, const core::FormRef& a_container)
+	{
+		Result result;
+		auto*  player = game::Player();
+		auto*  cell = player ? player->GetParentCell() : nullptr;
+		if (!a_home.layout || !cell || cell->GetFormID() != a_home.cellId) {
+			result.message = "Dova Stash: you are no longer in this home";
+			result.failed = true;
+			return result;
+		}
+		const auto&  layout = *a_home.layout;
+		Availability available(a_home);
+		auto*        master = layout.master && !(*layout.master == a_container) && available(*layout.master) ? game::LookupRef(*layout.master) : nullptr;
+		auto*        source = available(a_container) ? game::LookupRef(a_container) : nullptr;
+		if (!master || !source) {
+			result.message = !master ? "Dova Stash: the master container is out of reach" : "Dova Stash: that container is out of reach";
+			result.failed = true;
+			return result;
+		}
+
+		game::StackTable        stacks;
+		const auto              items = MovableItems(source, stacks);
+		std::vector<core::Move> moves;
+		std::int32_t            wanted = 0;
+		for (const auto& item : items) {
+			moves.push_back(core::Move{ item.stackId, item.form, item.count, core::ContainerRef(a_container), core::ContainerRef(*layout.master) });
+			wanted += item.count;
+		}
+		result.ran = true;
+		const auto masterName = game::RefName(master);
+		if (moves.empty()) {
+			result.message = std::format("Dova Stash: nothing to send to {}", masterName);
+			return result;
+		}
+		logger::info("Empty to master: {} from {} to {} in {}", Plural(wanted, "item"), game::Describe(source), game::Describe(master), a_home.name);
+		const game::EndpointResolver resolve = [&](const core::ContainerRef& a_end) -> RE::TESObjectREFR* {
+			if (a_end.IsPlayer()) {
+				return nullptr;  // never the player: this moves between two containers only
+			}
+			return a_end.Ref() == a_container ? source : a_end.Ref() == *layout.master ? master : nullptr;
+		};
+		const auto report = game::ItemMover::Execute(moves, stacks, resolve);
+		result.items = report.items;
+		if (report.items == 0) {
+			// Nothing could move: the container keeps its items and stays set up (the caller removes nothing).
+			result.message = std::format("Dova Stash: nothing could be sent to {} (see DovaStash.log)", masterName);
+			result.failed = true;
+			return result;
+		}
+		result.message = std::format("Dova Stash: sent {} to {}", Plural(report.items, "item"), masterName);
+		if (const auto left = report.skipped + report.errors; left > 0) {
+			result.message += std::format(" ({} skipped, see DovaStash.log)", left);
+		}
+		return result;
+	}
+
 		const auto&                         categories = home::Store::Get().Categories();
 		for (const auto& [item, container] : a_layout.learned) {
 			if (!(container == a_container)) {
