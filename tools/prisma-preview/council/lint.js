@@ -16,14 +16,22 @@
 //             window's top or bottom when it had room on the other side: every tip in the state is shown in turn
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
-// Usage: node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
+// and the design rules (docs/DESIGN-RULES.md): twice, echo, tipsays, noicon, mute, collide, tile, gap, twochoice, mixed,
+// count, toast, keys, slow (rules() below) and inplace, draft, carry, esc (flows, done step by step). Every state runs again in the
+// Nordic UI theme (window.previewTheme('nordic'), the game's look) at 1920x1080.
+// Usage: node lint.js [outDir] (--selftest: plant one fault per design rule and check each fires)
+// node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
 // exits 1 when the score is above 0. A hill climb drives the score to 0 before any judge round.
+// --pass=1920x1080 | 1280x720 | nordic: one pass only (about a third of the time; the three together are the gate).
 const path = require("path");
 const fs = require("fs");
 const kit = require("./kit.js");
 
-const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3 };
-const out = process.argv[2] ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
+const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3 };
+const SELFTEST = process.argv.includes("--selftest");
+const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
+const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
 
 // Runs inside the page: returns the findings for what is on screen now.
 function audit() {
@@ -177,6 +185,327 @@ function audit() {
 	return found;
 }
 
+// Design rules (docs/DESIGN-RULES.md): the user's standing objections a script can measure. Runs inside the page, on
+// what is on screen now, with the pointer parked off the windows (a hover's fill is no tile).
+//   twice     the same words twice in one row or head (a name in its pill and again in its sub-line)
+//   echo      a row's words that its own icon's tooltip already says (Master or Sell beside the role's mark)
+//   tipsays   a tooltip that only repeats its control's own words
+//   noicon    a verb button with words but no icon (every verb shows its icon before its word)
+//   mute      a dimmed control with no reason: disabled, or aria-disabled, and no tooltip
+//   collide   one icon on two different verbs in one window (Clear categories and Remove from setup both a minus), or
+//             one mark on two states (a display's used and unused as the same grey dot)
+//   tile      an icon on a filled or framed tile of its own
+//   gap       an empty band inside a window: no content across its whole width for over 2.5 rem
+//   twochoice an open dropdown with one choice, or two that come down to on and off (that is a switch)
+//   mixed     verbs side by side, or one under another, at different heights or type sizes
+//   count     a count of 1,000 or more without its thousands grouped
+//   toast     a notification with no icon
+//   keys      number keys out of reading order, missing one, or twice ("1 2 4 what does 3 do?")
+//   slow      a transition or animation over half a second
+function rules() {
+	const found = [];
+	const shown = (el) => {
+		for (let e = el; e && e !== document.body; e = e.parentElement) {
+			const cs = getComputedStyle(e);
+			if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.05) return false;
+		}
+		const r = el.getBoundingClientRect();
+		return r.width > 0.5 && r.height > 0.5;
+	};
+	const name = (el) => {
+		const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+		const t = (el.getAttribute?.("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40);
+		return el.tagName.toLowerCase() + cls + (t ? ` "${t}"` : "");
+	};
+	const add = (type, el, detail) => found.push({ type, el: name(el), detail });
+	const norm = (s) => (s ?? "").replace(/[ \s]+/g, " ").replace(/[·…]+$/g, "").trim().toLowerCase();
+	// What a tooltip names: the part before " · " (a key hint: "Rename · F2").
+	const tipName = (t) => norm(String(t ?? "").split(" · ")[0]);
+	// The visible words of an element: its text, without key hints (kbd), icons or what is hidden.
+	const SKIP = "kbd, .key, svg, .name-mirror, [aria-hidden='true']:not(.ui-icon)";
+	const leaves = (root) => {
+		const out = [];
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+		for (let n; (n = walker.nextNode());) {
+			const el = n.parentElement;
+			if (!el || el.closest(SKIP) || !shown(el)) continue;
+			const last = out[out.length - 1];
+			if (last && last.el === el) last.text += " " + n.textContent; else out.push({ el, text: n.textContent });
+		}
+		return out.map((l) => ({ el: l.el, text: norm(l.text) })).filter((l) => l.text);
+	};
+	const words = (el) => leaves(el).map((l) => l.text).join(" ").trim();
+	const icon = (el) => el.querySelector(":scope svg.ui-icon, :scope img, :scope svg:not(.ui-icon)");
+	const dimmed = (el) => !!el.closest("[inert], .ask-dim, .gs-dim");
+	const wins = [...document.querySelectorAll(".win")].filter((w) => !w.classList.contains("leaving") && shown(w));
+	const ROW = "button, [role=option], .line, .list-row, .tree-row, .title-row, .item, .chip, .opt, .spot-result, .result";
+	const DISMISS = new Set(["cancel", "no", "close", "discard", "back"]);
+	// Words for one action: opening a container is Open or Look inside.
+	const SAME = { look: "open", reapply: "use" };
+	const isVerb = (b) => b.matches(".btn") && !b.matches(".disclosure, .setting, .dropdown-trigger, .close-x, .icon, .category-trigger, .opt-foot, .sale, .quota-name, [role=switch], [role=tab], [role=option]")
+		&& !b.closest(".keybind, .stepper, .dropdown-list, .tabs, nav");
+
+	for (const w of wins) {
+		// twice: one row (or a head) says the same words twice, in two places.
+		for (const row of w.querySelectorAll(ROW)) {
+			if (!shown(row)) continue;
+			const seen = new Map();
+			for (const l of leaves(row)) {
+				if (l.text.length < 3 || /^[\d\s,.:·%+\-×/]+$/.test(l.text) || l.el.closest(".hover-tip, .dropdown-list, mark.hit, .typed")) continue;  // a search's highlight is part of a word
+				const prev = seen.get(l.text);
+				if (prev && prev !== l.el && !prev.contains(l.el) && !l.el.contains(prev)) { add("twice", row, `"${l.text}" shown twice`); break; }
+				seen.set(l.text, l.el);
+			}
+		}
+		// echo: an icon whose tooltip names it, and beside it in the same row the same name in words.
+		for (const el of w.querySelectorAll("[data-tip]")) {
+			if (!shown(el) || words(el)) continue;
+			const tip = tipName(el.dataset.tip);
+			if (tip.length < 3) continue;
+			const row = el.parentElement?.closest(ROW) ?? el.parentElement;
+			if (!row) continue;
+			for (const l of leaves(row)) {
+				if (el.contains(l.el) || l.text.length < 3) continue;
+				if (l.text === tip || tip.startsWith(l.text + " ")) { add("echo", row, `"${l.text}" in words beside an icon whose tip says "${el.dataset.tip}"`); break; }
+			}
+		}
+		// tipsays: a tooltip that only repeats what its control already shows.
+		for (const el of w.querySelectorAll("[data-tip]")) {
+			if (!shown(el)) continue;
+			const own = words(el);
+			if (own && tipName(el.dataset.tip) === own) add("tipsays", el, `tip "${el.dataset.tip}" repeats its own words`);
+		}
+		for (const b of w.querySelectorAll("button")) {
+			if (!shown(b) || dimmed(b)) continue;
+			// noicon: a verb with words and no icon.
+			if (isVerb(b) && words(b) && !icon(b)) add("noicon", b, "a verb with words but no icon");
+			// mute: dimmed with no reason given.
+			const off = b.disabled || b.getAttribute("aria-disabled") === "true";
+			if (off && !b.dataset.tip && !b.closest("[data-tip]") && !b.closest(".stepper")) add("mute", b, "dimmed with no tooltip saying why");
+		}
+		// collide: the same icon on two verbs that are not the same action, in one window. Answers that only dismiss
+		// (Cancel, No, Close, Discard) share the cross.
+		const byIcon = new Map();
+		for (const b of w.querySelectorAll("button")) {
+			const svg = b.querySelector(":scope > svg.ui-icon, :scope > .trigger-icon > svg.ui-icon");
+			if (!svg || !shown(b) || b.matches("[role=option], [role=tab]") || b.closest(".dropdown-list, .search-filters")) continue;
+			const label = norm(words(b) || b.getAttribute("aria-label") || tipName(b.dataset.tip));
+			const verb = SAME[label.split(" ")[0]] ?? label.split(" ")[0];
+			if (!verb || DISMISS.has(verb)) continue;
+			const key = svg.innerHTML.replace(/\s+/g, " ");
+			if (!byIcon.has(key)) byIcon.set(key, new Map());
+			byIcon.get(key).set(verb, b);
+		}
+		for (const verbs of byIcon.values()) if (verbs.size > 1) {
+			const [first, second] = [...verbs.values()];
+			add("collide", second, `same icon as "${norm(words(first) || first.getAttribute("aria-label"))}"`);
+		}
+		// ... and one mark on two states: an icon alone that a tooltip names (a display's state, a rail row's role).
+		const byMark = new Map();
+		for (const el of w.querySelectorAll("[data-tip]:not(button)")) {
+			const svg = el.querySelector(":scope > svg.ui-icon, :scope > * > svg.ui-icon");
+			if (!svg || words(el) || !shown(el) || el.querySelector("input")) continue;  // a search field's glass is no state
+			const state = tipName(el.dataset.tip);
+			const key = svg.innerHTML.replace(/\s+/g, " ") + "|" + svg.getAttribute("class");
+			if (!byMark.has(key)) byMark.set(key, new Map());
+			byMark.get(key).set(state, el);
+		}
+		for (const states of byMark.values()) if (states.size > 1) {
+			const [[a], [b, el]] = [...states];
+			add("collide", el, `one mark for two states: "${a}" and "${b}"`);
+		}
+		// keys: the number keys read 1, 2, 3 ... top to bottom, left to right, with none missing or twice.
+		const keys = [...w.querySelectorAll("kbd.key")].filter(shown)
+			.map((k) => ({ k, r: k.getBoundingClientRect() }))
+			.sort((a, b) => (Math.abs(a.r.top - b.r.top) > a.r.height ? a.r.top - b.r.top : a.r.left - b.r.left))
+			.map(({ k }) => (k.textContent.trim() === "0" ? 10 : Number(k.textContent.trim())));
+		if (keys.length && keys.some((n, i) => n !== i + 1)) add("keys", w, `keys read ${keys.join(" ")} in reading order: 1 to ${keys.length}, no gaps`);
+		// slow: a fade or a move longer than half a second.
+		for (const e of w.querySelectorAll("*")) {
+			const cs = getComputedStyle(e);
+			const secs = (v) => Math.max(0, ...v.split(",").map((t) => (t.trim().endsWith("ms") ? parseFloat(t) / 1000 : parseFloat(t) || 0)));
+			const longest = Math.max(secs(cs.transitionDuration) + secs(cs.transitionDelay), cs.animationIterationCount === "infinite" ? 0 : secs(cs.animationDuration) + secs(cs.animationDelay));
+			if (longest > 0.5) { add("slow", e, `${Math.round(longest * 1000)} ms: half a second at most`); break; }
+		}
+		// tile: an icon drawn on a box of its own (a fill or a frame around the icon alone).
+		for (const ic of w.querySelectorAll("svg.ui-icon, svg.kind-icon, .kind-tile, .icon-slot, img:not(.brand)")) {
+			if (!shown(ic)) continue;
+			for (const e of [ic, ic.parentElement]) {
+				if (!e || e.matches("button, .btn, .chip, .item, .opt, .field, .search, .dropdown-trigger, .win, .toast") || (e !== ic && (e.childElementCount !== 1 || words(e)))) continue;
+				const cs = getComputedStyle(e);
+				const bg = cs.backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
+				const filled = (bg.length > 3 ? bg[3] : 1) > 0.02;
+				const framed = parseFloat(cs.borderTopWidth) > 0 && !/transparent|rgba\(\d+, \d+, \d+, 0\)/.test(cs.borderTopColor) && cs.borderTopStyle !== "none";
+				if (filled || framed) { add("tile", e, `an icon on a ${filled ? "filled" : "framed"} tile`); break; }
+			}
+		}
+		// twochoice: an open single-choice list with one choice, or two where one is the "off" of the other.
+		for (const list of w.querySelectorAll(".dropdown-list:not(.filter-list)")) {
+			if (!shown(list)) continue;
+			const opts = [...list.querySelectorAll("[role=option]")].map((o) => words(o));
+			if (opts.length === 1 || (opts.length === 2 && opts.some((o) => /^(off|on|none|no|yes|never|always|disabled|enabled|hide|show)\b/.test(o))))
+				add("twochoice", list, `${opts.length} choice${opts.length > 1 ? "s" : ""} (${opts.join(" / ")}): a switch, not a dropdown`);
+		}
+		// mixed: verbs in one group (siblings) at different heights or type sizes.
+		const groups = new Set();
+		for (const b of w.querySelectorAll("button.btn")) if (isVerb(b) && shown(b) && !b.matches(".wrap")) groups.add(b.parentElement);
+		for (const g of groups) {
+			const verbs = [...g.children].filter((b) => b.matches("button.btn") && isVerb(b) && shown(b) && !b.matches(".wrap"));
+			if (verbs.length < 2) continue;
+			const h = verbs.map((b) => b.getBoundingClientRect().height), f = verbs.map((b) => parseFloat(getComputedStyle(b).fontSize));
+			if (Math.max(...h) - Math.min(...h) > 2.5 || Math.max(...f) - Math.min(...f) > 0.5)
+				add("mixed", g, `verbs at ${[...new Set(h.map(Math.round))].join("/")} px tall, ${[...new Set(f.map((x) => x.toFixed(1)))].join("/")} px type`);
+		}
+		// count: a number of 1,000 or more shown without its grouping (not a year, a date, a time, a form id or a key).
+		for (const l of leaves(w)) {
+			if (l.el.closest("input, kbd, .diag, code, .keybind") || /\d{4}-\d\d-\d\d/.test(l.text)) continue;
+			const big = (l.text.match(/(?<![\w.,:#\-\/|])\d{4,}(?![\w,.:\-])/g) ?? []).filter((t) => !(t.length === 4 && +t >= 1900 && +t <= 2100));
+			if (big.length) add("count", l.el, `"${big[0]}": group thousands ("10,005")`);
+		}
+		// gap: an empty band across the whole window. Content: text, icons, images, fields, switches, framed controls.
+		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		const wr = w.getBoundingClientRect();
+		const bands = [];
+		const clipTo = (r, el) => {
+			let y1 = r.top, y2 = r.bottom;
+			for (let e = el.parentElement; e && e !== w.parentElement; e = e.parentElement) {
+				if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(e).overflowY)) continue;
+				const b = e.getBoundingClientRect();
+				y1 = Math.max(y1, b.top); y2 = Math.min(y2, b.bottom);
+			}
+			return [Math.max(y1, wr.top), Math.min(y2, wr.bottom)];
+		};
+		const walker = document.createTreeWalker(w, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+		for (let n; (n = walker.nextNode());) {
+			const el = n.parentElement;
+			if (!el || !shown(el) || el.closest(".hover-tip")) continue;
+			const range = document.createRange();
+			range.selectNodeContents(n);
+			for (const r of range.getClientRects()) if (r.height >= 1) { const [a, b] = clipTo(r, el); if (b - a >= 1) bands.push([a, b]); }
+		}
+		for (const el of w.querySelectorAll("svg, img, input, [role=switch], .dropdown-trigger, .field, .search, .chip, .switch, .keybind .btn")) {
+			if (!shown(el) || el.closest(".grip")) continue;
+			const [a, b] = clipTo(el.getBoundingClientRect(), el);
+			if (b - a >= 1) bands.push([a, b]);
+		}
+		bands.sort((a, b) => a[0] - b[0]);
+		let end = null;
+		for (const [a, b] of bands) {
+			if (end != null && a - end > 2.5 * rem) {
+				add("gap", w, `${Math.round(a - end)} px (${((a - end) / rem).toFixed(1)} rem) empty across the window at y ${Math.round(end - wr.top)}`);
+			}
+			end = end == null ? b : Math.max(end, b);
+		}
+	}
+	// toast: every notification carries an icon (§4.3).
+	for (const t of document.querySelectorAll(".toast")) if (shown(t) && !t.classList.contains("leaving") && !t.querySelector("svg")) add("toast", t, "a notification with no icon");
+	return found;
+}
+
+// Flows: rules that only show over a step, checked by doing the step (docs/DESIGN-RULES.md).
+//   inplace   a question or a name edit swaps the window's content or moves it, instead of opening at its verb with the
+//             rest dimmed where it stood ("transitions to different menus kept to a minimum")
+//   draft     a category ticked in the picker is sent before ✓ (Apply)
+//   carry     categories ticked in the picker are not in the Advanced builder it opens
+//   esc       Esc does not close the open sub-task first (a picker, a question, a name edit), or then the menu
+// What a window shows: its visible words (dimmed counts as shown), and where it stands.
+function windowWords() {
+	const w = [...document.querySelectorAll(".win:not(.leaving)")].pop();
+	if (!w) return null;
+	const r = w.getBoundingClientRect();
+	const words = [];
+	const walker = document.createTreeWalker(w, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+	for (let n; (n = walker.nextNode());) {
+		let ok = !!n.parentElement && !n.parentElement.closest("kbd, .hover-tip, .name-mirror, [data-lint-row], .inline-ask, .ask-row");
+		for (let e = n.parentElement; ok && e && e !== document.body; e = e.parentElement) {
+			const cs = getComputedStyle(e);
+			if (cs.display === "none" || cs.visibility === "hidden") ok = false;
+		}
+		if (ok && n.parentElement.getClientRects().length) words.push(n.textContent.trim().replace(/\s+/g, " "));
+	}
+	return { x: r.left, y: r.top, w: r.width, h: r.height, words };
+}
+
+// `trigger`: the verb's selector. Its row (the foot, the chip row, a line, its own verb row) may turn into the question;
+// everything else must stay, dimmed where it stood.
+async function inPlace(p, label, open, trigger) {
+	await open();
+	await p.mouse.move(0, 0);
+	await p.waitForTimeout(300);
+	const t = (typeof trigger === "string" ? p.locator(trigger) : trigger).first();
+	await t.evaluate((el) => (el.closest(".card-foot, .category-control, .line, .title-row, .save-row, .retrieve, .confirm-row, .named") ?? el).setAttribute("data-lint-row", ""));
+	const before = await p.evaluate(windowWords);
+	await t.click();
+	await p.waitForTimeout(450);
+	const after = await p.evaluate(windowWords);
+	const found = [];
+	if (!before || !after) return [{ type: "inplace", el: label, detail: "the window went away" }];
+	const left = new Map();
+	for (const t of after.words) left.set(t, (left.get(t) ?? 0) + 1);
+	let kept = 0;
+	for (const t of before.words) if (left.get(t)) { kept++; left.set(t, left.get(t) - 1); }
+	if (kept < 0.6 * before.words.length) found.push({ type: "inplace", el: label, detail: `${before.words.length - kept} of ${before.words.length} runs of words gone: the window's content was swapped` });
+	if (Math.abs(after.x - before.x) > 4 || Math.abs(after.y - before.y) > 4) found.push({ type: "inplace", el: label, detail: `the window moved ${Math.round(after.x - before.x)},${Math.round(after.y - before.y)} px` });
+	if (Math.abs(after.h - before.h) > 0.6 * before.h) found.push({ type: "inplace", el: label, detail: `the window's height went ${Math.round(before.h)} → ${Math.round(after.h)} px` });
+	await p.evaluate(() => document.querySelectorAll("[data-lint-row]").forEach((e) => e.removeAttribute("data-lint-row")));
+	return found;
+}
+
+const CATEGORY_ACTS = /"a":"(changeCategories|toggleCategory|changeDisplayCategories|toggleDisplayCategory)"/;
+async function draftCheck(s, p) {
+	const found = [];
+	await s.open("container");
+	await p.click(".win .category-trigger");
+	const sent = s.acts().length;
+	const box = p.locator(".win .picker .opt[role=checkbox][aria-checked='false']").first();
+	await box.click();
+	await p.waitForTimeout(250);
+	if (s.acts().slice(sent).some((a) => CATEGORY_ACTS.test(a))) found.push({ type: "draft", el: "category picker", detail: "a tick was sent before ✓" });
+	const apply = p.locator(".win .picker-exit.apply");
+	if (!(await apply.count())) found.push({ type: "draft", el: "category picker", detail: "no lit ✓ (Apply) after a tick" });
+	else {
+		await apply.first().click();
+		await p.waitForTimeout(250);
+		if (!s.acts().slice(sent).some((a) => CATEGORY_ACTS.test(a))) found.push({ type: "draft", el: "category picker", detail: "✓ sent nothing" });
+	}
+	return found;
+}
+
+// Ticks `tick` (a root category's name) in the picker and opens Advanced: the builder must show it.
+async function carryCheck(s, p, tick = "Books", expect = tick) {
+	await s.open("container");
+	await p.click(".win .category-trigger");
+	await p.locator(".win .picker .opt[role=checkbox]", { hasText: new RegExp(`^\\s*${tick}\\s*$`) }).first().click();
+	await p.click('.win .search-filter[aria-label="Advanced"]');
+	await p.waitForTimeout(300);
+	const shown = await p.evaluate((w) => {
+		const b = document.querySelector(".win .picker");
+		const values = [...(b?.querySelectorAll("input, button, .chip, .filter-value") ?? [])].map((e) => (e.value ?? "") + " " + (e.innerText ?? "")).join(" ");
+		return new RegExp(`\\b${w}\\b`, "i").test(values);
+	}, expect);
+	return shown ? [] : [{ type: "carry", el: "category picker → Advanced", detail: `"${expect}" ticked, but the builder doesn't show it` }];
+}
+
+// Esc: the sub-task first, the window stays; then the menu closes.
+async function escCheck(s, p, label, open, step, gone) {
+	await open();
+	await step();
+	await p.waitForTimeout(300);
+	const esc = () => p.evaluate(() => window.dovaReceive({ t: "escape" }));
+	await esc();
+	await p.waitForTimeout(350);
+	const found = [];
+	const winOpen = () => p.evaluate(() => !!document.querySelector(".win:not(.leaving)"));
+	if (!(await winOpen())) found.push({ type: "esc", el: label, detail: "the first Esc closed the menu, not the sub-task" });
+	else if (!(await p.evaluate(gone))) found.push({ type: "esc", el: label, detail: "the first Esc left the sub-task open" });
+	else {
+		await esc();
+		await p.waitForTimeout(350);
+		if (await winOpen()) found.push({ type: "esc", el: label, detail: "the second Esc didn't close the menu" });
+	}
+	return found;
+}
+
 // tip: shows every data-tip in the windows in turn, as a hover does (the page's 350 ms rest made instant), and checks the
 // tip's box: inside the screen, inside its window's sides, and inside its window's top and bottom unless neither side of
 // its control had the room.
@@ -263,23 +592,99 @@ async function focusCheck(page) {
 	return found;
 }
 
+// --selftest: plants one fault per design rule in a real card and checks that each finding fires on it (and that the
+// clean card gives none of them), so a 0 is a real 0. The older checks were planted by hand (docs/UI-COUNCIL.md).
+async function selftest() {
+	const s = await kit.start({ width: 1920, height: 1080 });
+	const p = s.page;
+	const result = [];
+	const expect = (type, f) => result.push({ type, ok: f.some((x) => x.type === type), got: f.filter((x) => x.type === type).map((x) => x.el + " | " + x.detail)[0] });
+	await s.open("container");
+	await p.mouse.move(0, 0);
+	const clean = await p.evaluate(rules);
+	// Plant: every fault in the card's body, each built from the page's own parts.
+	await p.evaluate(() => {
+		const body = document.querySelector(".win .card-body");
+		const open = document.querySelector(".win .card-foot .btn.iconed svg")?.outerHTML ?? "";
+		const art = (d) => `<svg class="ui-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="${d}" /></svg>`;
+		body.insertAdjacentHTML("beforeend", `<div data-planted>
+			<div class="line"><span class="label">Ebony Sword</span><span class="grow muted">Ebony Sword</span></div>
+			<button class="item"><span class="name">Satchel</span><span class="muted">Sell</span><span data-tip="Sell chest">${art("M4 4 H28 V28 H4 Z")}</span></button>
+			<button class="btn iconed" data-tip="Deposit">${art("M5 5 L27 27")}Deposit</button>
+			<button class="btn">Sort now</button>
+			<button class="btn iconed" disabled>${art("M6 6 L26 6")}Save</button>
+			<button class="btn iconed">${open}Retrieve</button>
+			<span style="display:inline-flex;background:#333;border-radius:4px">${art("M8 8 L24 24")}</span>
+			<div style="height:6rem"></div><div class="line"><span class="label">After the band</span></div>
+			<div class="dropdown-list" role="listbox"><button role="option">Off</button><button role="option">On</button></div>
+			<div class="verbs"><button class="btn iconed" style="height:1.5rem">${art("M3 3 L9 9")}Restock</button><button class="btn iconed">${art("M3 9 L9 3")}Sell all</button></div>
+			<div class="line"><span class="label">Retrieve 10005 items</span></div>
+			<div class="line"><span data-tip="Used · full">${art("M1 1 L31 31")}</span><span data-tip="Not used">${art("M1 1 L31 31")}</span></div>
+			<div class="verbs"><button class="btn iconed" data-key="5"><kbd class="key">5</kbd>${art("M2 2 L4 4")}Late</button></div>
+			<div style="transition: opacity 900ms">Slow</div></div>`);
+		const toasts = document.querySelector(".toasts") ?? document.body;
+		toasts.insertAdjacentHTML("beforeend", `<div class="toast" data-planted>Moved 3 items</div>`);
+	});
+	await p.waitForTimeout(400);  // past the fade-ins
+	const planted = await p.evaluate(rules);
+	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow"]) expect(t, planted);
+	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
+	// Flows: each check run against a page made to break its rule.
+	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
+	await broken("inplace", async () => {}, () => inPlace(p, "planted swap", async () => {
+		await s.open("container");
+		// The verb replaces the whole body with its question: a view swap.
+		await p.evaluate(() => document.querySelector(".win .clear-categories").addEventListener("click", () => {
+			const b = document.querySelector(".win .card-body"); b.innerHTML = "<div>Clear everything?</div>"; document.querySelector(".win .card-foot").remove(); }, true));
+	}, ".win .clear-categories"));
+	await broken("draft", async () => {}, async () => {
+		await s.open("container");
+		// A tick that sends at once.
+		await p.evaluate(() => document.addEventListener("click", (e) => { if (e.target.closest?.(".picker .opt")) window.dovaSend(JSON.stringify({ t: "act", a: "toggleCategory", pattern: "x" })); }, true));
+		const open = s.open;
+		s.open = async () => {};  // keep the planted listener: draftCheck opens the card itself
+		try { return await draftCheck(s, p); } finally { s.open = open; }
+	});
+	await broken("carry", async () => {}, () => carryCheck(s, p, "Books", "Weapons"));  // the builder can't show what wasn't ticked
+	await broken("esc", async () => {}, () => escCheck(s, p, "planted Esc", async () => {
+		await s.open("container");
+		// Esc that closes the menu past an open picker.
+		await p.evaluate(() => { const r = window.dovaReceive; window.dovaReceive = (m) => (m?.t === "escape" ? window.closePage() : r(m)); });
+	}, () => p.click(".win .category-trigger"), () => !document.querySelector(".win .picker")));
+	await s.close();
+	const cleanHits = clean.filter((x) => result.some((r) => r.type === x.type));
+	for (const r of result) console.log(`${r.ok ? "fires " : "SILENT"} ${r.type.padEnd(9)} ${r.got ?? ""}`);
+	for (const x of cleanHits) console.log(`CLEAN CARD ${x.type} ${x.el} | ${x.detail}`);
+	const bad = result.filter((r) => !r.ok).length + cleanHits.length;
+	console.log(bad ? `SELFTEST FAILED: ${bad}` : `SELFTEST OK: ${result.length} planted faults found, none on the clean card`);
+	process.exit(bad ? 1 : 0);
+}
+
 (async () => {
 	fs.mkdirSync(out, { recursive: true });
 	const all = [];
 	const states = [];
-	for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+	if (SELFTEST) return selftest();
+	for (const [w, h, theme] of [[1920, 1080], [1280, 720], [1920, 1080, "nordic"]].filter(([w, h, t]) => !PASS || PASS === (t ?? `${w}x${h}`))) {
 		const s = await kit.start({ out, width: w, height: h });
 		const p = s.page;
+		const size = `${w}x${h}${theme ? " " + theme : ""}`;
+		if (theme) {  // every state in the skin's theme too: the preview's stand-in for Nordic UI, the game's look
+			const open = s.open;
+			s.open = async (card) => { await open(card); await p.evaluate((t) => window.previewTheme(t), theme); await p.waitForTimeout(250); };
+		}
 		const run = async (label, fn, { focus = false } = {}) => {
 			const before = s.errors().length;
-			try { await fn(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
+			try { await fn(); } catch (e) { all.push({ state: `${size} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
 			await p.waitForTimeout(250);
 			const f = await p.evaluate(audit);
+			await p.mouse.move(0, 0);  // the design rules read the page at rest: no hover fill
+			f.push(...await p.evaluate(rules));
 			f.push(...await p.evaluate(tipAudit));
 			if (focus) f.push(...await focusCheck(p));
 			for (const e of s.errors().slice(before)) f.push({ type: "error", el: "(console)", detail: e.slice(0, 160) });
-			for (const x of f) all.push({ state: `${w}x${h} ${label}`, ...x });
-			states.push(`${w}x${h} ${label}`);
+			for (const x of f) all.push({ state: `${size} ${label}`, ...x });
+			states.push(`${size} ${label}`);
 		};
 		for (const c of kit.CARDS) {
 			await run(c, () => s.open(c));
@@ -311,6 +716,31 @@ async function focusCheck(page) {
 			await p.click('[data-fold="doors"]'); });
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
+		// Every container's and display's detail in the manager with its folds open (Learned, Routing, Holds): what one
+		// card shows at once, where two verbs could share an icon (Forget and Remove from setup did).
+		for (const t of ["Containers", "Displays"]) {
+			// The rail's folded kinds open too (Mannequins, Bookshelves...), so every display is reached.
+			const unfoldRail = async () => { for (let k = 0; k < 12; k++) { const g = p.locator(".win .rail-list .group[aria-expanded='false']").filter({ visible: true }).first(); if (!(await g.count())) break; await g.click({ timeout: 3000 }); await p.waitForTimeout(150); } };
+			await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click();
+			await p.waitForTimeout(400);  // the tab's pane cross-fades in
+			await unfoldRail();
+			const names = (await p.locator(".win .rail-list .item").allInnerTexts()).map((x) => x.split(/\r?\n/)[0].trim()).filter(Boolean);
+			for (const name of names) {
+				await run(`manager ${t} ${name.slice(0, 30)} unfolded`, async () => {
+					await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click();
+					await p.waitForTimeout(300);
+					await unfoldRail();
+					await p.locator(".win .rail-list .item").filter({ hasText: name }).first().click({ timeout: 3000 });
+					await p.waitForTimeout(350);  // the last row's detail fades out (a still copy in .ghosts)
+					for (let k = 0; k < 6; k++) {
+						const d = p.locator(".win .detail [aria-expanded='false'].disclosure").filter({ visible: true }).first();
+						if (!(await d.count())) break;
+						await d.click({ timeout: 3000 });
+						await p.waitForTimeout(150);
+					}
+				});
+			}
+		}
 		// Global search (docs/PRISMA-UI.md §4.5): the manager's search typed (its suggestions open), with no match, on the
 		// Settings tab, and a suggestion taken; the spotlight empty, typed, with many results, none, and outside a home.
 		const managerSearch = async (q, tab) => { await s.open("manager");
@@ -335,7 +765,7 @@ async function focusCheck(page) {
 		// list rows are 2rem, under 24px at 720p, which the target count leaves to a design pass of its own.
 		const TRIGGERS = ".win [aria-haspopup='listbox']";
 		const dropdowns = async (label, setup) => {
-			try { await setup(); } catch (e) { all.push({ state: `${w}x${h} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
+			try { await setup(); } catch (e) { all.push({ state: `${size} ${label}`, type: "error", el: "(step)", detail: e.message.split("\n")[0] }); return; }
 			const n = await p.locator(TRIGGERS).count();
 			for (let i = 0; i < n; i++) {
 				const t = p.locator(TRIGGERS).nth(i);
@@ -351,6 +781,35 @@ async function focusCheck(page) {
 		await dropdowns("settings", () => s.open("settings"));
 		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
 			await dropdowns("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
+		// Every kind of notification, shown at once (mock.js PREVIEW_NOTICES): each has its icon.
+		await run("notices", async () => { await s.open("home"); await p.evaluate(() => window.previewNotices(0, window.PREVIEW_NOTICES.length)); });
+		// The flows: done step by step, each checked as it happens.
+		const flow = async (label, fn) => {
+			const before = s.errors().length;
+			let f = [];
+			try { f = await fn(); } catch (e) { f = [{ type: "error", el: "(step)", detail: e.message.split("\n")[0] }]; }
+			for (const e of s.errors().slice(before)) f.push({ type: "error", el: "(console)", detail: e.slice(0, 160) });
+			for (const x of f) all.push({ state: `${size} ${label}`, ...x });
+			states.push(`${size} ${label}`);
+		};
+		const tab = (t) => async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); };
+		const railRow = (row) => async () => { await s.open("manager"); await p.locator(".rail-list button", { hasText: row }).first().click(); };
+		const verb = (text) => p.locator(".win button", { hasText: text });
+		await flow("inplace container rename", () => inPlace(p, "container rename", () => s.open("container"), ".win .name-edit[data-rename]"));
+		await flow("inplace container clear ask", () => inPlace(p, "container clear ask", () => s.open("container"), ".win .clear-categories"));
+		await flow("inplace container remove ask", () => inPlace(p, "container remove ask", async () => { await s.open("container"); await p.click(".win [role=switch]"); }, verb("Remove from setup")));
+		await flow("inplace home sell ask", () => inPlace(p, "home sell ask", () => s.open("home"), p.locator(".win .verb-list button", { hasText: "Sell" })));
+		await flow("inplace manager rename", () => inPlace(p, "manager rename", railRow("End Table"), ".win .detail .name-edit[data-rename]"));
+		await flow("inplace manager remove ask", () => inPlace(p, "manager remove ask", railRow("End Table"), verb("Remove from setup")));
+		await flow("inplace learned forget ask", () => inPlace(p, "learned forget ask", tab("Learned"), verb("Forget")));
+		await flow("draft category picker", () => draftCheck(s, p));
+		await flow("carry picker to Advanced", () => carryCheck(s, p));
+		const gone = (sel) => new Function(`return !document.querySelector(${JSON.stringify(sel)})`);
+		await flow("esc container picker", () => escCheck(s, p, "container picker", () => s.open("container"), () => p.click(".win .category-trigger"), gone(".win .picker")));
+		await flow("esc container rename", () => escCheck(s, p, "container rename", () => s.open("container"), () => p.click(".win .name-edit[data-rename]"), gone(".win .name-input")));
+		await flow("esc container clear ask", () => escCheck(s, p, "container clear ask", () => s.open("container"), () => p.click(".win .clear-categories"), gone(".win .inline-ask")));
+		await flow("esc mannequin dressing", () => escCheck(s, p, "mannequin dressing", () => s.open("mannequin"), () => p.click('.win .dropdown-trigger[aria-label="Dressing"]'), gone(".win .dropdown-list")));
+		await flow("esc manager fill list", () => escCheck(s, p, "manager fill list", tab("Displays"), () => p.click(".win .fill-trigger"), gone(".win .fill-list")));
 		await s.close();
 	}
 	// One finding per (type, element, detail) across states: the same cause found in ten states counts once.

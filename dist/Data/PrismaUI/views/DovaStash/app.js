@@ -521,8 +521,8 @@ function grouped(n) {
 	return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function DisplayUse({ on, onChange, label = "Auto-fill", tip }) {
-	return html`<${Toggle} label=${label} on=${on} tip=${tip} onChange=${onChange} />`;
+function DisplayUse({ on, onChange, label = "Auto-fill", tip, first }) {
+	return html`<${Toggle} label=${label} on=${on} tip=${tip} first=${first} onChange=${onChange} />`;
 }
 
 function keyCounter(inManager, start = 0) {
@@ -712,8 +712,11 @@ const UI_ICONS = {
 	home: html`<path d="M5 17 L17 5 M27 17 L15 5 M8 14 V26 M24 14 V26 M4 26 H28 M13.5 26 V19 H18.5 V26" />`,
 	// Change (the master, a quota's category): two arrows trading places.
 	swap: html`<path d="M5 11 H25 M20 6 L25 11 L20 16 M27 21 H7 M12 16 L7 21 L12 26" />`,
-	// Remove, clear, forget: a minus (add's opposite); a cross stays Cancel's.
+	// Remove: a minus (add's opposite); a cross stays Cancel's.
 	remove: html`<path d="M7 16 H25" />`,
+	// Forget (what a container learned): the bookmark that remembers, struck through. Not the minus: Remove from setup
+	// stands on the same card (the user's rule: two actions never share an icon, docs/DESIGN-RULES.md).
+	forget: html`<path d="M9 5 H23 V27 L16 21 L9 27 Z" /><path d="M5 25 L27 7" />`,
 	// Clear categories (beside a chip row's +): an eraser on its line, rubbing the row out.
 	clear: html`<path d="M17 5 L27 15 L16 26 H10 L5 21 Z M11 11 L21 21" /><path d="M16 26 H28" />`,
 	// Turn off, Off: the power sign.
@@ -759,10 +762,10 @@ function toastIcon(t) {
 
 // The icon of a question's answer the plugin or confirmBox names only by its word (Host::Ask, ConfirmActions).
 const ANSWER_ICONS = { Yes: "done", No: "close", Cancel: "close", Sell: "sell", "Look inside": "open", "Turn off": "off",
-	"Clear categories": "remove", "Remove from setup": "remove", Forget: "remove", "Clear all": "remove", "Remove area": "remove",
+	"Clear categories": "clear", "Remove from setup": "remove", Forget: "forget", "Clear all": "clear", "Remove area": "remove",
 	Remove: "remove", Clear: "clear", "Empty to master": "deposit", "Reset setup": "reset", "Reset settings": "reset", Delete: "trash" };
 function answerIcon(label) {
-	return ANSWER_ICONS[label] ?? (/^Look inside /.test(label ?? "") ? "open" : /^Forget /.test(label ?? "") ? "remove" : undefined);
+	return ANSWER_ICONS[label] ?? (/^Look inside /.test(label ?? "") ? "open" : /^Forget /.test(label ?? "") ? "forget" : undefined);
 }
 
 function UiIcon({ name }) {
@@ -1629,14 +1632,14 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>
 			${learnedOpen ? html`<div class="line">${row.learnedText ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
-				<${Btn} tip=${TIPS.forgetLearned} icon="remove" onClick=${forgetLearned}>Forget<//></div>` : null}` : null}
+				<${Btn} tip=${TIPS.forgetLearned} icon="forget" onClick=${forgetLearned}>Forget<//></div>` : null}` : null}
 		${inManager && r && row.forms && !row.declined?.length ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && row.declined?.length ? html`<button ref=${routingButton} class="btn disclosure" aria-expanded=${routingOpen} onClick=${() => setRoutingOpen(!routingOpen)}>
 			<span class="grow">Routing</span>${routingOpen ? null : html`<span class="muted num">${[row.forms ? plural(row.forms, "item", "items") : "", row.declined?.length ? `${row.declined.length} declined` : ""].filter(Boolean).join(" · ")}</span>`}<span class="chevron" aria-hidden="true"></span></button>` : null}
 		${row.forms && inManager && r && routingOpen ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && routingOpen && row.declined?.length ? html`<${Line} label="Declined"><div class="chips">${row.declined.map((d) => html`
 			<button class="chip" data-tip=${TIPS.askAgain} onClick=${() => act("clearDeclined", { ref, category: d.category })}>${d.name}<span class="x">↺</span></button>`)}
-			${row.declined.length > 1 ? html`<${Btn} tip=${TIPS.askAgainAll} icon="remove" onClick=${clearDeclined}>Clear all<//>` : null}</div><//>` : null}
+			${row.declined.length > 1 ? html`<${Btn} tip=${TIPS.askAgainAll} icon="clear" onClick=${clearDeclined}>Clear all<//>` : null}</div><//>` : null}
 		${row.note && inManager && r ? html`<div class="muted">${row.note}</div>` : null}` : null}
 	<//>`;
 }
@@ -2164,7 +2167,7 @@ function DisplayCard({ ctx, inManager }) {
 	return html`<${Card} title=${d.name} meta=${[kind, areaMeta(d)].filter(Boolean).join(" · ")} foot=${foot} nav=${nav}>
 		${!d.available ? html`<div class="reason">${dressWhy(d) ?? "Not built yet"}</div>` : note || left ? html`<div class="muted note">${note || left}</div>` : null}
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
-			on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
+			first=${!inManager && !canFill && !canTake} on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
 		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
 			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}
 		${!left && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
@@ -2407,11 +2410,13 @@ function ContainersTab() {
 		// stays quiet. A category suggestion is asked once, when the container closes, never shown here.
 		const warn = !row.available;
 		// The master's logo and the sell chest's icon say the role (their tooltips name it), so those rows don't repeat
-		// it in words; a sell chest without its icon (icons off, a colour dot) still reads "Sell".
+		// it in words; a sell chest without an icon (icons off, a colour dot) still reads "Sell". Without its own mark it
+		// shows the All icon, which no other row shows (an Everything container has no mark), named by its tooltip.
 		const sellIcon = !!store.icons?.has("@sell");
+		const sellMarked = sellIcon || !!iconOf("*");
 		groups.get(area).push({ ref: row.ref, name: row.label, warn, aimed: row.ref === aimed, match: !!via && row.available, logo: role === "master" && row.available, sell: role === "sell", dots: (!via || sellIcon) && row.available && role === "sell" ? [sellIcon ? "@sell" : "*"] : !via && row.available && role === "sorted" && !row.patterns.includes("*") ? row.patterns.filter((p) => !row.patterns.some((o) => covers(o, p))).slice(0, 3) : [],
 			sub: !row.available ? row.reason
-				: role === "master" ? "" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? [sellIcon ? "" : "Sell", via ? via.text : row.patterns.includes("*") ? "Everything" : ""].filter(Boolean).join(" · ") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length || row.forms ? "" : (row.learned ? `${row.learned}\u00a0learned` : "No categories") });
+				: role === "master" ? "" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? [sellMarked ? "" : "Sell", via ? via.text : row.patterns.includes("*") ? "Everything" : ""].filter(Boolean).join(" · ") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length || row.forms ? "" : (row.learned ? `${row.learned}\u00a0learned` : "No categories") });
 	}
 	const sel = stableSelection(shown, track, groups, filter, (ref) => home.containers.some((r) => r.ref === ref));
 	const row = home.containers.find((r) => r.ref === sel);
@@ -2666,10 +2671,10 @@ function LearnedTab() {
 		"Forget unused", () => act("forgetStale", {}));
 	return html`<div class="manager-main"><div class="detail">
 		<div class="line learned-search"><${SearchBox} cls="field" value=${filter} label="Item or container" onInput=${setFilter} />
-			${unused > 1 && !q ? html`<${Btn} icon="remove" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
+			${unused > 1 && !q ? html`<${Btn} icon="forget" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//>` : null}</div>
 		<div class="list learned-list">${rows.map((l) => html`<div class=${"list-row" + dimUnless("l:" + l.item)} data-gs=${"l:" + l.item}><span class="grow">${hi(l.name)}</span>
 			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>
-			<${Btn} icon="remove" onClick=${() => act("removeLearned", { item: l.item })}>Forget<//></div>`)}</div>
+			<${Btn} icon="forget" onClick=${() => act("removeLearned", { item: l.item })}>Forget<//></div>`)}</div>
 		${!rows.length ? html`<div class="empty">${filter ? "No match" : "Nothing learned"}</div>` : null}</div></div>`;
 }
 
@@ -3172,9 +3177,10 @@ function settingDim(section, label) {
 	return { found, dim: found && typeof label === "string" && !found.keys.has(`s:${section}:${label}`.toLowerCase()) ? " gs-dim" : "" };
 }
 
-function Toggle({ label, on, onChange, disabled, tip }) {
+// `first`: the card's first focus (a display with no verb to run: its state, not Manage home).
+function Toggle({ label, on, onChange, disabled, tip, first }) {
 	const { found, dim } = settingDim(useContext(SettingsSection), label);
-	return html`<button class=${"btn disclosure setting" + dim} role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} onClick=${() => onChange(!on)}>
+	return html`<button class=${"btn disclosure setting" + dim} role="switch" aria-checked=${!!on} disabled=${disabled} data-tip=${tip} data-first=${first ? "" : undefined} onClick=${() => onChange(!on)}>
 		<span class="grow">${hi(label, found)}</span><span aria-hidden="true" class=${"switch" + (on ? " on" : "")}></span></button>`;
 }
 

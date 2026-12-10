@@ -22,7 +22,8 @@ removes the toolkit limits. We use it to build one interface that shows only wha
 
 ## 2. Principles
 
-These rules come before anything else in this document.
+These rules come before anything else in this document. `docs/DESIGN-RULES.md` turns them, and the user's other
+standing objections, into a checklist with a lint finding or a manual check for each; every UI change passes it.
 
 1. **The situation picks the screen.** What the hotkey found is the context:
    - a container, the master, a display, a mannequin, a bookshelf or a door;
@@ -260,8 +261,10 @@ of ours:
     Cancel, No, Clear (filters); `back` (←): Back;
   - `master` (the logo's mark, as the rail marks the master): Make master, Make ‹x› the master; `home` (the
     longhouse, `any_home.svg`): Manage home; `swap` (⇄): Change master, Change category;
-  - `remove` (−, add's opposite): Remove from setup, Forget, Forget unused, Clear all, Remove; `clear` (an eraser):
-    Clear categories, the icon after a chip row's + and its question's verb (not − or ×, which take one chip off);
+  - `remove` (−, add's opposite): Remove from setup, Remove; `forget` (`remember`'s bookmark struck through): Forget,
+    Forget unused, Forget ‹n› learned (not −: Remove from setup stands on the same card); `clear` (an eraser):
+    Clear categories, the icon after a chip row's + and its question's verb, Clear all (declined suggestions) (not − or
+    ×, which take one chip off);
     `off` (the power sign): Turn off, a key binding's Off; `add` (+): Add to ‹home›, Add back, Use n more;
   - `fill` (an arrow down onto a rack's board): Fill now, Place ‹item›; `takeDown` (up off it): Take down;
   - `hanger`: Dress by hand; `dress` (a cuirass): Redress, Use ‹set›; `remember` (a bookmark): Remember outfit,

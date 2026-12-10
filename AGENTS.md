@@ -121,6 +121,9 @@ The tstack `council` and `sol-loop` skills read their settings from here.
 - In-game menus are Prisma UI only (`docs/PRISMA-UI.md`; the user's decisions of 2026-12-04 and 2026-12-08). The
   UIExtensions lists, the SKSE Menu Framework panel and the message-box menus are retired; without Prisma UI the
   plugin logs an error and shows "Dova Stash needs Prisma UI".
+- **Every UI change passes `docs/DESIGN-RULES.md`**: the user's standing design objections as a checklist (space,
+  controls, icons, text, states, motion, consistency), most of them lint findings. Check by using the page (lint at 0,
+  `node lint.js --selftest` after touching the lint), not by judging stills. A new kind of objection goes on that list.
 - Outside the menus, in-game UI borrows the player's own UI (DESIGN §1 principle 6): QuickLoot IE through its public
   API, and the player's SkyUI icon art in QuickLoot and the world overlay, never a particular skin; plain text
   only. The one piece of our art there is the Dova Stash logo as the master's icon

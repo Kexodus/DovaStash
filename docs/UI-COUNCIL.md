@@ -20,11 +20,15 @@ Dova Stash specifics. AGENTS.md (Council) names the members.
 cd tools/prisma-preview/council
 npm install          # once: playwright-core
 node lint.js         # LINT SCORE n (0 is clean), writes build/council/lint/lint.json
+node lint.js --pass=1920x1080   # one of the three passes (1920x1080, 1280x720, nordic); all three are the gate; in parallel, give each its own outDir
+node lint.js --selftest         # plants one fault per design rule: each must fire
 ```
 
 It opens every card and the first states a player reaches, at 1920×1080 and 1280×720 and at a card's 18rem minimum,
-with each dropdown and filter list open in turn, and with the manager dragged as wide as the screen, 96 states in all.
-It counts:
+with each dropdown and filter list open in turn, and with the manager dragged as wide as the screen, then again in the
+Nordic UI theme at 1920×1080, and runs the design flows (a question, a rename, the picker's draft, Esc) step by step.
+It counts the design rules' findings (`docs/DESIGN-RULES.md`: `twice`, `echo`, `tipsays`, `noicon`, `mute`, `collide`,
+`tile`, `gap`, `twochoice`, `mixed`, `count`, `toast`, `keys`, `slow`, `inplace`, `draft`, `carry`, `esc`) and:
 - clipped text (no ellipsis);
 - text past the window's edge;
 - a sideways scrollbar or the risk of one: the window, an open list or a scrolling box wider inside than out, or a box
@@ -43,7 +47,8 @@ It counts:
 
 One cause found in ten states counts once. **The score must be 0 before a judge round.** A fix that breaks it is
 reverted or fixed before the round starts. The lint was checked by planting faults (clipping, contrast, a 12 px
-target), so a 0 is a real 0.
+target), so a 0 is a real 0; `node lint.js --selftest` plants one fault per design rule in a real card and fails if
+any check stays silent, or fires on the clean card.
 
 ## 2. References: `refs.py`
 
