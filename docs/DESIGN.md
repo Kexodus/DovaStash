@@ -1118,7 +1118,9 @@ somewhere else, then removed in some specific part of the mod, it doesn't break 
   player's own and stays as the player has it; one whose meaning the player saved under another id links to that one;
   one whose id the player uses for a different filter comes in under a new id (`user.journals-2`), one whose name is
   taken under a new name (*Journals (2)*), and the template's containers, displays and keep rules follow the new id. A
-  new filter comes in as it is. The player's filters are never changed or replaced.
+  new filter comes in as it is. The player's filters are never changed or replaced. If `Filters.json` can't be written,
+  the relinks still apply: the template's references then name filters that aren't there and match nothing (a warning
+  in the log), never the player's different filter.
 - **Migration.** Nothing changes meaning: references that are already missing (an older DLL's Delete left them) stay
   as they are, and the plugin logs each once at game start (*Filters: user.x is named (keep Skyrim.esm_000165A7.json)
   but no filter has that id; kept as written, it matches nothing*, `Store::LogMissingFilters`).

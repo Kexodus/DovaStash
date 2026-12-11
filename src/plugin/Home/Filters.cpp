@@ -225,9 +225,10 @@ namespace dova::home
 			filters.push_back(std::move(f));
 		}
 		if (!WriteFilters(std::move(filters))) {
-			// Nothing added: the template's references to a clashing id must not point at the player's filter either, so
-			// they keep the carried id (a missing filter, matching nothing) rather than follow a relink to nowhere.
-			std::erase_if(import.relinked, [&](const auto& a_pair) { return std::ranges::any_of(import.added, [&](const core::CategoryDef& d) { return d.id == a_pair.second; }); });
+			// Nothing added. The relinks stay: a template reference to a clashing id then names the new id, which matches
+			// nothing until the filter is there (nothing moves), instead of the player's different filter (items would move
+			// by a rule the template never meant).
+			logger::warn("Filters: the template's {} filter(s) could not be added; its references to them match nothing", import.added.size());
 			import.added.clear();
 		}
 		return import;
