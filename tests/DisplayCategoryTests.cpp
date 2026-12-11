@@ -261,3 +261,96 @@ TEST_CASE("A category a display can't take never puts anything on it", "[display
 	CHECK(placed(Spot(0xA9, DisplayKind::Bookshelf, { "weapons.*" })).empty());
 	CHECK(placed(Spot(0xAA, DisplayKind::Bookshelf, { "*" })) == std::vector{ Sk(0x16) });
 }
+
+TEST_CASE("Displays: the most specific claim gets the item, the others fill after", "[display][categories][specificity]")
+{
+	// DESIGN §7.4: a display's own items beat a player filter, which beats the deepest category, then broader groups, then
+	// a display without categories. Each display listed first would otherwise take the best item it allows.
+	auto swordItem = Weapon(Sk(0x10), WeaponType::OneHandSword);
+	swordItem.value = 500;
+	auto axeItem = Weapon(Sk(0x11), WeaponType::OneHandAxe);
+	axeItem.value = 100;
+	const auto sword = Carried(swordItem, { "weapons.swords", "user.blades" });
+	const auto axe = Carried(axeItem, { "weapons.axes" });
+	const auto on = [](const std::vector<DisplayAssignment>& a_plan, const std::vector<DisplayStock>& a_stocks, std::size_t a_spot) {
+		std::vector<FormRef> out;
+		for (const auto& a : a_plan) {
+			if (a.spot == a_spot) {
+				out.push_back(a_stocks[a.stock].item.form);
+			}
+		}
+		return out;
+	};
+
+	SECTION("A Swords rack over a rack for anything, listed first")
+	{
+		const std::vector spots{ Spot(0xA1, DisplayKind::Rack, {}), Spot(0xA2, DisplayKind::Rack, { "weapons.swords" }) };
+		const std::vector stocks{ sword, axe };
+		const auto        plan = PlanDisplays(spots, stocks, {});
+		CHECK(on(plan, stocks, 0) == std::vector{ Sk(0x11) });
+		CHECK(on(plan, stocks, 1) == std::vector{ Sk(0x10) });
+	}
+	SECTION("The deepest group over a broader one, and a filter over both")
+	{
+		const std::vector spots{ Spot(0xA1, DisplayKind::Rack, { "weapons.*" }), Spot(0xA2, DisplayKind::Rack, { "weapons.swords" }),
+			Spot(0xA3, DisplayKind::Rack, { "user.blades" }) };
+		const std::vector stocks{ sword, axe };
+		const auto        plan = PlanDisplays(spots, stocks, {});
+		CHECK(on(plan, stocks, 0) == std::vector{ Sk(0x11) });
+		CHECK(on(plan, stocks, 1).empty());  // outranked by the filter's rack; nothing else it takes
+		CHECK(on(plan, stocks, 2) == std::vector{ Sk(0x10) });
+	}
+	SECTION("A rack made for the sword over the filter's rack")
+	{
+		auto made = Spot(0xA2, DisplayKind::Rack, {});
+		made.items = { Sk(0x10) };
+		const std::vector spots{ Spot(0xA1, DisplayKind::Rack, { "user.blades" }), made };
+		const std::vector stocks{ sword, axe };
+		const auto        plan = PlanDisplays(spots, stocks, {});
+		CHECK(on(plan, stocks, 0).empty());
+		CHECK(on(plan, stocks, 1) == std::vector{ Sk(0x10) });
+	}
+	SECTION("The specific display full: the broader one still takes the item")
+	{
+		auto full = Spot(0xA2, DisplayKind::Rack, { "weapons.swords" });
+		full.full = true;
+		const std::vector spots{ Spot(0xA1, DisplayKind::Rack, {}), full };
+		const std::vector stocks{ sword, axe };
+		const auto        plan = PlanDisplays(spots, stocks, {});
+		CHECK(on(plan, stocks, 0) == std::vector{ Sk(0x10) });
+		CHECK(on(plan, stocks, 1).empty());
+	}
+	SECTION("Outranked and left with nothing it allows: the broader display fills from what is left")
+	{
+		const std::vector spots{ Spot(0xA1, DisplayKind::Rack, {}), Spot(0xA2, DisplayKind::Rack, { "weapons.swords" }) };
+		const std::vector stocks{ sword };
+		const auto        plan = PlanDisplays(spots, stocks, {});
+		CHECK(on(plan, stocks, 0).empty());  // the sword waits for the Swords rack; nothing is lost
+		CHECK(on(plan, stocks, 1) == std::vector{ Sk(0x10) });
+		CHECK(plan.size() == 1);
+	}
+	SECTION("A Skill books shelf over a shelf for any book")
+	{
+		auto skillItem = MakeItem(Sk(0x20), ItemType::Book);
+		skillItem.bookTeaches = BookTeaches::Skill;
+		skillItem.value = 300;
+		auto otherItem = MakeItem(Sk(0x21), ItemType::Book);
+		otherItem.value = 10;
+		const std::vector stocks{ Carried(skillItem, { "books.skill" }), Carried(otherItem, { "books.other" }) };
+		auto              any = Spot(0xB1, DisplayKind::Bookshelf, {});
+		any.room = 1;
+		auto skill = Spot(0xB2, DisplayKind::Bookshelf, { "books.skill" });
+		skill.room = 1;
+		const auto plan = PlanDisplays(std::vector{ any, skill }, stocks, {});
+		CHECK(on(plan, stocks, 0) == std::vector{ Sk(0x21) });
+		CHECK(on(plan, stocks, 1) == std::vector{ Sk(0x20) });
+	}
+	SECTION("A Heavy armor mannequin over one on Auto for any armor")
+	{
+		const auto cuirass = Carried(Armor(Sk(0x30), 1u << 2, { "ArmorCuirass" }), { "armor.heavy" });
+		const std::vector stocks{ cuirass };
+		const auto        plan = PlanDisplays(std::vector{ Spot(0xC1, DisplayKind::Mannequin, {}), Spot(0xC2, DisplayKind::Mannequin, { "armor.heavy" }) }, stocks, {});
+		CHECK(on(plan, stocks, 0).empty());
+		CHECK(on(plan, stocks, 1) == std::vector{ Sk(0x30) });
+	}
+}

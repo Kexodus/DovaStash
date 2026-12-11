@@ -342,9 +342,10 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEF0", "label": "Sword rack", "items": ["MyArmory.esp|0x00000D62"], "only": true},  // only this sword; skipped without MyArmory.esp
     {"ref": "Skyrim.esm|0x000FFFFF", "kind": "item", "label": "Mask wall", "items": ["Skyrim.esm|0x00061CD6"]},  // what its script is made for
     {"ref": "Skyrim.esm|0x000EEEEF", "label": "Mannequin", "set": "Skyrim.esm|0x00013961"},  // wears the Ebony set
-    {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]}  // skill books, as many as fit
+    {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]},  // skill books, as many as fit
+    {"ref": "Skyrim.esm|0x000EEEF2", "label": "Book Shelf", "learned": ["Skyrim.esm|0x0001ACEF", "Skyrim.esm|0x000F1AB3"]}  // placed by hand: Auto-fill leaves it as it is
   ],
-  "fillDisplays": ["rack", "bookshelf"],  // optional: which kinds of display fill here ("All", "UniquesOnly", "Off" or kinds), over the player's setting (§8.4)
+  "autoFill": ["unique", "rack", "bookshelf"],  // optional: which displays Dova Stash fills here ("All", "Off" or switch names), over the player's setting (§8.4)
   "doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}],  // optional: doors marked to restock when used (true) or never (false), §8.7
   "keep": {
     "inherit": true,
@@ -1198,10 +1199,15 @@ first.
 - The page: the spotlight lands a category on the container the planner picks (`takerOf`), and the backtest's tip names
   a filter that ranks first (*Journals Only comes first: goes to Chest*).
 
-**Not yet: displays.** Racks, mannequins and bookshelves with categories are filled kind by kind, each taking the best
-item it allows (§8.4), so two displays whose categories compete (a *Swords* rack and a *Weapons* rack) are not yet ranked
-by this order. `core::BindingClaim` gives a display's claim on an item for the fill passes (they were being rewritten
-when this landed).
+- Displays (§8.4, `core::PlanDisplays`): when several racks, mannequins on Auto or bookshelves could take an item, the
+  display with the greatest claim (`core::BindingClaim`: its own `items`, then a player filter, then the deepest
+  category, then broader groups, then `*`, then a display without categories) gets it while it has room. Each fill pass
+  runs twice: first a display leaves an item to a display of its kind that claims it more specifically and could still
+  take it, then the room left takes what is left, so an item never stays off display only because a specific display
+  had no room (a *Swords* rack gets the sword before a rack for any weapon listed first; the broader rack gets the next
+  best weapon). Item plaques and display cases take only what they are made for, so they never compete; chosen sets
+  and `only` displays keep their items as before. Unit-tested in `tests/DisplayCategoryTests.cpp` (*the most specific
+  claim gets the item*).
 
 Tests: `tests/SpecificityTests.cpp` (every rank pair, filter ties, fallback, all 720 container orders, the sell chest,
 the backtest), `tests/KeepSpecificityTests.cpp`; in game, plan 10's 3.8g (TESTING §3.8g).
@@ -1219,7 +1225,7 @@ the backtest), `tests/KeepSpecificityTests.cpp`; in game, plan 10's 3.8g (TESTIN
 | **Sort all**   | Master + bound containers → correct one (see §16); what the containers came with, a sell chest's gold (§8.1a) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
 | **Restock**    | Managed containers → player, up to the restock targets (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
-| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplayKinds`, or the home's `fillDisplays`: a set of kinds, Uniques only (every unique display, set up or not), off); one display with *Fill now* on its card |
+| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iAutoFillDisplays`, or the home's `autoFill`: one switch per kind, and Uniques for every unique display, set up or not; a learned display only when put back); one display with *Fill now* (or *Put back*) on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
 | **Sell**       | Sell chest → gold for the player (§8.8) | *Sell* (the home card, a sell chest's card, the manager, the quick key) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
@@ -1376,21 +1382,26 @@ Deposit and Sort all put gear and books on the displays the player uses, so the 
 it by hand. Dova Stash never takes anything off a display; the player takes things down as usual (or with *Take
 down* at a full item plaque).
 
-**Which displays fill** (`core::DisplayFill`; `[Sorting] iFillDisplayKinds`, Settings → Sorting → *Default
-display fill*): **Uniques only**, or a set of display kinds, one switch each: **Weapon racks** (1; with shield
-plaques), **Mannequins** (2), **Item plaques** (4), **Display cases** (8; scripted cases and the rack slots inside glass
-display cases, below), **Bookshelves** (16). The INI holds the sum: 31 (all, the default), 0 (none), 12 (the plaques and
-cases in use); a set of kinds fills the displays in use of those kinds. A kind left out stays as the player dresses
-it, however much gear is stored (`core::DisplayFillTakes`). A rack slot inside a glass display case goes by **Display
+**Which displays fill** (`core::DisplayFill`, `core/DisplayKind.h`, unit-tested; `[Sorting] iAutoFillDisplays`,
+Settings → Sorting → *Auto-fill displays*; the user's ask, 2026-12-11: "for each display type present an option to
+autofill or not"). Six switches, and every display goes by exactly one of them (`core::FillSwitchOf`): **Uniques** (32),
+**Weapon racks** (1; with shield plaques), **Mannequins** (2), **Item plaques** (4), **Display cases** (8; scripted cases
+and the rack slots inside glass display cases, below), **Bookshelves** (16). A unique display (below) goes by Uniques
+only; any other by its kind's switch. On, Dova Stash fills the displays in use that the switch covers; off, it leaves
+them as the player dresses them, however much gear is stored (`core::DisplayFillTakes`): nothing is taken off, and a
+display the player dresses by hand is theirs either way (*Learned displays*, below). Each switch says so beside it
+(*Dova Stash fills* or *You dress these*) and in its tooltip (*On: ... Off: you dress these yourself.*). The INI holds the
+sum: 63 (all, the default), 0 (none), 32 (only the uniques). A rack slot inside a glass display case goes by **Display
 cases**, not **Weapon racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill now*): the player
 sees it listed as a display case, so that switch governs it.
 
-**Uniques only** (32, `DisplayFill::UniquesOnly`; the switch above the kinds' switches, which step aside while it is on)
-automates every display bound to specific items and leaves the rest to the player: a player who dresses the racks,
-mannequins and bookshelves by hand, and lets Dova Stash learn the containers, still gets every mask, claw, Elder Scroll
-and artifact put up. A display is **unique** (`core::IsUniqueDisplay`, `core::ExpectedItems`, unit-tested) when it is an
-item plaque or a scripted display case (the kinds filled with what they expect) whose own script properties name 1 to 32
-items (`core::kUniqueItemsMax`; more is a sorting chest or a collection, not a showcase). What a display expects is read
+**Uniques** automate every display bound to specific items, whatever the other switches say: a player who dresses the
+racks, mannequins and bookshelves by hand, and lets Dova Stash learn the containers, turns the kinds off and still gets
+every mask, claw, Elder Scroll and artifact put up. A display is **unique** (`core::IsUniqueDisplay`,
+`core::ExpectedItems`, unit-tested) when it is an item plaque or a scripted display case (the kinds filled with what they
+expect) whose own script properties name 1 to 32 items (`core::kUniqueItemsMax`; more is a sorting chest or a
+collection, not a showcase). **Item plaques** and **Display cases** cover the others: plaques and cases that take any of
+many items, and the rack slots under glass lids. What a display expects is read
 from the reference itself (`game::FindDisplays`, *Finding them*): the values of every property of every script bound to
 it, inherited ones too, form lists opened (with the forms scripts added to them in game) and arrays of forms read, each
 form resolved through the load order, so an item of another mod counts as a vanilla one and a property pointing at a
@@ -1402,36 +1413,85 @@ scripts hold is state (the weapon on a rack, a shelf's books) or what they refus
 staves), and they take whatever fits. The log has `Display: <ref> (item, <script>) expects <item> [<FormRef>], ...
 (unique)` once per scan (debug).
 
-Under Uniques only, in any home with a setup (a template or none), a unique display is **in use** without being in the
+With Uniques on, in any home with a setup (a template or none), a unique display is **in use** without being in the
 setup (`core::DisplayInUse`, `core::DisplayAutoUsed`): Deposit and Sort all plan it from the cell scan they make anyway
 (`display::Prepare`; no extra look at the cell, one display at a time as always, so a first visit to a home of 50
 plaques is one ordinary fill) and fill it with its item from the player or the stash, by form identity, with every
 rule a listed one has: a plaque made for a list is skipped while the player carries another item of the list, a full one
 (placed by hand) is left as it is, an item plaque only gets a plain copy. Nothing is written to the setup for it (the
-log says `Displays: <n> unique displays not in the setup used (Uniques only)`), so turning Uniques only off leaves the
-setup as the player made it. Its card and the Displays tab show it used (the ring's tooltip *Used (Uniques only)*);
-turning Auto-fill off on it writes an `ignored` entry, so it stays off; *Use n more* leaves such displays out. A rack,
-mannequin or bookshelf the setup lists stays listed but is not filled (its card says *Home auto-fill: uniques only*).
-The kind bits are kept beside the 32 in the INI (Settings' switches come back as they were when Uniques only is turned
-off) and do not count meanwhile.
+log says `Displays: <n> unique displays not in the setup used (Uniques)`), so turning Uniques off leaves the setup as
+the player made it. Its card and the Displays tab show it used (the ring's tooltip *Used by Uniques*); turning
+Auto-fill off on it writes an `ignored` entry, so it stays off; *Use n more* leaves such displays out. The other kinds
+fill the displays the setup uses.
 
-A home can choose its own: the setup's optional `"fillDisplays"`, either a name (`"All"`, `"UniquesOnly"`, `"Off"`,
-or one kind, case-insensitive) or an array of kind names (`["rack", "bookshelf"]`; written as a name when the set has
-one; Uniques only is written `"UniquesOnly"` alone). In 1.0.0 the name `"UniquesOnly"` meant the item plaques and
-display cases in use; it now means Uniques only (the player chose it by that name, and every unique the setup listed
-still fills), and the old set, should a setup want it, is `["item", "case"]`. The manager's Displays tab → *Displays to
-fill* is a checklist: **Use the default** (on: no key; a box ticked while it is on makes the home's own choice, starting
-from Settings'), **Uniques only**, then one box per kind the home has (hidden while Uniques only is ticked; unticking
-it goes back to the home's kinds, else Settings', else all), over the global one (`Layout::FillDisplays`). Templates
+A home can choose its own: the setup's optional `"autoFill"`, either a name (`"All"`, `"Off"`, or one switch:
+`"unique"` or a kind, case-insensitive) or an array of switch names (`["unique", "rack", "bookshelf"]`; written as a
+name when the set has one), over the global one (`Layout::FillDisplays`). The manager's Displays tab → *Fill* is a
+checklist: **Use the default** (on: no key; its tooltip *Follow Settings › Sorting*), then the switches the home has
+displays for (Uniques when it has a unique display), with the same names, icons, tooltips and *Dova Stash fills* / *You
+dress these* as Settings › Sorting; one ticked while the default is on starts the home's own set from Settings'. Templates
 may set it; applying one keeps the player's own choice, like keep rules, and it never counts as a change of the
-player's that a template switch replaces. A value that is neither a name nor a list of kinds is an error, kept
-verbatim, and the global setting applies. The older INI keys are read once when `iFillDisplayKinds` is missing:
-`iFillDisplays` (0 none, 1 Uniques only, now 32, 2 all) and, before it, `bFillDisplays` (`false` is none). An older DLL
-reads `iFillDisplayKinds` of 32 or more as out of range and uses all. Displays the mode leaves out are not planned at
-all (they reserve nothing; plaques never took a rack's items anyway). *Fill now* on one says why (*only uniques are
-filled in this home (Uniques only)*; for a set *only racks and bookshelves are filled in this home*; *... in the
-settings*), and the display card shows that reason instead of Fill now. The log's `Displays in <home>` line names the
-mode (*(uniques only)*, *(only plaques and cases)*).
+player's that a template switch replaces. A value that is neither a name nor a list of switch names is an error, kept
+verbatim, and the global setting applies. Displays the switches leave out are not planned at all (they reserve nothing;
+plaques never took a rack's items anyway). *Fill now* on one says why (*only uniques, racks and bookshelves are filled
+in this home*; *... in the settings*; *putting gear on displays is off in the settings*), and the display card shows
+that reason instead of Fill now (*Home auto-fill off for bookshelves*). The log's `Displays in <home>` line names the
+set (*(only uniques)*, *(only plaques and cases)*).
+
+**Migration** (Uniques was "Uniques only" until 2026-12-11: a mode over the kinds, every unique used and filled and
+nothing else, with the item plaque and display case switches covering the uniques too; `core::DisplayFillFromKinds`,
+`core::DisplayFillFromLegacy`, unit-tested). Nothing a player chose fills more than before:
+
+| Old value | New switches |
+|---|---|
+| `iFillDisplayKinds` / `"fillDisplays"` with 32 (Uniques only, whatever kinds were kept beside it); `"UniquesOnly"` | Uniques alone (32) |
+| A set of kinds with both Item plaques (4) and Display cases (8), e.g. 31 (all), `"All"` | The same kinds plus Uniques (31 → 63) |
+| A set of kinds without both of them, e.g. `["rack", "item"]` (5) | The same kinds, Uniques off (5) |
+| `iFillDisplays` 0 / 1 / 2 (older); `bFillDisplays = false` (oldest) | Off / Uniques / All; Off |
+
+The INI's older keys are read once when `iAutoFillDisplays` is missing, in that order (`iFillDisplayKinds`, then
+`iFillDisplays`, then `bFillDisplays`; the log says `Settings: <key>=<n> (older INI) -> iAutoFillDisplays=<n>`), and dropped
+when the settings are saved. A layout's or template's `"fillDisplays"` is read through the same mapping and written back
+as `"autoFill"`; the checker (`tools/esm_dump.py`) still accepts it with a warning. An older DLL ignores `"autoFill"`
+(its unknown keys are kept) and uses the global setting.
+
+**Learned displays** (`core/DisplayLearn.h`, unit-tested; `Controller::LearnDisplayByHand`, `display::watch`; the
+user's ask, 2026-12-11: "anytime a player redresses/places an item by hand on any display, we should consider it learned
+and save it, disabling the auto fill and indicating in the UI that its 'learned'. The idea here being a player can
+decorate however they see fit and the layout (or eventually a fully saved template) can respect it."). A display of any
+kind the player changes by hand (puts something on, takes it off, swaps it) is **learned**: its entry (made for it if
+the setup has none) gets `"learned"`, the base forms it was left with, one per copy, sorted, and no switch and no sort
+fills it any more (`core::DisplayRoleOf`): it keeps its own items for itself (`DisplayRole::Reserve`, no other display
+takes them while they are missing). Nothing else of the entry changes: its categories, preferred items, chosen set or
+outfit stay for when Auto-fill is turned on again. Learning (`[Sorting] bLearn`) off learns nothing; a display turned off
+(*Auto-fill* off, `ignored`) stays as it is, and storage containers and masters are never displays. HUD: *Dova Stash:
+&lt;name&gt; learned (2 items). &lt;hotkey&gt;: undo* (or *(empty)*), undo for `learnUndoSeconds` like learned items; log
+`Learn: <name> in <home> placed by hand: <n> items (Auto-fill leaves it as it is)`.
+- *Telling the player's changes from Dova Stash's own* (`display::watch`, `Sort/DisplayWatch.h`). Mannequins, display
+  cases and bookshelves opened as containers (their script's menu, Browse, Dress by hand) are read when the
+  ContainerMenu opens and again when it closes. Racks (shield plaque slots and glass cases' slots too) and item plaques
+  are read after the player activates one (the rack, the weapon on it, the plaque): once no menu is open and the scripts
+  had 1.5 s, and again 3 s later, the displays within 1024 units are compared with a baseline read on entering the home
+  and after each check; a book taken off a shelf in the world is seen the same way. Dova Stash's own work (a fill,
+  Redress, Return to stash) is never learned: activations are not watched while a fill runs
+  (`display::Busy`) or right after its moves (`ItemMover::IsSuppressing`), and each of its changes drops the checks under
+  way and reads the baseline again (`watch::Ours`). A reading that could not be made (a rack whose weapon can't be
+  found) never counts as a change. *Take down* on a plaque's card acts for the player's hand, so it is learned.
+- *Contents.* A rack: its weapon; a mannequin: what it wears; a case or bookshelf: what it holds; an item plaque: the
+  items it is made for while it shows one (it shows a model, not a copy). A shield plaque learns each slot.
+- *The card* shows **Learned**: Auto-fill off with *Learned* beside it (tooltip *Off: it stays as you placed it
+  (learned). On: Dova Stash fills it again with what fits, and forgets what you placed.*), the status ring's learned
+  mark, and the pieces it holds (*Placed by hand*; a mannequin *Dressed by hand*), each on it, available (where) or
+  missing. **Put back** (*Put back · 1 of 2 available*, greyed with the reason when none is) fills it with nothing but
+  its missing learned items (`core::LearnedMissing`, `core::LearnedTakes`) from the player or the stash, whatever the
+  switches say; what is not there stays missing, shown on its card, and nothing is deleted. *Fill now* on a learned
+  display is Put back (*&lt;name&gt; holds everything you placed* when nothing is missing). Turning **Auto-fill** on
+  forgets the contents (`core::ForgetLearnedDisplay`; HUD *&lt;name&gt; is auto-filled again*); nothing is taken off.
+- *Templates.* `learned` is a display field like `items` (soft references, §6.1): *Save as template* keeps it, and
+  applying the template marks each learned display `"putBack": true` (`core::ApplyTemplate`), so the next Deposit or
+  Sort all puts the author's arrangement back where the items are (`core::SettlePutBack` clears it once the display holds
+  every learned item). A display the player learned in their own setup stays as they left it (their entry wins, as
+  their Auto-fill off does).
 
 **Turning them on.** A display is filled only when the layout lists it (and it is not `ignored`), or, under Uniques
 only, when it is unique and the layout does not list it as ignored (above). The player
@@ -1625,13 +1685,16 @@ order (one line per entry, fields lined up, like containers):
   only written when set; `tests/ShippedTemplateTests.cpp` pins the shipped templates).
 
 **What goes where** (`core::PlanDisplays`, unit-tested):
-- Candidates are what Deposit would move from the player (never kept, worn, favorited or quest items) and
-  everything movable in the managed containers, less what each container's base record stocks it with (the
-  home mod's own items: a pre-filled chest, an alchemy sack's salt; `sort::AddStock`), counted per base form,
-  so only copies above that count are the player's. A home mod's test chest holding every plaque's item put
-  them all up on a fresh game before this rule (2026-10-27). What goes on display is taken out of the deposit.
-- One copy of each base form on display in the whole home. Forms already shown (loose weapons and armor in
-  the cell, mannequin outfits, case contents, the books on bookshelves) are not put up again.
+- Candidates (`sort::DepositStock`) are what Deposit would move from the player, what it would leave on the player
+  because no container here takes it (a book with no shelf category and no bookcase container), less what keep rules
+  keep (never kept, worn, favorited or quest items), and everything movable in the managed containers, less what each
+  container's base record stocks it with (the home mod's own items: a pre-filled chest, an alchemy sack's salt;
+  `sort::AddStock`), counted per base form, so only copies above that count are the player's. Of a stored item a
+  restocking rule wants (§8.7), the last copy stays in storage. A home mod's test chest holding every plaque's item put
+  them all up on a fresh game before this rule (2026-10-27). What goes on display is taken out of the deposit. Until
+  2026-12-11 only what Deposit would move counted, so books with no container here never reached a shelf.
+- One copy of each base form on display in the whole home, bookshelves aside (below). Forms already shown (loose
+  weapons and armor in the cell, mannequin outfits, case contents) are not put up again.
 - Items an item plaque or a case is made for are reserved for it: racks, mannequins and bookshelves never take
   them (a dragon priest mask waits for its plaque). So are the `items` of a rack, mannequin or bookshelf with
   `only` (`DisplaySpot::only`): it takes nothing else, and no other display takes them. *Fill now* on one
@@ -1644,17 +1707,27 @@ order (one line per entry, fields lined up, like containers):
   scripts remove "one of this item", so a plaque is also skipped while the player carries any such copy, or a
   worn or favorited one, that the script could take instead. Racks, mannequins and cases keep the very copy.
 - Order: item plaques, cases, mannequins with a chosen set or `only`, the other mannequins, shield racks, dagger racks,
-  racks without daggers or bows, large display cases, racks for any weapon, bookshelves. Each takes the best remaining
-  item: preferred items first, then Daedric artifacts, then (books) skill books, then spell tomes, then the highest
+  racks without daggers or bows, large display cases, racks for any weapon, bookshelves. Within a kind, a display leaves
+  an item to one that claims it more specifically and still has room (§7.4), then fills what room is left. Each takes the
+  best remaining item: preferred items first, then Daedric artifacts, then (books) skill books, then spell tomes, then the highest
   value; the player's copy before a stored one.
-- A bookshelf takes books only, up to its room (`DisplaySpot::room`, `core::BookshelfRoom`), and only books worth
-  showing (`core::BookshelfTakes`): never an Elder Scroll (`ItemInfo::elderScroll`: a model under
-  `Clutter\ElderScroll\`), never a copy with extra data of its own (`customized`: the script shows a plain copy
-  and destroys the stored one when the book is taken off the shelf), never what a plaque or case is made for;
-  without categories, no notes or letters (`bookIsNote`) unless it prefers them. Every bookshelf takes its own
-  preferred `items` before any shelf fills up with the rest, so a shelf filled first never takes another's. Books
-  already on a shelf count as shown (one copy of each title in the home); "rare" books are not known as such,
-  their value stands for it.
+- A bookshelf takes books only, up to its room (`DisplaySpot::room`, `core::BookshelfRoom`), and the books its script
+  takes when the player places them (vanilla `PlayerBookShelfContainerScript.OnItemAdded` takes any `Book` while there
+  is room) that are worth showing (`core::BookshelfRefusal`, `core::BookshelfTakes`): never a quest item, a nameless
+  one (a script's token), a non-playable one or one that comes back when stored, never an Elder Scroll
+  (`ItemInfo::elderScroll`: a model under `Clutter\ElderScroll\`), never a copy with extra data of its own
+  (`customized`: the script shows a plain copy and destroys the stored one when the book is taken off the shelf), and
+  never what an empty plaque or case is waiting for (a plaque or case already showing its book leaves the other copies
+  to the shelves); without categories, no notes or letters (`bookIsNote`) unless it prefers them. Keep rules and
+  restocking keep their copies (above). Every bookshelf takes its own preferred `items` before any shelf fills up with
+  the rest, so a shelf filled first never takes another's. **One copy of each title per shelf**, not per home: a
+  shelf never shows a title twice, and fills with titles not on display yet before it repeats one shown on another
+  shelf, so *Fill now* on an empty shelf fills it even when every book the player has is already on another shelf
+  (until 2026-12-11 the home-wide rule left it empty: *0 items*). "Rare" books are not known as such, their value
+  stands for it. With debug logging, each book Deposit, Sort all or Fill now could offer and no shelf took is logged
+  once per fill with the reason (`core::PlanDisplays`' `ShelfMiss`: `Display: no shelf takes <book> [<FormRef>] from
+  <holder>: <why>`, e.g. *quest item*, *a copy is on this shelf; no room left*, one
+  reason per kind of refusal).
 - A book the player did not take that is missing from its shelf is put back where it came from. A loose copy
   that fell off is removed and a copy goes back; otherwise the put-back looks for it in the cell's containers
   first (the shelf's script may have moved it) and moves that copy back; only if it is found nowhere does a fresh
@@ -1725,9 +1798,20 @@ Auto-fill on is all it takes; more control is on the mannequin card, which also 
   pieces comes in under a new id or "Name (2)"; the player's own entries are never changed.
 - *Auto-fill and dressing by hand.* Auto-fill off leaves a mannequin as the player dressed it: Deposit and Sort all
   never touch it, Dress by hand never turns it on and teaches it nothing, and *Return to stash* is offered. With
-  Auto-fill on, closing its inventory after Dress by hand (with learning on) makes what it wears its outfit (undo with
-  the hotkey for `learnUndoSeconds`), and *Return to stash* is greyed (the next Deposit would dress it again).
+  Auto-fill on, closing its inventory after Dress by hand (with learning on) learns it (*Learned displays*, above): what
+  it wears is kept as its `learned` contents, Auto-fill goes off with *Learned* beside it, and *Put back* dresses it
+  again in those pieces (undo with the hotkey for `learnUndoSeconds`). Until 2026-12-11 this made what it wore its
+  outfit (`items` with `only`) and kept Auto-fill on; *Keep outfit* and *New outfit* still do that on purpose
+  (*New outfit* on a mannequin wearing nothing saves what it learned, else its own outfit's pieces).
   *Custom* on the card marks a mannequin wearing what its set or outfit would not put on.
+- *Its pieces on the card* (`DisplaysModel`, read when the page opens or the home changes; the user's ask, 2026-12-11:
+  "I can only tell what said items are once mouse hovering over it. Find a better design"). A mannequin with an outfit,
+  or a learned display of any kind, lists the pieces under it with their icon and full name, and where each is: *on
+  it*, *on you* or the stash container holding it (by its label or name), or *missing* (calm, muted; nothing is
+  wrong). A list longer than 5 folds to a one-line count (*2 on it · 4 available · 1 missing*); the fold is kept.
+  **Redress** says what it will do (*Redress · 2 of 4 available*), and when no piece is on the player or in the stash
+  it is greyed with the reason (*None of its pieces is on you or in your stash*). A mannequin wearing nothing with no
+  outfit offers *Name this outfit* instead of an empty picker row.
 
 **Filling** (`display::Fill`, over the next frames after the sort's own moves): mannequins and cases at once,
 then racks one at a time (drop, out of sight until it is up, wait every 100 ms for 3D for at most 5 s, place, the script's bookkeeping a

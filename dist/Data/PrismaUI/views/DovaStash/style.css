@@ -551,6 +551,16 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .wears > .line .label, .holds > .line .label { width: auto; }
 /* Custom (a mannequin wearing what its outfit doesn't have): one word at the heading's far end, in the warning colour. */
 .wears > .line > .custom-mark { margin-left: auto; color: var(--warn); font-size: calc(1rem * var(--font-scale)); }
+/* Piece by piece (a learned display, a mannequin's outfit): each piece's icon and name, where it is at the row's end.
+   Available pieces read in the text colour; on it and missing ones stay quiet (missing is no error). */
+.pieces { display: flex; flex-direction: column; }
+.pieces > .line .label { width: auto; }
+.piece-list > .piece > .piece-where { flex: none; max-width: 45%; text-align: right; color: var(--muted); font-size: calc(1rem * var(--font-scale)); overflow-wrap: break-word; }
+.piece-list > .piece.have > .piece-where { color: var(--text); }
+.piece-list > .piece.missing > .grow { color: var(--muted); }
+/* Learned (placed by hand) beside an Auto-fill switch that is off: one word, in the accent. Fill switches say who fills. */
+.learned-mark { color: var(--accent); font-size: calc(1rem * var(--font-scale)); margin-right: 0.75rem; }
+.fill-state { font-size: calc(1rem * var(--font-scale)); margin-right: 0.75rem; white-space: nowrap; }
 /* The outfit picker: a saved outfit renamed (or a new one named) where its row stands, the name at the row's own size,
    Delete, Save and Cancel as icons after it. */
 .outfit-picker .opt.outfit-edit { cursor: default; gap: 0.25rem; }
@@ -641,7 +651,7 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 .fill-list .box.on::after, .filter-list .box.on::after, .opt .box.on::after { content: ""; position: absolute; left: 0.3rem; top: 0.1rem;
 	width: 0.25rem; height: 0.5rem; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 /* A display's state mark (displayState): the used ones in the accent, Can't fill in the warning colour, the rest muted. */
-.ui-icon.mark-full, .ui-icon.mark-partial, .ui-icon.mark-empty { color: var(--accent); }
+.ui-icon.mark-full, .ui-icon.mark-partial, .ui-icon.mark-empty, .ui-icon.mark-learned { color: var(--accent); }
 .ui-icon.mark-blocked { color: var(--warn); }
 .ui-icon.mark-unused, .ui-icon.mark-struck { color: var(--muted); }
 

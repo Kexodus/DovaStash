@@ -128,12 +128,12 @@ namespace dova
 			std::int32_t suggestCategoryAfter{ 3 };
 			// DESIGN §8.6: for this many seconds after a learn, the hotkey takes it back. 0 = no undo.
 			std::int32_t learnUndoSeconds{ 5 };
-			// DESIGN §8.4: which displays Deposit, Sort all and Fill now fill (core::DisplayFill), one bit per kind of the
-			// displays in use: 1 racks, 2 mannequins, 4 item plaques, 8 display cases, 16 bookshelves (31 = all, 0 = none);
-			// + 32 = Uniques only: every display bound to its own items, in the setup or not, and nothing else (the kind
-			// bits beside it are kept for when it is turned off). A home's own "fillDisplays" overrides it
-			// (core::Layout::FillDisplays).
-			std::int32_t fillDisplays{ 31 };
+			// DESIGN §8.4: which displays Deposit, Sort all and Fill now fill (core::DisplayFill), one switch per kind of
+			// display, each display under one: 1 weapon racks, 2 mannequins, 4 item plaques and 8 display cases (those not
+			// made for specific items), 16 bookshelves, 32 uniques (the plaques and cases made for specific items, used in
+			// every home without being set up); 63 = all, 0 = none. Off: Dova Stash leaves them as the player dresses them.
+			// A home's own "autoFill" overrides it (core::Layout::FillDisplays). INI key iAutoFillDisplays.
+			std::int32_t fillDisplays{ 63 };
 
 			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return core::DisplayFillBits(fillDisplays); }
 			// DESIGN §8.7: Deposit then tops you up to every restock target from the home's containers

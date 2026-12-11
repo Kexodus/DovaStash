@@ -1,0 +1,192 @@
+// Learned displays (DESIGN §8.4, core/DisplayLearn.h): what the player places on a display by hand is learned, kept in the
+// setup and in templates, and Dova Stash leaves it as placed until Auto-fill is turned on again.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "TestHelpers.h"
+
+using namespace dova::core;
+using namespace dova::test;
+
+namespace
+{
+	const FormRef kCell = Sk(0x165A7);
+	const FormRef kRack = Sk(0x10001);
+	const FormRef kShelf = Sk(0x10002);
+	const FormRef kPlaque = Sk(0x10003);
+	const FormRef kSword = Sk(0x139B9);
+	const FormRef kAxe = Sk(0x13982);
+	const FormRef kBook = Sk(0x1AFD9);
+	const FormRef kMask = Sk(0x61CC1);
+
+	Layout Home()
+	{
+		Layout l;
+		l.cell = kCell;
+		l.master = Sk(0xAAAAA);
+		return l;
+	}
+}
+
+TEST_CASE("A hand change is a change of contents; an unknown reading never is", "[displays][learned]")
+{
+	using List = std::optional<std::vector<FormRef>>;
+	CHECK(ChangedByHand(List{ std::vector<FormRef>{} }, List{ std::vector{ kSword } }));       // put on
+	CHECK(ChangedByHand(List{ std::vector{ kSword } }, List{ std::vector<FormRef>{} }));       // taken off
+	CHECK(ChangedByHand(List{ std::vector{ kSword } }, List{ std::vector{ kAxe } }));          // swapped
+	CHECK(ChangedByHand(List{ std::vector{ kBook } }, List{ std::vector{ kBook, kBook } }));   // a second copy
+	CHECK_FALSE(ChangedByHand(List{ std::vector{ kBook, kSword } }, List{ std::vector{ kSword, kBook } }));  // order does not count
+	CHECK_FALSE(ChangedByHand(std::nullopt, List{ std::vector{ kSword } }));
+	CHECK_FALSE(ChangedByHand(List{ std::vector{ kSword } }, std::nullopt));
+}
+
+TEST_CASE("Learning keeps the contents and turns auto-fill off, leaving the rest for later", "[displays][learned]")
+{
+	DisplayBinding rack;
+	rack.ref = kRack;
+	rack.categories = { "weapons.swords" };
+	rack.items = { kAxe };
+	rack.ignored = true;
+	rack.putBack = true;
+	CHECK(LearnDisplay(rack, { kSword, kAxe }));
+	REQUIRE(rack.IsLearned());
+	CHECK(*rack.learned == DisplayContents({ kAxe, kSword }));
+	CHECK_FALSE(rack.ignored);
+	CHECK_FALSE(rack.putBack);
+	CHECK(rack.categories == std::vector<std::string>{ "weapons.swords" });  // for when Auto-fill comes back
+	CHECK(rack.items == std::vector{ kAxe });
+	CHECK_FALSE(LearnDisplay(rack, { kAxe, kSword }));  // the same contents: nothing changes
+
+	// Emptied by hand is learned too: it stays empty.
+	CHECK(LearnDisplay(rack, {}));
+	REQUIRE(rack.IsLearned());
+	CHECK(rack.learned->empty());
+
+	// Back to Auto-fill on purpose: the contents are forgotten, nothing else.
+	CHECK(ForgetLearnedDisplay(rack));
+	CHECK_FALSE(rack.IsLearned());
+	CHECK(rack.categories == std::vector<std::string>{ "weapons.swords" });
+	CHECK_FALSE(ForgetLearnedDisplay(rack));
+}
+
+TEST_CASE("A learned display shows what it misses and takes only its own items back", "[displays][learned]")
+{
+	const std::vector<FormRef> learned{ kBook, kBook, kSword };
+	CHECK(LearnedMissing(learned, std::vector{ kBook, kSword }) == std::vector{ kBook });
+	CHECK(LearnedMissing(learned, std::vector{ kBook, kBook, kSword, kAxe }).empty());
+	CHECK(LearnedMissing(learned, std::vector<FormRef>{}) == learned);
+
+	// A rack, mannequin or bookshelf: its learned items. An item plaque or a case: what it is made for that it learned.
+	CHECK(LearnedTakes(DisplayKind::Bookshelf, {}, learned) == learned);
+	CHECK(LearnedTakes(DisplayKind::Item, std::vector{ kMask }, std::vector{ kMask }) == std::vector{ kMask });
+	CHECK(LearnedTakes(DisplayKind::Item, std::vector{ kMask }, std::vector<FormRef>{}).empty());  // taken down by hand: stays down
+	CHECK(LearnedTakes(DisplayKind::Case, std::vector{ kMask, kSword }, std::vector{ kSword, kAxe }) == std::vector{ kSword });
+
+	// Put back stops waiting once everything is up, never before.
+	DisplayBinding shelf;
+	shelf.ref = kShelf;
+	REQUIRE(LearnDisplay(shelf, learned));
+	shelf.putBack = true;
+	CHECK_FALSE(SettlePutBack(shelf, std::vector{ kBook, kSword }));
+	CHECK(shelf.putBack);
+	CHECK(SettlePutBack(shelf, std::vector{ kBook, kSword, kBook }));
+	CHECK_FALSE(shelf.putBack);
+	REQUIRE(shelf.IsLearned());  // still learned: only the waiting ends
+}
+
+TEST_CASE("Learned contents round-trip in the setup, unreadable entries kept", "[displays][learned][layout]")
+{
+	Diagnostics diags;
+	const auto  layout = ParseLayoutText(R"({
+		"$schema": "dovastash-layout-1",
+		"cell": "Skyrim.esm|0x165A7",
+		"containers": [],
+		"displays": [
+			{"ref": "Skyrim.esm|0x10001", "categories": ["weapons.*"], "learned": ["Skyrim.esm|0x139B9"], "putBack": true},
+			{"ref": "Skyrim.esm|0x10003", "learned": []},
+			{"ref": "Skyrim.esm|0x10002", "learned": ["Skyrim.esm|0x1AFD9", "not a ref"]}
+		]
+	})",
+		"test.json", diags);
+	REQUIRE(layout);
+	CHECK(diags.HasErrors());  // "not a ref"
+	const auto* rack = layout->FindDisplay(kRack);
+	REQUIRE(rack);
+	REQUIRE(rack->IsLearned());
+	CHECK(*rack->learned == std::vector{ kSword });
+	CHECK(rack->putBack);
+	const auto* plaque = layout->FindDisplay(kPlaque);
+	REQUIRE(plaque);
+	REQUIRE(plaque->IsLearned());
+	CHECK(plaque->learned->empty());
+	const auto* shelf = layout->FindDisplay(kShelf);
+	REQUIRE(shelf);
+	CHECK(shelf->unparsedLearned == std::vector<std::string>{ "not a ref" });
+
+	const auto text = SerializeLayout(*layout);
+	CHECK(text.find("\"learned\": []") != std::string::npos);
+	CHECK(text.find("\"not a ref\"") != std::string::npos);
+	CHECK(text.find("\"putBack\": true") != std::string::npos);
+	Diagnostics again;
+	const auto  reread = ParseLayoutText(text, "test.json", again);
+	REQUIRE(reread);
+	CHECK(SerializeLayout(*reread) == text);
+
+	// Not learned: no key at all.
+	Layout plain = Home();
+	DisplayBinding d;
+	d.ref = kRack;
+	plain.displays.push_back(d);
+	CHECK(SerializeLayout(plain).find("learned") == std::string::npos);
+}
+
+TEST_CASE("Templates carry learned displays and put them back; the player's own stay as placed", "[displays][learned][templates]")
+{
+	// Save as template: the learned contents go along, the waiting does not.
+	Layout mine = Home();
+	DisplayBinding rack;
+	rack.ref = kRack;
+	REQUIRE(LearnDisplay(rack, { kSword }));
+	rack.putBack = true;
+	mine.displays.push_back(rack);
+	const auto exported = ExportAsTemplate(mine);
+	const auto* out = exported.FindDisplay(kRack);
+	REQUIRE(out);
+	REQUIRE(out->IsLearned());
+	CHECK(*out->learned == std::vector{ kSword });
+	CHECK_FALSE(out->putBack);
+	CHECK(std::ranges::find(exported.requiredPlugins, "Skyrim.esm") != exported.requiredPlugins.end());  // the cell's, not the sword's
+
+	// Applying it puts the contents back where the items are.
+	TemplateCandidate tpl;
+	tpl.source = "Templates/User/Mine.json";
+	tpl.layout = exported;
+	tpl.layout.name = "Mine";
+	tpl.layout.version = "1.0.0";
+	const auto fresh = ApplyTemplate(tpl);
+	const auto* applied = fresh.FindDisplay(kRack);
+	REQUIRE(applied);
+	REQUIRE(applied->IsLearned());
+	CHECK(applied->putBack);
+
+	// Over a setup where the player learned the rack themselves: theirs stays, as placed (not put back again).
+	Layout existing = Home();
+	DisplayBinding own;
+	own.ref = kRack;
+	REQUIRE(LearnDisplay(own, { kAxe }));
+	existing.displays.push_back(own);
+	const auto merged = ApplyTemplate(tpl, &existing);
+	const auto* kept = merged.FindDisplay(kRack);
+	REQUIRE(kept);
+	REQUIRE(kept->IsLearned());
+	CHECK(*kept->learned == std::vector{ kAxe });
+	CHECK_FALSE(kept->putBack);
+
+	// Like learned items, a display learned by hand is carried over whatever template is applied, so it is no change that
+	// switching templates would replace.
+	auto setup = ApplyTemplate(tpl);
+	REQUIRE(LearnDisplay(*setup.FindDisplay(kRack), { kAxe }));
+	CHECK_FALSE(HasOwnChanges(setup, &tpl));
+	const auto again = ApplyTemplate(tpl, &setup);
+	CHECK(*again.FindDisplay(kRack)->learned == std::vector{ kAxe });
+}

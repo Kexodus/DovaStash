@@ -176,6 +176,9 @@ namespace dova::ui
 		if (a_menu.unique) {
 			ctx["unique"] = true;
 		}
+		if (a_menu.learned) {
+			ctx["learned"] = true;
+		}
 		if (a_menu.plaque) {
 			ctx["plaque"] = true;
 		}

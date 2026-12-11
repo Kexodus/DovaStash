@@ -344,7 +344,26 @@ namespace dova::ui::prisma
 				r["unique"] = true;  // the Kind filter's Uniques, and what Uniques only fills
 			}
 			if (row.autoUsed) {
-				r["auto"] = true;  // used by Uniques only, not in the setup
+				r["auto"] = true;  // used by Uniques, not in the setup
+			}
+			if (row.learned) {
+				r["learned"] = true;  // placed by hand: Auto-fill leaves it (core/DisplayLearn.h)
+				if (row.putBack) {
+					r["putBack"] = true;  // a template's: the next fill puts it back
+				}
+			}
+			if (!row.pieces.empty()) {
+				// Piece by piece, with where each is: "on" (on it), "have" (`where`: on you, a container), "missing".
+				auto& pieces = r["pieces"] = json::array();
+				for (const auto& p : row.pieces) {
+					using State = panel::DisplayRow::Piece::State;
+					json piece{ { "name", p.name }, { "state", p.state == State::On ? "on" : p.state == State::Have ? "have" : "missing" } };
+					PutIf(piece, "where", p.where);
+					if (const auto icon = itemIconOf(p.icon); icon >= 0) {
+						piece["icon"] = icon;
+					}
+					pieces.push_back(std::move(piece));
+				}
 			}
 			PutIf(r, "takes", row.takesText);
 			if (!row.holdsNames.empty()) {

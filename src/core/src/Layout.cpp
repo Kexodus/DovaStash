@@ -339,15 +339,29 @@ namespace dova::core
 					d.set = FormRef::Parse(value.get<std::string>());
 				} else if (key == "outfit" && value.is_string() && !value.get<std::string>().empty()) {
 					d.outfit = value.get<std::string>();  // the saved outfit its items came from (Outfit.h)
+				} else if (key == "learned" && value.is_array()) {
+					// What the player placed on it by hand (DESIGN §8.4, Learned displays); [] is learned empty.
+					d.learned.emplace();
+					for (const auto& v : value) {
+						if (auto f = v.is_string() ? FormRef::Parse(v.get<std::string>()) : std::nullopt) {
+							d.learned->push_back(std::move(*f));
+						} else {
+							a_diags.Error(a_source, where + ": invalid form reference " + v.dump() + " (kept verbatim, ignored)");
+							d.unparsedLearned.push_back(v.is_string() ? v.get<std::string>() : v.dump());
+						}
+					}
+				} else if (key == "putBack" && value.is_boolean()) {
+					d.putBack = value.get<bool>();
 				} else {
 					if (key == "kind") {
 						a_diags.Error(a_source, where + ": " + DisplayKindError(value));
 					} else if (key == "set") {
 						a_diags.Error(a_source, where + ": expected a form reference to a piece of the set (kept verbatim, ignored)");
-					} else if (key == "label" || key == "note" || key == "ignored" || key == "items" || key == "categories" || key == "only" || key == "outfit") {
+					} else if (key == "label" || key == "note" || key == "ignored" || key == "items" || key == "categories" || key == "only" || key == "outfit" ||
+							   key == "learned" || key == "putBack") {
 						a_diags.Error(a_source, where + ": unexpected type " + detail::TypeName(value) + " (kept verbatim, ignored)");
 					} else {
-						a_diags.Warn(a_source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "ref", "kind", "label", "note", "categories", "ignored", "items", "only", "outfit", "set" }));
+						a_diags.Warn(a_source, where + ": unknown field (preserved)" + detail::DidYouMean(key, { "ref", "kind", "label", "note", "categories", "ignored", "items", "only", "outfit", "set", "learned", "putBack" }));
 					}
 					d.extra[key] = value;
 				}
@@ -389,6 +403,19 @@ namespace dova::core
 			}
 			if (a_d.ignored) {
 				out["ignored"] = true;
+			}
+			if (a_d.learned || !a_d.unparsedLearned.empty()) {
+				ojson learned = ojson::array();
+				for (const auto& f : a_d.learned.value_or(std::vector<FormRef>{})) {
+					learned.push_back(f.ToString());
+				}
+				for (const auto& s : a_d.unparsedLearned) {
+					learned.push_back(s);
+				}
+				out["learned"] = std::move(learned);
+			}
+			if (a_d.putBack) {
+				out["putBack"] = true;
 			}
 			if (!a_d.note.empty()) {
 				out["note"] = a_d.note;
@@ -626,28 +653,46 @@ namespace dova::core
 				} else {
 					layout.basedOn = std::move(s);
 				}
-			} else if (key == "fillDisplays") {
-				// A name ("All", "UniquesOnly", "Off") or an array of display kinds (["rack", "bookshelf"]). "UniquesOnly" is
-				// DisplayFill::UniquesOnly (every item-bound display, used automatically); in 1.0.0 it meant item plaques and
-				// display cases in use, now written ["item", "case"].
-				std::optional<DisplayFill> fill;
+			} else if (key == "autoFill" || key == "fillDisplays") {
+				// "autoFill": "All", "Off" or an array of switch names (["unique", "rack", "bookshelf"]; DisplayFill). The older
+				// "fillDisplays" (a name, "All", "UniquesOnly", "Off", or an array of kinds, from before Uniques was a switch)
+				// is read as that number and migrated (DisplayFillFromKinds); "autoFill" wins when a file has both.
+				const bool older = key == "fillDisplays";
+				std::optional<int> bits;
+				const auto switchBits = [&](std::string_view a_name) -> std::optional<int> {
+					if (older && IEquals(a_name, "UniquesOnly")) {
+						return 32;  // Uniques only, the older mode
+					}
+					if (older && IEquals(a_name, kUniqueSwitchName)) {
+						return std::nullopt;  // not a name the older key knew
+					}
+					const auto fill = ParseDisplayFill(a_name);
+					if (!fill) {
+						return std::nullopt;
+					}
+					return older && *fill == DisplayFill::All ? int{ kDisplayFillKinds } : static_cast<int>(*fill);
+				};
 				if (value.is_string()) {
-					fill = ParseDisplayFill(value.get<std::string>());
+					bits = switchBits(value.get<std::string>());
 				} else if (value.is_array()) {
-					fill = DisplayFill::Off;
+					bits = 0;
 					for (const auto& k : value) {
-						const auto kind = k.is_string() ? ParseDisplayKind(k.get<std::string>()) : std::nullopt;
-						if (!kind) {
-							fill.reset();
+						const auto one = k.is_string() ? switchBits(k.get<std::string>()) : std::nullopt;
+						const bool aName = k.is_string() && (IEquals(k.get<std::string>(), "All") || IEquals(k.get<std::string>(), "Off"));
+						if (!one || aName) {
+							bits.reset();
 							break;
 						}
-						fill = *fill | DisplayFillOf(*kind);
+						*bits |= *one;
 					}
 				}
-				if (fill) {
-					layout.fillDisplays = fill;
+				if (older && a_doc.contains("autoFill")) {
+					layout.extra[key] = value;  // superseded by "autoFill": kept as it was
+				} else if (bits) {
+					layout.fillDisplays = older ? DisplayFillFromKinds(*bits) : DisplayFillBits(*bits);
 				} else {
-					a_diags.Error(source, "fillDisplays: expected \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds (kept verbatim)");
+					a_diags.Error(source, older ? "fillDisplays: expected \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds (kept verbatim)" :
+					                              "autoFill: expected \"All\", \"Off\" or a list of display kinds and \"unique\" (kept verbatim)");
 					layout.extra[key] = value;
 				}
 			} else if (key == "autoDraft") {
@@ -842,7 +887,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "autoFill", "doors", "keep", "categories", "learned", "declined", "names", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -953,15 +998,13 @@ namespace dova::core
 		}
 		if (a_layout.fillDisplays) {
 			if (const auto name = DisplayFillName(*a_layout.fillDisplays); !name.empty()) {
-				out["fillDisplays"] = name;
+				out["autoFill"] = name;
 			} else {
-				ojson kinds = ojson::array();
-				for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
-					if (DisplayFillHasKind(*a_layout.fillDisplays, kind)) {
-						kinds.push_back(DisplayKindName(kind));
-					}
+				ojson switches = ojson::array();
+				for (const auto one : DisplayFillSwitchNames(*a_layout.fillDisplays)) {
+					switches.push_back(one);
 				}
-				out["fillDisplays"] = std::move(kinds);
+				out["autoFill"] = std::move(switches);
 			}
 		}
 		if (!a_layout.doors.empty() || (a_layout.unparsedDoors.is_array() && !a_layout.unparsedDoors.empty())) {

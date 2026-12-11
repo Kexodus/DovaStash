@@ -543,33 +543,66 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
 8c. Choose a set for a mannequin that wears another one (the Daedric mannequin → Ebony). **Expected:** HUD
    *... wears Ebony once you take its armor off*; Deposit puts nothing on it; take the Daedric pieces off by
    hand, Deposit: the Ebony pieces you have go on.
-9. Settings → Sorting → *Default display fill*: every kind switched off, Deposit: no `Displays in` line, everything
-   is stored. The INI has `iFillDisplayKinds = 0`. An INI with only `iFillDisplays = 1` loads as Uniques only
-   (log *iFillDisplays=1 (older INI) -> iFillDisplayKinds=32*); one with only `bFillDisplays = false` loads as none.
-   9c. **A set of kinds.** Displays tab → *Displays to fill* (its checklist): **Use the default** ticked, every kind the home has ticked.
-   Untick **Mannequins**: Use the default unticks, the setup has `"fillDisplays"` without `"mannequin"` (an
-   array, or `"UniquesOnly"`/`"All"` when the set has that name), Deposit leaves the mannequins as they are and
-   their card reads *Home auto-fill off for mannequins*. Ticking **Use the default** again removes the key.
-9a. **Uniques only.** Settings → Sorting → *Default display fill* → **Uniques only** (the kinds' switches step aside;
-   the INI has `iFillDisplayKinds` = 32 + the kinds, which come back when it is turned off). In a home with a used empty
-   rack, a used empty mannequin and an empty item plaque (Whitepeak Tower; or Breezehome with a plaque turned on), carry
-   a sword, an armor set and the plaque's item. Deposit: only the plaque takes its item (log `Displays in <home>
-   (uniques only): ...`); the sword and the armor are stored, the rack and mannequin stay empty. The rack's card reads
-   *Home auto-fill: uniques only*; the hotkey's *Fill now* on it says *only uniques are filled in the settings (Uniques
-   only)*. Automated in plan 47 (*3.7-whitepeak-uniques*).
-   9a2. **Without the setup.** In a home set up by hand with no displays (a master only, no template), under Uniques
-   only: the Displays tab shows every item plaque and scripted case used (ring tooltip *Used (Uniques only)*), *Use n
-   more* leaves them out, and the racks unused. Turn one plaque's Auto-fill off: the setup gets an `ignored` entry for
-   it. Carry that plaque's item, another empty plaque's item, the item of a plaque already holding its own, and a sword.
-   Deposit: the empty plaque takes its item (log `Displays: n unique displays not in the setup used (Uniques only)`),
-   the one turned off and the full one get nothing, the sword is stored, and the setup still lists no display but the
+9. Settings → Sorting → *Auto-fill displays*: six switches (Uniques, Weapon racks, Mannequins, Item plaques, Display
+   cases, Bookshelves), each with *Dova Stash fills* or *You dress these* beside it and a tooltip saying what off means
+   (*... Off: you dress these yourself.*). Every switch off, Deposit: no `Displays in` line, everything is stored. The
+   INI has `iAutoFillDisplays = 0`. **Migration** (DESIGN §8.4): an INI with only `iFillDisplayKinds = 31` loads as 63
+   (log *Settings: iFillDisplayKinds=31 (older INI) -> iAutoFillDisplays=63*), `iFillDisplayKinds = 33` (Uniques only
+   with racks kept) as 32, `iFillDisplayKinds = 5` as 5 (Uniques off: plaques without cases); only `iFillDisplays = 1`
+   as 32; only `bFillDisplays = false` as 0. Saving the settings drops the older key. A setup with
+   `"fillDisplays": "UniquesOnly"` loads as Uniques alone and is written back as `"autoFill": ["unique"]`.
+   9c. **A set of switches.** Displays tab → *Fill* (its checklist): **Use the default** ticked, then the switches the
+   home has displays for, with the same names, icons, tooltips and state words as Settings. Untick **Mannequins**: Use
+   the default unticks, the setup has `"autoFill"` without `"mannequin"` (an array, or `"All"` when every switch is
+   on), Deposit leaves the mannequins as they are and their card reads *Home auto-fill off for mannequins*. Ticking
+   **Use the default** again removes the key.
+9a. **Uniques.** Settings → Sorting → *Auto-fill displays*: **Uniques** on, every kind off (the INI has
+   `iAutoFillDisplays = 32`). In a home with a used empty rack, a used empty mannequin and an empty item plaque
+   (Whitepeak Tower; or Breezehome with a plaque turned on), carry a sword, an armor set and the plaque's item. Deposit:
+   only the plaque takes its item (log `Displays in <home> (only uniques): ...`); the sword and the armor are stored,
+   the rack and mannequin stay empty. The rack's card reads *Home auto-fill off for weapon racks*; the hotkey's *Fill
+   now* on it says *only uniques are filled in the settings*. Uniques off with the kinds on: the plaque made for one
+   item is left as the player dresses it, the rack and mannequin fill. Automated in plan 47 (*3.7-whitepeak-uniques*).
+   9a2. **Without the setup.** In a home set up by hand with no displays (a master only, no template), with Uniques on:
+   the Displays tab shows every item plaque and scripted case used (ring tooltip *Used by Uniques*), *Use n more*
+   leaves them out, and the racks unused. Turn one plaque's Auto-fill off: the setup gets an `ignored` entry for it.
+   Carry that plaque's item, another empty plaque's item, the item of a plaque already holding its own, and a sword.
+   Deposit: the empty plaque takes its item (log `Displays: n unique displays not in the setup used (Uniques)`), the
+   one turned off and the full one get nothing, the sword is stored, and the setup still lists no display but the
    ignored one. The log's `Display: ... expects ... (unique)` lines name each plaque's item by FormRef (debug).
    Automated in plan 47 (*3.7-whitepeak-uniques-auto*).
-9b. **Per home.** Settings → **Uniques only** off, all kinds on. Displays tab → *Displays to fill* → **Uniques only**:
-   HUD *every unique here is filled, nothing else*, the setup file has `"fillDisplays": "UniquesOnly"`, the kinds' boxes
-   step aside, and Deposit fills only uniques here, while another home still fills its racks. **Use the default** removes
-   the key. Apply (*Re-apply*) the home's template: the choice stays, and *Use* does not ask about it. Automated in plan
-   47 (*3.7-whitepeak-uniques-home*: the setup file, Fill now refused, Re-apply, Use the default).
+9b. **Per home.** Settings: every switch on. Displays tab → *Fill* → untick everything but **Uniques**: HUD *only
+   uniques are filled here*, the setup file has `"autoFill": ["unique"]`, and Deposit fills only uniques here, while
+   another home still fills its racks. **Use the default** removes the key. Apply (*Re-apply*) the home's template: the
+   choice stays, and *Use* does not ask about it. Automated in plan 47 (*3.7-whitepeak-uniques-home*: the setup file,
+   Fill now refused, Re-apply, Use the default).
+9d. **Learned displays** (DESIGN §8.4). With learning on, in a set-up home:
+   - Open a used bookshelf, take one book out, close it: HUD *<shelf> learned (n items). <hotkey>: undo*; the card shows
+     Auto-fill off with **Learned**, **Placed by hand** listing the books left, the setup's entry has `"learned"`.
+     Deposit with a book that fits: nothing goes on that shelf. Press the hotkey within the undo window: the entry is as
+     before. Automated in plan 47 (*3.7-whitepeak-shelf-learned*, which also checks Fill now, Auto-fill on and the
+     settings refusal).
+   - Dress a used mannequin by hand (*Dress by hand*, swap one piece, close): it is learned (*Dressed by hand*, no
+     dressing mode); the next Deposit leaves it as dressed. Take one piece back off, then **Put back** on its card: the
+     piece comes back from you or the stash (*Put back · 1 of 2 available* while another is missing); nothing else goes
+     on.
+   - Take a weapon off a used rack by hand (activate it), and put another on: after about 2 s the rack is learned (HUD,
+     *Learned* on its card). The same for an item plaque's *Take down* by hand. Deposit, Sort all and *Fill now*'s own
+     moves are never learned: after a Deposit that filled racks, no *learned* HUD line.
+   - Turn **Auto-fill** on on a learned display: HUD *<name> is auto-filled again*, `learned` gone, nothing taken off.
+   - Save as template, apply it in a fresh save: the learned displays come with `"putBack": true` and the next Deposit
+     puts their items back where you have them; a display you learned yourself before applying stays as you left it.
+9e. **Bookshelf, Fill now on an empty shelf** (the 2026-12-11 bug: books already on another shelf, or with no shelf
+   category, never went up). In Whitepeak Tower, with three books on other shelves and three copies in your
+   inventory (A Minor Maze, Jokes, The Wolf Queen v7), *Fill now* on the empty shelf: all three go on it; a title is
+   never shown twice on one shelf. With debug logging, a book no shelf takes logs `Display: no shelf takes <book> ...:
+   <why>` once per fill (*quest item*, *a copy is on this shelf*, *no room left*...). A quest book never goes up, and a
+   book a keep rule keeps stays with you. Automated in plan 47 (*3.7-whitepeak-shelf-fill-now*).
+9f. **Outfit pieces on the card.** A mannequin in Outfit mode lists **Pieces** under the outfit row (icon, full name,
+   *On it* / *On you* / *In <container>* / *Missing*), a 7-piece outfit folded to one line (*2 on it · 4 available ·
+   1 missing*); **Redress** reads *Redress · 6 of 7 available*; with none of its pieces anywhere and wearing nothing
+   it is greyed (*None of its pieces is on you or in your stash*). Checked with the preview's mock rows (Mannequin 3,
+   4 and 5); confirm the names and places in game.
 10. If a rack ever does not take a weapon, the log has `<rack> did not take <item>` and the HUD says the item
    is in your inventory; Deposit and Sort all skip that rack for the session, *Fill now* tries it again. Send
    the log. Leave the home while racks are still filling: the weapon not up yet is in your inventory, and
@@ -1474,7 +1507,7 @@ plan:
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
 | `quickKey` (`verb`: `Deposit`, `SortAll`, `OpenMaster`, `Sell`, `Restock`) | a quick key as the input hook sends it (DESIGN §11.1; the hook itself needs a real key press, TESTING §3.10b) |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
-| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, a kind or a list of kinds, or null = as in Settings; the Displays tab's *Displays to fill*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
+| `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `Off`, a switch (`unique` or a kind) or a list of switches, or null = as in Settings; the older `UniquesOnly` is `unique`; the Displays tab's *Fill*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
 | `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `markDoor` (`mark`: `always`, `never` or `auto`; `ref`, or the door `exitDoor` takes: the door card's Restock), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
 | `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `acceptSuggestion`, `declineSuggestion` | by hand |
@@ -1495,7 +1528,7 @@ plan:
 | `count` (`in`, `item`, `filter`, `from`: change since a snapshot, `eq`/`ge`/`le`/`gt`/`lt`/`ne`), `gold` | inventories |
 | `log`, `notify` (`contains` / `regex`, `absent`, `count`, `max`, `since`) | the log since the test (or `action`: the last action, `plan`, `run`); `AutoTest:` lines are skipped |
 | `noErrors` (`except`) | no `[error]` line |
-| `layout`, `templateFile`, `playerFile` (`name`: a path in the run's player data folder, e.g. `Outfits.json`, `Filters.json`, `Settings.json`, `Migration.json`, `Templates/User/<file>`), `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `eq` ignores a string's case unless `exact`; `absent` with no `pointer`: the file is not there), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `PlayerData` (the run's player data folder itself: `Filters.json`, `Outfits.json` and their history), `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`; `eq`/`ge`/`le`/...) | files |
+| `layout`, `templateFile`, `playerFile` (`name`: a path in the run's player data folder, e.g. `Outfits.json`, `Filters.json`, `Settings.json`, `Migration.json`, `Templates/User/<file>`), `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `layout` also takes `display`, a display's FormRef, making `pointer` relative to its entry in `/displays` (absent when it has none); `eq` ignores a string's case unless `exact`; `absent` with no `pointer`: the file is not there), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `PlayerData` (the run's player data folder itself: `Filters.json`, `Outfits.json` and their history), `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`; `eq`/`ge`/`le`/...) | files |
 | `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
 | `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin` / `manager` / `spotlight`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |

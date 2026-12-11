@@ -85,6 +85,26 @@ namespace dova::ui::panel
 		std::string                      outfitId;
 		std::string                      outfitName;
 		bool                             custom{ false };
+		// Learned (core/DisplayLearn.h): the player placed, took off or swapped what it holds by hand, and Auto-fill leaves it
+		// as it is. `putBack`: a template brought what it learned, and the next fill puts it back. A plaque: any slot.
+		bool                             learned{ false };
+		bool                             putBack{ false };
+		// The pieces the card lists one by one, with where each is now (read when the model is built, never per frame): a
+		// learned display's contents, else a mannequin's own or saved outfit. A plaque: its slots' in order.
+		struct Piece
+		{
+			enum class State : std::uint8_t
+			{
+				On,       // on the display now
+				Have,     // on the player or in a stash container (`where`)
+				Missing,  // nowhere Dova Stash can reach: Put back / Redress skips it
+			};
+			std::string   name;
+			core::IconRef icon;
+			State         state{ State::Missing };
+			std::string   where;  // Have: "on you" or the container's name
+		};
+		std::vector<Piece>               pieces;
 		std::string                      takesText;  // one line: categories, set, made for
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list

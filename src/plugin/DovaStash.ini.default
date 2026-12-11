@@ -70,20 +70,19 @@ iSuggestCategoryAfter = 3
 ; to End Table. K: undo"). 0 = no undo.
 iLearnUndoSeconds = 5
 
-; Which displays Deposit and Sort all fill with your gear, as if you had placed it by hand. Add up the kinds of
-; the displays you use that you want filled: 1 = weapon racks (and shield plaques, dagger cases), 2 = mannequins,
-; 4 = item plaques (made for one item: dragon priest masks, claws...), 8 = display cases, 16 = bookshelves.
-; 31 = all, 0 = none, 12 = plaques and cases you use.
-; Or add 32 for Uniques only: every display made for its own items (item plaques, display cases that show certain
-; items), in any home, filled whether you set it up or not (one you turned off stays off), and nothing else; the
-; kinds added beside it come back when you turn it off. 32 = Uniques only. An older iFillDisplays = 1 reads as 32.
-; The displays left out stay as you dress them.
-; Turn a display on with the hotkey (look at a weapon rack, mannequin, bookshelf or plaque and choose "Use this
-; rack"), and pick what it takes under "Categories...", like a container; templates can turn some on
-; too. Racks get your best weapons and shields (one of each), mannequins a matching armor set (or the
-; one you pick under "Armor set..."), and plaques made for one item that item. A home can choose its own
-; under Dova Stash > Displays ("Fill here"). Nothing is ever taken off a display; take things down by hand as usual.
-iFillDisplayKinds = 31
+; Which displays Deposit and Sort all fill with your gear, as if you had placed it by hand. Add up the ones you want
+; Dova Stash to fill: 1 = weapon racks (and shield plaques), 2 = mannequins, 4 = item plaques and 8 = display cases
+; (the ones not made for one item; 8 also covers the weapon slots of glass display cases), 16 = bookshelves,
+; 32 = uniques (plaques and cases made for one item: dragon priest masks, claws, Elder Scrolls, artifacts; filled in
+; every home, set up or not, unless you turn one off on its card). 63 = all, 0 = none. Left out: you dress those
+; yourself and Dova Stash leaves them as they are. An older iFillDisplayKinds or iFillDisplays is read once as the same.
+; Turn a display on with the hotkey (look at a weapon rack, mannequin, bookshelf or plaque: Auto-fill), and pick
+; what it takes like a container; templates can turn some on too. Racks get your best weapons and shields (one of
+; each), mannequins a matching armor set, and plaques made for one item that item. A home can choose its own in
+; Manage home > Displays (Fill). Nothing is ever taken off a display; take things down by hand as usual.
+; A display you change by hand (with learning on) is learned: Dova Stash leaves it as you placed it and remembers
+; what it holds, also in templates you save; turn Auto-fill on on its card to hand it back.
+iAutoFillDisplays = 63
 
 ; true = after a Deposit, Dova Stash tops you up from the home's containers to every keep quota marked
 ; "Restock" (keep 10 health potions, 50 arrows... edit them under Keep on player & restock). The menus also have

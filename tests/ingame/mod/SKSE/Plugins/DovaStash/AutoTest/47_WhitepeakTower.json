@@ -283,12 +283,12 @@
     },
     {
       "id": "3.7-whitepeak-uniques",
-      "title": "Uniques only (Settings): Deposit puts a plaque's item up and leaves every rack alone (the sword is stored); Fill now on a rack says why",
+      "title": "Uniques alone (Settings): Deposit puts a plaque's item up and leaves every rack alone (the sword is stored); Fill now on a rack says why",
       "steps": [
         {
           "do": "settings",
           "set": {
-            "iFillDisplays": 1
+            "iAutoFillDisplays": 32
           }
         },
         {
@@ -322,7 +322,7 @@
         },
         {
           "check": "log",
-          "regex": "Displays in Whitepeak Tower \\(uniques only\\): ",
+          "regex": "Displays in Whitepeak Tower \\(only uniques\\): ",
           "within": 10
         },
         {
@@ -357,7 +357,7 @@
         },
         {
           "check": "notify",
-          "contains": "only uniques are filled in the settings (Uniques only)",
+          "contains": "only uniques are filled in the settings",
           "within": 5
         },
         {
@@ -367,27 +367,31 @@
     },
     {
       "id": "3.7-whitepeak-uniques-home",
-      "title": "Uniques only for this home (Displays page, Fill here) over All in Settings: saved in the setup, Fill now on a rack refused, kept by Re-apply, removed by As in Settings",
+      "title": "Uniques alone for this home (Displays page, Fill) over everything in Settings: saved in the setup as autoFill, Fill now on a rack refused, kept by Re-apply, removed by Use the default",
       "steps": [
         {
           "do": "settings",
           "set": {
-            "iFillDisplays": 2
+            "iAutoFillDisplays": 63
           }
         },
         {
           "do": "fillDisplays",
-          "mode": "UniquesOnly"
+          "mode": [
+            "unique"
+          ]
         },
         {
           "check": "layout",
-          "pointer": "/fillDisplays",
-          "eq": "UniquesOnly",
+          "pointer": "/autoFill",
+          "eq": [
+            "unique"
+          ],
           "within": 5
         },
         {
           "check": "notify",
-          "contains": "every unique here is filled, nothing else",
+          "contains": "only uniques are filled here",
           "within": 5
         },
         {
@@ -396,7 +400,7 @@
         },
         {
           "check": "notify",
-          "contains": "only uniques are filled in this home (Uniques only)",
+          "contains": "only uniques are filled in this home",
           "within": 5
         },
         {
@@ -412,8 +416,10 @@
         },
         {
           "check": "layout",
-          "pointer": "/fillDisplays",
-          "eq": "UniquesOnly",
+          "pointer": "/autoFill",
+          "eq": [
+            "unique"
+          ],
           "within": 5
         },
         {
@@ -422,7 +428,7 @@
         },
         {
           "check": "layout",
-          "pointer": "/fillDisplays",
+          "pointer": "/autoFill",
           "absent": true,
           "within": 5
         },
@@ -433,12 +439,12 @@
     },
     {
       "id": "3.7-whitepeak-uniques-auto",
-      "title": "Uniques only in a setup of the player's with no displays (no template): Deposit puts a plaque's item up without the plaque being in the setup (nothing written for it); a plaque turned off stays off; a plaque already holding its item is left as it is; racks are left alone",
+      "title": "Uniques alone in a setup of the player's with no displays (no template): Deposit puts a plaque's item up without the plaque being in the setup (nothing written for it); a plaque turned off stays off; a plaque already holding its item is left as it is; racks are left alone",
       "steps": [
         {
           "do": "settings",
           "set": {
-            "iFillDisplayKinds": 32
+            "iAutoFillDisplays": 32
           }
         },
         {
@@ -529,12 +535,12 @@
         },
         {
           "check": "log",
-          "regex": "Displays: \\d+ unique displays? not in the setup used \\(Uniques only\\)",
+          "regex": "Displays: \\d+ unique displays? not in the setup used \\(Uniques\\)",
           "within": 10
         },
         {
           "check": "log",
-          "regex": "Displays in Whitepeak Tower \\(uniques only\\): ",
+          "regex": "Displays in Whitepeak Tower \\(only uniques\\): ",
           "within": 10
         },
         {
@@ -600,7 +606,263 @@
         {
           "do": "settings",
           "set": {
-            "iFillDisplayKinds": 31
+            "iAutoFillDisplays": 63
+          }
+        },
+        {
+          "check": "noErrors"
+        }
+      ]
+    },
+    {
+      "id": "3.7-whitepeak-shelf-fill-now",
+      "title": "Fill now on an empty bookshelf takes three ordinary books the player carries, also titles another shelf of the home shows (2026-12-11: they were left out; the shelf's script takes any book)",
+      "steps": [
+        {
+          "do": "enter"
+        },
+        {
+          "do": "settings",
+          "set": {
+            "iAutoFillDisplays": 63
+          }
+        },
+        {
+          "do": "require",
+          "enabled": "Whitepeak Tower.esp|0x0022BA8E",
+          "why": "the bookshelf the user's report names: empty, room for 11 books"
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "absent": true
+        },
+        {
+          "do": "clearInventory"
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x0001B026",
+          "count": 1
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x0001ACEF",
+          "count": 1
+        },
+        {
+          "do": "snapshot",
+          "name": "shelfFill"
+        },
+        {
+          "do": "fill",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "waitIdle",
+          "timeout": 120
+        },
+        {
+          "check": "log",
+          "regex": "Display plan: A Minor Maze .* -> .*0x0022BA8E\\] \\(bookshelf\\)",
+          "within": 10
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "holds": true,
+          "within": 15
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E",
+          "item": "Skyrim.esm|0x0001B026",
+          "holds": true,
+          "within": 15
+        },
+        {
+          "check": "displayHolds",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E",
+          "item": "Skyrim.esm|0x0001ACEF",
+          "holds": true,
+          "within": 15
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "eq": 0
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x0001B026",
+          "eq": 0
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x0001ACEF",
+          "eq": 0
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display: no shelf takes (A Minor Maze|The Wolf Queen, Vol\\. 7|The Lusty Argonian Maid)"
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "absent": true
+        },
+        {
+          "check": "conserved",
+          "snapshot": "shelfFill"
+        },
+        {
+          "check": "noErrors"
+        }
+      ]
+    },
+    {
+      "id": "3.7-whitepeak-shelf-learned",
+      "title": "A book taken off a shelf by hand is learned: the shelf keeps its two books in the setup, Auto-fill leaves it, Fill now says it holds everything placed, Auto-fill again forgets it; a kind's switch off refuses Fill now",
+      "steps": [
+        {
+          "do": "settings",
+          "set": {
+            "iAutoFillDisplays": 63,
+            "bLearn": true,
+            "iLearnUndoSeconds": 5
+          }
+        },
+        {
+          "do": "activate",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E"
+        },
+        {
+          "check": "menu",
+          "name": "ContainerMenu",
+          "open": true,
+          "within": 10
+        },
+        {
+          "do": "take",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "from": "Whitepeak Tower.esp|0x0022BA8E"
+        },
+        {
+          "do": "wait",
+          "seconds": 1
+        },
+        {
+          "do": "closeMenu"
+        },
+        {
+          "check": "notify",
+          "contains": "learned (2 items)",
+          "within": 10
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "size": 2,
+          "within": 5
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "contains": "Skyrim.esm|0x0001B026"
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "lacks": "Skyrim.esm|0x000F1AB3"
+        },
+        {
+          "check": "count",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "eq": 1
+        },
+        {
+          "do": "op",
+          "op": "Deposit"
+        },
+        {
+          "do": "wait",
+          "seconds": 3
+        },
+        {
+          "do": "waitIdle",
+          "timeout": 300
+        },
+        {
+          "check": "log",
+          "absent": true,
+          "regex": "Display plan: .*0x0022BA8E\\]"
+        },
+        {
+          "do": "additem",
+          "item": "Skyrim.esm|0x000F1AB3",
+          "count": 1
+        },
+        {
+          "do": "fill",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E"
+        },
+        {
+          "check": "notify",
+          "contains": "holds everything you placed",
+          "within": 5
+        },
+        {
+          "do": "displayUse",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E",
+          "on": true
+        },
+        {
+          "check": "notify",
+          "contains": "is auto-filled again",
+          "within": 5
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x0022BA8E",
+          "pointer": "/learned",
+          "absent": true,
+          "within": 5
+        },
+        {
+          "do": "settings",
+          "set": {
+            "iAutoFillDisplays": 47
+          }
+        },
+        {
+          "do": "fill",
+          "ref": "Whitepeak Tower.esp|0x0022BA8E"
+        },
+        {
+          "check": "notify",
+          "contains": "are filled in the settings",
+          "within": 5
+        },
+        {
+          "do": "settings",
+          "set": {
+            "iAutoFillDisplays": 63
           }
         },
         {

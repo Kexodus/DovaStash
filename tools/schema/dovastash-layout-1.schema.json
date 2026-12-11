@@ -45,7 +45,8 @@
     "master": {"$ref": "#/$defs/formRef", "description": "The container that takes everything without a place of its own."},
     "containers": {"type": "array", "items": {"$ref": "#/$defs/container"}},
     "displays": {"type": "array", "items": {"$ref": "#/$defs/display"}},
-    "fillDisplays": {"description": "Which displays this home fills, over the player's setting (DESIGN 8.4): All, Off, UniquesOnly (every display made for its own items, an item plaque or a display case that shows certain items, used whether the setup lists it or not, and nothing else; in 1.0.0 it meant the item plaques and display cases in use, now [\"item\", \"case\"]), or a display kind or list of kinds (the displays in use of those kinds). Case-insensitive.", "anyOf": [{"enum": ["All", "UniquesOnly", "Off", "rack", "mannequin", "item", "case", "bookshelf"]}, {"type": "array", "items": {"enum": ["rack", "mannequin", "item", "case", "bookshelf"]}}]},
+    "autoFill": {"description": "Which displays Dova Stash fills in this home, over the player's setting (DESIGN 8.4): All, Off, or one switch or a list of them: a display kind (the displays of that kind in use) or unique (every display made for its own items, an item plaque or a display case that shows certain items, used whether the setup lists it or not). Case-insensitive. Replaces fillDisplays.", "anyOf": [{"enum": ["All", "Off", "rack", "mannequin", "item", "case", "bookshelf", "unique"]}, {"type": "array", "items": {"enum": ["rack", "mannequin", "item", "case", "bookshelf", "unique"]}}]},
+    "fillDisplays": {"description": "Older name of autoFill, still read and written back as autoFill: All (the five kinds), UniquesOnly (the unique switch alone), Off, or a display kind or list of kinds. Case-insensitive.", "anyOf": [{"enum": ["All", "UniquesOnly", "Off", "rack", "mannequin", "item", "case", "bookshelf"]}, {"type": "array", "items": {"enum": ["rack", "mannequin", "item", "case", "bookshelf"]}}]},
     "doors": {
       "description": "Doors marked to restock (DESIGN 8.7): taking a door with \"restock\": true runs Restock first, whatever it leads to; false skips Restock on leaving at that door. Unmarked doors follow Restock on leaving.",
       "type": "array",
@@ -144,7 +145,9 @@
         "only": {"type": "boolean", "description": "Nothing but its items."},
         "set": {"$ref": "#/$defs/formRef", "description": "Mannequins: the armor set it wears, by any one of its pieces."},
         "outfit": {"$ref": "#/$defs/outfitId", "description": "Mannequins: the saved outfit its items are (with only and items, never with set). Its name only: the items stay the outfit if the saved one is gone."},
-        "ignored": {"type": "boolean"}
+        "ignored": {"type": "boolean"},
+        "learned": {"$ref": "#/$defs/formRefs", "description": "What the player placed on it by hand (one entry per copy; empty: they emptied it). Auto-fill leaves it as it is; Put back restores these items. Templates carry it."},
+        "putBack": {"type": "boolean", "description": "Its learned items came with a template: the next fill puts them back where they are available."}
       }
     },
     "outfitId": {"type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$", "description": "A saved outfit's id: lower case letters, digits and '-'."},

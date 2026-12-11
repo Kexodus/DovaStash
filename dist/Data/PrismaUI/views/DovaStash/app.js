@@ -596,8 +596,8 @@ function grouped(n) {
 	return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function DisplayUse({ on, onChange, label = "Auto-fill", tip, first }) {
-	return html`<${Toggle} label=${label} on=${on} tip=${tip} first=${first} onChange=${onChange} />`;
+function DisplayUse({ on, onChange, label = "Auto-fill", tip, first, mark }) {
+	return html`<${Toggle} label=${label} on=${on} tip=${tip} first=${first} mark=${mark} onChange=${onChange} />`;
 }
 
 function keyCounter(inManager, start = 0) {
@@ -762,6 +762,8 @@ const UI_ICONS = {
 	empty: html`<circle cx="16" cy="16" r="10" /><circle class="fill" cx="16" cy="16" r="3.5" />`,
 	unused: html`<circle cx="16" cy="16" r="10" />`,
 	struck: html`<circle cx="16" cy="16" r="10" /><path d="M9 23 L23 9" />`,
+	// Learned (placed by hand): the ring with the bookmark Remember uses inside it.
+	learned: html`<circle cx="16" cy="16" r="10" /><path d="M12.5 10.5 H19.5 V21.5 L16 18.5 L12.5 21.5 Z" />`,
 	blocked: html`<circle cx="16" cy="16" r="10" /><path d="M16 10 V17.5" /><path class="fill" d="M14.75 20.25 H17.25 V22.75 H14.75 Z" />`,
 	// Look for displays again: two arrows chasing round a ring (Reset and Restore turn one arrow back).
 	refresh: html`<path d="M6.3 18.6 A10 10 0 0 1 23.1 8.9 M23.1 3.9 V8.9 H18.1" /><path d="M25.7 13.4 A10 10 0 0 1 8.9 23.1 M8.9 28.1 V23.1 H13.9" />`,
@@ -2182,6 +2184,8 @@ function displayOf(ctx) {
 		set: row?.set, setName: row?.setName ?? ctx.set, only: row?.only, hasSet: row ? !!row.set : ctx.hasSet,
 		outfit: row ? (row.only && !row.set ? 1 : 0) : ctx.outfit, wearing: row ? !row.empty : ctx.wearing,
 		outfitId: row?.outfit ?? "", outfitName: row?.outfitName ?? "", custom: !!row?.custom,
+		// Learned (placed by hand), and its pieces with where each is (a mannequin's outfit's too).
+		learned: row ? !!row.learned : !!ctx.learned, putBack: !!row?.putBack, pieces: row?.pieces ?? [],
 	};
 }
 
@@ -2217,47 +2221,55 @@ function fillWhy(d) {
 	return fillBlocked(d) ?? dressWhy(d);
 }
 
-// Which kinds of display a home fills: one bit per kind (core::DisplayFillOf, 1 << DisplayKind).
-// `tip`: what filling that kind does (the Sorting default and a home's own switch alike).
+// Which displays Dova Stash fills (core::DisplayFill): one switch per kind of display (1 << DisplayKind), and Uniques. Every
+// display goes by exactly one switch (core::FillSwitchOf): a display made for its own items (a row's `unique`: an item
+// plaque or a display case that shows certain items) by Uniques, in every home whether the setup lists it or not; any
+// other by its kind's switch (a rack slot under a glass lid by Display cases). Settings › Sorting and a home's Fill list
+// offer these same switches, names and icons. `tip`: what on does, and what off means.
+const FILL_UNIQUES = 32;
 const FILL_KINDS = [
 	{ kind: "rack", bit: 1, label: "Weapon racks", short: "Racks",
-		tip: "Deposit and Sort all put your best weapons and shields on the racks you use, one of each. Off: racks stay as you dress them." },
+		tip: "On: Dova Stash puts your best weapons and shields on the racks you use, one of each. Off: you dress these yourself." },
 	{ kind: "mannequin", bit: 2, label: "Mannequins", short: "Mannequins",
-		tip: "Deposit and Sort all dress the mannequins you use in a matching armor set. Off: they stay as you dress them." },
+		tip: "On: Dova Stash dresses the mannequins you use in a matching armor set. Off: you dress these yourself." },
 	{ kind: "item", bit: 4, label: "Item plaques", short: "Plaques",
-		tip: "Deposit and Sort all put on each plaque the one item it is made for, such as a dragon priest mask. Off: plaques stay as you dress them." },
+		tip: "On: Dova Stash fills the plaques you use that take any of many items. Plaques made for one item go by Uniques. Off: you dress these yourself." },
 	{ kind: "case", bit: 8, label: "Display cases", short: "Cases",
-		tip: "Deposit and Sort all put in each display case what it takes: the item it is made for, or a weapon under a glass lid. Off: cases stay as you dress them." },
+		tip: "On: Dova Stash puts a weapon under each glass lid you use, and fills cases that take any of many items. Cases made for certain items go by Uniques. Off: you dress these yourself." },
 	{ kind: "bookshelf", bit: 16, label: "Bookshelves", short: "Bookshelves",
-		tip: "Deposit and Sort all put your books on the bookshelves you use, one of each. Off: shelves stay as you fill them." },
+		tip: "On: Dova Stash puts your books on the bookshelves you use. Off: you dress these yourself." },
 ];
-const FILL_ALL = 31;
-// Uniques only (core::DisplayFill::UniquesOnly): every display bound to its own items (a row's `unique`, from the forms
-// its script properties name: an item plaque, a display case that shows certain items), set up or not, and nothing else.
-// The kind bits beside it are kept, so the switches come back as they were when it is turned off; they don't count.
-const FILL_UNIQUES = 32;
-const UNIQUES_TIP = "On: only displays made for their own items are filled (item plaques, display cases that show certain items), in every home, set up or not; turn one off on its card to keep it off. Racks, mannequins and bookshelves stay as you dress them.";
-// Whether the mode fills a display of this kind (`unique`: made for its own items, for Uniques only).
-const fillTakes = (mask, kind, unique) => (mask & FILL_UNIQUES ? !!unique : !!(mask & (FILL_KINDS.find((k) => k.kind === kind)?.bit ?? 0)));
-// The set in a few words: "All", "None", "Uniques", "Racks · Bookshelves", "3 kinds"; `kinds` limits it to the kinds a home has.
-function fillText(mask, kinds) {
-	if (mask & FILL_UNIQUES) return "Uniques";
-	const shown = FILL_KINDS.filter((k) => !kinds || kinds.includes(k.kind));
+const FILL_UNIQUE = { kind: "uniques", bit: FILL_UNIQUES, label: "Uniques", short: "Uniques",
+	tip: "On: Dova Stash puts on each display made for its own items (a dragon priest mask's plaque, a case for certain items) what it is made for, in every home, set up or not. Off: you dress these yourself." };
+// The switches in the order both lists show them.
+const FILL_SWITCHES = [FILL_UNIQUE, ...FILL_KINDS];
+const FILL_ALL = 63;
+// The switch a display goes by (core::FillSwitchOf).
+const fillSwitch = (kind, unique) => (unique && (kind === "item" || kind === "case") ? FILL_UNIQUES : FILL_KINDS.find((k) => k.kind === kind)?.bit ?? 0);
+// Whether the switches fill a display of this kind (`unique`: made for its own items).
+const fillTakes = (mask, kind, unique) => !!(mask & fillSwitch(kind, unique));
+// What each switch's state says, beside it.
+const fillState = (on) => html`<span class="muted fill-state">${on ? "Dova Stash fills" : "You dress these"}</span>`;
+// The set in a few words: "All", "None", "Uniques · Racks", "3 kinds"; `shown` limits it to the switches a home has.
+function fillText(mask, shown = FILL_SWITCHES) {
 	const on = shown.filter((k) => mask & k.bit);
 	if (!on.length) return "None";
 	if (on.length === shown.length) return "All";
 	return on.length <= 2 ? on.map((k) => k.short).join(" · ") : `${on.length} kinds`;
 }
 
-// Why the home's fill choice leaves this display out, or null.
+// Why the home's switches leave this display out, or null. A learned display is the player's: Put back works whatever
+// the switches say.
 function fillBlocked(d) {
+	if (d.learned) return null;
 	const ds = store.displays;
 	const mode = ds ? (ds.homeFill ?? ds.globalFill) : FILL_ALL;
-	if (mode & FILL_UNIQUES) return d.unique ? null : "Home auto-fill: uniques only";
 	if (!mode) return "Home auto-fill off";
 	// A rack slot inside a display case goes by the Display cases switch.
 	const kind = d.inCase ? "case" : d.kind;
-	if (kind && !fillTakes(mode, kind)) return `Home auto-fill off for ${(FILL_KINDS.find((k) => k.kind === kind)?.label ?? "this kind").toLowerCase()}`;
+	if (kind && !fillTakes(mode, kind, d.unique)) {
+		return `Home auto-fill off for ${(d.unique && (kind === "item" || kind === "case") ? "uniques" : FILL_KINDS.find((k) => k.kind === kind)?.label ?? "this kind").toLowerCase()}`;
+	}
 	return null;
 }
 
@@ -2279,16 +2291,60 @@ function dressWhy(d) {
 // What a display without categories takes (DESIGN: an entry with none takes what fits it).
 const ANY_KIND = { rack: "Any weapon", mannequin: "Any armor", bookshelf: "Any book" };
 
+// Piece by piece (the plugin's DisplayRow::pieces): what a learned display holds as the player placed it, or a mannequin's
+// outfit. Each piece with its own icon and full name, and where it is now: on the display, on you or in a container
+// (available), or missing (said plainly and quietly: it is simply not here, and Put back or Redress skips it). No
+// tooltip-only names. More than five fold under one row with the count, folded or open as the player left it.
+const pieceWhere = (p) => (p.state === "on" ? "On it" : p.state === "have" ? (p.where === "on you" ? "On you" : `In ${p.where}`) : "Missing");
+function pieceCounts(d) {
+	const pieces = d.pieces ?? [];
+	const n = (state) => pieces.filter((p) => p.state === state).length;
+	return { total: pieces.length, on: n("on"), have: n("have"), missing: n("missing") };
+}
+function pieceSummary(c) {
+	return [c.on ? `${c.on} on it` : "", c.have ? `${c.have} available` : "", c.missing ? `${c.missing} missing` : ""].filter(Boolean).join(" · ");
+}
+function Pieces({ d, label }) {
+	const pieces = d.pieces ?? [];
+	const [open, setOpen] = usePref("pieces.open", false, (v) => typeof v === "boolean");
+	const button = useRef(null);
+	const fold = pieces.length > 5;
+	useLayer(fold && open, () => { setOpen(false); focusAfterRender(button); });
+	if (!pieces.length) return null;
+	const list = html`<div class="held-list piece-list">${pieces.map((p, i) => html`<div key=${i} class=${"held piece " + p.state} data-piece=${p.state}>
+		<${HeldMark} icon=${p.icon} p=${null} /><span class="grow">${p.name}</span><span class="piece-where">${pieceWhere(p)}</span></div>`)}</div>`;
+	if (!fold) return html`<div class="pieces"><div class="line"><span class="label">${label}</span></div>${list}</div>`;
+	return html`<button ref=${button} class="btn disclosure setting" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+			<span class="grow">${label}</span><span class="muted num">${pieceSummary(pieceCounts(d))}</span><span class="chevron" aria-hidden="true"></span></button>
+		${open ? list : null}`;
+}
+
+// A learned display's Put back (the plugin's FillDisplay on a learned display): what it says it will do, or why it can't.
+function putBack(d) {
+	const c = pieceCounts(d);
+	const lacking = c.have + c.missing;
+	if (!lacking) return null;
+	return { text: c.have && c.missing ? `Put back · ${c.have} of ${lacking} available` : "Put back",
+		blocked: c.have ? null : lacking === 1 ? "It is not on you or in your stash" : "None of them is on you or in your stash" };
+}
+
+// The Auto-fill switch's mark on a learned display: it is off because the player placed what it holds.
+const learnedMark = (d) => (d.learned ? html`<span class="learned-mark" data-learned="" data-tip=${TIPS.learnedDisplay}>Learned</span>` : null);
+
 function DisplayCard({ ctx, inManager }) {
 	const d = displayOf(ctx);
 	const [picker, setPicker] = useState(false);
 	const [holdsOpen, setHoldsOpen] = useState(false);
 	const ref = d.ref;
-	const why = d.used && !d.full ? fillWhy(d) : null;
+	// Learned (placed by hand): Auto-fill is off for it, what it holds is listed piece by piece, Put back restores it.
+	const learned = !!d.learned;
+	const autoOn = d.used && !learned;
+	const back = learned && d.available && !dressWhy(d) ? putBack(d) : null;
+	const why = autoOn && !d.full ? fillWhy(d) : null;
 	const canTake = d.available && d.full && d.kind === "item";
 	// From the hotkey a plaque's one item rides on its verb ("Take down Golden Claw") instead of a Holds line.
 	const takeName = !inManager && canTake && d.holds && heldCount(d) === 1 ? heldNames(d)[0] : "";
-	const canFill = d.used && !d.full && !why;
+	const canFill = autoOn && !d.full && !why;
 	const holdsButton = useRef(null);
 	const held = heldCount(d);
 	const holdsShown = !!d.holds && !d.empty && !takeName && (inManager || d.used || canTake) && d.kind === "bookshelf" && held >= 3;  // folded under an open picker too: opening one never unfolds the books
@@ -2297,6 +2353,8 @@ function DisplayCard({ ctx, inManager }) {
 	const placeName = !inManager && canFill && d.kind === "item" && d.madeFor.length === 1 ? d.madeFor[0] : "";
 	const foot = html`
 		${canFill ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.fillNow} icon="fill" onClick=${() => act("fillDisplay", { ref })}>${placeName ? html`Place ${placeName}` : "Fill now"}<//>` : null}
+		${back ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} tip=${TIPS.putBack} blocked=${back.blocked} icon="fill"
+			onClick=${() => { if (!back.blocked) act("fillDisplay", { ref }); }}>${back.text}<//>` : null}
 		${canTake ? html`<${Btn} kind="primary wrap" hotkey=${inManager ? undefined : "1"} icon="takeDown"
 			onClick=${() => act("takeDown", { ref }, !inManager)}>${takeName ? `Take down ${takeName}` : "Take down"}<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
@@ -2310,13 +2368,14 @@ function DisplayCard({ ctx, inManager }) {
 	const note = inManager ? (d.used && !d.full ? dressWhy(d) : null) ?? (ctx.barHidden ? fillBlocked(d) : null) : why;
 	return html`<${Card} title=${d.name} meta=${[kind, areaMeta(d)].filter(Boolean).join(" · ")} foot=${foot} nav=${nav}>
 		${!d.available ? html`<div class="reason">${dressWhy(d) ?? "Not built yet"}</div>` : note || left ? html`<div class="muted note">${note || left}</div>` : null}
-		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
-			first=${!inManager && !canFill && !canTake} on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
-		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
+		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${learned ? TIPS.autoFillLearned : inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
+			first=${!inManager && !canFill && !canTake && !back} on=${autoOn} mark=${learnedMark(d)} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
+		${learned ? html`<${Pieces} d=${d} label="Placed by hand" />` : null}
+		${autoOn && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
 			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}
-		${!left && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
-		${!left && d.used && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
-		${d.holds && !d.empty && !takeName && (inManager || d.used || canTake) ? (holdsShown ? html`<button ref=${holdsButton} class="btn disclosure setting" aria-expanded=${holdsOpen} onClick=${() => setHoldsOpen(!holdsOpen)}>
+		${!left && !learned && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
+		${!left && autoOn && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
+		${!learned && d.holds && !d.empty && !takeName && (inManager || d.used || canTake) ? (holdsShown ? html`<button ref=${holdsButton} class="btn disclosure setting" aria-expanded=${holdsOpen} onClick=${() => setHoldsOpen(!holdsOpen)}>
 			<span class="grow">Holds</span><span class="muted num">${ctx.match || plural(held, "title", "titles")}</span><span class="chevron" aria-hidden="true"></span></button>
 			${holdsOpen ? html`<${HeldList} d=${d} />` : null}`
 			: html`<div class="holds"><div class="line"><span class="label">Holds</span></div><${HeldList} d=${d} /></div>`) : null}
@@ -2375,11 +2434,13 @@ function outfitSuggestion(names, taken) {
 }
 
 // The mannequin's outfits (core/Outfit.h; the user's ask, 2026-12-10: "like the advanced filters, these can be saved to be
-// reused"). Opened by Outfit under the dressing mode, as the set picker is. Rows: its own outfit when it has no name, what
-// it wears now (to keep), then the saved outfits (Outfits.json, every home), each with its piece count, the pieces in its
-// tip. A saved row's pencil (hover or focus) renames it where it stands, with the bin to delete it (asks first: the outfit
-// leaves the list, every mannequin keeps its pieces). New outfit, at the foot, names what it wears and saves it. A choice
-// goes to `onChoose({ask, run})`, which asks first when it clears something.
+// reused"). Opened by Outfit under the dressing mode, as the set picker is. Its outfit's pieces are on the card (Pieces),
+// never only here: the picker holds the choices. Rows: what it wears now (to keep), then the saved outfits (Outfits.json,
+// every home), each with its piece count, the pieces in its tip. A saved row's pencil (hover or focus) renames it where it
+// stands, with the bin to delete it (asks first: the outfit leaves the list, every mannequin keeps its pieces). At the
+// foot, New outfit names what it wears and saves it; Name this outfit (its own outfit, worn or not) saves its pieces. A
+// choice goes to `onChoose({ask, run})`, which asks first when it clears something. (2026-12-11: it showed only "Its
+// outfit" again when the mannequin wore nothing and no outfit was saved, an empty-looking box.)
 function OutfitPicker({ d, mode, onChoose, onClose }) {
 	const outfits = store.displays?.outfits ?? [];
 	const problem = store.displays?.outfitsProblem;
@@ -2412,7 +2473,10 @@ function OutfitPicker({ d, mode, onChoose, onClose }) {
 		if (id === "new") onChoose({ ask: `Save it as ${name}?`, run: () => act("saveOutfit", { ref, name }) });
 		else { if (name !== outfits.find((o) => o.id === id)?.name) act("renameOutfit", { id, name }); focusRow(rowSel(id)); }
 	};
-	const startNew = () => { setText(outfitSuggestion(worn, (n) => !!taken(n))); setEditing("new"); };
+	// Its own outfit (no name yet): it can be named and saved even while it wears none of it (its pieces are on the card).
+	const own = mode === "outfit" && !d.outfitName && d.madeFor.length > 0;
+	const wears = d.wearing && worn.length > 0;
+	const startNew = () => { setText(outfitSuggestion(wears ? worn : d.madeFor, (n) => !!taken(n))); setEditing("new"); };
 	const startRename = (o) => { setText(o.name); setEditing(o.id); };
 	const count = (o) => (o.missing ? `${o.pieces.length} of ${plural(o.pieces.length + o.missing, "piece", "pieces")}` : plural(o.pieces.length, "piece", "pieces"));
 	const nameField = html`<div class="opt outfit-edit"><${UiIcon} name="tag" /><input ref=${field} class="name-input" aria-label="Outfit name" value=${text}
@@ -2420,14 +2484,12 @@ function OutfitPicker({ d, mode, onChoose, onClose }) {
 		${editing !== "new" ? html`<${IconBtn} cls="name-edit" icon="trash" label="Delete" tip="Delete" onClick=${() => { const o = outfits.find((x) => x.id === editing); setEditing(null); setDeleting(o); }} />` : null}
 		<button class=${"btn icon name-edit" + (why ? " blocked" : "")} aria-label="Save" aria-disabled=${why ? "true" : undefined} data-tip=${why ?? "Save · Enter"} onClick=${save}><${UiIcon} name="done" /></button>
 		<${IconBtn} cls="name-edit" icon="close" label="Cancel" tip="Cancel · Esc" onClick=${stopEdit} /></div><${FlagReason} flag=${flag} />`;
-	const own = mode === "outfit" && !d.outfitName && d.madeFor.length;
-	const keepNow = d.wearing && worn.length && (mode !== "outfit" || d.custom);
+	const keepNow = wears && (mode !== "outfit" || d.custom);
 	return html`${deleting ? html`<${InlineConfirm} text=${`Delete ${deleting.name}?`} note="Mannequins keep what they wear." label="Delete" icon="trash"
 			onYes=${() => { const id = deleting.id; setDeleting(null); act("deleteOutfit", { id }); focusRow(".opt"); }}
 			onCancel=${() => { const id = deleting.id; setDeleting(null); focusRow(rowSel(id)); }} />` : null}
 		<div class="picker outfit-picker" ref=${box}><div class="options">
 			${problem ? html`<div class="picker-empty muted">${problem === "broken" ? "Outfits.json has errors" : "Outfits.json is missing"}${backup ? html` <${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreOutfits")}>Restore<//>` : null}</div>` : null}
-			${own ? html`<button class="opt current" aria-current="true" data-tip=${d.madeFor.join(", ")} onClick=${onClose}><span class="name">Its outfit</span><span class="count">${plural(d.madeFor.length, "piece", "pieces")}</span></button>` : null}
 			${keepNow ? html`<button class="opt" data-outfit-now="" data-tip=${worn.join(", ")} onClick=${() => onChoose({ ask: "Use what it wears?", run: () => act("rememberOutfit", { ref }) })}>
 				<span class="name">What it wears</span><span class="count">${plural(worn.length, "piece", "pieces")}</span></button>` : null}
 			${outfits.map((o) => editing === o.id ? html`<div key=${o.id}>${nameField}</div>` : html`<div key=${o.id} class="tree-row flat">
@@ -2435,9 +2497,9 @@ function OutfitPicker({ d, mode, onChoose, onClose }) {
 					onClick=${() => (mode === "outfit" && d.outfitId === o.id ? onClose() : onChoose({ ask: `Use ${o.name}?`, run: () => act("useOutfit", { ref, id: o.id }) }))}>
 					<span class="name">${o.name}</span><span class="count">${count(o)}</span></button>
 				<button class="row-edit" aria-label=${`Rename ${o.name}`} data-tip="Rename or delete" onClick=${() => startRename(o)}><${UiIcon} name="rename" /></button></div>`)}
-			${!outfits.length && !own && !keepNow && !problem ? html`<div class="picker-empty muted">No saved outfits</div>` : null}
-			${d.wearing && worn.length ? (editing === "new" ? nameField : html`<button class="opt" data-new-outfit="" data-tip=${TIPS.newOutfit} onClick=${startNew}>
-				<${UiIcon} name="add" /><span class="name">New outfit</span></button>`) : null}
+			${!outfits.length && !own && !keepNow && !wears && !problem ? html`<div class="picker-empty muted">No saved outfits</div>` : null}
+			${wears || own ? (editing === "new" ? nameField : html`<button class="opt" data-new-outfit="" data-tip=${wears ? TIPS.newOutfit : TIPS.nameOutfit} onClick=${startNew}>
+				<${UiIcon} name="add" /><span class="name">${wears ? "New outfit" : "Name this outfit"}</span></button>`) : null}
 		</div></div>`;
 }
 
@@ -2490,12 +2552,24 @@ function MannequinCard({ ctx, inManager }) {
 	const why = dressWhy(d);
 	const key = keyCounter(inManager);
 	const worn = heldNames(d);
+	// Learned (dressed by hand): Auto-fill is off for it, its pieces are listed, Put back dresses it in them again.
+	const learned = !!d.learned;
+	const autoOn = d.used && !learned;
+	const back = learned && d.available && !why ? putBack(d) : null;
+	// Its outfit piece by piece (or what it learned): the pieces list says what it wears of them, so Wears only lists
+	// pieces beside them (Custom).
+	const listed = (d.pieces ?? []).length > 0 && (learned || mode === "outfit");
 	const wearsAt = d.used || inManager;
-	const wearsShown = wearsAt && !!d.holds && d.wearing && worn.length > 0;
 	// Custom: it wears a piece its set or outfit would not put on (dressed by hand, or changed since). The next step is
 	// right under what it wears: Keep outfit (what it wears becomes its outfit; from Set it asks, the set goes), or
 	// Redress in the foot (its outfit back on).
-	const customShown = d.used && d.custom && (mode === "set" || mode === "outfit") && !picker && !outfitsOpen && !pendingAuto;
+	const customShown = autoOn && d.custom && (mode === "set" || mode === "outfit") && !picker && !outfitsOpen && !pendingAuto;
+	const wearsShown = wearsAt && !!d.holds && d.wearing && worn.length > 0 && (!listed || customShown);
+	// Redress in Outfit mode says what it will do: how many of its pieces it can put on, or why it can't.
+	const outfitCount = !learned && mode === "outfit" && listed ? pieceCounts(d) : null;
+	const reachable = outfitCount ? outfitCount.on + outfitCount.have : 0;
+	const redressText = outfitCount && reachable && reachable < outfitCount.total ? `Redress · ${reachable} of ${outfitCount.total} available` : "Redress";
+	const redressBlocked = outfitCount && !reachable && !d.wearing ? (outfitCount.total === 1 ? "Its piece is not on you or in your stash" : "None of its pieces is on you or in your stash") : null;
 	const keep = () => (mode === "set" ? confirmBox(`Keep what it wears as its outfit?\n${setLoss}.`, "Keep outfit", () => act("rememberOutfit", { ref }), null, false, { icon: "remember" })
 		: act("rememberOutfit", { ref }));
 	const saved = d.only && !d.hasSet ? d.madeFor : [];
@@ -2511,8 +2585,9 @@ function MannequinCard({ ctx, inManager }) {
 		confirmBox(`Return ${plural(pieces, "armor piece", "armor pieces")} to your containers?`, "Return to stash", () => act("stashArmor", { ref }), null, false, { icon: "deposit" });
 	};
 	const foot = html`
-		${d.used && !why ? html`<${Btn} kind="primary" hotkey=${key()} tip=${TIPS.redress} icon="dress" onClick=${() => act("redress", { ref })}>Redress<//>` : null}
-		${!why ? html`<${Btn} kind=${d.used ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} icon="hanger" onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
+		${autoOn && !why ? html`<${Btn} kind="primary wrap" hotkey=${key()} tip=${TIPS.redress} blocked=${redressBlocked} icon="dress" onClick=${() => { if (!redressBlocked) act("redress", { ref }); }}>${redressText}<//>` : null}
+		${back ? html`<${Btn} kind="primary wrap" hotkey=${key()} tip=${TIPS.putBackOutfit} blocked=${back.blocked} icon="dress" onClick=${() => { if (!back.blocked) act("fillDisplay", { ref }); }}>${back.text}<//>` : null}
+		${!why ? html`<${Btn} kind=${autoOn || back ? "" : "primary"} hotkey=${key()} tip=${TIPS.dressByHand} icon="hanger" onClick=${() => act("dressByHand", { ref }, true)}>Dress by hand<//>` : null}
 		${d.available && d.wearing && !why ? html`<${Btn} hotkey=${key()} tip=${TIPS.stashArmor} blocked=${d.used ? TIPS.stashArmorAutoFill : null} icon="deposit" onClick=${stashArmor}>Return to stash<//>` : null}`;
 	const nav = inManager ? null : html`<${ManageHome} tab="displays" sel=${ref} />`;
 	if (!inManager && why) return html`<${Card} title=${d.name} meta=${areaMeta(d)} nav=${nav} wide=${true}><div class="reason">${why}</div><//>`;
@@ -2539,17 +2614,19 @@ function MannequinCard({ ctx, inManager }) {
 	const left = inManager ? null : fillBlocked(d);
 	return html`<${Card} title=${d.name} meta=${areaMeta(d)} foot=${foot} nav=${nav} wide=${true}>
 		${why || left || (inManager && ctx.barHidden && fillBlocked(d)) ? html`<div class="muted note">${why || left || fillBlocked(d)}</div>` : null}
-		${left ? null : html`<div class="auto-fill" ref=${autoFillRow}><${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
-			on=${d.used} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); setOutfitsOpen(false); } act("setDisplayUsed", { ref, on }); }} /><${FlagReason} flag=${stashFlag} /></div>`}
-		${d.used ? html`
+		${left ? null : html`<div class="auto-fill" ref=${autoFillRow}><${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${learned ? TIPS.autoFillLearned : inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoDress}
+			on=${autoOn} mark=${learnedMark(d)} onChange=${(on) => { if (!on) { setPicker(false); setCats(false); setOutfitsOpen(false); } act("setDisplayUsed", { ref, on }); }} /><${FlagReason} flag=${stashFlag} /></div>`}
+		${learned ? html`<${Pieces} d=${d} label="Dressed by hand" />` : null}
+		${autoOn ? html`
 			<${Dropdown} label="Dressing" first=${true} buttonRef=${modeButton} value=${shownMode} onChange=${setMode} options=${[{ value: "auto", label: "By category", tip: TIPS.dressByCategory },
 				{ value: "set", label: "Set", tip: TIPS.dressSet,
 					onReselect: () => { opener.current = modeButton; setPicker(true); } },
 				...(d.available && d.wearing) || mode === "outfit" || store.displays?.outfits?.length ? [{ value: "outfit", label: "Outfit", tip: TIPS.dressOutfit, onReselect: openOutfits }] : []]} />
 			${shownMode === "set" && !picker ? html`<button class="btn disclosure setting" data-tip=${TIPS.dressSet} onClick=${() => { opener.current = modeButton; setPicker(true); }}>
 				<span class="grow">Armor set</span><span class="num">${d.setName || "Chosen set"}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
-			${shownMode === "outfit" && !outfitsOpen && saved.length ? html`<button class="btn disclosure setting" data-outfit-row="" data-tip=${`${TIPS.outfitRow} · ${saved.join(", ")}`} onClick=${openOutfits}>
-				<span class="grow">${d.outfitName || "Its outfit"}</span><span class="muted num">${plural(saved.length, "piece", "pieces")}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
+			${shownMode === "outfit" && !outfitsOpen && saved.length ? html`<button class="btn disclosure setting" data-outfit-row="" data-tip=${TIPS.outfitRow} onClick=${openOutfits}>
+				<span class="grow">${d.outfitName || "Its outfit"}</span><span class="muted num">${listed ? "Change" : plural(saved.length, "piece", "pieces")}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
+			${shownMode === "outfit" && !outfitsOpen && listed ? html`<${Pieces} d=${d} label="Pieces" />` : null}
 			${setBlock}${outfitBlock}${pendingCats}
 			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}` : null}
@@ -2671,6 +2748,7 @@ const SHOW = [{ value: "all", label: "All", uiIcon: "status" },
 	{ value: "full", label: "Full", uiIcon: "full", tip: "In use, with everything it takes" },
 	{ value: "partial", label: "Partly filled", uiIcon: "partial", tip: "In use, with room for more" },
 	{ value: "empty", label: "Empty", uiIcon: "empty", tip: "In use, nothing on it yet" },
+	{ value: "learned", label: "Learned", uiIcon: "learned", tip: "Placed by hand: Auto-fill leaves it as you placed it" },
 	{ value: "unused", label: "Not used", uiIcon: "unused", tip: "Not in this home's setup, or a kind it doesn't fill" },
 	{ value: "off", label: "Off", uiIcon: "struck", tip: "Turned off on its card" },
 	{ value: "problem", label: "Can't fill", uiIcon: "blocked", tip: "In use, but not built yet or in another area" }];
@@ -2681,7 +2759,11 @@ const showValues = (v) => v.flatMap((c) => (c === "used" ? ["full", "partial", "
 
 // A display's state, its mark and its tooltip ("Used · 2 of 3 filled"). `why`: why it can't fill, or "".
 function displayState(row, why) {
-	const used = (text) => (row.auto ? "Used by Uniques only" : "Used") + " · " + text;
+	const used = (text) => (row.auto ? "Used by Uniques" : "Used") + " · " + text;
+	if (row.learned) {
+		const missing = (row.pieces ?? []).filter((p) => p.state !== "on").length;
+		return { state: "learned", tip: "Learned · " + (row.putBack ? "from a template, put back at the next fill" : missing ? `${missing} missing` : "as you placed it") };
+	}
 	if (!row.used) return row.ignored ? { state: "off", tip: "Off · turned off on its card" } : { state: "unused", tip: "Not used" };
 	if (!row.full && why) return { state: "problem", tip: `Can't fill · ${why}` };
 	// What it holds, counted where the page knows the room (a display case's or a shield plaque's slots), else a
@@ -2717,13 +2799,13 @@ function displayFilters() {
 	const nameOf = (row) => displayName(row, entries);
 	const textHit = (row) => !q || barFinds("d:" + row.ref)
 		|| [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
-	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what Uniques only
-	// fills) only beside another kind.
+	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what the Uniques
+	// switch fills) only beside another kind.
 	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
 	const unique = (row) => !!row.unique;
 	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
 	const kindOptions = kindsHere.length > 1 ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Displays made for their own items: item plaques, display cases that show certain items. Uniques only fills every one." }] : []),
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: "Displays made for their own items: item plaques, display cases that show certain items. The Uniques switch fills every one." }] : []),
 		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
 	// The choices that apply here (a kind the home no longer has drops out); none is All, several show any of them.
 	const kindNow = (on ? choiceSet(store.gs.kind) : NO_CHOICE).filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
@@ -2781,11 +2863,11 @@ function Rescan() {
 }
 
 // Displays to fill: one dropdown at the top of the rail, the Kind dropdowns' "name value" look at row height: "Fill"
-// and what it fills: All (every kind the home has), the gem and Uniques only, the kinds' icons (some of them) or None.
+// and what it fills: All (every switch the home has is on), the icons of the switches on (some of them) or None.
 // Whether it follows Settings is the list's first row, not the trigger's. It opens a checklist under it, in the Kind
-// filter's look (a box, an icon, a name): Use the default (its tooltip names Settings › Sorting), Uniques only, then a
-// box per kind the home has (a kind ticked while the default is on starts the home's own set from Settings' set), then
-// Use n more of a kind it fills. It stays open while choosing; Esc or a click away closes it.
+// filter's look (a box, an icon, a name): Use the default (its tooltip names Settings › Sorting), then the switches the home
+// has displays for, as Settings › Sorting shows them (one ticked while the default is on starts the home's own set from
+// Settings' set), then Use n more of a kind it fills. It stays open while choosing; Esc or a click away closes it.
 function FillMenu({ displays }) {
 	const [open, setOpen] = useState(false);
 	const trigger = useRef(null);
@@ -2802,22 +2884,22 @@ function FillMenu({ displays }) {
 	}, [open]);
 	const asSettings = displays.homeFill == null;
 	const mode = asSettings ? displays.globalFill : displays.homeFill;
-	// The kinds this home has: only those get a box (and count in the summary).
-	const homeKinds = FILL_KINDS.filter((k) => displays.kinds.some((h) => h.kind === k.kind));
-	// Uniques only: one box over the kinds; while it is ticked the kinds' boxes and Use n more step aside (it uses them).
-	const uniques = !!(mode & FILL_UNIQUES);
-	const filled = uniques ? [] : homeKinds.filter((k) => mode & k.bit);
-	const more = uniques ? [] : displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
-	const summary = (asSettings ? "Default · " : "") + fillText(mode, homeKinds.map((k) => k.kind));
-	const all = !uniques && filled.length === homeKinds.length;
+	// The switches this home has displays for (Uniques: a display made for its own items), and any switched on anyway:
+	// the same switches, names and icons as Settings › Sorting.
+	const hasUnique = displays.rows.some((r) => r.unique);
+	const shown = FILL_SWITCHES.filter((k) => (k === FILL_UNIQUE ? hasUnique : displays.kinds.some((h) => h.kind === k.kind)));
+	const filled = shown.filter((k) => mode & k.bit);
+	// Use n more of a kind it fills (the displays of that kind not in the setup yet; uniques need no setup).
+	const more = displays.kinds.filter((k) => k.unlisted.length && fillTakes(mode, k.kind));
+	const summary = (asSettings ? "Default · " : "") + fillText(mode, shown);
+	const all = shown.length > 0 && filled.length === shown.length;
+	// A switch flipped while the default is on starts the home's own set from the default's.
 	const flip = (bit, on) => act("setFillDisplays", { fill: on ? (mode | bit) : (mode & ~bit) });
-	// Off: back to the kinds (this home's, else the default's, else all).
-	const flipUniques = () => act("setFillDisplays", { fill: uniques ? (mode & FILL_ALL) || (displays.globalFill & FILL_ALL) || FILL_ALL : FILL_UNIQUES | (mode & FILL_ALL) });
 	const box = (on) => html`<span class=${"box" + (on ? " on" : "")} aria-hidden="true"></span>`;
 	return html`<div class="fill-menu">
 		<button ref=${trigger} class="dropdown-trigger fill-trigger" aria-haspopup="listbox" aria-expanded=${open} aria-label=${`Displays to fill: ${summary}`}
 			data-tip=${TIPS.displaysToFill} onClick=${() => setOpen(!open)}>
-			<span class="muted">Fill</span><span class="fill-now">${uniques ? html`<${KindIcon} kind="uniques" /><span>Uniques only</span>` : all ? html`<span>All</span>`
+			<span class="muted">Fill</span><span class="fill-now">${all ? html`<span>All</span>`
 				: filled.length ? filled.map((k) => html`<span key=${k.kind} class="fill-kind" data-tip=${k.label}><${KindIcon} kind=${k.kind} /></span>`) : html`<span>None</span>`}</span>
 			<span class="chevron" aria-hidden="true"></span></button>
 		${open ? html`<div class="dropdown-list fill-list" ref=${list}>
@@ -2827,10 +2909,8 @@ function FillMenu({ displays }) {
 					onClick=${() => act("setFillDisplays", { fill: asSettings ? displays.globalFill : null })}>
 					${box(asSettings)}<span class="kind-tile" aria-hidden="true"><${UiIcon} name="settings" /></span><span class="grow">Use the default</span></button>
 				<div class="list-rule" aria-hidden="true"></div>
-				<button role="option" aria-selected=${uniques} class=${uniques ? "on" : ""} data-tip=${UNIQUES_TIP} onClick=${flipUniques}>
-					${box(uniques)}<${KindIcon} kind="uniques" /><span class="grow">Uniques only</span></button>
-				${uniques ? null : homeKinds.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
-					onClick=${() => flip(k.bit, !(mode & k.bit))}>${box(mode & k.bit)}<${KindIcon} kind=${k.kind} /><span class="grow">${k.label}</span></button>`)}</div>
+				${shown.map((k) => html`<button key=${k.kind} role="option" aria-selected=${!!(mode & k.bit)} class=${mode & k.bit ? "on" : ""} data-tip=${k.tip}
+					onClick=${() => flip(k.bit, !(mode & k.bit))}>${box(mode & k.bit)}<${KindIcon} kind=${k.kind} /><span class="grow">${k.label}</span>${fillState(!!(mode & k.bit))}</button>`)}</div>
 			${more.length ? html`<div class="list-rule" aria-hidden="true"></div>` : null}
 			${more.map((k) => html`<${UseAll} key=${k.kind} kind=${k} onUse=${() => focusAfterRender(first)} />`)}</div>` : null}</div>`;
 }
@@ -3706,15 +3786,20 @@ const TIPS = {
 	autoDress: "Deposit, Sort all and Redress dress it from what you carry and store.",
 	includeWhenEnabled: "This home doesn't fill this kind now. On: it is filled once Displays to fill includes it.",
 	fillNow: "Fills it now with what fits: what Deposit would move, and what you store.",
+	learnedDisplay: "You placed what it holds by hand, so Dova Stash leaves it as it is. Turn Auto-fill on to let Dova Stash fill it again.",
+	autoFillLearned: "Off: it stays as you placed it (learned). On: Dova Stash fills it again with what fits, and forgets what you placed.",
+	putBack: "Puts back what you placed on it that is gone, from what you carry and store. Nothing else goes on it.",
 	dressByCategory: "Wears your best matching armor set from the categories you pick. None picked: any armor.",
 	dressSet: "Wears one armor set you choose, modded ones included. It fills in as you get the pieces.",
 	dressOutfit: "Wears an exact outfit: what it wears now, or one you saved. Kept in your setup and templates.",
-	outfitRow: "Pick another outfit, or name and save this one",
+	outfitRow: "Pick a saved outfit, or name and save this one",
 	newOutfit: "Saves what it wears under a name, to dress any mannequin in it",
+	nameOutfit: "Saves its outfit under a name, to dress any mannequin in it",
 	customOutfit: "It wears pieces its set or outfit wouldn't put on. Keep outfit makes them its outfit; Redress puts back what it should wear.",
 	keepOutfit: "Makes what it wears its outfit",
 	keepOutfitSet: "Makes what it wears its outfit, in place of its set",
 	redress: "Puts worn armor that doesn't match back in your containers and dresses it now.",
+	putBackOutfit: "Dresses it again in what you put on it by hand, from what you carry and store. Nothing else goes on it.",
 	dressByHand: "Opens its inventory to dress it yourself. With Auto-fill and learning on, what it wears when you close it becomes its outfit.",
 	stashArmor: "Takes off all its armor and puts it in your containers.",
 	stashArmorAutoFill: "Auto-fill would dress it again at the next Deposit: turn Auto-fill off first",
@@ -3887,10 +3972,8 @@ function SettingsTab() {
 		` : null}
 		${active === "Sorting" ? html`		${tog("Sort what reaches the master", "sorting", "sortOnArrival", TIPS.sortOnArrival)}
 		${tog("Sort when the master closes", "sorting", "distributeOnMasterClose", TIPS.sortOnClose)}
-		${head("Default display fill")}
-		<${Toggle} label="Uniques only" on=${!!(v.sorting.fillDisplays & FILL_UNIQUES)} tip=${UNIQUES_TIP}
-			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | FILL_UNIQUES) : (v.sorting.fillDisplays & ~FILL_UNIQUES))} />
-		${v.sorting.fillDisplays & FILL_UNIQUES ? null : FILL_KINDS.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${fillTakes(v.sorting.fillDisplays, k.kind)} tip=${k.tip}
+		${head("Auto-fill displays")}
+		${FILL_SWITCHES.map((k) => html`<${Toggle} key=${k.kind} label=${k.label} on=${!!(v.sorting.fillDisplays & k.bit)} tip=${k.tip} mark=${fillState(!!(v.sorting.fillDisplays & k.bit))}
 			onChange=${(on) => set1("sorting", "fillDisplays", on ? (v.sorting.fillDisplays | k.bit) : (v.sorting.fillDisplays & ~k.bit))} />`)}
 		` : null}
 		${active === "Learning" ? html`		${tog("Learn where you put things", "sorting", "learn", TIPS.learn)}
@@ -3954,7 +4037,7 @@ const SETTING_ROWS = [
 	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],
 	["World", "Icons at most", TIPS.maxIcons, "Icons over containers"], ["World", "Icon size", TIPS.iconSize, "Icons over containers"],
 	["Sorting", "Sort what reaches the master", TIPS.sortOnArrival], ["Sorting", "Sort when the master closes", TIPS.sortOnClose],
-	["Sorting", "Uniques only", UNIQUES_TIP, "Default display fill"], ...FILL_KINDS.map((k) => ["Sorting", k.label, k.tip, "Default display fill"]),
+	...FILL_SWITCHES.map((k) => ["Sorting", k.label, k.tip, "Auto-fill displays"]),
 	["Learning", "Learn where you put things", TIPS.learn], ["Learning", "Suggest a category after", TIPS.suggest],
 	["Crafting", "Materials", TIPS.materials], ["Crafting", "Include weapons, armor and ammo", TIPS.craftingGear],
 	["Selling", "Price", TIPS.price], ["Selling", "Auto-sell delay", TIPS.autoSell], ["Selling", "Ask before selling", TIPS.confirmSell],

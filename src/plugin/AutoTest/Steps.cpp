@@ -709,15 +709,30 @@ namespace dova::autotest
 				});
 			}
 			if (a_kind == "layout") {
+				// "display": a display's ref; "pointer" is then inside its entry ("/learned"), wherever it is in "displays".
 				const auto cell = s.contains("cell") ? Ref(s["cell"]).value_or(c.home) : c.home;
 				return Check(s, c, [s, cell]() {
 					std::string error;
 					const auto  doc = ReadJson(LayoutFile(cell), error);
+					Json        step = s;  // its pointer made relative to "display"'s entry
+					if (const auto display = s.contains("display") ? Ref(s["display"]) : std::nullopt; display && doc) {
+						std::string at = "/displays/999999";  // no entry: "missing" (or "absent" passes)
+						if (const auto it = doc->find("displays"); it != doc->end() && it->is_array()) {
+							for (std::size_t i = 0; i < it->size(); ++i) {
+								const auto& entry = (*it)[i];
+								if (entry.is_object() && entry.contains("ref") && Ref(entry["ref"]) == display) {
+									at = std::format("/displays/{}", i);
+									break;
+								}
+							}
+						}
+						step["pointer"] = at + s.value("pointer", ""s);
+					}
 					return JsonCheck(std::format("layout {}{}", s.value("pointer", ""s), s.contains("eq") ? " == " + s["eq"].dump() :
 																								s.contains("contains") ? " has " + s["contains"].dump() :
 																								s.contains("lacks") ? " lacks " + s["lacks"].dump() :
 																								s.value("absent", false) ? " absent" : ""),
-						doc, error, s);
+						doc, error, step);
 				});
 			}
 			if (a_kind == "templateFile") {
@@ -1313,9 +1328,11 @@ namespace dova::autotest
 				a_v.sorting.suggestCategoryAfter = i();
 			} else if (a_key == "iLearnUndoSeconds") {
 				a_v.sorting.learnUndoSeconds = i();
-			} else if (a_key == "iFillDisplayKinds") {
+			} else if (a_key == "iAutoFillDisplays") {
 				a_v.sorting.fillDisplays = i();
-			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 uniques only (now 32), 2 all
+			} else if (a_key == "iFillDisplayKinds") {  // older plans: kind bits, 32 = uniques only (migrated as the INI is)
+				a_v.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromKinds(i()));
+			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 uniques only, 2 all
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(i()));
 			} else if (a_key == "bFillDisplays") {  // older plans: true = all, false = off
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(b() ? core::DisplayFill::All : core::DisplayFill::Off);
@@ -2040,8 +2057,9 @@ namespace dova::autotest
 				return std::nullopt;
 			}
 			if (a_kind == "fillDisplays") {
-				// This home's display mode, as the Displays page's "Fill here" sets it: "mode" is "All", "UniquesOnly",
-				// "Off", a kind ("rack"), an array of kinds, or null / absent for "As in Settings".
+				// This home's auto-fill, as the Displays page's Fill dropdown sets it: "mode" is "All", "Off", a switch ("rack",
+				// "unique"), an array of switches, or null / absent for "Use the default". "UniquesOnly" (older plans) is the
+				// Uniques switch alone.
 				const auto cell = cellId();
 				if (!cell) {
 					return std::nullopt;
@@ -2049,20 +2067,21 @@ namespace dova::autotest
 				std::optional<core::DisplayFill> fill;
 				if (s.contains("mode") && !s["mode"].is_null()) {
 					if (s["mode"].is_string()) {
-						fill = core::ParseDisplayFill(s["mode"].get<std::string>());
+						const auto mode = s["mode"].get<std::string>();
+						fill = core::IEquals(mode, "UniquesOnly") ? std::optional{ core::DisplayFill::Uniques } : core::ParseDisplayFill(mode);
 					} else if (s["mode"].is_array()) {
 						fill = core::DisplayFill::Off;
 						for (const auto& k : s["mode"]) {
-							const auto kind = k.is_string() ? core::ParseDisplayKind(k.get<std::string>()) : std::nullopt;
-							if (!kind) {
+							const auto one = k.is_string() ? core::ParseDisplayFill(k.get<std::string>()) : std::nullopt;
+							if (!one) {
 								fill.reset();
 								break;
 							}
-							fill = *fill | core::DisplayFillOf(*kind);
+							fill = *fill | *one;
 						}
 					}
 					if (!fill) {
-						AbortTest(c, "fillDisplays", "mode is not All, UniquesOnly, Off or null");
+						AbortTest(c, "fillDisplays", "mode is not All, Off, a switch name, an array of them or null");
 						return std::nullopt;
 					}
 				}

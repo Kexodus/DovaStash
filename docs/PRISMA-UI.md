@@ -616,6 +616,28 @@ Holds
 Fill now                                Manage home
 ```
 
+A learned display (placed by hand, DESIGN §8.4 *Learned displays*):
+
+```
+Book Shelf                                    Hall
+Auto-fill                          Learned  [off]
+Placed by hand
+  [book icon]  A Minor Maze                On it
+  [book icon]  The Wolf Queen, v7          In Chest
+Put back · 1 of 2 available             Manage home
+```
+
+**Learned** sits beside the Auto-fill switch, in the accent (its tooltip: "You placed what it holds by hand, so Dova
+Stash leaves it as it is. Turn Auto-fill on to let Dova Stash fill it again."); the switch's own tooltip says what each
+state does ("Off: it stays as you placed it (learned). On: Dova Stash fills it again with what fits, and forgets what
+you placed."). **Placed by hand** lists what it learned, one row per piece with its inventory icon, full name and where
+it is: *On it*, *On you*, *In <container>* (the stash container holding it, by its label or name), or *Missing* (the
+name muted, calm: nothing is wrong); more than 5 rows fold to one line ("2 on it · 4 available · 1 missing"), the fold
+kept across cards (`pieces.open`), Esc folding it. **Put back** (`fillDisplay`) says what it will do ("Put back · 1 of 2
+available", plain "Put back" when all are available) and is greyed with the reason when none is ("None of them is on
+you or in your stash"); it shows only while something is missing. Categories, Made for and Takes are Auto-fill's and
+stay hidden while it is learned (they come back as they were when Auto-fill is turned on).
+
 **Holds** lists what the display holds like a mannequin's Wears: a heading, then one row per item with the icon the
 player's inventory shows for it (`holdsIcons`, §3.2), one item the same as several, unfolded (only a bookshelf's three or more titles fold, below, and stay folded while
 its picker is open). The kind shows beside the title only when the name doesn't already say it, spaces aside ("Book
@@ -641,36 +663,56 @@ Mannequin                                     Hall
 Auto-fill                                     [on]
 [Dressing  Set ⌄]                              (By category · Set · Outfit)
 Armor set                              Ebony ›   (Set mode only)
-Daedric                             4 pieces ›   (Outfit mode: its outfit's name, "Its outfit" when unnamed)
-Wears                                   Custom   (Custom: it wears what its set or outfit would not put on)
+Daedric                               Change ›   (Outfit mode: its outfit's name, "Its outfit" when unnamed)
+Pieces                                           (Outfit mode: every piece, where it is; folds past 5)
+  [helmet icon]   Daedric Helmet         On it
+  [cuirass icon]  Daedric Armor         On you
+  [boots icon]    Daedric Boots       In Chest
+  [gloves icon]   Daedric Gauntlets    Missing
+Wears                                   Custom   (Custom only, or Set mode: what it wears)
   [cuirass icon]  Ebony Cuirass
   [boots icon]    Ebony Boots
 [Keep outfit]                                    (Custom only: what it wears becomes its outfit)
-Redress   Dress by hand   Return to stash   Manage home
+Redress · 2 of 4 available   Dress by hand   Return to stash   Manage home
 ```
+
+The outfit's pieces are on the card, not in a tooltip (the user's ask, 2026-12-11: "I can only tell what said items
+are once mouse hovering over it. Find a better design"): **Pieces** under the outfit row, as a learned display's list
+(above), its icon, full name and where each piece is, folding past 5 ("Pieces  2 on it · 4 available · 1 missing ›").
+The outfit row's value is **Change** (it opens the picker) while the pieces are listed. **Redress** says what it will
+do: "Redress · 2 of 4 available" when some pieces can't be had, plain "Redress" when all can, and greyed with the
+reason when none is on the player or in the stash and it wears nothing ("None of its pieces is on you or in your
+stash"). A mannequin dressed by hand is learned: Auto-fill off with **Learned**, **Dressed by hand** listing what it
+wears, and **Put back** as on a display card; the dressing mode, its pickers and Wears hide while it is learned.
 
 The outfit picker (Outfit chosen, or its row), under the dressing mode as the set picker is:
 
 ```
-Its outfit                             4 pieces    (an unnamed outfit in force; current)
 What it wears                          4 pieces    (when it wears something its outfit isn't)
 Daedric                                4 pieces  ✎ (saved outfits, every home; the pieces in the tip)
 Nightingale                       4 of 5 pieces  ✎ (a piece's plugin not loaded)
 + New outfit                                       (names what it wears and saves it)
 ```
 
+The outfit in force is the card's own outfit row, so the picker does not list it again; a mannequin wearing nothing
+whose outfit is unnamed offers **+ Name this outfit** (it saves the outfit's pieces under a name) instead of New
+outfit, and the outfit row's tooltip reads "Pick a saved outfit, or name and save this one".
+
 What each state turns off (the user's ask, 2026-12-10: "greying out options that would override it and vice versa"):
 
 | State | Hidden | Greyed, with the reason |
 |---|---|---|
 | Auto-fill off (the mannequin is left as the player dressed it) | Dressing, Armor set, outfit row, Wears (hotkey card), Redress | |
+| Learned (dressed by hand) | Dressing, Armor set, outfit row, Wears, Redress | Put back when none of its pieces can be had |
+| Outfit mode, none of its pieces on the player or in the stash, wearing nothing | | Redress: "None of its pieces is on you or in your stash" |
 | Auto-fill on | | Return to stash: "Auto-fill would dress it again at the next Deposit: turn Auto-fill off first" (the reason under the switch, focus on it) |
 | By category | outfit row, Armor set, Custom, Keep outfit | |
 | Set or Outfit, wearing what it should | Custom, Keep outfit | |
 | Not built, other area | everything but the reason and Manage home | |
 
-Dress by hand never turns Auto-fill on: closing the inventory teaches the mannequin its outfit only while Auto-fill and
-learning are on (an Auto-fill-off mannequin stays as dressed, nothing learned).
+Dress by hand never turns Auto-fill on: closing the inventory after changing what it wears learns the mannequin (it is
+**Learned**, Auto-fill off, with what it wears kept) only while Auto-fill and learning are on (an Auto-fill-off
+mannequin stays as dressed, nothing learned).
 
 The **Dressing** dropdown always names the mode. In Set mode an **Armor set** row under it names the chosen set, and it (or
 **Set** picked again) opens the set picker. **Wears** lists every worn piece, one per row, after the icon the
@@ -784,15 +826,18 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   the colour (the user's ask: a column of identical grey dots in game): in use, **Full** (solid), **Partly filled**
   (the lower half), **Empty** (a dot in the middle), all three in the accent; **Not used** (the bare ring, muted: not
   in the setup, or a kind the home doesn't fill); **Off** (struck through, muted: turned off on its card, the row's
-  `ignored`); **Can't fill** (an exclamation mark, amber: in use but not fillable from here). The rail's marks are a
+  `ignored`); **Learned** (a bookmark in the ring, the accent: placed by hand, so Auto-fill leaves it as the player
+  placed it, DESIGN §8.4 *Learned displays*); **Can't fill** (an exclamation mark, amber: in use but not fillable from
+  here). The rail's marks are a
   little larger and heavier than a list's icons (1.375rem, stroke 2). Its tooltip names the state with what the page
   can count: "Used · 2 of 3 filled" (a display case's or shield plaque's slots), "Used · partly filled · 7 books",
-  "Used · full", "Used · empty", "Off · turned off on its card", "Not used", "Can't fill · Not built yet"; "Used by
-  Uniques only ·" for a unique that Uniques only uses without a setup entry (the row's `auto`). The data is the
+  "Used · full", "Used · empty", "Off · turned off on its card", "Not used", "Can't fill · Not built yet", "Learned ·
+  as you placed it" ("· 2 missing", "· from a template, put back at the next fill"); "Used by Uniques ·" for a unique
+  the Uniques switch uses without a setup entry (the row's `auto`). The data is the
   plugin's `used`, `full`, `empty` and `ignored`; partly filled is used and neither full nor empty. A bookshelf keeps
   its book count beside the mark (the mark can't say how many). The words beside it say only what the mark can't
   ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter lists the same states with the same marks and
-  names (All, Full, Partly filled, Empty, Not used, Off, Can't fill, each with its count; they don't overlap, so they
+  names (All, Full, Partly filled, Empty, Learned, Not used, Off, Can't fill, each with its count; they don't overlap, so they
   add up to All), so the filter's list is the legend and there is no legend row; a saved "Used" choice reads as the
   three used states. It applies to the search's matches. The tab has no search field of its own: its filters are icon
   buttons inside the manager's search bar, at its right end, while the bar is scoped to Displays (§4.5): **Kind** (a grid of four shapes; while filtered,
@@ -822,26 +867,27 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   own across the manager either (2026-12-10: it spent a band of the whole window on one control, and its trigger,
   "Displays to fill  Default" and five icons, was cramped; the rail head is where the list's own controls are, and the
   Home tab would put it away from the displays it fills). A display the home's choice leaves out says why, "Home
-  auto-fill off" (or "Home auto-fill: uniques only"), over its switch. The trigger is a dropdown at row height in the
-  "name value" look: "Fill" (muted) and what it fills: **All** (every kind the home has), the gem and **Uniques only**,
-  the kinds' icons (some of them), or **None**; whether it follows Settings is the list's first row, not the trigger's.
+  auto-fill off" (or "Home auto-fill off for bookshelves", "... for uniques"), over its switch; a learned display never
+  does (Put back works whatever the switches say). The trigger is a dropdown at row height in the
+  "name value" look: "Fill" (muted) and what it fills: **All** (every switch the home has on), the switches' icons
+  (some of them; Uniques is the gem), or **None**; whether it follows Settings is the list's first row, not the trigger's.
   Its tooltip is one line ("What Deposit and Sort all fill"); its name gives the summary in words ("Displays to fill:
-  Default · All", "Racks · Bookshelves", "3 kinds"; unused displays are the rail's to show). It opens a checklist
+  Default · All", "Uniques · Racks", "3 kinds"; unused displays are the rail's to show). It opens a checklist
   under it, over the rail, in the Kind filter's look (a box with its tick, an icon, a name, every row on one icon
-  column): **Use the default** (the `settings` sliders; on, the home follows Settings › Sorting › *Default display
-  fill*, its tooltip "Follow Settings › Sorting"), a rule, **Uniques only** (the gem;
-  its tooltip says what it does: every display made for its own items filled, set up or not; one turned off on its card
-  stays off; racks, mannequins and bookshelves as the player dresses them), then one box per kind of display the home
-  has (Weapon racks, Mannequins, Item plaques, Display cases, Bookshelves): all, any mix, or none. While Uniques only is
-  ticked the kinds' boxes and Use n more step aside (one choice, no dead boxes; it uses the uniques already); unticking
-  it goes back to the home's kinds, else Settings', else all. Ticking a kind or Uniques only while the default is on
-  starts the home's own choice from Settings' (`setFillDisplays {fill}`, 32 for Uniques only, which the plugin stores
-  alone; the default's box sends `{fill: null}` or Settings' value). Its foot, under a rule, has
+  column): **Use the default** (the `settings` sliders; on, the home follows Settings › Sorting › *Auto-fill displays*,
+  its tooltip "Follow Settings › Sorting"), a rule, then the switches the home has displays for, in Settings' order,
+  names, icons and tooltips: **Uniques** (the gem, when the home has a display made for its own items), Weapon racks,
+  Mannequins, Item plaques, Display cases, Bookshelves; all, any mix, or none (the user's ask, 2026-12-11: "for each
+  display type present an option to autofill or not. These same choices, when 'not using the default's in the display
+  tab should be present as well"). Each row ends in what its state means, muted: *Dova Stash fills* or *You dress
+  these*. Each switch is independent: no switch steps aside for another. Ticking one while the default is on starts the
+  home's own set from Settings' (`setFillDisplays {fill}`, the 0-63 number; the default's box sends `{fill: null}` or
+  Settings' value). Its foot, under a rule, has
   Use n more of each kind the home fills (`useDisplays`; its + in the icon column), when there are any. It
   stays open while choosing; Esc or a click away closes it, Esc with focus back on the control. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
   or more a **Kind** filter (an icon button in the search bar, beside Status) filters it: All, **Uniques** (the rows the plugin marks
-  `unique`, by the same rule Uniques only fills: an item plaque or a scripted display case whose script properties name
+  `unique`, by the same rule the Uniques switch fills: an item plaque or a scripted display case whose script properties name
   the items it expects, `core::IsUniqueDisplay`; the page never guesses it from the kind; only beside another kind), then each kind the home has, each with its count (a glass
   case counts once, however many slots; so does *Use n more display cases*, `unlistedCount`). A glass case's slots follow
   the *Display cases* switch, not *Weapon racks* (`fillBlocked` reads `inCase`). **Mark in the world** (a switch at the end of
@@ -907,10 +953,11 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   backup dates, an open sale, then Sales history, then the open row (focus back on its row), then the manager;
   Sales history and its sales start folded each time Selling opens. A broken setup file opens the Setup file
   row as "Setup file broken" with the backups and Reset setup; the heading and the other choice hide while one asks. In Settings, Problems and About fold on Esc first.
-- **Settings tab:** the window heading reads *Dova Stash* there (*Settings* when Settings opened on its own) (the settings are every home's; Sorting's row is
-  *Default display fill*: **Uniques only**, a switch with the uniques' tooltip, over one switch per kind, which step aside
-  while it is on and come back as they were: one row added, no "Custom" state to track, and the same shape as the
-  home's checklist). Every `Settings::Values` field the SMF panel had except the learn undo window (the
+- **Settings tab:** the window heading reads *Dova Stash* there (*Settings* when Settings opened on its own) (the settings are every home's; Sorting has
+  *Auto-fill displays*: six switches, **Uniques** then one per kind, each with its tooltip (*On: ... Off: you dress
+  these yourself.*) and its state beside it (*Dova Stash fills* / *You dress these*), the same switches as the home's
+  checklist; until 2026-12-11 *Default display fill* had **Uniques only** over the kinds, which stepped aside while it was
+  on, and the user found "off" read as "you'd need to dress them yourself"). Every `Settings::Values` field the SMF panel had except the learn undo window (the
   feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
   **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, then **Search** (§4.5), each with Off; every key field keeps
@@ -938,7 +985,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   each, the same list as the Nexus page's Credits plus what the page itself uses: Jost, Preact and htm). Every section lists all its settings under the rail's
   name for it (the pane doesn't repeat that name as a heading): nothing in
   Settings hides behind a disclosure (the user's rule, 2026-12-08: "Its just 3 more options"), and a group inside a
-  section (Quick keys, Default display fill, Icons over containers, Catalogue, Problems, About) gets a heading, its rule
+  section (Quick keys, Auto-fill displays, Icons over containers, Catalogue, Problems, About) gets a heading, its rule
   ending on the rows' right keyline. Reset settings
   asks at the verb ("Reset every setting? The hotkey stays."); a keep picker opens under its row.
   The rail beside the pane picks the one section shown; Right on a section opens it and goes into its pane.
@@ -1201,7 +1248,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Areas: add / rename / remove | box + UIExt text, panel | Area card ✓; manager Home tab ✓ |
 | Door marks (restock when used, never) | new | Door card ✓; manager Home tab ✓ (Doors) |
 | Display: use, categories, fill, take down, stop | display list, panel | Display card ✓ |
-| Displays to fill (home `fillDisplays`), Use all of a kind | panel only | Manager Displays tab |
+| Displays to fill (home `autoFill`), Use all of a kind | panel only | Manager Displays tab |
 | Mannequin: modes, sets (owned / all), redress, stash, remember, dress by hand | lists, SMF window | Mannequin card ✓ |
 | Keep on player & restock (home, defaults) | panel only | Manager Home tab ✓ (home); Settings tab ✓ (every home) |
 | Sales history | panel only | Manager Home tab ✓ |
@@ -1229,8 +1276,11 @@ Each action maps one to one onto a Controller call, with the cell checked there:
 - `useTemplate {source?}`, `usePartOf`, `setTemplateHidden {source, hidden}`, `restoreBackup {path?}`,
   `resetHome`, `exportTemplate {name, overwrite, learnedAsForms}`;
 - `addArea {label}`, `renameArea {area, label}`, `removeArea {area}`;
-- `setDisplayUsed {on}`, `toggleDisplayCategory {pattern}`, `fillDisplay`, `takeDown`, `useDisplays {refs}`,
-  `setFillDisplays {fill|null}`;
+- `setDisplayUsed {on}` (on a learned display, on forgets what it learned), `toggleDisplayCategory {pattern}`,
+  `fillDisplay` (Put back on a learned display), `takeDown`, `useDisplays {refs}`, `setFillDisplays {fill|null}`
+  (0-63: Uniques 32 plus a bit per kind). A display row carries `learned`, `putBack` and `pieces [{name, state:
+  on|have|missing, where, icon}]` (a learned display's contents, else a mannequin's outfit pieces, each with where it
+  is: on it, on the player, or the stash container's name), computed when the snapshot is built;
 - `setDoorRestock {mark: auto|always|never}` (a door's mark, DESIGN §8.7; the home snapshot carries `doors [{ref, name,
   mark}]`, the marked ones);
 - `redress`, `stashArmor`, `rememberOutfit` (Keep outfit, What it wears), `clearMode`, `dressByHand`, `chooseSet {set|null}`;

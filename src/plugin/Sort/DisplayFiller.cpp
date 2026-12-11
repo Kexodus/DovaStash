@@ -8,6 +8,7 @@
 #include "Hooks/QuietHooks.h"
 #include "Log.h"
 #include "Settings.h"
+#include "Sort/DisplayWatch.h"
 
 namespace dova::display
 {
@@ -886,10 +887,10 @@ namespace dova::display
 
 	std::string FillKindsText(core::DisplayFill a_fill)
 	{
-		if (core::IsUniquesOnly(a_fill)) {
-			return "uniques";
-		}
 		std::vector<std::string_view> names;
+		if (core::DisplayFillHas(a_fill, core::DisplayFill::Uniques)) {
+			names.push_back("uniques");
+		}
 		static constexpr std::array<std::pair<core::DisplayKind, std::string_view>, 5> kKinds{ { { core::DisplayKind::Rack, "racks" },
 			{ core::DisplayKind::Mannequin, "mannequins" }, { core::DisplayKind::Item, "plaques" }, { core::DisplayKind::Case, "cases" },
 			{ core::DisplayKind::Bookshelf, "bookshelves" } } };
@@ -926,20 +927,22 @@ namespace dova::display
 		if (!a_home.layout || !a_cell) {
 			return out;
 		}
-		// Which displays fill (DESIGN §8.4): the home's own mode, else the global one. A set of kinds: the displays in use
-		// of those kinds. Uniques only: every display bound to its own items (game::FoundDisplay::unique), in the setup or
-		// not, unless the setup turned it off; racks, mannequins and bookshelves are left as the player dresses them.
+		// Which displays fill (DESIGN §8.4): the home's own switches, else the global ones; every display goes by one switch
+		// (core::FillSwitchOf). Uniques: every display bound to its own items (game::FoundDisplay::unique), in the setup or
+		// not, unless the setup turned it off. Learned displays (hand-placed, core/DisplayLearn.h) follow no switch: they
+		// keep their own items reserved, and fill only to be put back (core::DisplayRoleOf).
 		// Explicit mannequin actions (`a_force`) always run regardless of global/home fill mode.
-		const auto mode = core::DisplayFillMode(a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
-		if (mode == core::DisplayFill::Off) {
+		const auto& layout = *a_home.layout;
+		const auto  mode = a_force ? core::DisplayFill::All : layout.FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const bool  uniques = core::DisplayFillHas(mode, core::DisplayFill::Uniques);
+		const bool  waiting = std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) { return b.IsLearned() && b.putBack && !b.ignored; });
+		if (mode == core::DisplayFill::Off && !waiting && a_only.empty()) {
 			return out;
 		}
-		const bool uniques = core::IsUniquesOnly(mode);
 		if (Busy()) {
 			logger::info("Displays: still putting items up from the last sort; skipped this time");
 			return out;
 		}
-		const auto& layout = *a_home.layout;
 		if (!uniques && std::ranges::none_of(layout.displays, [](const core::DisplayBinding& b) { return !b.ignored; })) {
 			return out;  // no display turned on: nothing to look for
 		}
@@ -949,7 +952,7 @@ namespace dova::display
 		const auto inCell = game::FindDisplays(a_cell);
 		auto       found = UsedDisplays(layout, inCell);
 		if (uniques) {
-			// Uniques only: every unique display of the cell the setup does not list is used too (core::DisplayInUse; a listed
+			// Uniques: every unique display of the cell the setup does not list is used too (core::DisplayInUse; a listed
 			// one goes by its entry, so Auto-fill off stays off). Read from the scan above: no extra look at the cell.
 			std::size_t added = 0;
 			for (const auto& d : inCell) {
@@ -961,7 +964,7 @@ namespace dova::display
 				}
 			}
 			if (added) {
-				logger::debug("Displays: {} unique display{} not in the setup used (Uniques only)", added, added == 1 ? "" : "s");
+				logger::debug("Displays: {} unique display{} not in the setup used (Uniques)", added, added == 1 ? "" : "s");
 			}
 		}
 		// A shield plaque's slots the layout does not list follow its used one (game::PlaqueBinding): a template that
@@ -987,10 +990,22 @@ namespace dova::display
 			const auto it = follows.find(d.ref);
 			return it != follows.end() ? it->second : nullptr;
 		};
+		// What each display does this time (core::DisplayRoleOf): its own entry, a learned one only by its own (a plaque
+		// slot that follows another's entry goes by that entry's Auto-fill, never by what the player placed on another slot).
+		std::map<RE::FormID, core::DisplayRole> roles;
+		const auto roleOf = [&](const game::FoundDisplay& d) {
+			const auto ref = RefOf(d.ref);
+			const auto* own = ref ? layout.FindDisplay(*ref) : nullptr;
+			const auto* entry = own ? own : ref ? bindingOf(d, *ref) : nullptr;
+			const core::DisplayUse use{ entry != nullptr, entry && entry->ignored, own && own->IsLearned(), own && own->putBack };
+			return core::DisplayRoleOf(mode, game::FillKindOf(d), d.unique, use, !a_only.empty() && planned(d));
+		};
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
-			if (!core::DisplayFillTakes(mode, game::FillKindOf(d), d.unique)) {
-				return true;  // a kind left out (a rack slot inside a display case goes by Display cases), or no unique
+			const auto role = roleOf(d);
+			if (role == core::DisplayRole::Leave) {
+				return true;  // a switch left off (a rack slot inside a display case goes by Display cases), or not used
 			}
+			roles[d.ref] = role;
 			// Multi-cell homes (DESIGN §6.7): displays need their 3D and their cell's scripts, so only the ones in
 			// the player's cell are filled (a layout entry with `kind` elsewhere in the home waits for its cell).
 			if (const auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref); !ref || ref->GetParentCell() != a_cell) {
@@ -1034,7 +1049,13 @@ namespace dova::display
 			spot.kind = d.kind;
 			spot.rack = d.rack;
 			spot.items = Refs(d.items);
-			if (const auto* binding = bindingOf(d, spot.ref)) {
+			const auto* learned = layout.FindDisplay(spot.ref);
+			learned = learned && learned->IsLearned() ? learned : nullptr;
+			if (learned) {
+				// Learned (core/DisplayLearn.h): nothing but what the player placed, and only to put it back.
+				spot.items = core::LearnedTakes(d.kind, spot.items, *learned->learned);
+				spot.only = d.kind == core::DisplayKind::Rack || d.kind == core::DisplayKind::Bookshelf || d.kind == core::DisplayKind::Mannequin;
+			} else if (const auto* binding = bindingOf(d, spot.ref)) {
 				spot.categories = binding->categories;  // a plaque slot that follows another's entry: its categories only
 				// "only": nothing but its items (which may all be missing: it then waits). A mannequin's chosen set decides instead.
 				spot.only = binding->only && !binding->items.empty() && !follows.contains(d.ref) &&
@@ -1064,7 +1085,7 @@ namespace dova::display
 			}
 			const auto holds = game::DisplayHolds(d);
 			spot.holds = Refs(holds);
-			if (const auto* binding = layout.FindDisplay(spot.ref); binding && binding->set && d.kind == core::DisplayKind::Mannequin) {
+			if (const auto* binding = layout.FindDisplay(spot.ref); !learned && binding && binding->set && d.kind == core::DisplayKind::Mannequin) {
 				game::ApplyChosenSet(spot, *binding, a_stocks, holds);  // only that set, as its pieces arrive
 			} else if (spot.only && d.kind == core::DisplayKind::Mannequin) {
 				for (auto* h : holds) {  // its items fill the slots it leaves free, like a chosen set
@@ -1074,7 +1095,7 @@ namespace dova::display
 				}
 			}
 			shown.insert(spot.holds.begin(), spot.holds.end());
-			spot.reserveOnly = !planned(d);
+			spot.reserveOnly = !planned(d) || roles[d.ref] == core::DisplayRole::Reserve;
 			if (spot.full && !spot.reserveOnly) {
 				const auto why = d.kind == core::DisplayKind::Rack      ? "something is on the rack" :
 				                 d.kind == core::DisplayKind::Mannequin ? "it wears something" :
@@ -1098,19 +1119,24 @@ namespace dova::display
 				stock.categories = categories.MatchAll(stock.item);
 			}
 		}
-		out.plan = core::PlanDisplays(out.spots, out.stocks, shown);
+		std::vector<core::ShelfMiss> misses;
+		out.plan = core::PlanDisplays(out.spots, out.stocks, shown, spdlog::should_log(spdlog::level::debug) ? &misses : nullptr);
 
 		std::string summary;
 		for (const auto& [kind, n] : counts) {
 			summary += std::format("{}{} {} ({} empty)", summary.empty() ? "" : ", ", n.first, core::DisplayKindName(kind), n.second);
 		}
 		logger::info("Displays in {}{}: {}; {} item{} to put up", a_home.name,
-			mode == core::DisplayFill::All ? ""s : uniques ? " (uniques only)"s : " (only " + FillKindsText(mode) + ")",
+			mode == core::DisplayFill::All ? ""s : mode == core::DisplayFill::Off ? " (no auto-fill)"s : " (only " + FillKindsText(mode) + ")",
 			summary.empty() ? "none usable" : summary, out.plan.size(), out.plan.size() == 1 ? "" : "s");
 		for (const auto& a : out.plan) {
 			const auto& stock = out.stocks[a.stock];
 			logger::debug("Display plan: {} [{}] from {} -> {} ({})", stock.item.name, stock.item.form.ToString(), stock.from.ToString(),
 				game::Describe(RE::TESForm::LookupByID(out.found[a.spot].ref)), core::DisplayKindName(out.found[a.spot].kind));
+		}
+		for (const auto& m : misses) {  // why a book went on no shelf (core::BookshelfRefusal, the shelves' rules)
+			const auto& stock = out.stocks[m.stock];
+			logger::debug("Display: no shelf takes {} [{}] from {}: {}", stock.item.name, stock.item.form.ToString(), stock.from.ToString(), m.why);
 		}
 		return out;
 	}
@@ -1120,6 +1146,7 @@ namespace dova::display
 		if (a_prepared.plan.empty() || Busy()) {
 			return;
 		}
+		watch::Ours("fill");  // Dova Stash's own change: never learned as the player's
 		std::vector<Step> steps;
 		for (const auto& a : a_prepared.plan) {
 			const auto& stock = a_prepared.stocks[a.stock];

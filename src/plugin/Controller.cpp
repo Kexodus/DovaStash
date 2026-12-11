@@ -15,6 +15,7 @@
 #include "Log.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
+#include "Sort/DisplayWatch.h"
 #include "Sort/HomeStock.h"
 #include "Sort/SellChest.h"
 #include "Sort/CraftingStorage.h"
@@ -776,6 +777,11 @@ namespace dova
 				}
 				menu.fit = menu.fits.front();
 				menu.used = game::PlaqueBinding(slots, *a_home.layout) != nullptr;
+				menu.learned = std::ranges::any_of(slots, [&](const game::FoundDisplay& d) {
+					const auto  slot = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+					const auto* own = slot ? a_home.layout->FindDisplay(*slot) : nullptr;
+					return own && own->IsLearned();
+				});
 				// Full when every built slot holds something (Fill now then has nothing to do).
 				bool built = false;
 				menu.full = true;
@@ -804,7 +810,8 @@ namespace dova
 		menu.inCase = lid != nullptr;
 		menu.fit = game::FitOf(*found);
 		menu.unique = found->unique;
-		// In use: its entry, or Uniques only for a unique one the setup does not list (core::DisplayInUse).
+		menu.learned = binding && binding->IsLearned();
+		// In use: its entry, or Uniques for a unique one the setup does not list (core::DisplayInUse).
 		menu.used = core::DisplayInUse(a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, binding != nullptr,
 			binding && binding->ignored);
 		menu.full = game::DisplayFullFor(*found, binding);  // a mannequin with a chosen set: while it can take more
@@ -848,6 +855,7 @@ namespace dova
 			}
 		} done{ started, a_source, where };
 		UI().OnHomeChanged();
+		display::watch::OnCell(a_source);  // what the displays hold, read again for this cell (hand-placed displays)
 		auto* home = Registry().Current();
 		CheckDeparture(startCell, attached);
 		if (home && home->layout && !home->layoutBroken && RecordDisplayItems(*home->layout)) {
@@ -1048,20 +1056,14 @@ namespace dova
 		if (_sellReview && _sellReview->opened != a_target) {
 			_sellReview.reset();  // another container opened: the sale is not asked again
 		}
-		_openMannequin.reset();
-		if (auto* home = Registry().Current(); home && home->layout) {
-			if (auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_target); ref && ref->Is(RE::FormType::ActorCharacter)) {
-				if (const auto found = game::DisplayAt(ref); found && found->kind == core::DisplayKind::Mannequin) {
-					if (const auto formRef = game::ToFormRef(ref)) {
-						std::vector<core::FormRef> before;
-						for (auto* obj : game::DisplayHolds(*found)) {
-							if (auto f = game::ToFormRef(obj)) {
-								before.push_back(std::move(*f));
-							}
-						}
-						std::ranges::sort(before);
-						_openMannequin = OpenMannequin{ home->cellId, *formRef, std::move(before) };
-					}
+		_openDisplay.reset();
+		// A display opened as a container (a mannequin's inventory, a case, a bookshelf): what it holds now, so that a change
+		// by hand is learned when the menu closes (DESIGN §8.4, Learned displays).
+		if (auto* home = Registry().Current(); home && home->layout && !home->layoutBroken) {
+			if (auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_target)) {
+				if (const auto found = game::DisplayAt(ref); found && found->ref == a_target && found->kind != core::DisplayKind::Rack &&
+															  found->kind != core::DisplayKind::Item) {
+					_openDisplay = OpenDisplay{ home->cellId, *found, game::DisplayContents(*found) };
 				}
 			}
 		}
@@ -1072,26 +1074,15 @@ namespace dova
 	{
 		const auto closed = _openContainer;
 		_openContainer = 0;
-		const auto openedMannequin = std::exchange(_openMannequin, std::nullopt);
+		const auto openedDisplay = std::exchange(_openDisplay, std::nullopt);
 		_containerClosedAt = std::chrono::steady_clock::now().time_since_epoch().count();
 		logger::debug("ContainerMenu closed ({:08X})", closed);
 
 		Registry().Flush();  // debounced learned destinations
-		// Auto-learn a manually dressed mannequin outfit when its inventory closes.
-		if (openedMannequin && Settings::GetSingleton().GetSorting().learn) {
-			if (auto* ref = game::LookupRef(openedMannequin->ref)) {
-				if (const auto found = game::DisplayAt(ref); found && found->kind == core::DisplayKind::Mannequin) {
-					std::vector<core::FormRef> after;
-					for (auto* obj : game::DisplayHolds(*found)) {
-						if (auto f = game::ToFormRef(obj)) {
-							after.push_back(std::move(*f));
-						}
-					}
-					std::ranges::sort(after);
-					if (!after.empty() && after != openedMannequin->armorBefore) {
-						RememberMannequinOutfit(openedMannequin->cellId, openedMannequin->ref, true);
-					}
-				}
+		// A display changed by hand while its menu was open is learned (a mannequin dressed by hand, books put on a shelf).
+		if (openedDisplay && Settings::GetSingleton().GetSorting().learn && !display::Busy()) {
+			if (core::ChangedByHand(openedDisplay->before, game::DisplayContents(openedDisplay->display))) {
+				LearnDisplayByHand(openedDisplay->cellId, openedDisplay->display);
 			}
 		}
 		UI().OnHomeChanged();
@@ -1228,30 +1219,32 @@ namespace dova
 
 	bool Controller::TryUndoLearn()
 	{
-		if (_mannequinUndo) {
-			if (std::chrono::steady_clock::now() <= _mannequinUndo->until) {
-				auto undo = std::move(*_mannequinUndo);
-				_mannequinUndo.reset();
+		if (_displayUndo) {
+			if (std::chrono::steady_clock::now() <= _displayUndo->until) {
+				auto undo = std::move(*_displayUndo);
+				_displayUndo.reset();
 				if (auto* home = Registry().CurrentIf(undo.cellId); home && home->layout) {
 					auto& displays = home->layout->displays;
-					const auto it = std::ranges::find(displays, undo.ref, &core::DisplayBinding::ref);
-					if (undo.previous) {
-						if (it != displays.end()) {
-							*it = *undo.previous;
-						} else {
-							displays.push_back(*undo.previous);
+					for (auto& [ref, previous] : undo.previous) {
+						const auto it = std::ranges::find(displays, ref, &core::DisplayBinding::ref);
+						if (previous) {
+							if (it != displays.end()) {
+								*it = std::move(*previous);
+							} else {
+								displays.push_back(std::move(*previous));
+							}
+						} else if (it != displays.end()) {
+							displays.erase(it);
 						}
-					} else if (it != displays.end()) {
-						displays.erase(it);
 					}
 					SaveLayout(*home);
 					UI().OnHomeChanged();
-					logger::info("Learn: mannequin outfit undone in {}", home->name);
-					Notify(ui::Notice::Undo, "Dova Stash: undone, mannequin outfit not learned");
+					logger::info("Learn: {} undone in {}", undo.name, home->name);
+					Notify(ui::Notice::Undo, std::format("Dova Stash: undone, {} not learned", undo.name));
 					return true;
 				}
 			} else {
-				_mannequinUndo.reset();
+				_displayUndo.reset();
 			}
 		}
 		if (!_undo || !_undo->until) {
@@ -1370,6 +1363,9 @@ namespace dova
 		if (_openContainer == 0 || _openContainer != a_container) {
 			return;
 		}
+		if (_openDisplay && _openDisplay->display.ref == a_container) {
+			return;  // a display (a bookshelf, a case, a mannequin): learned as a display when its menu closes
+		}
 		auto* home = Registry().Current();
 		if (!home || !home->layout) {
 			return;
@@ -1469,9 +1465,9 @@ namespace dova
 		_arrivalDeferredCell = 0;
 		_learnBatch.clear();
 		_openContainer = 0;
-		_openMannequin.reset();
+		_openDisplay.reset();
 		_undo.reset();
-		_mannequinUndo.reset();
+		_displayUndo.reset();
 		_suggestion.reset();
 		_suggestionRetries = 0;
 		_sellReview.reset();
@@ -2169,6 +2165,7 @@ namespace dova
 			const auto  parentRef = parent ? parent->parent.get() : RE::NiPointer<RE::TESObjectREFR>{};
 			logger::debug("Display {}: disabled, enable parent {} (built with it)", game::Describe(ref), parentRef ? game::Describe(parentRef.get()) : "?"s);
 		}
+		bool wasLearned = false;
 		if (a_used) {
 			if (it == displays.end()) {
 				core::DisplayBinding binding;
@@ -2177,10 +2174,13 @@ namespace dova
 				displays.push_back(std::move(binding));
 			} else {
 				it->ignored = false;
+				// Back to Auto-fill on purpose (DESIGN §8.4, Learned displays): what the player placed is forgotten, nothing
+				// is taken down, and Dova Stash fills it again by its switch, categories, set or outfit.
+				wasLearned = core::ForgetLearnedDisplay(*it);
 			}
 		} else if (it == displays.end() && found &&
 				   core::DisplayAutoUsed(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, false)) {
-			// Uniques only used it without an entry: listed as ignored now, so it stays off (core::DisplayInUse).
+			// Uniques used it without an entry: listed as ignored now, so it stays off (core::DisplayInUse).
 			core::DisplayBinding binding;
 			binding.ref = a_display;
 			binding.label = name;
@@ -2196,10 +2196,12 @@ namespace dova
 		}
 		RecordDisplayItems(*home->layout);
 		SaveLayout(*home);
-		logger::info("Display {} in {}: {}", game::Describe(ref), home->name, !a_used ? "no longer used" : notBuilt ? "used (disabled: filled once enabled)" : "used");
+		logger::info("Display {} in {}: {}", game::Describe(ref), home->name,
+			!a_used ? "no longer used" : notBuilt ? "used (disabled: filled once enabled)" : wasLearned ? "auto-filled again (learned contents forgotten)" : "used");
 		// A display that is already full takes nothing yet: say so, or the next Deposit looks broken.
 		const bool full = a_used && found && game::DisplayFullFor(*found, home->layout->FindDisplay(a_display));
 		Notify(a_used ? ui::Notice::Fill : ui::Notice::Off, !a_used   ? std::format("Dova Stash: {} won't be filled anymore", name) :
+		                                                    wasLearned ? std::format("Dova Stash: {} is auto-filled again", name) :
 		                                                    notBuilt ? std::format("Dova Stash: {} is used now (not built yet)", name) :
 		                                                    full     ? std::format("Dova Stash: {} is used now (full)", name) :
 		                                                                std::format("Dova Stash: {} is used now", name));
@@ -2235,6 +2237,7 @@ namespace dova
 				}
 				binding->ignored = false;
 				binding->categories = categories;
+				core::ForgetLearnedDisplay(*binding);  // back to Auto-fill on purpose: what was placed by hand is forgotten
 			} else if (binding) {
 				binding->ignored = true;  // kept, so re-applying a template that lists it does not turn it back on
 			} else {
@@ -2494,7 +2497,7 @@ namespace dova
 		if (a_fromHandClose) {
 			const auto undoSeconds = Settings::GetSingleton().GetSorting().learnUndoSeconds;
 			if (undoSeconds > 0) {
-				_mannequinUndo = PendingMannequinUndo{ a_cellId, a_mannequin, std::move(previous),
+				_displayUndo = PendingDisplayUndo{ a_cellId, name + " outfit", { { a_mannequin, std::move(previous) } },
 					std::chrono::steady_clock::now() + std::chrono::seconds(undoSeconds) };
 				Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit learned ({} piece{}). {}: undo", name, count, count == 1 ? "" : "s", HotkeyName()));
 			} else {
@@ -2504,6 +2507,84 @@ namespace dova
 			Notify(ui::Notice::Remember, std::format("Dova Stash: {} outfit kept ({} piece{})", name, count, count == 1 ? "" : "s"));  // Keep outfit
 		}
 		logger::info("Mannequin {} in {}: remembered custom outfit ({} pieces)", game::Describe(ref), home->name, count);
+	}
+
+	void Controller::LearnDisplayByHand(RE::FormID a_cellId, const game::FoundDisplay& a_display)
+	{
+		// Learned displays (DESIGN §8.4, core/DisplayLearn.h): what the player placed, took off or swapped by hand is kept in
+		// the layout as the display's contents; Auto-fill leaves it alone from now on (Put back restores it).
+		if (!Settings::GetSingleton().GetSorting().learn) {
+			return;
+		}
+		auto* home = Registry().CurrentIf(a_cellId);
+		if (!home || !home->layout || home->layoutBroken) {
+			return;
+		}
+		auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_display.ref);
+		if (!ref) {
+			return;
+		}
+		// A shield plaque is one display: each slot learns what it holds now.
+		const auto slots = a_display.plaqueRef ? game::PlaqueSlots(a_display) : std::vector<game::FoundDisplay>{};
+		const auto parts = slots.empty() ? std::vector{ a_display } : slots;
+		const auto name = slots.empty() ? DisplayName(ref, a_display.kind) : game::PlaqueName(slots, &*home->layout);
+		auto&      layout = *home->layout;
+
+		std::vector<std::pair<core::FormRef, std::optional<core::DisplayBinding>>> previous;
+		std::size_t                                                                 count = 0;
+		bool                                                                        changed = false;
+		for (const auto& part : parts) {
+			const auto partRef = game::ToFormRef(RE::TESForm::LookupByID(part.ref));
+			const auto contents = game::DisplayContents(part);
+			if (!partRef || !contents) {
+				logger::debug("Learn: {} not learned (what it holds is unknown)", game::Describe(RE::TESForm::LookupByID(part.ref)));
+				continue;
+			}
+			// Storage and the player's "leave it alone" stay as they are.
+			if (layout.IsAnyMaster(*partRef)) {
+				continue;
+			}
+			if (const auto* container = layout.FindContainer(*partRef); container && !container->ignored) {
+				continue;
+			}
+			auto& displays = layout.displays;
+			auto  it = std::ranges::find(displays, *partRef, &core::DisplayBinding::ref);
+			if (it != displays.end() && it->ignored && !it->IsLearned()) {
+				logger::debug("Learn: {} is left alone (Auto-fill off); nothing learned", game::Describe(RE::TESForm::LookupByID(part.ref)));
+				continue;
+			}
+			std::optional<core::DisplayBinding> before;
+			if (it != displays.end()) {
+				before = *it;
+			} else {
+				core::DisplayBinding created;
+				created.ref = *partRef;
+				created.kind = part.kind;
+				displays.push_back(std::move(created));
+				it = std::prev(displays.end());
+			}
+			if (core::LearnDisplay(*it, *contents)) {
+				changed = true;
+				count += contents->size();
+				previous.emplace_back(*partRef, std::move(before));
+			} else if (!before) {
+				displays.erase(it);  // nothing new: no entry made for it
+			}
+		}
+		if (!changed) {
+			return;
+		}
+		SaveLayout(*home);
+		UI().OnHomeChanged();
+		const auto what = count == 0 ? "empty"s : std::format("{} item{}", count, count == 1 ? "" : "s");
+		logger::info("Learn: {} in {} placed by hand: {} (Auto-fill leaves it as it is)", name, home->name, what);
+		const auto undoSeconds = Settings::GetSingleton().GetSorting().learnUndoSeconds;
+		if (undoSeconds > 0) {
+			_displayUndo = PendingDisplayUndo{ a_cellId, name, std::move(previous), std::chrono::steady_clock::now() + std::chrono::seconds(undoSeconds) };
+			Notify(ui::Notice::Remember, std::format("Dova Stash: {} learned ({}). {}: undo", name, what, HotkeyName()));
+		} else {
+			Notify(ui::Notice::Remember, std::format("Dova Stash: {} learned ({})", name, what));
+		}
 	}
 
 	void Controller::ClearMannequinMode(RE::FormID a_cellId, const core::FormRef& a_mannequin)
@@ -2565,6 +2646,15 @@ namespace dova
 		for (auto* obj : game::DisplayHolds(*found)) {
 			if (auto f = game::ToFormRef(obj); f && std::ranges::find(pieces, *f) == pieces.end()) {
 				pieces.push_back(std::move(*f));
+			}
+		}
+		if (pieces.empty()) {
+			// Wearing nothing (its pieces are not here yet): its own outfit, or what it learned, is what gets a name.
+			const auto& own = binding->IsLearned() ? *binding->learned : core::HasOwnOutfit(*binding) ? binding->items : pieces;
+			for (const auto& f : own) {
+				if (std::ranges::find(pieces, f) == pieces.end()) {
+					pieces.push_back(f);
+				}
 			}
 		}
 		if (pieces.empty()) {
@@ -2710,8 +2800,7 @@ namespace dova
 		if (before == a_fill) {
 			return;
 		}
-		// Uniques only is stored by itself: the kinds kept beside it are Settings' (the file writes its name alone).
-		home->layout->fillDisplays = a_fill ? std::optional{ core::DisplayFillMode(*a_fill) } : std::nullopt;
+		home->layout->fillDisplays = a_fill ? std::optional{ core::DisplayFillBits(static_cast<int>(*a_fill)) } : std::nullopt;
 		if (home->layout->fillDisplays == before) {
 			return;
 		}
@@ -2720,12 +2809,11 @@ namespace dova
 			Notify("Dova Stash: not saved (see DovaStash.log)", true);
 			return;
 		}
-		const auto mode = core::DisplayFillMode(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
+		const auto mode = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
 		logger::debug("Displays: {} fills {}{}", home->name, display::FillKindsText(mode), a_fill ? "" : " (as the settings say)");
-		Notify(ui::Notice::Fill, mode == core::DisplayFill::All         ? "Dova Stash: every display here is filled"s :
-		                         mode == core::DisplayFill::Off         ? "Dova Stash: no displays are filled here"s :
-		                         mode == core::DisplayFill::UniquesOnly ? "Dova Stash: every unique here is filled, nothing else"s :
-		                                                                  std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
+		Notify(ui::Notice::Fill, mode == core::DisplayFill::All ? "Dova Stash: every display here is filled"s :
+		                         mode == core::DisplayFill::Off ? "Dova Stash: no displays are filled here"s :
+		                                                          std::format("Dova Stash: only {} are filled here", display::FillKindsText(mode)));
 	}
 
 	void Controller::UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays)

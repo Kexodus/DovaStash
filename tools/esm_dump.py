@@ -1457,11 +1457,13 @@ MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms"
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates", "outfits"}
+               "displays", "autoFill", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates", "outfits"}
 DOOR_KEYS = {"ref", "label", "restock", "note"}
-# "fillDisplays" names (DESIGN 8.4); a kind name or a list of kinds also does. "UniquesOnly" is every display made for its own
-# items, set up or not (in 1.0.0: the item plaques and cases in use, now ["item", "case"]).
-FILL_DISPLAYS = {"all", "uniquesonly", "off"}
+# "autoFill" (DESIGN 8.4): "All", "Off", or a switch name or a list of them: a display kind, or "unique" (every display made
+# for its own items, set up or not). The older "fillDisplays" ("UniquesOnly", kind names) is still read and rewritten.
+FILL_DISPLAYS = {"all", "off"}
+FILL_SWITCHES = ("rack", "mannequin", "item", "case", "bookshelf", "unique")
+OLD_FILL_DISPLAYS = {"all", "uniquesonly", "off"}
 PLAYER_ONLY_KEYS = ("learned", "declined", "basedOn", "hiddenTemplates")
 KEEP_KEYS = {"inherit", "always", "never", "restock", "quotas", "rules"}
 COUNTED_KEYS = {"category", "keywordsAny", "forms", "count", "note"}  # a counted keep entry or a restock target
@@ -1476,7 +1478,7 @@ def _is_plugin_name(s):
 
 
 CONTAINER_KEYS = {"ref", "label", "note", "categories", "ignored", "forms", "sell"}
-DISPLAY_KEYS = {"ref", "kind", "label", "note", "categories", "items", "only", "set", "outfit", "ignored"}
+DISPLAY_KEYS = {"ref", "kind", "label", "note", "categories", "items", "only", "set", "outfit", "ignored", "learned", "putBack"}
 OUTFIT_KEYS = {"id", "name", "pieces"}
 OUTFIT_ID = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 DISPLAY_KINDS = {"rack", "mannequin", "item", "case", "bookshelf"}
@@ -1833,13 +1835,23 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             warnings.append(f"{k!r} belongs in player Layouts only, not in shipped templates")
     if "autoDraft" in doc and not isinstance(doc["autoDraft"], bool):
         errors.append("autoDraft must be true or false")
+    if "autoFill" in doc:
+        fill = doc["autoFill"]
+        ok = (isinstance(fill, str) and (fill.lower() in FILL_DISPLAYS or fill.lower() in FILL_SWITCHES)) or \
+             (isinstance(fill, list) and all(isinstance(k, str) and k.lower() in FILL_SWITCHES for k in fill))
+        if not ok:
+            errors.append("autoFill must be \"All\", \"Off\" or a list of switches "
+                          "(rack, mannequin, item, case, bookshelf, unique)")
     if "fillDisplays" in doc:
         fill = doc["fillDisplays"]
         kinds = ("rack", "mannequin", "item", "case", "bookshelf")
-        ok = (isinstance(fill, str) and (fill.lower() in FILL_DISPLAYS or fill.lower() in kinds)) or              (isinstance(fill, list) and all(isinstance(k, str) and k.lower() in kinds for k in fill))
+        ok = (isinstance(fill, str) and (fill.lower() in OLD_FILL_DISPLAYS or fill.lower() in kinds)) or \
+             (isinstance(fill, list) and all(isinstance(k, str) and k.lower() in kinds for k in fill))
         if not ok:
             errors.append("fillDisplays must be \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds "
                           "(rack, mannequin, item, case, bookshelf)")
+        else:
+            warnings.append("fillDisplays is the older name: Dova Stash reads it and writes autoFill")
     requires = [r.lower() for r in doc.get("requires", [])]
     loaded = {p.name.lower() for p in lo.plugins}
     # 'conflicts' (DESIGN 6.2): plugins that rebuild the home; the template is not offered while one is loaded.

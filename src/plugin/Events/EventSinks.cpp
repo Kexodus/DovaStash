@@ -5,6 +5,7 @@
 #include "Game/ItemMover.h"
 #include "Home/Areas.h"
 #include "Icons/IconService.h"
+#include "Sort/DisplayWatch.h"
 #include "UI/Prisma/PrismaHost.h"
 
 namespace dova::events
@@ -175,6 +176,11 @@ namespace dova::events
 				auto*      activated = a_event->objectActivated.get();
 				const auto linked = game::LinkedDoor(activated);
 				if (!linked && !game::IsDoor(activated)) {
+					// Anything else may be a display changed by hand (a rack, a plaque, a book taken off a shelf): where it
+					// was is read now, while the reference is (a weapon picked up is gone when the task runs).
+					const auto id = activated->GetFormID();
+					const auto where = activated->GetPosition();
+					Enqueue("activate", [id, where]() { display::watch::OnActivated(id, where); });
 					return Control::kContinue;
 				}
 				const auto door = activated->GetFormID();

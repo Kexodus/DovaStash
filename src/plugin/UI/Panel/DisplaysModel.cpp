@@ -228,6 +228,48 @@ namespace dova::ui::panel
 		const auto*                             layout = home->layout ? &*home->layout : nullptr;
 		std::shared_ptr<const game::ArmorIndex> index;  // only once a mannequin names a set (built lazily)
 		std::set<core::FormRef>                 seen;
+		// Where each item is that a card lists piece by piece (DisplayRow::pieces): the player first, then the home's stash
+		// containers that are loaded. Read once per build, and only when some row lists pieces.
+		std::optional<std::map<core::FormRef, std::string>> whereIs;
+		const auto                                          findItem = [&](const core::FormRef& a_form) -> const std::string* {
+			if (!whereIs) {
+				whereIs.emplace();
+				const auto note = [&](RE::TESObjectREFR* a_holder, const std::string& a_name) {
+					if (!a_holder) {
+						return;
+					}
+					for (const auto& [object, entry] : a_holder->GetInventory()) {
+						if (entry.first > 0) {
+							if (auto f = game::ToFormRef(object)) {
+								whereIs->try_emplace(std::move(*f), a_name);
+							}
+						}
+					}
+				};
+				note(player, "on you");
+				if (layout) {
+					std::vector<core::FormRef> holders;
+					if (layout->master) {
+						holders.push_back(*layout->master);
+					}
+					for (const auto& c : layout->containers) {
+						if (!c.ignored) {
+							holders.push_back(c.ref);
+						}
+					}
+					for (const auto& h : holders) {
+						auto*       object = game::LookupRef(h);
+						const auto* binding = layout->FindContainer(h);
+						const auto  name = binding && !binding->label.empty() ? binding->label :
+										object && object->GetDisplayFullName() ? std::string(object->GetDisplayFullName()) :
+																					std::string("a container");
+						note(object, name);
+					}
+				}
+			}
+			const auto it = whereIs->find(a_form);
+			return it == whereIs->end() ? nullptr : &it->second;
+					};
 
 		const auto addRow = [&](const std::optional<game::FoundDisplay>& a_found, const core::FormRef& a_ref, RE::TESObjectREFR* a_object,
 								const core::DisplayBinding* a_binding) {
@@ -271,6 +313,8 @@ namespace dova::ui::panel
 			}
 			row.listed = a_binding != nullptr;
 			row.ignored = a_binding && a_binding->ignored;
+			row.learned = a_binding && a_binding->IsLearned();
+			row.putBack = row.learned && a_binding->putBack;
 			// Bound to its own items (core::IsUniqueDisplay): from its scripts, or for an entry not loaded here (or declared
 			// by `kind`) from the entry's items. Uniques only uses it without an entry (core::DisplayInUse).
 			row.unique = a_found && a_found->script != "layout" ? a_found->unique :
@@ -353,6 +397,7 @@ namespace dova::ui::panel
 			}
 
 			// What it holds now.
+			std::vector<core::FormRef> heldForms;
 			if (state) {
 				row.full = game::DisplayFullFor(*state, a_binding);
 				std::vector<std::string> holds;
@@ -366,6 +411,9 @@ namespace dova::ui::panel
 					}
 				}
 				for (auto* item : held) {
+					if (auto f = game::ToFormRef(item)) {
+						heldForms.push_back(std::move(*f));
+					}
 					if (auto name = ObjectName(item); !name.empty()) {
 						holds.push_back(std::move(name));
 						core::ItemInfo info;
@@ -405,6 +453,33 @@ namespace dova::ui::panel
 					row.holdsText = text::kDispEmpty;
 				}
 				row.empty = holds.empty() && !row.full;
+
+				// Piece by piece: what it learned, else a mannequin's own or saved outfit.
+				const std::vector<core::FormRef>* listed = row.learned                                                    ? &*a_binding->learned :
+				                                           row.mannequin && a_binding && core::HasOwnOutfit(*a_binding) ? &a_binding->items :
+				                                                                                                            nullptr;
+				if (listed) {
+					auto onIt = heldForms;
+					for (const auto& f : *listed) {
+						DisplayRow::Piece piece;
+						auto*             object = game::LookupForm(f);
+						piece.name = object && object->GetName() && *object->GetName() ? object->GetName() : FormName(f);
+						if (auto* bound = object ? object->As<RE::TESBoundObject>() : nullptr) {
+							core::ItemInfo info;
+							if (game::FillBaseInfo(info, bound)) {
+								piece.icon = icons::ForInventoryItem(info);
+							}
+						}
+						if (const auto it = std::ranges::find(onIt, f); it != onIt.end()) {
+							piece.state = DisplayRow::Piece::State::On;
+							onIt.erase(it);
+						} else if (const auto* where = object ? findItem(f) : nullptr) {
+							piece.state = DisplayRow::Piece::State::Have;
+							piece.where = *where;
+						}
+						row.pieces.push_back(std::move(piece));
+					}
+				}
 			}
 
 			row.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}", row.name, row.kindName, row.area, row.takesText, row.holdsText, row.refText, row.caseName));
@@ -521,6 +596,9 @@ namespace dova::ui::panel
 				holds.insert(holds.end(), r.holdsNames.begin(), r.holdsNames.end());
 				out.holdsCategories.insert(out.holdsCategories.end(), r.holdsCategories.begin(), r.holdsCategories.end());
 				out.holdsIcons.insert(out.holdsIcons.end(), r.holdsIcons.begin(), r.holdsIcons.end());
+				out.learned = out.learned || r.learned;
+				out.putBack = out.putBack || r.putBack;
+				out.pieces.insert(out.pieces.end(), r.pieces.begin(), r.pieces.end());
 			}
 			for (const auto& p : out.categories) {
 				out.categoriesText += (out.categoriesText.empty() ? "" : ", ") + PatternShortLabel(p);

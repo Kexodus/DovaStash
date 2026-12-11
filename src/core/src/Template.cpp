@@ -403,7 +403,8 @@ namespace dova::core
 			}
 			for (const auto& d : a_layout.displays) {
 				const auto it = std::ranges::find(t.displays, d.ref, &DisplayBinding::ref);
-				if (it == t.displays.end() || !d.unparsedItems.empty() || d.label != it->label || d.ignored != it->ignored) {
+				if (it == t.displays.end() || !d.unparsedItems.empty() || d.label != it->label || d.ignored != it->ignored || d.learned != it->learned ||
+					!d.unparsedLearned.empty()) {
 					return false;
 				}
 			}
@@ -526,6 +527,10 @@ namespace dova::core
 		layout.replaces.clear();  // which retired files the template takes over: the template's business
 		layout.categories = nlohmann::json::array();  // its filters go to the player's Filters.json (DESIGN §7.3), not the setup
 		layout.outfits = nlohmann::json::array();  // its saved outfits go to the player's Outfits.json (Outfit.h), not the setup
+		// Learned displays (DisplayLearn.h): what the template's author placed by hand is put back where the items are.
+		for (auto& d : layout.displays) {
+			d.putBack = d.IsLearned();
+		}
 
 		if (!a_existing) {
 			return layout;
@@ -634,6 +639,13 @@ namespace dova::core
 			}
 			if (!d.set) {
 				d.set = old->set;
+			}
+			// What the player placed by hand is theirs, as their Auto-fill off is: it stays learned, as they left it.
+			if (old->IsLearned() || !old->unparsedLearned.empty()) {
+				d.learned = old->learned;
+				d.unparsedLearned = old->unparsedLearned;
+				d.putBack = old->putBack;
+				d.ignored = old->ignored;
 			}
 			mergeExtra(d.extra, old->extra);
 		}
@@ -806,6 +818,9 @@ namespace dova::core
 		out.autoDraft = false;  // the player's own setup
 		if (out.extra.is_object()) {
 			out.extra.erase(std::string(kSetupSortedKey));  // whether this home sorted its own stock: not part of a shared setup
+		}
+		for (auto& d : out.displays) {
+			d.putBack = false;  // a template's learned displays are put back wherever it is applied (ApplyTemplate)
 		}
 		for (auto& plugin : ReferencedPlugins(out)) {
 			if (!PluginLoaded(plugin, out.requiredPlugins)) {

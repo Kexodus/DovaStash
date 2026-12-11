@@ -4,9 +4,13 @@
 // layouts and templates, its lint, and the rules for what a template may pre-define.
 //
 // Decisions:
-// - A display entry has the same fields everywhere: ref, kind, label, categories, items, only, set, ignored,
-//   note (written in that order; see Layout.h). Every field but `ref` is optional, and each applies to
-//   some kinds only: `categories` and `only` to racks, mannequins and bookshelves, `set` to mannequins, `items` to all.
+// - A display entry has the same fields everywhere: ref, kind, label, categories, items, only, outfit, set, ignored,
+//   learned, note (written in that order, with a player layout's putBack after learned; see Layout.h). Every field but
+//   `ref` is optional, and each applies to some kinds only: `categories` and `only` to racks, mannequins and bookshelves,
+//   `set` to mannequins, `items` and `learned` to all.
+// - `learned` (DisplayLearn.h): what the player placed on the display by hand. A template carries it like any field (Save
+//   as template keeps it; its items are soft references like `items`), and applying the template puts it back where the
+//   items are; a display the player learned in their own setup stays as they left it.
 // - Racks, mannequins and bookshelves: `items` are chosen by the file (preferred items; with `only`, the only ones). An
 //   item from a plugin that is not loaded, or a form that is not in its plugin, is a soft reference: it is
 //   skipped and the rest of the template works. A mannequin's `set` is soft the same way (the mannequin

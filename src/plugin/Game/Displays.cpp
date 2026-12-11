@@ -1145,6 +1145,55 @@ namespace dova::game
 		return held ? held->GetBaseObject() : nullptr;
 	}
 
+	std::optional<std::vector<core::FormRef>> DisplayContents(const FoundDisplay& a_display)
+	{
+		auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_display.ref);
+		if (!ref) {
+			return std::nullopt;
+		}
+		std::vector<core::FormRef> out;
+		const auto add = [&](const RE::TESForm* a_form) {
+			if (auto f = ToFormRef(a_form)) {
+				out.push_back(std::move(*f));
+			}
+		};
+		switch (a_display.kind) {
+		case core::DisplayKind::Rack:
+			{
+				if (!ref->IsDisabled()) {
+					break;  // an enabled activator: the rack is empty
+				}
+				bool  unknown = false;
+				auto* held = RackHeld(a_display, ref, unknown);
+				if (!held || !held->GetBaseObject()) {
+					return std::nullopt;  // disabled, but what it holds can't be told
+				}
+				add(held->GetBaseObject());
+				break;
+			}
+		case core::DisplayKind::Item:
+			{
+				// Its script's flag, read now (the scan's copy is as old as the scan).
+				const auto now = InspectDisplay(ref);
+				if (!now || !now->placed) {
+					return std::nullopt;
+				}
+				if (*now->placed) {
+					for (auto* item : now->items) {
+						add(item);
+					}
+				}
+				break;
+			}
+		default:
+			for (auto* object : DisplayHolds(a_display)) {
+				add(object);
+			}
+			break;
+		}
+		return core::DisplayContents(std::move(out));
+	}
+
 	core::BookshelfState BookshelfStateOf(const FoundDisplay& a_shelf)
 	{
 		core::BookshelfState out;

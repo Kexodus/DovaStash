@@ -1632,11 +1632,11 @@ namespace dova::editor::ui
 
 		w::SectionHead("Displays");
 		{
-			// "fillDisplays" (DESIGN §8.4): which displays Deposit fills in this home, over the player's own setting.
+			// "autoFill" (DESIGN §8.4): which displays Dova Stash fills in this home, over the player's own setting.
 			static constexpr std::array<std::pair<std::optional<core::DisplayFill>, const char*>, 4> kFill{ {
 				{ std::nullopt, "The player's setting" },
 				{ core::DisplayFill::All, "All displays" },
-				{ core::DisplayFill::UniquesOnly, "Uniques only" },
+				{ core::DisplayFill::Uniques, "Uniques" },
 				{ core::DisplayFill::Off, "Off" },
 			} };
 			const auto current = std::ranges::find(kFill, t.fillDisplays, &std::pair<std::optional<core::DisplayFill>, const char*>::first);
@@ -1651,8 +1651,8 @@ namespace dova::editor::ui
 				}
 				w::EndCombo();
 			}
-			w::Tip("Which displays Deposit fills in this home. Uniques only: every plaque and case made for its own items, listed "
-			       "here or not; racks, mannequins and bookshelves stay as the player dresses them. A player's own choice in game wins");
+			w::Tip("Which displays Dova Stash fills in this home. Uniques: every plaque and case made for its own items, listed "
+			       "here or not, and nothing else; the player dresses the rest. A player's own choice in game wins");
 		}
 
 		w::SectionHead("Keep rules");

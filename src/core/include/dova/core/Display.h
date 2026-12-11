@@ -7,7 +7,8 @@
 //
 // Decisions:
 // - One copy of each base form on display in the whole home: forms already shown (loose weapons and
-//   armor in the cell, mannequin outfits, full plaques, case contents) are not put up again.
+//   armor in the cell, mannequin outfits, full plaques, case contents) are not put up again. Bookshelves
+//   go by their script instead (below).
 // - Items a plaque or a case is made for are reserved for it: racks and mannequins never take them.
 // - A rack or mannequin with categories (patterns, as for containers) only takes items in one of them; the
 //   item's categories are every category it matches (CategorySet::MatchAll), like containers use.
@@ -35,13 +36,15 @@
 //   here (or in the load order) it gets nothing: it waits for them, as a chosen set does.
 // - A spot with `reserveOnly` (the other displays while "Fill now" plans one) takes nothing, but what it
 //   is made for and its `only` items stay kept for it, so filling one display never robs another.
-// - Bookshelves (PlayerBookShelfContainerScript and home mods' copies) take books only, never more than the
-//   room their script leaves (BookshelfRoom), and only books worth showing: never an Elder Scroll, never a
+// - Bookshelves (PlayerBookShelfContainerScript and home mods' copies) take what their script takes (any
+//   book, BookshelfRefusal), never more than the room it leaves (BookshelfRoom). Never an Elder Scroll, never a
 //   copy with extra data of its own (the script shows a plain copy and destroys the stored one when the book
-//   is taken off the shelf), never items a plaque or case is made for; without categories no notes or
-//   letters. Its preferred `items` first (every shelf takes its own before any shelf fills up), then skill
-//   books, then spell tomes, then the highest value. With `only` it takes nothing but its `items`. One copy
-//   of each title in the home, as for every display (books already on a shelf are `holds`).
+//   is taken off the shelf), never a book a plaque or case still waits for; without categories no notes or
+//   letters. Its preferred `items` first (every shelf takes its own before any shelf fills up), then titles
+//   the home does not show yet, then copies of titles shown elsewhere (a book on another shelf is no reason
+//   to leave one off: 2026-12-11, three books the player could place by hand never went up). One copy of a
+//   title per shelf (`holds`, and what goes up in this plan). Within each step: skill books, then spell
+//   tomes, then the highest value. With `only` it takes nothing but its `items`.
 
 #include <cstdint>
 #include <optional>
@@ -69,9 +72,13 @@ namespace dova::core
 	// Unofficial Patch's racks); crossbows go nowhere else.
 	[[nodiscard]] bool             RackTakes(RackType a_rack, const ItemInfo& a_item, bool a_crossbows = false);
 	[[nodiscard]] bool             MannequinTakes(const ItemInfo& a_item);
-	// Whether a bookshelf may show `a_item` at all: a book without extra data of its own that is not an
-	// Elder Scroll. (Notes and letters too; a shelf without categories leaves them out, see PlanDisplays.)
-	[[nodiscard]] bool             BookshelfTakes(const ItemInfo& a_item);
+	// Why a bookshelf never shows `a_item`, nullopt when it may. Its script (OnItemAdded) keeps any BOOK while it has
+	// room; Dova Stash leaves out what it never moves (SortPlanner::CanMove: quest items, script tokens, non-playable
+	// items, items that come back when stored), a copy with extra data of its own (the script would destroy it) and
+	// an Elder Scroll (its own display holds it). Notes and letters may go up: a shelf without categories leaves
+	// them out, see PlanDisplays.
+	[[nodiscard]] std::optional<std::string_view> BookshelfRefusal(const ItemInfo& a_item);
+	[[nodiscard]] bool                            BookshelfTakes(const ItemInfo& a_item);  // no BookshelfRefusal
 
 	// What a bookshelf's script holds, as the plugin reads it (PlayerBookShelfContainerScript: OnItemAdded
 	// accepts a book while CurrentBookAmount + count <= MaxBooksAllowed and writes it into the first empty
@@ -223,9 +230,17 @@ namespace dova::core
 		friend bool operator==(const DisplayAssignment&, const DisplayAssignment&) = default;
 	};
 
-	// What goes on which display. `a_shown`: base forms already on display in the home.
+	// A book no bookshelf took, and why (for the plugin's debug log: one line per stock and plan).
+	struct ShelfMiss
+	{
+		std::size_t stock{ 0 };  // index into the stocks
+		std::string why;         // "quest item", "a copy is on this shelf", "no room left"...; several joined by "; "
+	};
+
+	// What goes on which display. `a_shown`: base forms already on display in the home. `a_shelfMisses`: when bookshelves
+	// were filled, the books among the stocks that none took, with the reason.
 	[[nodiscard]] std::vector<DisplayAssignment> PlanDisplays(std::span<const DisplaySpot> a_spots, std::span<const DisplayStock> a_stocks,
-		const std::set<FormRef>& a_shown);
+		const std::set<FormRef>& a_shown, std::vector<ShelfMiss>* a_shelfMisses = nullptr);
 
 	// Takes what goes on display out of the moves: every assignment lowers the move of its stack (same
 	// stack id and holder; dropped at zero).

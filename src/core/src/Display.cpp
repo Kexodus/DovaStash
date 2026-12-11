@@ -58,9 +58,15 @@ namespace dova::core
 				for (const auto& s : a_stocks) {
 					_left.push_back(s.item.form.IsValid() && SortPlanner::CanMove(s.item) ? std::min(s.available, s.item.count) : 0);
 				}
+				_start = _left;
 				for (const auto& spot : a_spots) {
 					if (spot.kind == DisplayKind::Item || spot.kind == DisplayKind::Case) {
 						_reserved.insert(spot.items.begin(), spot.items.end());
+						for (const auto& form : spot.items) {  // what it still waits for (a filled plaque waits for nothing)
+							if (spot.kind == DisplayKind::Case ? std::ranges::find(spot.holds, form) == spot.holds.end() : !spot.full) {
+								_waiting.insert(form);
+							}
+						}
 					} else if (OnlyApplies(spot)) {
 						_onlyFor.insert(spot.items.begin(), spot.items.end());  // kept for the racks / mannequins made for them
 					}
@@ -81,15 +87,22 @@ namespace dova::core
 						FillMannequinSet(i, _spots[i].items);  // "only": its items are the set it wears
 					}
 				}
-				Pass(DisplayKind::Mannequin, [&](std::size_t i) {
-					if (!_spots[i].chosen && _spots[i].set.empty() && !_spots[i].only) {
-						FillMannequin(i);
-					}
-				});
-				for (const auto rack : { RackType::Shield, RackType::Dagger, RackType::NoDaggerOrBow, RackType::LargeCase, RackType::Any }) {
-					for (std::size_t i = 0; i < _spots.size(); ++i) {
-						if (_spots[i].kind == DisplayKind::Rack && _spots[i].rack == rack && !_spots[i].full && !_spots[i].reserveOnly) {
-							FillRack(i);
+				// Racks, mannequins on Auto and bookshelves: first each leaves an item to a display of its kind that claims it
+				// more specifically (Outclaimed, DESIGN §7.4) and could still take it, then the room left takes what is left.
+				for (const bool defer : { true, false }) {
+					Pass(DisplayKind::Mannequin, [&](std::size_t i) {
+						if (AutoMannequin(_spots[i]) && !_filled.contains(i)) {
+							FillMannequin(i, defer);
+						}
+					});
+				}
+				for (const bool defer : { true, false }) {
+					for (const auto rack : { RackType::Shield, RackType::Dagger, RackType::NoDaggerOrBow, RackType::LargeCase, RackType::Any }) {
+						for (std::size_t i = 0; i < _spots.size(); ++i) {
+							if (_spots[i].kind == DisplayKind::Rack && _spots[i].rack == rack && !_spots[i].full && !_spots[i].reserveOnly &&
+								!_filled.contains(i)) {
+								FillRack(i, defer);
+							}
 						}
 					}
 				}
@@ -130,10 +143,83 @@ namespace dova::core
 				return a_lhs < a_rhs;
 			}
 
+			// A copy of `a_form` is on this shelf, or goes up on it in this plan.
+			bool OnShelf(const DisplaySpot& a_spot, const FormRef& a_form) const
+			{
+				const auto i = static_cast<std::size_t>(&a_spot - _spots.data());
+				return std::ranges::find(a_spot.holds, a_form) != a_spot.holds.end() || _shelved.contains({ i, a_form });
+			}
+
+			static bool AutoMannequin(const DisplaySpot& a_spot)
+			{
+				return a_spot.kind == DisplayKind::Mannequin && !a_spot.chosen && a_spot.set.empty() && !a_spot.only;
+			}
+
+			// How specifically a display claims an item (DESIGN §7.4, core::BindingClaim): its own items, then a player
+			// filter, then the deepest category, then broader groups, then "*"; a display without categories takes anything
+			// (Open). nullopt: its categories don't take it.
+			std::optional<Claim> ClaimOn(const DisplaySpot& a_spot, std::size_t a_stock) const
+			{
+				return BindingClaim(a_spot.categories, a_spot.items, _stocks[a_stock].item.form, _stocks[a_stock].categories, true);
+			}
+
+			// Display `a_other` still has room this plan and would take the item as `a_spot`'s kind takes it.
+			bool CouldTake(std::size_t a_other, std::size_t a_stock) const
+			{
+				const auto& other = _spots[a_other];
+				const auto& item = _stocks[a_stock].item;
+				if (other.reserveOnly || !Free(a_stock, other)) {
+					return false;
+				}
+				switch (other.kind) {
+				case DisplayKind::Rack:
+					return !other.full && !_filled.contains(a_other) && RackTakes(other.rack, item, other.crossbows) && Allowed(other, a_stock) &&
+					       std::ranges::find(other.refuses, item.form) == other.refuses.end();
+				case DisplayKind::Mannequin:
+					return AutoMannequin(other) && !other.full && !_filled.contains(a_other) && MannequinTakes(item) && Allowed(other, a_stock);
+				case DisplayKind::Bookshelf:
+					{
+						const auto it = std::ranges::find(_shelves, a_other, &std::pair<std::size_t, std::int32_t>::first);
+						return it != _shelves.end() && it->second > 0 && BookshelfTakes(item) && ShelfSkips(other, a_stock).empty();
+					}
+				default:
+					return false;
+				}
+			}
+
+			// Another display of the same kind that could still take the item claims it more specifically: it gets the item
+			// first (a Swords rack over a rack for any weapon, a rack made for the sword over a Blades filter's rack).
+			bool Outclaimed(std::size_t a_spot, std::size_t a_stock) const
+			{
+				const auto&          spot = _spots[a_spot];
+				std::optional<Claim> mine;
+				bool                 known = false;
+				for (std::size_t j = 0; j < _spots.size(); ++j) {
+					if (j == a_spot || _spots[j].kind != spot.kind || (_spots[j].categories.empty() && _spots[j].items.empty())) {
+						continue;  // a display with neither claims nothing above Open
+					}
+					if (!CouldTake(j, a_stock)) {
+						continue;
+					}
+					if (!known) {
+						mine = ClaimOn(spot, a_stock);
+						known = true;
+					}
+					if (const auto theirs = ClaimOn(_spots[j], a_stock); theirs && (!mine || *theirs > *mine)) {
+						return true;
+					}
+				}
+				return false;
+			}
+
 			void Take(std::size_t a_spot, std::size_t a_stock)
 			{
 				--_left[a_stock];
+				_filled.insert(a_spot);
 				_used.insert(_stocks[a_stock].item.form);
+				if (_spots[a_spot].kind == DisplayKind::Bookshelf) {
+					_shelved.insert({ a_spot, _stocks[a_stock].item.form });
+				}
 				_out.push_back(DisplayAssignment{ a_spot, a_stock, 1 });
 			}
 
@@ -186,11 +272,22 @@ namespace dova::core
 			}
 
 			// Not taken yet, not reserved for a plaque or case (unless explicitly chosen for this mannequin), and
-			// not kept for another display's "only" items.
+			// not kept for another display's "only" items. A bookshelf goes by its script, which takes any book: a
+			// title shown elsewhere in the home is no reason (ShelfCandidates puts those last), only a copy on this
+			// very shelf, and only a plaque or case still waiting for the book keeps it.
 			bool Free(std::size_t a_stock, const DisplaySpot& a_spot) const
 			{
 				const auto& item = _stocks[a_stock].item;
-				if (_left[a_stock] <= 0 || _used.contains(item.form)) {
+				if (_left[a_stock] <= 0) {
+					return false;
+				}
+				if (a_spot.kind == DisplayKind::Bookshelf) {
+					if (OnShelf(a_spot, item.form) || _waiting.contains(item.form)) {
+						return false;
+					}
+					return OnlyApplies(a_spot) ? Preferred(a_spot, item) : !_onlyFor.contains(item.form);
+				}
+				if (_used.contains(item.form)) {
 					return false;
 				}
 				const bool explicitMannequin = a_spot.kind == DisplayKind::Mannequin && (a_spot.chosen || !a_spot.set.empty() || OnlyApplies(a_spot));
@@ -204,12 +301,14 @@ namespace dova::core
 			}
 
 			// Free armor this mannequin may wear (`a_only`: pieces of its chosen set, which overrides categories), best first.
-			std::vector<std::size_t> MannequinCandidates(const DisplaySpot& a_spot, const std::vector<FormRef>* a_only) const
+			std::vector<std::size_t> MannequinCandidates(const DisplaySpot& a_spot, const std::vector<FormRef>* a_only, bool a_defer = false) const
 			{
 				std::vector<std::size_t> out;
+				const auto               index = static_cast<std::size_t>(&a_spot - _spots.data());
 				for (std::size_t s = 0; s < _stocks.size(); ++s) {
 					const auto& item = _stocks[s].item;
-					if (Free(s, a_spot) && MannequinTakes(item) && (a_only ? std::ranges::find(*a_only, item.form) != a_only->end() : Allowed(a_spot, s))) {
+					if (Free(s, a_spot) && MannequinTakes(item) && (a_only ? std::ranges::find(*a_only, item.form) != a_only->end() : Allowed(a_spot, s)) &&
+						!(a_defer && Outclaimed(index, s))) {
 						out.push_back(s);
 					}
 				}
@@ -219,10 +318,10 @@ namespace dova::core
 
 			// Candidate sets: the preferred items, if any are here; else the armor sets among the candidates
 			// (GroupArmorPieces). The one with a body piece covering the most slot groups wins, then value.
-			void FillMannequin(std::size_t a_spot)
+			void FillMannequin(std::size_t a_spot, bool a_defer)
 			{
 				const auto&             spot = _spots[a_spot];
-				const auto              candidates = MannequinCandidates(spot, nullptr);
+				const auto              candidates = MannequinCandidates(spot, nullptr, a_defer);
 				std::vector<ArmorPiece> pieces;
 				pieces.reserve(candidates.size());
 				std::vector<std::size_t> preferred;
@@ -282,13 +381,13 @@ namespace dova::core
 				}
 			}
 
-			void FillRack(std::size_t a_spot)
+			void FillRack(std::size_t a_spot, bool a_defer)
 			{
 				const auto&                spot = _spots[a_spot];
 				std::optional<std::size_t> best;
 				for (std::size_t s = 0; s < _stocks.size(); ++s) {
 					if (!Free(s, spot) || !RackTakes(spot.rack, _stocks[s].item, spot.crossbows) || !Allowed(spot, s) ||
-						std::ranges::find(spot.refuses, _stocks[s].item.form) != spot.refuses.end()) {
+						std::ranges::find(spot.refuses, _stocks[s].item.form) != spot.refuses.end() || (a_defer && Outclaimed(a_spot, s))) {
 						continue;
 					}
 					if (!best || Better(spot, s, *best)) {
@@ -300,18 +399,44 @@ namespace dova::core
 				}
 			}
 
-			// A bookshelf's candidates, best first: books it may show (`a_preferredOnly`: only its own `items`).
+			// Why a bookshelf passes over a book it may show at all (BookshelfRefusal said nothing), "" when it takes it.
+			std::string_view ShelfSkips(const DisplaySpot& a_spot, std::size_t a_stock) const
+			{
+				const auto& item = _stocks[a_stock].item;
+				if (OnShelf(a_spot, item.form)) {
+					return "a copy is on this shelf";
+				}
+				if (_waiting.contains(item.form)) {
+					return "kept for the plaque or case made for it";
+				}
+				if (OnlyApplies(a_spot) && !Preferred(a_spot, item)) {
+					return "the shelf takes only its own books";
+				}
+				if (!OnlyApplies(a_spot) && _onlyFor.contains(item.form)) {
+					return "kept for the display made for it";
+				}
+				if (!Allowed(a_spot, a_stock)) {
+					return "not in the shelf's categories";
+				}
+				if (!Preferred(a_spot, item) && a_spot.categories.empty() && item.bookIsNote) {
+					return "a note or letter (a shelf without categories leaves them out)";
+				}
+				return {};
+			}
+
+			// A bookshelf's candidates, best first (`a_preferredOnly`: only its own `items`; `a_fresh`: only titles not
+			// shown anywhere in the home yet, so the shelves show as many titles as they can before any repeats one).
 			// Without categories, no notes or letters unless it prefers them.
-			std::vector<std::size_t> ShelfCandidates(const DisplaySpot& a_spot, bool a_preferredOnly) const
+			std::vector<std::size_t> ShelfCandidates(const DisplaySpot& a_spot, bool a_preferredOnly, bool a_fresh, bool a_defer) const
 			{
 				std::vector<std::size_t> out;
+				const auto               index = static_cast<std::size_t>(&a_spot - _spots.data());
 				for (std::size_t s = 0; s < _stocks.size(); ++s) {
 					const auto& item = _stocks[s].item;
-					if (!Free(s, a_spot) || !BookshelfTakes(item) || !Allowed(a_spot, s)) {
+					if (!Free(s, a_spot) || !BookshelfTakes(item) || !ShelfSkips(a_spot, s).empty() || (a_defer && Outclaimed(index, s))) {
 						continue;
 					}
-					const bool preferred = Preferred(a_spot, item);
-					if (a_preferredOnly ? !preferred : (!preferred && a_spot.categories.empty() && item.bookIsNote)) {
+					if (a_preferredOnly ? !Preferred(a_spot, item) : a_fresh && _used.contains(item.form)) {
 						continue;
 					}
 					out.push_back(s);
@@ -321,19 +446,26 @@ namespace dova::core
 			}
 
 			// Bookshelves, up to their room: every shelf takes its own preferred books first (so a shelf filled
-			// earlier never takes another's), then the best of what is left.
+			// earlier never takes another's), then titles the home does not show yet, then copies of titles shown
+			// elsewhere (the shelf's script takes any book; one copy of a title per shelf). In the first pass of new
+			// titles a shelf leaves a book to a shelf that claims it more specifically (Outclaimed: a Skill books shelf
+			// over a shelf for any book) and has room; the next passes fill what room is left.
 			void FillBookshelves()
 			{
-				std::vector<std::pair<std::size_t, std::int32_t>> shelves;  // spot, room left
 				for (std::size_t i = 0; i < _spots.size(); ++i) {
 					if (_spots[i].kind == DisplayKind::Bookshelf && !_spots[i].full && !_spots[i].reserveOnly && _spots[i].room > 0) {
-						shelves.emplace_back(i, _spots[i].room);
+						_shelves.emplace_back(i, _spots[i].room);
 					}
 				}
-				for (const bool preferredOnly : { true, false }) {
-					for (auto& [i, left] : shelves) {
+				struct ShelfPass
+				{
+					bool preferredOnly, fresh, defer;
+				};
+				for (const auto pass : { ShelfPass{ true, false, false }, ShelfPass{ false, true, true }, ShelfPass{ false, true, false },
+						 ShelfPass{ false, false, false } }) {
+					for (auto& [i, left] : _shelves) {
 						const auto& spot = _spots[i];
-						for (const auto s : ShelfCandidates(spot, preferredOnly)) {
+						for (const auto s : ShelfCandidates(spot, pass.preferredOnly, pass.fresh, pass.defer)) {
 							if (left <= 0) {
 								break;
 							}
@@ -346,12 +478,56 @@ namespace dova::core
 				}
 			}
 
+		public:
+			// The books no shelf took, and why (once per stock; nothing when no shelf was filled).
+			std::vector<ShelfMiss> Misses() const
+			{
+				std::vector<ShelfMiss> out;
+				if (_shelves.empty()) {
+					return out;
+				}
+				for (std::size_t s = 0; s < _stocks.size(); ++s) {
+					const auto& item = _stocks[s].item;
+					if (item.type != ItemType::Book || (_start[s] > 0 && _left[s] < _start[s])) {
+						continue;  // not a book, or it went up somewhere
+					}
+					std::string why;
+					if (const auto refused = BookshelfRefusal(item)) {
+						why = *refused;
+					} else if (_start[s] <= 0) {
+						why = "none to spare (keep rules or Deposit keep it)";
+					} else {
+						std::vector<std::string_view> reasons;
+						for (const auto& [i, left] : _shelves) {
+							auto r = ShelfSkips(_spots[i], s);
+							if (r.empty()) {
+								r = left <= 0 ? "no room left" : "outranked by better books";
+							}
+							if (std::ranges::find(reasons, r) == reasons.end()) {
+								reasons.push_back(r);
+							}
+						}
+						for (const auto r : reasons) {
+							why += (why.empty() ? "" : "; ") + std::string(r);
+						}
+					}
+					out.push_back(ShelfMiss{ s, std::move(why) });
+				}
+				return out;
+			}
+
+		private:
 			std::span<const DisplaySpot>   _spots;
 			std::span<const DisplayStock>  _stocks;
 			std::vector<std::int32_t>      _left;
 			std::set<FormRef>              _used;
 			std::set<FormRef>              _reserved;
+			std::set<FormRef>              _waiting;  // what an item plaque or case still waits for: no bookshelf takes it
+			std::set<std::pair<std::size_t, FormRef>> _shelved;  // spot, title: gone up on that shelf in this plan
+			std::vector<std::pair<std::size_t, std::int32_t>> _shelves;  // bookshelves filled: spot, room left
+			std::vector<std::int32_t>      _start;  // _left before planning
 			std::set<FormRef>              _onlyFor;  // the items of racks, mannequins and bookshelves with "only"
+			std::set<std::size_t>          _filled;   // displays that took something in this plan
 			std::vector<DisplayAssignment> _out;
 		};
 	}
@@ -386,10 +562,7 @@ namespace dova::core
 
 	std::string_view DisplayFillName(DisplayFill a_fill) noexcept
 	{
-		if (IsUniquesOnly(a_fill)) {
-			return "UniquesOnly";
-		}
-		switch (a_fill) {
+		switch (DisplayFillBits(static_cast<int>(a_fill))) {
 		case DisplayFill::Off:
 			return "Off";
 		case DisplayFill::All:
@@ -401,10 +574,13 @@ namespace dova::core
 
 	std::optional<DisplayFill> ParseDisplayFill(std::string_view a_text)
 	{
-		for (const auto fill : { DisplayFill::Off, DisplayFill::UniquesOnly, DisplayFill::All }) {
+		for (const auto fill : { DisplayFill::Off, DisplayFill::All }) {
 			if (IEquals(a_text, DisplayFillName(fill))) {
 				return fill;
 			}
+		}
+		if (IEquals(a_text, kUniqueSwitchName)) {
+			return DisplayFill::Uniques;
 		}
 		if (const auto kind = ParseDisplayKind(a_text)) {
 			return DisplayFillOf(*kind);
@@ -412,14 +588,28 @@ namespace dova::core
 		return std::nullopt;
 	}
 
+	std::vector<std::string_view> DisplayFillSwitchNames(DisplayFill a_fill)
+	{
+		std::vector<std::string_view> out;
+		for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
+			if (DisplayFillHasKind(a_fill, kind)) {
+				out.push_back(DisplayKindName(kind));
+			}
+		}
+		if (DisplayFillHas(a_fill, DisplayFill::Uniques)) {
+			out.push_back(kUniqueSwitchName);
+		}
+		return out;
+	}
+
 	bool DisplayFillHasKind(DisplayFill a_fill, DisplayKind a_kind) noexcept
 	{
-		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(DisplayFillOf(a_kind)) & kDisplayFillKinds) != 0;
+		return DisplayFillHas(a_fill, DisplayFillOf(a_kind));
 	}
 
 	bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique) noexcept
 	{
-		return IsUniquesOnly(a_fill) ? a_unique : DisplayFillHasKind(a_fill, a_fillKind);
+		return DisplayFillHas(a_fill, FillSwitchOf(a_fillKind, a_unique));
 	}
 
 	bool DisplayInUse(DisplayFill a_fill, bool a_unique, bool a_listed, bool a_ignored) noexcept
@@ -427,12 +617,26 @@ namespace dova::core
 		if (a_listed) {
 			return !a_ignored;
 		}
-		return IsUniquesOnly(a_fill) && a_unique;
+		return a_unique && DisplayFillHas(a_fill, DisplayFill::Uniques);
 	}
 
 	bool DisplayAutoUsed(DisplayFill a_fill, bool a_unique, bool a_listed) noexcept
 	{
-		return !a_listed && IsUniquesOnly(a_fill) && a_unique;
+		return !a_listed && a_unique && DisplayFillHas(a_fill, DisplayFill::Uniques);
+	}
+
+	DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked) noexcept
+	{
+		if (a_use.listed && a_use.ignored) {
+			return DisplayRole::Leave;
+		}
+		if (a_use.listed && a_use.learned) {
+			return a_use.putBack || a_asked ? DisplayRole::Fill : DisplayRole::Reserve;
+		}
+		if (!DisplayInUse(a_fill, a_unique, a_use.listed, a_use.ignored)) {
+			return DisplayRole::Leave;
+		}
+		return DisplayFillTakes(a_fill, a_fillKind, a_unique) ? DisplayRole::Fill : DisplayRole::Leave;
 	}
 
 	bool IsExpectedItem(const BoundForm& a_form) noexcept
@@ -561,9 +765,31 @@ namespace dova::core
 		return a_item.type == ItemType::Armor && !IsShield(a_item) && (a_item.armorSlots & kMannequinSlots) != 0;
 	}
 
+	std::optional<std::string_view> BookshelfRefusal(const ItemInfo& a_item)
+	{
+		if (a_item.type != ItemType::Book) {
+			return "not a book";
+		}
+		if (!a_item.form.IsValid()) {
+			return "unknown form";
+		}
+		if (!SortPlanner::CanMove(a_item)) {  // never moved at all
+			return a_item.questItem ? "quest item" : a_item.name.empty() ? "nameless (a script's token)" : !a_item.playable ? "non-playable" :
+			       a_item.returns   ? "comes back when stored" :
+			                          "none to move";
+		}
+		if (a_item.customized) {
+			return "a copy with data of its own (the shelf shows a plain copy and destroys it)";
+		}
+		if (a_item.elderScroll) {
+			return "an Elder Scroll (it goes on its own display)";
+		}
+		return std::nullopt;
+	}
+
 	bool BookshelfTakes(const ItemInfo& a_item)
 	{
-		return a_item.type == ItemType::Book && !a_item.elderScroll && !a_item.customized;
+		return !BookshelfRefusal(a_item).has_value();
 	}
 
 	std::int32_t BookshelfRoom(const BookshelfState& a_state)
@@ -734,9 +960,15 @@ namespace dova::core
 		return std::string(kPlaqueName);
 	}
 
-	std::vector<DisplayAssignment> PlanDisplays(std::span<const DisplaySpot> a_spots, std::span<const DisplayStock> a_stocks, const std::set<FormRef>& a_shown)
+	std::vector<DisplayAssignment> PlanDisplays(std::span<const DisplaySpot> a_spots, std::span<const DisplayStock> a_stocks, const std::set<FormRef>& a_shown,
+		std::vector<ShelfMiss>* a_shelfMisses)
 	{
-		return Planner(a_spots, a_stocks, a_shown).Run();
+		Planner planner(a_spots, a_stocks, a_shown);
+		auto    out = planner.Run();
+		if (a_shelfMisses) {
+			*a_shelfMisses = planner.Misses();
+		}
+		return out;
 	}
 
 	void ReserveForDisplays(std::vector<Move>& a_moves, std::span<const DisplayStock> a_stocks, std::span<const DisplayAssignment> a_assignments)

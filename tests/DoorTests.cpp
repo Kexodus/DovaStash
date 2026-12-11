@@ -37,7 +37,7 @@ TEST_CASE("Doors: marks read and write back, in the layout's key order", "[doors
 	const auto  layout = Parse(R"({"$schema": "dovastash-layout-1", "cell": "Skyrim.esm|0x000165A7", "containers": [],
 		"doors": [{"ref": "Skyrim.esm|0x0001A6F5", "label": "Whiterun", "restock": true},
 		          {"restock": false, "ref": "Skyrim.esm|0x0001A6F6", "note": "the cellar"}],
-		"fillDisplays": "All", "keep": {"quotas": []}})",
+		"autoFill": "All", "keep": {"quotas": []}})",
 		diags);
 	CHECK(diags.Empty());
 	REQUIRE(layout.doors.size() == 2);
@@ -47,9 +47,9 @@ TEST_CASE("Doors: marks read and write back, in the layout's key order", "[doors
 	CHECK(layout.doors[0].label == "Whiterun");
 	CHECK(Doors(layout) == R"([{"ref":"Skyrim.esm|0x0001A6F5","label":"Whiterun","restock":true},{"ref":"Skyrim.esm|0x0001A6F6","restock":false,"note":"the cellar"}])");
 
-	// After fillDisplays, before keep.
+	// After autoFill, before keep.
 	const auto text = SerializeLayout(layout);
-	const auto fill = text.find("\"fillDisplays\"");
+	const auto fill = text.find("\"autoFill\"");
 	const auto doors = text.find("\"doors\"");
 	const auto keep = text.find("\"keep\"");
 	CHECK(fill < doors);

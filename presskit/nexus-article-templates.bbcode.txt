@@ -83,7 +83,7 @@ Containers that only appear later, such as Hearthfire furniture you haven't buil
 
 [size=4][b]Displays[/b][/size]
 
-Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, and plaques made for one item (dragon priest masks, claws, Elder Scrolls), and books on bookshelves (as many as each holds), but only on the displays that are turned on: by the player with the hotkey, or by your template (with the player's [b]Uniques only[/b], every plaque and display case made for its own items fills without being turned on, and nothing else). List the ones that should look hand-placed from the start:
+Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, and plaques made for one item (dragon priest masks, claws, Elder Scrolls), and books on bookshelves (as many as each holds), but only on the displays that are turned on: by the player with the hotkey, or by your template (with the player's [b]Uniques[/b] switch on, every plaque and display case made for its own items fills without being turned on). List the ones that should look hand-placed from the start:
 
 [code]"displays": [
   {"ref": "MyHome.esp|0x00000D10", "label": "Bow rack",   "categories": ["weapons.bows"]},
@@ -103,6 +103,7 @@ Every entry has the same fields, in this order; all but [b]ref[/b] are optional:
 [*][b]only[/b]: [font=Courier New]true[/font] puts nothing but its [b]items[/b] on that rack, mannequin or bookshelf, and no other display takes them (here a rack that waits for the modded sword or Dawnbreaker).
 [*][b]set[/b]: the armor set a mannequin wears, named by any one of its pieces (here the Ebony Armor: the Ebony set). Without it, the mannequin wears the player's best matching set.
 [*][b]ignored[/b]: listed but not used. Players can still turn it on.
+[*][b]learned[/b]: what you placed on it by hand, written by [b]Save as template[/b] from a home you decorated. A player who applies the template gets those items put back where they have them, and Auto-fill leaves the display as you arranged it.
 [/list]
 
 [b]Items from other mods.[/b] A rack's, mannequin's or bookshelf's items and a mannequin's set can come from any mod. Don't list those mods in [b]requires[/b]: for a player without one, Dova Stash skips its items, writes one line to the log (for example [font=Courier New]Template My Home: Sword rack: 1 item doesn't exist in this load order (MyArmory.esp|0x00000D62); skipped[/font]) and uses the rest of the template as usual. A rack with [b]only[/b] whose items all come from a missing mod, or a mannequin whose set does, stays empty.

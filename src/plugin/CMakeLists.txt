@@ -73,6 +73,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Sort/SortEngine.cpp
 	Sort/DisplayFiller.h
 	Sort/DisplayFiller.cpp
+	Sort/DisplayWatch.h
+	Sort/DisplayWatch.cpp
 	Sort/CraftingSupply.h
 	Sort/CraftingSupply.cpp
 	Sort/SellChest.h

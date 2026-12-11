@@ -157,7 +157,18 @@ namespace dova::core
 		std::optional<FormRef>     set;  // Mannequin: any piece of the armor set it wears (ArmorSets.h); nullopt: it picks a set
 		std::string                outfit;  // Mannequin wearing its `items` ("only"): the saved outfit they came from (Outfit.h); "" none
 		bool                       ignored{ false };  // never fill it
+		// "learned" (DESIGN §8.4, Learned displays): the player placed what it holds by hand, so Dova Stash leaves it as placed
+		// (no switch and no sort fills it; DisplayRoleOf) and remembers its contents here, base forms with a copy each, sorted
+		// (an empty list: the player emptied it). nullopt: not learned. Templates carry it; applying one puts the contents back
+		// where the items are (`putBack`). Kept under its own key: an item plaque's or a case's `items` are what its script is
+		// made for, and a mannequin's or rack's chosen items and categories stay for when Auto-fill is turned on again.
+		std::optional<std::vector<FormRef>> learned;
+		std::vector<std::string>   unparsedLearned;  // malformed "learned" entries, written back verbatim
+		// "putBack": true: a learned display a template brought (or Put back asked for) whose contents Deposit and Sort all put
+		// back, with nothing but its learned items, until it holds them all. Player layouts only; never in a template.
+		bool                       putBack{ false };
 		nlohmann::json             extra = nlohmann::json::object();
+		[[nodiscard]] bool IsLearned() const noexcept { return learned.has_value(); }
 	};
 
 	struct Layout
@@ -176,8 +187,9 @@ namespace dova::core
 		std::optional<FormRef>        master;
 		std::vector<ContainerBinding> containers;
 		std::vector<DisplayBinding>   displays;
-		// "fillDisplays": which displays this home fills (DESIGN §8.4), over the global setting; nullopt = the global
-		// one. Templates may set it; applying one over a setup keeps the player's own choice.
+		// "autoFill": which displays this home fills (DESIGN §8.4, core::DisplayFill), over the global setting; nullopt = the
+		// global one. Templates may set it; applying one over a setup keeps the player's own choice. The older "fillDisplays"
+		// (before Uniques was a switch of its own) is read through DisplayFillFromKinds and written back as "autoFill".
 		std::optional<DisplayFill>    fillDisplays;
 		// "doors": doors the player marked to restock when used, or never (Doors.h, DESIGN §8.7). Templates may carry them;
 		// applying one over a setup keeps the player's marks (MergeDoorMarks). Written only when there is one.

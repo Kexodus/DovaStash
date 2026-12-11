@@ -20,6 +20,7 @@ namespace dova::ui
 		std::vector<core::DisplayFit> fits;  // a plaque: each slot's (its picker offers what one of them takes)
 		bool                     used{ false };  // in use (core::DisplayInUse): the layout uses it, or Uniques only does
 		bool                     unique{ false };  // bound to its own items (game::FoundDisplay::unique)
+		bool                     learned{ false };  // placed by hand (core/DisplayLearn.h): Auto-fill leaves it
 		bool                     full{ false };  // it holds something now
 		std::vector<std::string> categories;     // racks, mannequins, bookshelves: what they take (empty: anything that fits)
 	};

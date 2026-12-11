@@ -127,6 +127,12 @@ namespace dova::game
 	// DisplayHolds, which the planner reads (a rack's weapon counts as shown through LooseGear).
 	[[nodiscard]] RE::TESBoundObject* RackHolds(const FoundDisplay& a_rack);
 
+	// What the display holds, as learning compares it (core/DisplayLearn.h): a rack its weapon or shield, a mannequin its armor,
+	// a case or a bookshelf what is inside, an item plaque what it is made for while its script says it shows it (read now).
+	// Base forms, each once, sorted. nullopt when it can't be told (a disabled rack whose weapon is not found, a plaque
+	// without a flag): never taken for a change.
+	[[nodiscard]] std::optional<std::vector<core::FormRef>> DisplayContents(const FoundDisplay& a_display);
+
 	// A bookshelf as its script holds it: MaxBooksAllowed, CurrentBookAmount, its PlacedBookNN slots, the
 	// markers linked to it (counted like the script's CountMaxBooks) and the books in its container.
 	[[nodiscard]] core::BookshelfState BookshelfStateOf(const FoundDisplay& a_shelf);

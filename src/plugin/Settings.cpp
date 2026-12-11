@@ -75,7 +75,7 @@ namespace dova
 				DOVA_BOOL("Sorting", "bLearn", sorting.learn),
 				DOVA_INT("Sorting", "iSuggestCategoryAfter", sorting.suggestCategoryAfter),
 				DOVA_INT("Sorting", "iLearnUndoSeconds", sorting.learnUndoSeconds),
-				DOVA_INT("Sorting", "iFillDisplayKinds", sorting.fillDisplays),
+				DOVA_INT("Sorting", "iAutoFillDisplays", sorting.fillDisplays),
 				DOVA_BOOL("Sorting", "bRestockAfterDeposit", sorting.restockAfterDeposit),
 				DOVA_BOOL("Sorting", "bRestockOnLeave", sorting.restockOnLeave),
 				DOVA_INT("Sorting", "iCraftingSupply", sorting.craftingSupply),
@@ -157,7 +157,7 @@ namespace dova
 			v.general.logLevel = def.general.logLevel;
 		}
 		if (v.sorting.fillDisplays < 0 || v.sorting.fillDisplays > core::kDisplayFillMask) {
-			logger::warn("Settings: iFillDisplayKinds={} is not 0-{}, using default {}", v.sorting.fillDisplays, core::kDisplayFillMask, def.sorting.fillDisplays);
+			logger::warn("Settings: iAutoFillDisplays={} is not 0-{}, using default {}", v.sorting.fillDisplays, core::kDisplayFillMask, def.sorting.fillDisplays);
 			v.sorting.fillDisplays = def.sorting.fillDisplays;
 		}
 		if (v.sorting.craftingSupply < 0 || v.sorting.craftingSupply > 3) {
@@ -238,20 +238,28 @@ namespace dova
 			values.sorting.craftingSupply = static_cast<std::int32_t>(core::crafting::SupplySetting::Off);
 			logger::info("Settings: bCraftingSupply=false (older INI) -> iCraftingSupply=1 (off)");
 		}
-		// Before iFillDisplayKinds (one bit per kind) there was iFillDisplays (0 off, 1 uniques only, 2 all), and before
-		// that bFillDisplays (on by default): their choices still hold (1 is today's Uniques only, 32).
-		if (!ini.GetValue("Sorting", "iFillDisplayKinds")) {
-			if (const auto* legacy = ini.GetValue("Sorting", "iFillDisplays")) {
+		// Before iAutoFillDisplays (one switch per kind, Uniques one of them) there was iFillDisplayKinds (the kinds, and 32 for
+		// "Uniques only", a mode over them), before it iFillDisplays (0 off, 1 uniques only, 2 all), and before that
+		// bFillDisplays (on by default): each is read once as the same displays filled (core::DisplayFillFromKinds) and the
+		// INI is written back with iAutoFillDisplays at once, so it never applies twice.
+		bool resave = false;
+		if (!ini.GetValue("Sorting", "iAutoFillDisplays")) {
+			if (const auto* kinds = ini.GetValue("Sorting", "iFillDisplayKinds")) {
+				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromKinds(static_cast<int>(ini.GetLongValue("Sorting", "iFillDisplayKinds", 31))));
+				logger::info("Settings: iFillDisplayKinds={} (older INI) -> iAutoFillDisplays={}", kinds, values.sorting.fillDisplays);
+				resave = true;
+			} else if (const auto* legacy = ini.GetValue("Sorting", "iFillDisplays")) {
 				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromLegacy(static_cast<int>(ini.GetLongValue("Sorting", "iFillDisplays", 2))));
-				logger::info("Settings: iFillDisplays={} (older INI) -> iFillDisplayKinds={}", legacy, values.sorting.fillDisplays);
+				logger::info("Settings: iFillDisplays={} (older INI) -> iAutoFillDisplays={}", legacy, values.sorting.fillDisplays);
+				resave = true;
 			} else if (!ini.GetBoolValue("Sorting", "bFillDisplays", true)) {
 				values.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFill::Off);
-				logger::info("Settings: bFillDisplays=false (older INI) -> iFillDisplayKinds=0 (none)");
+				logger::info("Settings: bFillDisplays=false (older INI) -> iAutoFillDisplays=0 (none)");
+				resave = true;
 			}
 		}
 		// Before iMenuSize there was iMenuScale, whose 80 drew what 100 draws now (SkyUI's size): read once, the same
 		// size on screen, and written back as iMenuSize at once so it never applies twice (core/MenuSize.h).
-		bool resave = false;
 		if (!ini.GetValue("UI", "iMenuSize")) {
 			if (const auto* legacy = ini.GetValue("UI", "iMenuScale")) {
 				values.ui.scale = core::MenuSizeFromLegacyScale(GetInt(ini, "UI", "iMenuScale", 100));
@@ -287,6 +295,13 @@ namespace dova
 			ini.SetValue("Sorting", "bRestockOnLeave", Str(current.sorting.restockOnLeave).c_str(),
 				"; true = leaving a home tops you up the same way, from that home's containers (to its restock targets only).");
 		}
+		if (!ini.GetValue("Sorting", "iAutoFillDisplays")) {  // replaces iFillDisplayKinds in an older INI: its comment goes with it
+			ini.SetValue("Sorting", "iAutoFillDisplays", Str(current.sorting.fillDisplays).c_str(),
+				"; Which displays Deposit and Sort all fill (add the numbers): 1 weapon racks, 2 mannequins, 4 item plaques,\n"
+				"; 8 display cases, 16 bookshelves, 32 uniques (plaques and cases made for one item: masks, claws, Elder Scrolls,\n"
+				"; filled in every home, set up or not). 63 = all, 0 = none. Left out: you dress those yourself. A display you\n"
+				"; dress by hand is learned and left as you placed it.");
+		}
 		if (!ini.GetValue("UI", "bPauseGame")) {  // new key in an older INI: with its comment
 			ini.SetValue("UI", "bPauseGame", Str(current.ui.pauseGame).c_str(),
 				"; true = Dova Stash's menus pause the game while open. false = the world keeps running (the menu still takes the keys).");
@@ -295,7 +310,9 @@ namespace dova
 			ini.SetValue(key.section, key.name, key.write(current).c_str());
 		}
 		ini.Delete("Sorting", "bCraftingSupply");  // replaced by iCraftingSupply (read once by Load)
-		ini.Delete("Sorting", "bFillDisplays");    // replaced by iFillDisplays (read once by Load)
+		ini.Delete("Sorting", "bFillDisplays");      // replaced by iAutoFillDisplays (read once by Load)
+		ini.Delete("Sorting", "iFillDisplays");      // the same
+		ini.Delete("Sorting", "iFillDisplayKinds");  // the same
 		ini.Delete("UI", "iMenuScale");            // replaced by iMenuSize (read once by Load)
 		ini.Delete("UI", "iMode");                 // menu style: Prisma UI is the only one now (ignored by Load)
 		ini.Delete("UI", "bCenterMenus");          // UIExtensions' naming box, retired with the lists

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace dova::core
 {
@@ -31,22 +32,24 @@ namespace dova::core
 	[[nodiscard]] std::string_view           DisplayKindName(DisplayKind a_kind) noexcept;  // "rack", "mannequin", "item", "case", "bookshelf"
 	[[nodiscard]] std::optional<DisplayKind> ParseDisplayKind(std::string_view a_text);      // case-insensitive
 
-	// Which displays Deposit, Sort all and Fill now fill (DESIGN §8.4). Bits 0-4: a set of display kinds, one bit per
-	// DisplayKind (1 << kind): the displays in use (in the setup, not ignored) of those kinds fill. Bit 5 (32): Uniques
-	// only: every display bound to specific items (IsUniqueDisplay, Display.h) is used and filled without being in the
-	// setup, and nothing else fills; the kind bits beside it are kept (Settings' switches come back when it is turned
-	// off) but do not count. The global `[Sorting] iFillDisplayKinds` holds the number (0-63); a home's own
-	// `"fillDisplays"` (layouts and templates) is a name below or an array of kind names (["rack", "bookshelf"]).
+	// Which displays Deposit, Sort all and Fill now fill (DESIGN §8.4): one switch per kind of display, and every display goes
+	// by exactly one of them (FillSwitchOf). On: Dova Stash fills those displays. Off: it leaves them as the player dresses
+	// them. Bits 0-4, one per DisplayKind (1 << kind): weapon racks (and shield plaques), mannequins, item plaques and
+	// display cases that are not made for specific items, and bookshelves; a rack slot inside a glass display case goes by
+	// Display cases (FillKindOf). Bit 5 (32), Uniques: the displays made for specific items (IsUniqueDisplay: an item
+	// plaque or a scripted case whose script names 1 to 32 items). A unique is used in every home without being in the
+	// setup (Auto-fill off on its card keeps it off); the other kinds fill the displays the setup uses.
+	// The global `[Sorting] iAutoFillDisplays` holds the number (0-63); a home's own `"autoFill"` (layouts and templates) is
+	// "All", "Off" or an array of switch names (["unique", "rack", "bookshelf"]). Learned displays (hand-placed,
+	// DisplayRoleOf) follow none of the switches.
 	enum class DisplayFill : std::uint8_t
 	{
-		Off = 0,                  // none
-		All = 1 | 2 | 4 | 8 | 16,  // every display in use
-		UniquesOnly = 32          // every item-bound display, used or not; nothing else
+		Off = 0,
+		Uniques = 32,              // the displays made for specific items
+		All = 1 | 2 | 4 | 8 | 16 | 32  // every switch on
 	};
-	inline constexpr std::uint8_t kDisplayFillKinds = static_cast<std::uint8_t>(DisplayFill::All);  // the kind bits
-	inline constexpr std::uint8_t kDisplayFillMask = kDisplayFillKinds | static_cast<std::uint8_t>(DisplayFill::UniquesOnly);
-	// Item plaques and display cases: what the name "UniquesOnly" meant in 1.0.0 (now a set of kinds like any other).
-	inline constexpr std::uint8_t kDisplayFillPlaquesAndCases = 4 | 8;
+	inline constexpr std::uint8_t kDisplayFillKinds = 1 | 2 | 4 | 8 | 16;  // the generic kinds' bits
+	inline constexpr std::uint8_t kDisplayFillMask = static_cast<std::uint8_t>(DisplayFill::All);
 
 	[[nodiscard]] constexpr DisplayFill DisplayFillOf(DisplayKind a_kind) noexcept
 	{
@@ -60,36 +63,78 @@ namespace dova::core
 	{
 		return static_cast<DisplayFill>(static_cast<unsigned>(a_l) | static_cast<unsigned>(a_r));
 	}
-	// Uniques only is on (whatever kind bits are kept beside it).
-	[[nodiscard]] constexpr bool IsUniquesOnly(DisplayFill a_fill) noexcept
+	// `a_switches` (one switch or several) are all on in `a_fill`.
+	[[nodiscard]] constexpr bool DisplayFillHas(DisplayFill a_fill, DisplayFill a_switches) noexcept
 	{
-		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(DisplayFill::UniquesOnly)) != 0;
+		return (static_cast<unsigned>(a_fill) & static_cast<unsigned>(a_switches)) == static_cast<unsigned>(a_switches);
 	}
-	// The mode as it acts: Uniques only without the kind bits kept beside it; a set of kinds as it is.
-	[[nodiscard]] constexpr DisplayFill DisplayFillMode(DisplayFill a_fill) noexcept
+	// The one switch a display goes by: Uniques for a display made for specific items (`a_unique`, IsUniqueDisplay), else
+	// its fill kind's (FillKindOf: a rack slot inside a display case is a case).
+	[[nodiscard]] constexpr DisplayFill FillSwitchOf(DisplayKind a_fillKind, bool a_unique) noexcept
 	{
-		return IsUniquesOnly(a_fill) ? DisplayFill::UniquesOnly : DisplayFillBits(static_cast<int>(a_fill) & kDisplayFillKinds);
-	}
-	// The old 0-2 numbers of `[Sorting] iFillDisplays` (0 off, 1 "uniques only", 2 all). 1 was the named Uniques only
-	// choice, so it becomes today's (every item-bound display, used automatically).
-	[[nodiscard]] constexpr DisplayFill DisplayFillFromLegacy(int a_mode) noexcept
-	{
-		return a_mode <= 0 ? DisplayFill::Off : a_mode == 1 ? DisplayFill::UniquesOnly : DisplayFill::All;
+		return a_unique ? DisplayFill::Uniques : DisplayFillOf(a_fillKind);
 	}
 
-	// "Off", "UniquesOnly" (any value with the Uniques only bit), "All"; empty for any other set (written as an array of
-	// kind names).
-	[[nodiscard]] std::string_view           DisplayFillName(DisplayFill a_fill) noexcept;
-	[[nodiscard]] std::optional<DisplayFill> ParseDisplayFill(std::string_view a_text);  // a name above or a kind name; case-insensitive
-	// The kind bits include this kind (the set of kinds itself; Uniques only is not looked at).
+	// Migration (DESIGN §8.4, "Which displays fill"). Before Uniques was a switch of its own, bit 5 was "Uniques only", a
+	// mode over the kinds (every unique used and filled, nothing else; the kind bits beside it kept for when it was turned
+	// off), and the item plaque and display case bits covered the uniques too. `[Sorting] iFillDisplayKinds` and a home's
+	// `"fillDisplays"` hold that older number:
+	// - with Uniques only: Uniques alone (what it did);
+	// - else the same kinds, and Uniques on only when both Item plaques and Display cases were (every unique filled before;
+	//   with one of them off some were not, and a switch off never moves anything).
+	[[nodiscard]] constexpr DisplayFill DisplayFillFromKinds(int a_old) noexcept
+	{
+		if (static_cast<unsigned>(a_old) & 32u) {
+			return DisplayFill::Uniques;
+		}
+		const unsigned kinds = static_cast<unsigned>(a_old) & kDisplayFillKinds;
+		return static_cast<DisplayFill>(kinds | ((kinds & (4u | 8u)) == (4u | 8u) ? 32u : 0u));
+	}
+	// The 0-2 numbers of `[Sorting] iFillDisplays`, before that (0 off, 1 "uniques only", 2 all).
+	[[nodiscard]] constexpr DisplayFill DisplayFillFromLegacy(int a_mode) noexcept
+	{
+		return a_mode <= 0 ? DisplayFill::Off : a_mode == 1 ? DisplayFill::Uniques : DisplayFill::All;
+	}
+
+	// "Off", "All"; empty for any other set (written as an array of switch names).
+	[[nodiscard]] std::string_view DisplayFillName(DisplayFill a_fill) noexcept;
+	// A switch's name in a home's "autoFill": a kind's name (DisplayKindName) or "unique".
+	inline constexpr std::string_view kUniqueSwitchName = "unique";
+	// "All", "Off", or one switch's name; case-insensitive.
+	[[nodiscard]] std::optional<DisplayFill> ParseDisplayFill(std::string_view a_text);
+	// The switches of `a_fill` by name, in bit order ("rack" ... "bookshelf", "unique").
+	[[nodiscard]] std::vector<std::string_view> DisplayFillSwitchNames(DisplayFill a_fill);
+	// The generic kind's switch is on.
 	[[nodiscard]] bool DisplayFillHasKind(DisplayFill a_fill, DisplayKind a_kind) noexcept;
-	// The mode fills this display, once it is in use (DisplayInUse): under Uniques only, a display bound to specific
-	// items (`a_unique`, IsUniqueDisplay) and nothing else; otherwise one whose fill kind (FillKindOf: a rack slot inside
-	// a display case goes by Display cases) the set includes.
+	// The setting fills this display once it is in use (DisplayInUse): its one switch (FillSwitchOf) is on.
 	[[nodiscard]] bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique) noexcept;
-	// The display is in use: the setup lists it and does not ignore it, or Uniques only uses it automatically (it is
-	// unique and the setup does not list it as ignored: Auto-fill off on it stays off).
+	// The display is in use: the setup lists it and does not ignore it, or it is a unique (IsUniqueDisplay) with Uniques on
+	// and the setup does not list it as ignored (Auto-fill off on it stays off).
 	[[nodiscard]] bool DisplayInUse(DisplayFill a_fill, bool a_unique, bool a_listed, bool a_ignored) noexcept;
-	// Used by Uniques only and not listed in the setup (the page and the card say "Automatic").
+	// Used by Uniques and not listed in the setup (the page says "Used by Uniques").
 	[[nodiscard]] bool DisplayAutoUsed(DisplayFill a_fill, bool a_unique, bool a_listed) noexcept;
+
+	// What Deposit, Sort all and Fill now do with one display (DESIGN §8.4).
+	enum class DisplayRole : std::uint8_t
+	{
+		Leave,    // not planned at all: it takes nothing and keeps nothing for itself
+		Reserve,  // planned as DisplaySpot::reserveOnly: it takes nothing, but what it is made for and its own items stay its
+		Fill      // planned: it takes what fits
+	};
+	// How the setup lists a display.
+	struct DisplayUse
+	{
+		bool listed{ false };   // the layout has an entry for it
+		bool ignored{ false };  // that entry is turned off (Auto-fill off)
+		bool learned{ false };  // that entry is learned (DisplayBinding::learned: the player placed what it holds)
+		bool putBack{ false };  // a learned entry waiting to be put back (DisplayBinding::putBack: brought by a template)
+	};
+	// - Turned off: Leave.
+	// - Learned: the player dresses it, so no switch and no sort fills it: Reserve, keeping its own items for it, except
+	//   when it waits to be put back (`putBack`) or the player asks for it (`a_asked`: Put back on its card), then Fill
+	//   (with nothing but its learned items, LearnedTakes).
+	// - Not in use (DisplayInUse): Leave.
+	// - In use: Fill when its switch is on (DisplayFillTakes), else Leave. `a_asked` (Fill now) does not change that: the
+	//   card says why instead.
+	[[nodiscard]] DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked = false) noexcept;
 }

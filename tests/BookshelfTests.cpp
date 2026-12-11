@@ -187,7 +187,7 @@ TEST_CASE("Bookshelf categories pick the kind of books, notes included", "[displ
 	CHECK(On(PlanDisplays(std::vector{ everything }, stocks, {}), stocks, 0) == std::vector<FormRef>{ Sk(0x12), Sk(0x14), Sk(0x10) });
 }
 
-TEST_CASE("Bookshelves leave items made for plaques and cases, and show each title once", "[display][bookshelf]")
+TEST_CASE("Bookshelves leave items plaques and cases wait for, and show a title once per shelf", "[display][bookshelf]")
 {
 	const std::vector<DisplayStock> stocks{
 		OnPlayer(Book(0x10, 1000)),  // 0 made for the item plaque
@@ -204,9 +204,11 @@ TEST_CASE("Bookshelves leave items made for plaques and cases, and show each tit
 	const auto                     plan = PlanDisplays(spots, stocks, { Sk(0x12) });
 	CHECK(On(plan, stocks, 2) == std::vector<FormRef>{ Sk(0x10) });  // the plaque's book waits for the plaque
 	CHECK(On(plan, stocks, 0) == std::vector<FormRef>{ Sk(0x11) });
-	CHECK(On(plan, stocks, 1) == std::vector<FormRef>{ Sk(0x13) });  // no second copy, nothing already shown
+	// Titles the home does not show yet first, then copies of titles shown elsewhere: the other copy of 0x11 (on the
+	// first shelf now) and 0x12 (on a shelf already). The shelf script takes any book.
+	CHECK(On(plan, stocks, 1) == std::vector<FormRef>{ Sk(0x13), Sk(0x11), Sk(0x12) });
 	// The player's copy goes up before the stored one.
-	REQUIRE(plan.size() == 3);
+	REQUIRE(plan.size() == 5);
 	CHECK(std::ranges::any_of(plan, [](const DisplayAssignment& a) { return a.spot == 0 && a.stock == 1; }));
 
 	// A case made for a book keeps it too.
@@ -311,4 +313,123 @@ TEST_CASE("Bookshelf entries in layouts and templates", "[display][bookshelf][la
 	CHECK(missing[0].items == std::vector<FormRef>{ F("Books.esp|0x801") });
 	CHECK(missing[0].waits);  // "only" and none of its books exist
 	CHECK(std::ranges::none_of(ReferencedPlugins(*layout), [](const std::string& p) { return IEquals(p, "Books.esp"); }));
+}
+
+TEST_CASE("Bookshelf eligibility is the shelf script's: any book, less what Dova Stash never moves", "[display][bookshelf]")
+{
+	CHECK_FALSE(BookshelfRefusal(Book(1, 10)).has_value());
+	CHECK_FALSE(BookshelfRefusal(Note(2, 10)).has_value());  // the script takes notes; a shelf without categories leaves them out
+	CHECK_FALSE(BookshelfRefusal(Book(3, 300, BookTeaches::Spell)).has_value());
+	auto quest = Book(4, 10);
+	quest.questItem = true;
+	CHECK(BookshelfRefusal(quest) == "quest item");
+	auto token = Book(5, 0);
+	token.name.clear();
+	CHECK(std::string(BookshelfRefusal(token).value_or("")).starts_with("nameless"));
+	auto hidden = Book(6, 0);
+	hidden.playable = false;
+	CHECK(BookshelfRefusal(hidden) == "non-playable");
+	auto custom = Book(7, 10);
+	custom.customized = true;
+	CHECK(std::string(BookshelfRefusal(custom).value_or("")).starts_with("a copy with data of its own"));
+	auto scroll = Book(8, 0);
+	scroll.elderScroll = true;
+	CHECK(std::string(BookshelfRefusal(scroll).value_or("")).starts_with("an Elder Scroll"));
+	CHECK(BookshelfRefusal(Weapon(Sk(9), WeaponType::OneHandSword)) == "not a book");
+}
+
+// 2026-12-11: three books the player placed on an empty shelf by hand, and the script showed, never went up with Fill
+// now: a copy of each stood on another shelf of the home, and "one copy of each title in the home" left them out.
+TEST_CASE("Fill now puts books shown on other shelves on an empty shelf", "[display][bookshelf][regression]")
+{
+	const std::vector<DisplayStock> stocks{
+		OnPlayer(Book(0x10, 5)),   // A Minor Maze, on shelf 0xA2 already
+		OnPlayer(Book(0x11, 5)),   // Jokes, on shelf 0xA3
+		OnPlayer(Book(0x12, 25)),  // The Wolf Queen, Vol. 7, on shelf 0xA4
+	};
+	auto a = Shelf(0xA2, 0);
+	a.holds = { Sk(0x10) };
+	a.reserveOnly = true;  // Fill now plans one display among the others
+	auto b = Shelf(0xA3, 4);
+	b.holds = { Sk(0x11) };
+	b.reserveOnly = true;
+	auto c = Shelf(0xA4, 4);
+	c.holds = { Sk(0x12) };
+	c.reserveOnly = true;
+	const std::vector<DisplaySpot> spots{ Shelf(0xA1, 11), a, b, c };
+	std::vector<ShelfMiss>         misses;
+	const auto                     plan = PlanDisplays(spots, stocks, { Sk(0x10), Sk(0x11), Sk(0x12) }, &misses);
+	CHECK(On(plan, stocks, 0) == std::vector<FormRef>{ Sk(0x12), Sk(0x10), Sk(0x11) });
+	CHECK(plan.size() == 3);
+	CHECK(misses.empty());
+}
+
+TEST_CASE("Bookshelves: one copy of a title per shelf, new titles before repeats", "[display][bookshelf]")
+{
+	auto twice = Book(0x10, 100);
+	twice.count = 2;
+	const std::vector<DisplayStock> stocks{
+		OnPlayer(twice),           // 0 two copies
+		OnPlayer(Book(0x11, 50)),  // 1
+		OnPlayer(Book(0x12, 40)),  // 2
+	};
+	// The first shelf takes the best two; the second gets the title nobody shows yet before a second copy of one.
+	const std::vector<DisplaySpot> spots{ Shelf(0xA1, 2), Shelf(0xA2, 2) };
+	const auto                     plan = PlanDisplays(spots, stocks, {});
+	CHECK(On(plan, stocks, 0) == std::vector<FormRef>{ Sk(0x10), Sk(0x11) });
+	CHECK(On(plan, stocks, 1) == std::vector<FormRef>{ Sk(0x12), Sk(0x10) });
+
+	// Never a second copy on one shelf, whether it holds one already or takes one now.
+	auto holding = Shelf(0xA1, 5);
+	holding.holds = { Sk(0x11) };
+	CHECK(On(PlanDisplays(std::vector{ holding }, stocks, { Sk(0x11) }), stocks, 0) == std::vector<FormRef>{ Sk(0x10), Sk(0x12) });
+}
+
+TEST_CASE("A plaque that holds its book no longer keeps another copy off the shelves", "[display][bookshelf]")
+{
+	const std::vector<DisplayStock> stocks{ InChest(Book(0x10, 100)) };
+	DisplaySpot plaque;
+	plaque.ref = Sk(0xB1);
+	plaque.kind = DisplayKind::Item;
+	plaque.items = { Sk(0x10) };
+	plaque.full = true;  // its book is placed
+	CHECK(On(PlanDisplays(std::vector{ Shelf(0xA1, 5), plaque }, stocks, { Sk(0x10) }), stocks, 0) == std::vector<FormRef>{ Sk(0x10) });
+	plaque.full = false;  // still waiting: the book is kept for it
+	plaque.reserveOnly = true;
+	CHECK(PlanDisplays(std::vector{ Shelf(0xA1, 5), plaque }, stocks, {}).empty());
+}
+
+TEST_CASE("Books no shelf takes come back with the reason", "[display][bookshelf]")
+{
+	auto quest = Book(0x13, 900);
+	quest.questItem = true;
+	const std::vector<DisplayStock> stocks{
+		OnPlayer(Book(0x10, 100)),  // 0 goes up
+		OnPlayer(Book(0x11, 50)),   // 1 outranked: no room after 0
+		OnPlayer(Note(0x12, 500)),  // 2 a note
+		OnPlayer(quest),            // 3 a quest item
+		OnPlayer(Book(0x14, 10)),   // 4 a copy is on the shelf
+		OnPlayer(Weapon(Sk(0x15), WeaponType::OneHandSword)),  // 5 not a book: never listed
+	};
+	auto shelf = Shelf(0xA1, 1);
+	shelf.holds = { Sk(0x14) };
+	std::vector<ShelfMiss> misses;
+	const auto             plan = PlanDisplays(std::vector{ shelf }, stocks, { Sk(0x14) }, &misses);
+	CHECK(On(plan, stocks, 0) == std::vector<FormRef>{ Sk(0x10) });
+	const auto why = [&](std::size_t a_stock) {
+		const auto it = std::ranges::find(misses, a_stock, &ShelfMiss::stock);
+		return it == misses.end() ? std::string("(none)") : it->why;
+	};
+	CHECK(misses.size() == 4);
+	CHECK(why(0) == "(none)");
+	CHECK(why(1) == "no room left");
+	CHECK(why(2).starts_with("a note or letter"));
+	CHECK(why(3) == "quest item");
+	CHECK(why(4) == "a copy is on this shelf");
+	CHECK(why(5) == "(none)");
+
+	// No shelf filled: nothing to say.
+	misses.clear();
+	CHECK(PlanDisplays(std::vector{ Shelf(0xA1, 0) }, stocks, {}, &misses).empty());
+	CHECK(misses.empty());
 }

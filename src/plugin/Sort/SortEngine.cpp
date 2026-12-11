@@ -12,6 +12,7 @@
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
 #include "Sort/HomeStock.h"
+#include "Sort/DisplayWatch.h"
 #include "Icons/IconService.h"
 #include "dova/core/Filter.h"
 #include "dova/core/Preview.h"
@@ -170,17 +171,44 @@ namespace dova::sort
 			return keep;
 		}
 
-		// What Deposit would move off the player may go on display instead, and so may what is already stored.
+		// What Deposit would move off the player may go on display instead, and so may what has no home here (no container
+		// takes it: it would stay on the player) and what is already stored. Never what keep rules keep on the player
+		// (`kept`), worn or favorited items, or what Dova Stash never moves (quest items...): Deposit leaves those out. Of
+		// a stored item a restocking rule wants, the last copy stays in storage (2026-12-11: books the player carried with
+		// no container for them never went on a shelf).
 		std::vector<core::DisplayStock> DepositStock(std::span<const core::ItemInfo> a_inventory, std::span<const core::StackDecision> a_why,
-			const std::vector<core::ContainerContents>& a_stored)
+			const std::vector<core::ContainerContents>& a_stored, const core::KeepRules& a_keep)
 		{
+			using enum core::StackDecision::Outcome;
 			std::vector<core::DisplayStock> stock;
 			for (std::size_t i = 0; i < a_inventory.size() && i < a_why.size(); ++i) {
-				if (a_why[i].outcome == core::StackDecision::Outcome::Move && a_why[i].moved > 0) {
-					stock.push_back(core::DisplayStock{ core::ContainerRef::Player(), a_inventory[i], a_why[i].moved });
+				const auto& why = a_why[i];
+				const auto  spare = why.outcome == Move ? why.moved : why.outcome == NoDestination ? a_inventory[i].count - why.kept : 0;
+				if (spare > 0) {
+					stock.push_back(core::DisplayStock{ core::ContainerRef::Player(), a_inventory[i], spare });
 				}
 			}
+			const auto first = stock.size();
 			AddStock(stock, a_stored);
+			const auto&                       categories = home::Store::Get().Categories();
+			std::map<core::FormRef, bool>     restocked;  // form -> a restocking rule wants it
+			std::map<core::FormRef, std::int32_t> stored;  // form -> stored copies left to offer
+			for (auto i = first; i < stock.size(); ++i) {
+				const auto& item = stock[i].item;
+				auto [it, added] = restocked.try_emplace(item.form, false);
+				if (added) {
+					it->second = a_keep.RestockRuleFor(item, categories).has_value();
+				}
+				stored[item.form] += stock[i].available;
+			}
+			for (auto i = stock.size(); i-- > first;) {  // the last copy of each restocked form stays (from the last stack)
+				auto& s = stock[i];
+				if (restocked[s.item.form] && stored[s.item.form] > 0) {
+					stored[s.item.form] = 0;
+					--s.available;
+				}
+			}
+			std::erase_if(stock, [](const core::DisplayStock& a_stock) { return a_stock.available <= 0; });
 			return stock;
 		}
 
@@ -309,7 +337,9 @@ namespace dova::sort
 		std::vector<core::Move> restock;  // Deposit: what Restock after Deposit takes (bRestockAfterDeposit)
 		display::Prepared displays;
 		const auto        sorting = Settings::GetSingleton().GetSorting();
-		const bool        fill = layout.FillDisplays(sorting.FillMode()) != core::DisplayFill::Off;  // which ones: display::Prepare
+		// Which ones: display::Prepare. With every switch off, a learned display a template brought still goes back up.
+		const bool        fill = layout.FillDisplays(sorting.FillMode()) != core::DisplayFill::Off ||
+		                  std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) { return b.IsLearned() && b.putBack && !b.ignored; });
 		std::int32_t      stranded = 0;  // Deposit: items no reachable container takes (their area is not loaded)
 
 		logger::info("{} in {} ({}){}", OpName(a_op), a_home.name, a_home.cell.ToString(),
@@ -365,7 +395,7 @@ namespace dova::sort
 					stored = SnapshotManaged(layout, available, stacks);
 				}
 				if (fill) {
-					displays = display::Prepare(a_home, cell, DepositStock(inventory, why, stored));
+					displays = display::Prepare(a_home, cell, DepositStock(inventory, why, stored, keep));
 					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
 				// Planned from the same snapshots: what Deposit keeps is what Restock counts (a quota the player is
@@ -580,28 +610,56 @@ namespace dova::sort
 		// A rack slot inside a display case goes by the Display cases switch (DisplayAt knows its case).
 		const auto  fillKind = found ? std::optional{ game::FillKindOf(*found) } : kind;
 		const auto  name = slots.empty() ? game::DisplayName(ref, kind) : game::PlaqueName(slots, &*a_home.layout);
-		const auto  mode = core::DisplayFillMode(a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()));
+		const auto  mode = a_force ? core::DisplayFill::All : a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
 		const auto  where = a_home.layout->fillDisplays ? "in this home" : "in the settings";
-		if (mode == core::DisplayFill::Off) {
-			result.message = std::format("Dova Stash: putting gear on displays is off {}", where);
-			result.failed = true;
-			return result;
-		}
 		if (display::Busy()) {
 			result.message = "Dova Stash: still putting things on display; try again in a moment";
 			result.failed = true;
 			return result;
 		}
-		// A display declared by `kind` alone is unique by its entry's items (as display::Prepare judges it).
-		const bool unique = found ? found->unique : binding && binding->kind && core::IsUniqueDisplay(*binding->kind, binding->items.size());
-		if (fillKind && !core::DisplayFillTakes(mode, *fillKind, unique)) {
-			result.message = core::IsUniquesOnly(mode) ? std::format("Dova Stash: only uniques are filled {} (Uniques only)", where) :
-			                                              std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
-			result.failed = true;
-			return result;
+		// Learned (core/DisplayLearn.h): Put back, whatever the switches say: only what the player placed and is missing (a
+		// plaque: each slot by its own entry).
+		std::vector<std::pair<game::FoundDisplay, std::vector<core::FormRef>>> missing;
+		bool                                                                     learned = false;
+		for (const auto& d : slots.empty() && found ? std::vector{ *found } : slots) {
+			const auto  dref = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+			const auto* own = dref ? a_home.layout->FindDisplay(*dref) : nullptr;
+			if (!own || !own->IsLearned() || own->ignored) {
+				continue;
+			}
+			learned = true;
+			const auto holds = game::DisplayContents(d);
+			auto       lack = core::LearnedMissing(*own->learned, holds.value_or(std::vector<core::FormRef>{}));
+			if (holds && !lack.empty()) {
+				missing.emplace_back(d, std::move(lack));
+			}
+		}
+		if (learned && !a_force) {
+			if (missing.empty()) {
+				result.message = std::format("Dova Stash: {} holds everything you placed", name);
+				return result;
+			}
+		} else {
+			if (mode == core::DisplayFill::Off) {
+				result.message = std::format("Dova Stash: putting gear on displays is off {}", where);
+				result.failed = true;
+				return result;
+			}
+			// A display declared by `kind` alone is unique by its entry's items (as display::Prepare judges it).
+			const bool unique = found ? found->unique : binding && binding->kind && core::IsUniqueDisplay(*binding->kind, binding->items.size());
+			if (fillKind && !core::DisplayFillTakes(mode, *fillKind, unique)) {
+				result.message = std::format("Dova Stash: only {} are filled {}", display::FillKindsText(mode), where);
+				result.failed = true;
+				return result;
+			}
 		}
 		std::vector<RE::FormID> only{ ref->GetFormID() };
-		if (!slots.empty()) {
+		if (learned && !a_force) {
+			only.clear();
+			for (const auto& [d, lack] : missing) {
+				only.push_back(d.ref);
+			}
+		} else if (!slots.empty()) {
 			// The plaque's slots that are built and take something; the others stay as they are.
 			only.clear();
 			bool built = false;
@@ -655,12 +713,25 @@ namespace dova::sort
 			AddStock(stock, stored);
 		} else {
 			std::vector<core::StackDecision> why;
-			(void)planner.Deposit(inventory, CompileKeep(layout), &why);
-			stock = DepositStock(inventory, why, stored);
+			const auto                       keep = CompileKeep(layout);
+			(void)planner.Deposit(inventory, keep, &why);
+			stock = DepositStock(inventory, why, stored, keep);
 		}
 		const auto displays = display::Prepare(a_home, cell, std::move(stock), only, a_force);
 		if (displays.plan.empty()) {
-			if (kind == core::DisplayKind::Mannequin && binding && binding->set) {
+			if (learned && !a_force) {
+				// Nothing it misses is on the player or in the stash: it stays as it is, and its entry keeps every item.
+				std::vector<std::string> names;
+				for (const auto& [d, lack] : missing) {
+					for (const auto& f : lack) {
+						const auto* form = game::LookupForm(f);
+						names.push_back(form && form->GetName() && *form->GetName() ? form->GetName() : f.ToString());
+					}
+				}
+				result.message = names.size() == 1 ? std::format("Dova Stash: {} is not on you or in your stash", names[0]) :
+				                                     std::format("Dova Stash: none of the {} missing items is on you or in your stash", names.size());
+				result.failed = true;
+			} else if (kind == core::DisplayKind::Mannequin && binding && binding->set) {
 				const auto index = game::GetArmorIndex();
 				result.message = std::format("Dova Stash: no pieces of {} found in your inventory or stash", game::SetName(*index, *binding->set));
 			} else {
@@ -701,6 +772,7 @@ namespace dova::sort
 		if (toStash.empty()) {
 			return result;
 		}
+		display::watch::Ours("redress");  // taking its armor off is Dova Stash's, not the player's
 
 		const auto&       layout = *a_home.layout;
 		Availability      available(a_home);

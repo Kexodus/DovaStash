@@ -142,6 +142,13 @@ namespace dova
 		// Which displays this home fills (its setup's `fillDisplays`, over [Sorting] iFillDisplays); nullopt = as the
 		// settings say. Nothing is moved or taken down.
 		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill);
+		// The player changed a display by hand (display::watch, or a display's container menu closing; DESIGN §8.4,
+		// Learned displays): it learns what it holds now (core::LearnDisplay; a shield plaque every slot), so Dova Stash
+		// leaves it as placed. Nothing when learning is off, the home has no setup, the display is used for storage, or it
+		// learned exactly that already. One notice, with the hotkey's undo for iLearnUndoSeconds.
+		void LearnDisplayByHand(RE::FormID a_cellId, const game::FoundDisplay& a_display);
+		// Writes the home's setup file (display::watch, after a put back finished).
+		bool SaveHomeLayout(home::Home& a_home) { return SaveLayout(a_home); }
 		// A door's mark (DESIGN §8.7): Always restocks whenever the player takes it, Never skips Restock on leaving
 		// there, Auto takes the mark off. Saved in the setup's "doors" with the door's name as its label.
 		void SetDoorRestock(RE::FormID a_cellId, const core::FormRef& a_door, core::DoorRestock a_mark);
@@ -334,23 +341,24 @@ namespace dova
 			std::optional<std::chrono::steady_clock::time_point> until;
 		};
 		std::optional<PendingUndo> _undo;
-		// Snapshot of a mannequin's worn armor when the player opens its inventory to dress by hand:
-		// if its armor changed on close and bLearn is on, the new outfit is learned (with K: undo).
-		struct OpenMannequin
+		// What a display held when the player opened it as a container (a mannequin's inventory, a case, a bookshelf): if
+		// it holds something else when the menu closes, it is learned (LearnDisplayByHand, with the hotkey's undo).
+		struct OpenDisplay
 		{
-			RE::FormID                 cellId{ 0 };
-			core::FormRef              ref;
-			std::vector<core::FormRef> armorBefore;
+			RE::FormID                                cellId{ 0 };
+			game::FoundDisplay                        display;
+			std::optional<std::vector<core::FormRef>> before;
 		};
-		std::optional<OpenMannequin> _openMannequin;
-		struct PendingMannequinUndo
+		std::optional<OpenDisplay> _openDisplay;
+		// The entries a hand-placed display (or a shield plaque's slots) had before it was learned, for the hotkey's undo.
+		struct PendingDisplayUndo
 		{
-			RE::FormID                          cellId{ 0 };
-			core::FormRef                       ref;
-			std::optional<core::DisplayBinding> previous;  // nullopt: had no layout entry before
-			std::chrono::steady_clock::time_point until;
+			RE::FormID                                                           cellId{ 0 };
+			std::string                                                          name;
+			std::vector<std::pair<core::FormRef, std::optional<core::DisplayBinding>>> previous;  // nullopt: had no layout entry before
+			std::chrono::steady_clock::time_point                                until;
 		};
-		std::optional<PendingMannequinUndo> _mannequinUndo;
+		std::optional<PendingDisplayUndo> _displayUndo;
 		// Category suggestion waiting for the container to close (one at a time: the latest learn's).
 		struct PendingSuggestion
 		{

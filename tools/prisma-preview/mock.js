@@ -54,7 +54,7 @@
 	};
 
 	const displays = {
-		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 31, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 63, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
 				full: true, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
@@ -80,6 +80,29 @@
 			{ ref: "Skyrim.esm|0x000B0014", name: "Mannequin 2", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true, ignored: true,
 				used: false, full: true, empty: false, categories: [], fit: "mannequin:0:1", holds: "Steel Plate Armor, Steel Plate Boots",
 				holdsNames: ["Steel Plate Armor", "Steel Plate Boots"], holdsCategories: ["armor.heavy", "armor.heavy"], holdsIcons: [0, 3], mannequin: true, setName: "Auto" },
+			// Outfit mode, its own outfit of seven pieces (no name yet): two on it, two on the player, two in a container, one
+			// nowhere. The card lists each with where it is (DisplayRow::pieces), and Redress says how many it can put on.
+			{ ref: "Skyrim.esm|0x000B0015", name: "Mannequin 3", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
+				used: true, full: true, empty: false, categories: [], fit: "mannequin:0:1", holds: "Psijic Hood, Psijic Boots", holdsNames: ["Psijic Hood", "Psijic Boots"],
+				holdsCategories: ["armor.light", "armor.light"], holdsIcons: [1, 3], mannequin: true, setName: "Auto", only: true,
+				madeFor: ["Psijic Hood", "Psijic Boots", "Fur Bracers", "Dawnguard Heavy Armor", "Steel Plate Gauntlets", "Silver Circlet", "Nightingale Hood"],
+				pieces: [{ name: "Psijic Hood", state: "on", icon: 1 }, { name: "Psijic Boots", state: "on", icon: 3 },
+					{ name: "Fur Bracers", state: "have", where: "on you", icon: 2 }, { name: "Dawnguard Heavy Armor", state: "have", where: "on you", icon: 0 },
+					{ name: "Steel Plate Gauntlets", state: "have", where: "Armory Chest", icon: 2 }, { name: "Silver Circlet", state: "have", where: "Armory Chest", icon: 1 },
+					{ name: "Nightingale Hood", state: "missing", icon: 1 }] },
+			// The user's report (2026-12-11): its own outfit of four pieces, none of them owned; it wears nothing.
+			{ ref: "Skyrim.esm|0x000B0016", name: "Mannequin 4", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
+				used: true, full: false, empty: true, categories: [], fit: "mannequin:0:1", holds: "", mannequin: true, setName: "Auto", only: true,
+				madeFor: ["Psijic Hood", "Psijic Boots", "Fur Bracers", "Dawnguard Heavy Armor"],
+				pieces: [{ name: "Psijic Hood", state: "missing", icon: 1 }, { name: "Psijic Boots", state: "missing", icon: 3 },
+					{ name: "Fur Bracers", state: "missing", icon: 2 }, { name: "Dawnguard Heavy Armor", state: "missing", icon: 0 }] },
+			// Learned (dressed by hand, core/DisplayLearn.h): Auto-fill leaves it; three pieces on it, one in a container.
+			{ ref: "Skyrim.esm|0x000B0018", name: "Mannequin 5", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
+				used: true, learned: true, full: true, empty: false, categories: [], fit: "mannequin:0:1", holds: "Steel Plate Armor, Steel Plate Boots, Steel Plate Helmet",
+				holdsNames: ["Steel Plate Armor", "Steel Plate Boots", "Steel Plate Helmet"], holdsIcons: [0, 3, 1], mannequin: true, setName: "Auto", only: true,
+				madeFor: ["Steel Plate Armor", "Steel Plate Boots", "Steel Plate Helmet", "Steel Plate Gauntlets"],
+				pieces: [{ name: "Steel Plate Armor", state: "on", icon: 0 }, { name: "Steel Plate Boots", state: "on", icon: 3 }, { name: "Steel Plate Helmet", state: "on", icon: 1 },
+					{ name: "Steel Plate Gauntlets", state: "have", where: "Armory Chest", icon: 2 }] },
 			// Item plaques and scripted cases are `unique` (made for their own items): Uniques only uses them without the setup.
 			{ ref: "Skyrim.esm|0x000B0004", name: "Dragon Claw Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Golden Claw"], unique: true },
@@ -92,6 +115,12 @@
 			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
 				holdsNames: ["The Lusty Argonian Maid, v1", "Biography of Barenziah", "A Dance in Fire", "The Book of the Dragonborn", "The Talos Mistake", "Night Falls on Sentinel", "The Black Arrow"], fit: "bookshelf:0:1" },
+			// Learned: books placed on it by hand. Two on it, one on the player, one nowhere (Put back says 1 of 2 available).
+			{ ref: "Skyrim.esm|0x000B0017", name: "Book Shelf 3", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
+				used: true, learned: true, full: false, empty: false, categories: [], holds: "A Minor Maze, Jokes", holdsNames: ["A Minor Maze", "Jokes"], holdsIcons: [4, 4],
+				pieces: [{ name: "A Minor Maze", state: "on", icon: 4 }, { name: "Jokes", state: "on", icon: 4 },
+					{ name: "The Wolf Queen, Vol. 7", state: "have", where: "on you", icon: 4 }, { name: "The Lusty Argonian Maid, v1", state: "missing", icon: 4 }],
+				fit: "bookshelf:0:1" },
 			// A bookshelf holding one title: the same Holds row, icon and name, as several.
 			{ ref: "Skyrim.esm|0x000B000A", name: "Book Shelf 2", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
 				used: true, full: false, empty: false, categories: [], holds: "Oghma Infinium", holdsNames: ["Oghma Infinium"], holdsCategories: ["books.skill"], holdsIcons: [4],
@@ -120,9 +149,10 @@
 		],
 		kinds: [{ kind: "rack", name: "Rack", plural: "racks", total: 4, unlisted: ["Skyrim.esm|0x000B0002", "Skyrim.esm|0x00102924", "Skyrim.esm|0x00102929", "Skyrim.esm|0x00102925"],
 			unlistedCount: 2, ignored: 0 },
-			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 3, unlisted: [], ignored: 1 },
+			{ kind: "mannequin", name: "Mannequin", plural: "mannequins", total: 6, unlisted: [], ignored: 1 },
 			{ kind: "item", name: "Plaque", plural: "plaques", total: 2, unlisted: [], unlistedCount: 0, ignored: 0 },
-			{ kind: "case", name: "Display case", plural: "display cases", total: 3, unlisted: ["Skyrim.esm|0x000B0008", "Skyrim.esm|0x000B000B"], unlistedCount: 2, ignored: 0 }],
+			{ kind: "case", name: "Display case", plural: "display cases", total: 3, unlisted: ["Skyrim.esm|0x000B0008", "Skyrim.esm|0x000B000B"], unlistedCount: 2, ignored: 0 },
+			{ kind: "bookshelf", name: "Bookshelf", plural: "bookshelves", total: 3, unlisted: [], unlistedCount: 0, ignored: 0 }],
 		choices: {
 			"rack:1:1": [{ pattern: "weapons.*", label: "All Weapons" }, { pattern: "weapons.swords", label: "Swords" }, { pattern: "weapons.daggers", label: "Daggers" },
 				{ pattern: "weapons.maces", label: "Maces" }, { pattern: "weapons.bows", label: "Bows" }],
@@ -147,7 +177,7 @@
 	const global = {
 		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
 		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 }, templates: { autoEnable: true },
-			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
+			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 63,
 				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true, pauseGame: false },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
@@ -351,8 +381,14 @@
 		}
 		case "op": say(m.op === "Deposit" ? "Deposited 34 items into 6 containers" : m.op === "SortAll" ? "Re-sorted 12 items into 3 containers" :
 			m.op === "Restock" ? "Restocked 10 items" : `Retrieved 5 items from 2 containers`, { Deposit: "deposit", SortAll: "sort", Restock: "restock" }[m.op] ?? "retrieve"); break;
-		case "setDisplayUsed": d.used = m.on; d.listed = true; d.ignored = !m.on; delete d.auto; syncUniques(); break;
+		// On forgets what it learned (Controller::SetDisplayUsed): auto-filled again.
+		case "setDisplayUsed": if (m.on && d.learned) { delete d.learned; delete d.putBack; if (!d.only) delete d.pieces; say(`${d.name} is auto-filled again`, "fill"); }
+			d.used = m.on; d.listed = true; d.ignored = !m.on; delete d.auto; syncUniques(); break;
 		case "fillDisplay":
+			// Put back (a learned display): what is on the player or in a container goes back on it.
+			if (d.learned) { const back = d.pieces.filter((p) => p.state === "have"); back.forEach((p) => { p.state = "on"; delete p.where; });
+				d.holdsNames = d.pieces.filter((p) => p.state === "on").map((p) => p.name); d.holds = d.holdsNames.join(", "); d.empty = false;
+				say(back.length ? `Put ${back.length} item${back.length === 1 ? "" : "s"} back on ${d.name}` : `${d.name} holds everything you placed`, "fill"); break; }
 			if (d.plaque) { Object.assign(d, { full: true, holds: "Iron Greatsword, Iron Shield, Steel Sword", holdsNames: ["Iron Greatsword", "Iron Shield", "Steel Sword"],
 				holdsCategories: ["weapons.greatswords", "armor.shields", "weapons.swords"] }); say("Put 1 item on display", "fill"); break; }
 			if (d.kind === "item") Object.assign(d, { full: true, empty: false, holds: d.madeFor[0] }); delete d.holdsNames; break;
@@ -398,9 +434,14 @@
 			break;
 		}
 		case "restoreOutfits": delete displays.outfitsProblem; delete displays.outfitsBackup; break;
-		case "redress": if (d.only && d.madeFor?.length) Object.assign(d, { holdsNames: d.madeFor, holds: d.madeFor.join(", "), holdsIcons: d.madeFor.map((_, i) => i % 4), custom: false }); say(`${d.name} redressed`, "dress"); break;
+		case "redress":
+			// Piece by piece: what is on the player or in a container goes on; a missing piece stays missing.
+			if (d.pieces?.length) { d.pieces.forEach((p) => { if (p.state === "have") { p.state = "on"; delete p.where; } });
+				const on = d.pieces.filter((p) => p.state === "on"); Object.assign(d, { holdsNames: on.map((p) => p.name), holds: on.map((p) => p.name).join(", "), holdsIcons: on.map((p) => p.icon), empty: !on.length, custom: false });
+				say(`${d.name} redressed`, "dress"); break; }
+			if (d.only && d.madeFor?.length) Object.assign(d, { holdsNames: d.madeFor, holds: d.madeFor.join(", "), holdsIcons: d.madeFor.map((_, i) => i % 4), custom: false }); say(`${d.name} redressed`, "dress"); break;
 		case "stashArmor": Object.assign(d, { holdsNames: undefined, holds: "", empty: true, full: false, custom: false }); say("Stashed pieces from mannequin into 2 containers", "deposit"); break;
-		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill & 32 ? 32 : m.fill; syncUniques(); break;
+		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill; syncUniques(); break;
 		case "clearMode": d.only = false; break;
 		case "applySettings": {
 			for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv);
@@ -458,6 +499,12 @@
 		// Outfit mode, dressed by hand since (Custom), and one with Auto-fill off.
 		mannequinCustom: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0013", name: "Mannequin 1", displayKind: "mannequin", used: true, outfit: 4, wearing: true },
 		mannequinOff: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0014", name: "Mannequin 2", displayKind: "mannequin", used: false, wearing: true },
+		// Its own outfit of seven pieces, piece by piece (some on it, on you, in a chest, missing); the user's four unowned
+		// pieces; a mannequin and a bookshelf learned (placed by hand).
+		mannequinOutfit: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0015", name: "Mannequin 3", displayKind: "mannequin", used: true, outfit: 7, wearing: true },
+		mannequinMissing: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0016", name: "Mannequin 4", displayKind: "mannequin", used: true, outfit: 4, wearing: false },
+		mannequinLearned: { kind: "mannequin", cell: home.cell, ref: "Skyrim.esm|0x000B0018", name: "Mannequin 5", displayKind: "mannequin", used: true, learned: true, wearing: true },
+		shelfLearned: { kind: "display", cell: home.cell, ref: "Skyrim.esm|0x000B0017", name: "Book Shelf 3", displayKind: "bookshelf", used: true, learned: true },
 		// A door of the home (DESIGN §8.7): a load door is named where it leads; `restocks`: a keep quota restocks here.
 		door: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F5", name: "Whiterun", load: true, restocks: true },
 		doorPlain: { kind: "door", cell: home.cell, ref: "Skyrim.esm|0x0001A6F6", name: "Door", load: false, restocks: false },
