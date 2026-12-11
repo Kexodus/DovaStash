@@ -289,6 +289,18 @@ namespace dova::ui::prisma
 			if (row.spec) {
 				f["spec"] = core::FilterSpecToJson(*row.spec);
 			}
+			// Where it is used (DESIGN §7.3): [{kind, name?, home?, here?, ref?}], `here` for this home's.
+			auto& uses = f["uses"] = json::array();
+			for (const auto& u : row.uses) {
+				json use{ { "kind", u.kind } };
+				PutIf(use, "name", u.name);
+				PutIf(use, "home", u.home);
+				PutIf(use, "ref", u.ref);
+				if (!u.homeCell.empty() && u.homeCell == a_home.cellText) {
+					use["here"] = true;
+				}
+				uses.push_back(std::move(use));
+			}
 			filters.push_back(std::move(f));
 		}
 		PutIf(h, "filtersProblem", a_home.filtersProblem);

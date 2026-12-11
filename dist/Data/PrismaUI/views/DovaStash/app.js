@@ -311,12 +311,26 @@ function markOf(pattern) {
 // the player's own filter, in the house style, as does the "Filters" group of those under none: every filter row and
 // chip has its mark.
 const filterMark = (p) => { const id = p.replace(/\.\*$/, ""); return (id === "user" || isFilterId(id)) && !iconOf(p); };
+// A saved filter (the player's own, DESIGN §7.3) also wears the custom-filter badge at its mark's lower right, over its own
+// icon, wherever a mark shows: chips, picker rows, keep rules, display choices, search results, Settings › Custom filters.
+// A filter that no longer exists keeps its own look instead ("(missing filter)", dimmed): no badge.
 function Mark({ p, quiet }) {
+	const badged = !!p && !quiet && !!filterOf(p.replace(/\.\*$/, ""));
+	const badge = badged ? html`<${FilterBadge} />` : null;
+	const tip = badged ? "Custom filter" : undefined;
+	// A filter with no icon of its own wears the sliders: that mark says it already (sliders on sliders would say it twice).
 	if (p && !quiet && filterMark(p)) return html`<span class="icon-slot filter-mark" aria-hidden="true"><${UiIcon} name="tune" /></span>`;
 	if (!store.icons?.size) return html`<span class=${"dot" + (p ? "" : " blank")} style=${p ? { background: quiet ? "transparent" : colourOf(p) } : null} aria-hidden="true"></span>`;
 	const icon = p && !quiet ? iconOf(p) : null;
-	return html`<span class="icon-slot" aria-hidden="true">${icon ? html`<img src=${icon.url} alt="" />`
-		: p && !quiet ? html`<span class="dot" style=${{ background: colourOf(p) }}></span>` : null}</span>`;
+	return html`<span class=${"icon-slot" + (badged ? " badged" : "")} aria-hidden="true" data-tip=${tip}>${icon ? html`<img src=${icon.url} alt="" />`
+		: p && !quiet ? html`<span class="dot" style=${{ background: colourOf(p) }}></span>` : null}${badge}</span>`;
+}
+
+// The custom-filter badge: two sliders (the filter's own sliders, the builder's Advanced), in the house style at about half
+// the mark's size with the stroke doubled to read at the same weight, set out past the art's lower right corner so it
+// covers little of it. The row's own text colour (on a selected row too): a kind of thing, never a warning.
+function FilterBadge() {
+	return html`<svg class="filter-badge" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10 H29 M3 22 H29" /><path class="fill" d="M17 4 H23 V16 H17 Z M9 16 H15 V28 H9 Z" /></svg>`;
 }
 
 // The displays' item icons (`itemIcons`: the player's inventory icon of what a display holds, PRISMA-UI §3.2) as data
@@ -824,6 +838,10 @@ const UI_ICONS = {
 	// Filters (DESIGN §7.3). Three sliders, their knobs solid (a filter of your own, tuned row by row): the category
 	// picker's Advanced, in its search field, opens the builder. Not a funnel: that reads as filtering a list's results.
 	tune: html`<path d="M4 8 H28 M4 16 H28 M4 24 H28" /><path class="fill" d="M18 4 H22 V12 H18 Z M9 12 H13 V20 H9 Z M20 20 H24 V28 H20 Z" />`,
+	// A chest, lid over body: a container, where a custom filter is used (Settings › Custom filters).
+	chest: html`<path d="M4 13 H28 V27 H4 Z M6 6 H26 L28 13 H4 Z" /><path d="M14 17 H18 V21 H14 Z" />`,
+	// A chain link broken in two, its break marked: a filter taken off one place (Remove from here), the filter kept.
+	unlink: html`<path d="M14 10 L18 6 Q22 2 26 6 Q30 10 26 14 L22 18 M18 22 L14 26 Q10 30 6 26 Q2 22 6 18 L10 14" /><path d="M10 4 V8 M4 10 H8 M22 28 V24 M28 22 H24" />`,
 	// A tag with its hole: a filter's name.
 	tag: html`<path d="M5 5 H15 L27 17 L17 27 L5 15 Z" /><circle cx="10.5" cy="10.5" r="1.5" />`,
 	// A pin: what it takes stays pinned here, over what was learned.
@@ -946,6 +964,27 @@ const isFilterId = (id) => /^user\./i.test(id ?? "");
 function filterOf(id) {
 	return isFilterId(id) ? store.home?.filters?.find((f) => f.id === id) ?? null : null;
 }
+// Where a filter is used (DESIGN §7.3, core FilterUsage): the plugin's [{kind, name, home, here, ref}], worked out afresh
+// from every home's setup and the keep rules for every home. A filter is an object: taking it off one place never
+// deletes it, and it can be deleted only once nothing uses it.
+const filterUses = (id) => filterOf(id)?.uses ?? [];
+const USE_WORDS = { container: "Container", sell: "Sell chest", display: "Display" };
+// A place as one name: this home's container or display by the name the page shows it by; another home's with that home.
+function useName(u) {
+	if (u.kind === "everyHome") return "Every home's keep rules";
+	if (u.kind === "keep") return `${u.home} keep rules`;
+	if (u.kind === "file") return `${u.home} setup file`;
+	const row = u.here && u.ref ? store.home?.containers?.find((c) => refKey(c.ref) === refKey(u.ref)) : null;
+	const name = row?.label || u.name || USE_WORDS[u.kind] || "Container";
+	return u.here ? name : `${name} in ${u.home}`;
+}
+const placesText = (n) => `${grouped(n)} ${n === 1 ? "place" : "places"}`;
+// "Notes chest, Book Shelf 12, Whitepeak keep rules": four at most, then "and 3 more".
+function useNames(uses) {
+	const names = uses.map(useName);
+	return names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${grouped(names.length - 3)} more` : names.join(", ");
+}
+
 // The group a filter stands under, for its mark: its parent, else the "Filters" group.
 function filterGroup(id) {
 	return filterOf(id)?.parent || "user";
@@ -988,6 +1027,7 @@ const FILTER_TIPS = {
 	beats: "Beats learned: what it takes comes here even when another container learned it",
 	remove: "Remove condition",
 	del: "Delete filter",
+	here: "Take it off this one only: the filter stays, everywhere else keeps it",
 	category: "Category, with what lies below it",
 };
 
@@ -1140,7 +1180,9 @@ function FilterToggle({ open, onClick, buttonRef }) {
 // `id`: the filter changed, else a new one for this container (`filterRef`).
 // `kept`: the picker's {id: draft}: Back (or Esc) to the tree keeps the edits made here, and Advanced (or the same
 // filter's pencil) brings them back, so leaving loses nothing and asks nothing; closing the picker drops them.
-function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
+// `here`: the container or display (its ref) the builder was opened from, for Remove from here; `inSettings`: opened under
+// its row in Settings › Custom filters, a first step with no Back (Esc or its row closes it), where the uses are listed.
+function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept, here, inSettings }) {
 	const saved = id ? filterOf(id) : null;
 	const [draft, setDraft] = useState(() => kept?.[id ?? ""] ?? (saved?.spec ? draftOf(saved.spec) : newDraft(patterns)));
 	const first = useRef(draft);
@@ -1186,12 +1228,23 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
 		// `made`: its name, for a picker that adds it itself once it is saved (SelectorPicker's keep rules).
 		onDone(undefined, saved ? [] : draft.seeded ?? [], saved ? null : spec.name);
 	};
-	// Delete asks in place of the builder's last line (its bin, Save); the conditions above stay as they are, dimmed.
+	// The bin asks in place of the builder's last line (its bin, Save); the conditions above stay as they are, dimmed. A
+	// filter in use is not deleted (DESIGN §7.3): the line says where it is used, and offers Remove from here when the
+	// builder came from one of those places. Delete is asked only from the bin, once nothing uses it: taking the last use
+	// off here closes the line, so a second click on Remove from here never lands on Delete.
 	const [deleting, setDeleting] = useState(false);
 	const delButton = useRef(null);
 	const del = () => setDeleting(true);
-	const delAsk = deleting && saved ? html`<${InlineConfirm} text=${`Delete ${saved.name}?`} note="Containers stop taking it." label="Delete" icon="trash"
-		onYes=${() => { setDeleting(false); act("deleteFilter", { id: saved.id }); onDone(saved.id); }} onCancel=${() => { setDeleting(false); focusAfterRender(delButton); }} />` : null;
+	const uses = saved ? filterUses(saved.id) : [];
+	const hereUse = here ? uses.find((u) => u.here && u.ref && refKey(u.ref) === refKey(here)) : null;
+	const stopAsking = () => { setDeleting(false); focusAfterRender(delButton); };
+	const delAsk = !deleting || !saved ? null : uses.length
+		? html`<${InlineConfirm} key="used" text=${`Used in ${placesText(uses.length)}`} note=${inSettings ? "Take it off each first." : useNames(uses)}
+			label=${hereUse ? "Remove from here" : null} icon="unlink" tip=${FILTER_TIPS.here} danger=${false}
+			onYes=${() => { act("removeFilterUse", { ref: here, id: saved.id }); if (uses.length === 1) stopAsking(); }} onCancel=${stopAsking} />`
+		: html`<${InlineConfirm} key="unused" text=${`Delete ${saved.name}?`} note="Nothing uses it." label="Delete" icon="trash"
+			onYes=${() => { setDeleting(false); act("deleteFilter", { id: saved.id }); onDone(saved.id); }} onCancel=${stopAsking} />`;
+	const delTip = uses.length ? `Used in ${placesText(uses.length)}: delete it once nothing uses it` : FILTER_TIPS.del;
 	const items = preview?.items ?? 0;
 	const extraRows = (gi, g) => g.conditions.map((c, ci) => html`<${FilterRow} key=${`${gi}-${ci}`} c=${c}
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
@@ -1201,7 +1254,7 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
 			onInput=${(e) => { const name = e.target.value; setDraft((d) => ({ ...d, name })); }} />
 			${preview ? (preview.lines ? html`<button class="filter-count num" aria-expanded=${showing} data-tip=${showing ? "Hide what would move" : "What would move here"}
 				onClick=${(e) => { e.preventDefault(); setShowing(!showing); }}>${grouped(items)} ${items === 1 ? "item" : "items"}<span class="chevron" aria-hidden="true"></span></button>`
-				: html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>`) : null}</label></div><${BackBtn} to="categories" onClick=${onClose} /></div>
+				: html`<span class="filter-count num" data-tip=${preview.names?.length ? preview.names.join(", ") + (items > preview.names.length ? ", ..." : "") : undefined}>${grouped(items)} ${items === 1 ? "item" : "items"}</span>`) : null}</label></div>${inSettings ? null : html`<${BackBtn} to="categories" onClick=${onClose} />`}</div>
 		${flag?.key === "name" ? html`<${FlagReason} flag=${flag} cls="under-search" />` : null}
 		${problem ? html`<div class="line filter-problem"><span class="reason err grow">${problem === "broken" ? "Filters.json can't be read" : "Filters.json is missing"}</span>
 			${backup ? html`<${Btn} tip=${`Copy of ${backup}`} icon="restore" onClick=${() => act("restoreFilters")}>Restore<//>` : null}</div>` : null}
@@ -1216,7 +1269,7 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
 			<${IconBtn} cls="filter-beats" icon="beats" label="Beats learned" tip=${FILTER_TIPS.beats} on=${draft.overLearned}
 				onClick=${() => setDraft((d) => ({ ...d, overLearned: !d.overLearned }))} />
 			<span class="grow"></span>
-			${saved ? html`<${IconBtn} buttonRef=${delButton} cls="filter-delete" icon="trash" label=${FILTER_TIPS.del} onClick=${del} />` : null}
+			${saved ? html`<${IconBtn} buttonRef=${delButton} cls=${"filter-delete" + (uses.length ? " in-use" : "")} icon="trash" label=${FILTER_TIPS.del} tip=${delTip} onClick=${del} />` : null}
 			${flag && flag.key !== "name" && flag.key !== "row" ? html`<${FlagReason} flag=${flag} cls="in-foot" />` : null}
 			<${Btn} kind="primary" icon="done" blocked=${reason?.text} onClick=${save}>Save<//>`}</div></div></div>`;
 }
@@ -1255,7 +1308,7 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	}, []);
 	const tree = categoryTree();
 	if (!tree) return null;
-	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef}
+	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef} here=${filterRef}
 		kept=${kept.current} onClose=${closeAdvanced} onDone=${onCommit ?? onClose} /></div>`;
 	if (all) return html`<div class="picker"><div class="options"><button ref=${only} class="opt" role="checkbox" aria-checked=${true} onClick=${() => { setQuery(""); onToggle("*"); }}>
 		<span class="box on"></span><span class="name">Everything</span></button></div>${exit ?? null}</div>`;
@@ -1364,13 +1417,13 @@ function ChoicePicker({ patterns, choices, onToggle, onClose, exit, onEdit }) {
 			const many = narrower.length > 1;
 			const shown = !many || onlyOpen.has(c.pattern);
 			return html`<div key=${c.pattern} class="choice-group"><div class="tree-row choice-row" data-depth="0"><button class="opt" role="checkbox" data-pattern=${c.pattern} aria-checked=${true} onClick=${() => onToggle(c.pattern)}>
-				<span class="box on"></span>${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button>
+				<span class="box on"></span>${dots || isFilterId(c.pattern) ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button>
 				${many ? html`<button class="twist" tabIndex="-1" aria-expanded=${shown} aria-label=${`${shown ? "Fold" : "Unfold"} ${choiceLabel(c)}`} onClick=${() => toggleOnly(c.pattern)}><span class="chevron" aria-hidden="true"></span></button>` : null}</div>
 				${shown ? narrower.map((o) => html`<div key=${"only:" + o.pattern} class="tree-row" data-depth="1"><button class="opt only" data-only=${o.pattern} onClick=${() => narrow(c.pattern, o.pattern)}>
 					<span class="box-slot"></span>${dots ? html`<${Mark} p=${o.pattern} />` : null}<span class="name">Only ${choiceLabel(o)}</span></button></div>`) : null}</div>`;
 		}
 		if (state === "part") return html`<div key=${c.pattern} class="opt covered covered-row"><span class="box-slot"></span>
-			${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span><span class="count">Included</span></div>`;
+			${dots || isFilterId(c.pattern) ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span><span class="count">Included</span></div>`;
 		return html`<div key=${c.pattern} class="choice-group"><div class="tree-row choice-row" data-depth="0"><button class="opt" role="checkbox" data-pattern=${c.pattern} aria-checked=${state === "on"}
 			onClick=${() => onToggle(c.pattern)}><span class=${"box " + state}></span>
 			${dots || isFilterId(c.pattern) ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button>${onEdit && filterOf(c.pattern)?.spec
@@ -1398,7 +1451,9 @@ const NO_DRAFT = { add: [], remove: [] };
 // `filters`: a display's choices offer the player's filters too (core DisplayCategoryChoices): the sliders at the end of the
 // picker's last row open the builder in place of the choices, with Back, as the category picker's Advanced does; a new
 // filter is added once the display's choices offer it.
-function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef, onClear, filters }) {
+// `place`: the display these are (its ref), so a filter's builder opened here offers Remove from here (a container's is
+// `filterRef`).
+function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef, onClear, filters, place }) {
 	const trigger = useRef(null);
 	const control = useRef(null);
 	const [building, setBuilding] = useState(null);  // a display's builder: {id} of the filter changed, {id: null} for a new one
@@ -1460,7 +1515,7 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		${shown ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
-			const content = html`${chipDots && (pattern !== "*" || iconOf("*")) ? html`<${Mark} p=${pattern} />` : null}${name}`;
+			const content = html`${(chipDots && (pattern !== "*" || iconOf("*"))) || isFilterId(pattern) ? html`<${Mark} p=${pattern} />` : null}${name}`;
 			// The chip itself edits (the user, 2026-12-10: no pencil, a "Click to edit" tip): a filter's builder, else the picker
 			// on this category; × still takes it off the container.
 			const filterChip = !choices && !!filterRef && !!filterOf(pattern)?.spec;
@@ -1474,7 +1529,7 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
 		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</div>`}
-		${shown && building ? html`<div key="builder" class="picker"><${FilterBuilder} key=${building.id ?? ""} id=${building.id} patterns=${seed} kept=${builderKept.current}
+		${shown && building ? html`<div key="builder" class="picker"><${FilterBuilder} key=${building.id ?? ""} id=${building.id} patterns=${seed} kept=${builderKept.current} here=${place ?? filterRef}
 			onClose=${closeBuilder} onDone=${(gone, seeded, made) => { setBuilding(null); if (made) expectFilter(made); apply(gone, seeded); }} /></div>`
 		: shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} focus=${focusing} exit=${exit}
 			onEdit=${choices && filters ? (id) => setBuilding({ id, from: id }) : undefined} />` : null}
@@ -2371,7 +2426,7 @@ function DisplayCard({ ctx, inManager }) {
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${learned ? TIPS.autoFillLearned : inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
 			first=${!inManager && !canFill && !canTake && !back} on=${autoOn} mark=${learnedMark(d)} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
 		${learned ? html`<${Pieces} d=${d} label="Placed by hand" />` : null}
-		${autoOn && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
+		${autoOn && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} place=${ref} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
 			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}
 		${!left && !learned && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
 		${!left && autoOn && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
@@ -2628,7 +2683,7 @@ function MannequinCard({ ctx, inManager }) {
 				<span class="grow">${d.outfitName || "Its outfit"}</span><span class="muted num">${listed ? "Change" : plural(saved.length, "piece", "pieces")}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 			${shownMode === "outfit" && !outfitsOpen && listed ? html`<${Pieces} d=${d} label="Pieces" />` : null}
 			${setBlock}${outfitBlock}${pendingCats}
-			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
+			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} place=${ref} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}` : null}
 		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span>${customShown ? html`<span class="custom-mark" data-custom="" data-tip=${TIPS.customOutfit}>Custom</span>` : null}</div>
 			<${HeldList} d=${d} />
@@ -3843,7 +3898,7 @@ const CREDITS = [
 	["Eddoursul", "Stash Organizer for Fallout: New Vegas, the inspiration"],
 ];
 const LEVELS = ["Trace", "Debug", "Info", "Warnings", "Errors", "Critical", "Off"];
-const SECTION_GROUPS = [["Hotkey", "Menus", "QuickLoot", "World"], ["Sorting", "Learning", "Crafting", "Selling"], ["Keep rules", "Templates", "Troubleshooting"]];
+const SECTION_GROUPS = [["Hotkey", "Menus", "QuickLoot", "World"], ["Sorting", "Learning", "Crafting", "Selling"], ["Keep rules", "Custom filters", "Templates", "Troubleshooting"]];
 const SECTIONS = SECTION_GROUPS.flat();
 // A section's name as shown, where it differs from its key: the key stays what store.prefs ("settings.section", the
 // scroll places) and the search's nav hold (the user's rename, 2026-12-11: "Keep rules" to "Keep on player & restock",
@@ -3914,6 +3969,68 @@ function TemplateCatalogue({ templates }) {
 		${where ? html`<span class=${status(t) ? "reason" : "muted"}>${where}</span>` : null}</div>`;
 	})}
 		${!shown.length ? html`<div class="muted list-row">None installed</div>` : null}</div>`;
+}
+
+// Settings › Custom filters (the user's ask, 2026-12-11: "a dedicated view that shows all custom filters, which could then
+// track where it's being used and the option to delete them when none of them are being used"). Every saved filter, its
+// mark and how many places use it; a row unfolds under itself (one at a time, folded at first, kept as left) into where it
+// is used and its builder, whose bin deletes it once nothing uses it (DESIGN §7.3). Nothing of it shows anywhere else.
+function CustomFilters() {
+	const filters = store.home?.filters ?? [];
+	const [open, setOpen] = usePref("settings.filter", "");
+	const list = useRef(null);
+	const shown = filters.find((f) => f.id === open) ?? null;
+	const fold = () => {
+		const was = open;
+		setOpen("");
+		requestAnimationFrame(() => list.current?.querySelector(`[data-filter-row="${CSS.escape(was)}"]`)?.focus());
+	};
+	useLayer(!!shown && !shown.spec, fold);  // the builder has its own Esc
+	if (!filters.length) return html`<div class="muted note">None saved · make one with Advanced in any category picker</div>`;
+	return html`<div class="custom-filters" ref=${list}>${filters.map((f) => {
+		const uses = f.uses ?? [];
+		const on = shown?.id === f.id;
+		return html`<${preact.Fragment} key=${f.id}><button class="btn disclosure setting custom-filter" data-filter-row=${f.id} aria-expanded=${on}
+			data-tip=${on ? "Fold" : "Where it's used, and its conditions"} onClick=${() => (on ? fold() : setOpen(f.id))}>
+			<${Mark} p=${f.id} /><span class="grow">${f.name}</span><span class="muted num">${uses.length ? placesText(uses.length) : "Unused"}</span><span class="chevron" aria-hidden="true"></span></button>
+			${on ? html`<div class="custom-filter-open">${uses.length ? html`<${FilterPlaces} uses=${uses} />` : null}
+				${f.spec ? html`<div class="picker"><${FilterBuilder} id=${f.id} patterns=${[]} inSettings=${true} onClose=${fold} onDone=${fold} /></div>`
+					: html`<${HandWrittenFilter} filter=${f} uses=${uses} onDeleted=${fold} />`}</div>` : null}<//>`;
+	})}</div>`;
+}
+
+// Where a filter is used, one line each: this home's places, and every home's keep rules, go there (a container's or
+// display's card, the home's keep rules, Settings' keep rules); another home's are named only, as it isn't loaded.
+function FilterPlaces({ uses }) {
+	return html`<div class="filter-places" role="list" aria-label="Used in">${uses.map((u, i) => {
+		const nav = useNav(u);
+		const kind = u.kind === "display" ? store.displays?.rows?.find((r) => u.ref && refKey(r.ref) === refKey(u.ref))?.kind : null;
+		const icon = kind && KIND_ICONS[kind] ? html`<svg class="ui-icon kind-icon" viewBox="0 0 32 32" aria-hidden="true">${KIND_ICONS[kind]}</svg>` : html`<${UiIcon} name=${USE_ICONS[u.kind] ?? "chest"} />`;
+		return nav ? html`<button key=${i} role="listitem" class="btn iconed place-link" data-tip=${`Go to ${useName(u)}`} onClick=${() => searchGo({ nav, key: "", label: useName(u) })}>${icon}${useName(u)}</button>`
+			: html`<div key=${i} role="listitem" class="line place-far muted" data-tip=${u.home ? `${u.home} isn't loaded` : undefined}>${icon}<span>${useName(u)}</span></div>`;
+	})}</div>`;
+}
+const USE_ICONS = { container: "chest", sell: "sell", display: "chest", keep: "remember", everyHome: "remember", file: "warn" };
+// Where a place is in the menus: this home's (while the manager is on it), and every home's keep rules; else nowhere.
+function useNav(u) {
+	if (u.kind === "everyHome") return { tab: "settings", section: "Keep rules" };
+	if (!u.here || !store.home?.inHome || !store.home.enabled) return null;
+	if (u.kind === "keep") return { tab: "home", part: "keep" };
+	if (u.kind === "display") return { tab: "displays", sel: u.ref };
+	if (u.kind === "container" || u.kind === "sell") return { tab: "containers", sel: u.ref };
+	return null;
+}
+
+// A filter written by hand with something the builder has no row for (formLists, say): no builder; deleted the same way,
+// only once nothing uses it.
+function HandWrittenFilter({ filter, uses, onDeleted }) {
+	const [asking, setAsking] = useState(false);
+	const bin = useRef(null);
+	if (asking && !uses.length) return html`<div class="line"><${InlineConfirm} text=${`Delete ${filter.name}?`} note="Nothing uses it." label="Delete" icon="trash"
+		onYes=${() => { setAsking(false); act("deleteFilter", { id: filter.id }); onDeleted(); }} onCancel=${() => { setAsking(false); focusAfterRender(bin); }} /></div>`;
+	return html`<div class="line"><span class="muted grow">Written by hand · edit it in Filters.json</span>
+		<${IconBtn} buttonRef=${bin} cls=${"filter-delete" + (uses.length ? " in-use" : "")} icon="trash" label=${FILTER_TIPS.del}
+			tip=${uses.length ? `Used in ${placesText(uses.length)}: delete it once nothing uses it` : FILTER_TIPS.del} disabled=${uses.length > 0} onClick=${() => setAsking(true)} /></div>`;
 }
 
 // What a bug report needs, as the old About page listed it.
@@ -4037,6 +4154,7 @@ function SettingsTab() {
 		${tog("Restock after Deposit", "sorting", "restockAfterDeposit", TIPS.restockAfterDeposit)}
 		${tog("Restock on leaving", "sorting", "restockOnLeave", TIPS.restockOnLeave)}
 		` : null}
+		${active === "Custom filters" ? html`<${CustomFilters} />` : null}
 		${active === "Templates" ? html`		<${HomeTemplates} />
 		${homeTemplatesShown() ? head("Every home", TIPS.everyHomeTemplates) : null}
 		${tog("Set up homes from templates", "templates", "autoEnable", TIPS.autoEnable)}
@@ -4186,6 +4304,12 @@ function searchIndex() {
 			terms: [heading], nav: { tab: "settings", section, row: label }, ui: "settings", boost: 3 });
 	}
 	keepEntries(g?.globalKeep, "Every home", { tab: "settings", section: "Keep rules" }, SEARCH_GROUPS.settings, add);
+	// Settings › Custom filters: each saved filter, found by its name; picking it opens its row there.
+	for (const f of store.home?.filters ?? []) {
+		const n = f.uses?.length ?? 0;
+		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "cf:" + f.id, label: f.name, sub: `Custom filters · ${n ? `Used in ${placesText(n)}` : "Unused"}`,
+			terms: ["filter", "custom filter"], nav: { tab: "settings", section: "Custom filters", row: f.name, filter: f.id }, p: f.id, boost: 2 });
+	}
 	for (const t of g?.templates ?? []) {
 		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "cat:" + t.source, label: t.name, sub: t.installed ? "Templates · Catalogue" : "Templates · Not installed",
 			terms: ["template", t.cell, t.author], nav: { tab: "settings", section: "Templates", catalogue: true }, ui: "template", boost: 0 });
@@ -4397,6 +4521,7 @@ function searchGo(e) {
 	if (n.learned) savePref(`card.learned.${n.learned}`, true, false);
 	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
 	if (n.catalogue) savePref("settings.catalogue", true, false);  // a template found in it: the catalogue opens
+	if (n.filter) savePref("settings.filter", n.filter, "");  // a custom filter found: its row opens
 	if (n.part) patch.openPart = n.part;  // HomeTab opens it as it mounts (as the home card's Restock does)
 	set(patch);
 	requestAnimationFrame(() => requestAnimationFrame(() => searchFocus(e)));

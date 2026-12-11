@@ -19,9 +19,9 @@
 			{ cell: "Skyrim.esm|0x00001234", name: "Breezehome Grounds", main: false, here: false }],
 		containers: [
 			C("A0001", "Chest", { master: true, gameName: "Chest" }),
-			C("A0002", "End Table", { patterns: ["alchemy.potions", "alchemy.poisons"], learned: 12, learnedText: "Books · Ingredients", items: 37,
+			C("A0002", "End Table", { patterns: ["alchemy.potions", "alchemy.poisons", "user.journals-only"], learned: 12, learnedText: "Books · Ingredients", items: 37,
 				suggestion: { category: "alchemy.ingredients", name: "Ingredients", count: 4 } }),
-			C("A0003", "Armor Cabinet", { gameName: "Wardrobe", patterns: ["armor.*"] }),
+			C("A0003", "Armor Cabinet", { gameName: "Wardrobe", patterns: ["armor.*", "user.keepsakes"] }),
 			C("A0004", "Weapon Chest", { patterns: ["weapons.*", "ammo.*"] }),
 			C("A0005", "Satchel", { patterns: ["misc.clutter"], sell: true }),
 			C("A0006", "Barrel", { managed: false, gameName: "Barrel" }),
@@ -48,7 +48,7 @@
 		itemIcons: window.PREVIEW_KEEP_ICONS ?? [],  // a keep rule naming one item shows the item's own icon (keepIcons: ref → index)
 		keepIcons: { "Skyrim.esm|0x0000000F": 0, "Skyrim.esm|0x0000000A": 1, "Skyrim.esm|0x0001D4EC": 2 },
 		keep: { inherit: true, always: ["alchemy.potions", { category: "misc.lights", count: 3 }], restock: [{ category: "ammo.arrows", count: 50 }] },
-		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },  // the plugin sends every home's rules with the home
+		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"], never: ["user.notes-only"] },  // the plugin sends every home's rules with the home
 		sales: [{ time: "Day 12, 14:02", chests: "Satchel", items: 14, gold: 862, timed: false, boughtBack: false,
 			lines: [{ name: "Iron Sword", count: 3, gold: 72 }, { name: "Leather Armor", count: 2, gold: 130 }] }],
 	};
@@ -113,7 +113,7 @@
 			{ ref: "Skyrim.esm|0x000B0009", name: "Auriel's Bow Plaque", kind: "item", kindName: "Plaque", here: true, loaded: true, available: false, listed: true,
 				used: true, full: false, empty: true, categories: [], holds: "", madeFor: ["Auriel's Bow"], unique: true },
 			{ ref: "Skyrim.esm|0x000B0005", name: "Bookshelf", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
-				used: true, full: false, empty: false, categories: ["books.*"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
+				used: true, full: false, empty: false, categories: ["books.*", "user.journals-only"], holds: "The Lusty Argonian Maid, v1, Biography of Barenziah, A Dance in Fire, The Book of the Dragonborn +3",
 				holdsNames: ["The Lusty Argonian Maid, v1", "Biography of Barenziah", "A Dance in Fire", "The Book of the Dragonborn", "The Talos Mistake", "Night Falls on Sentinel", "The Black Arrow"], fit: "bookshelf:0:1" },
 			// Learned: books placed on it by hand. Two on it, one on the player, one nowhere (Put back says 1 of 2 available).
 			{ ref: "Skyrim.esm|0x000B0017", name: "Book Shelf 3", kind: "bookshelf", kindName: "Bookshelf", here: true, loaded: true, available: true, listed: true,
@@ -182,7 +182,7 @@
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true, pauseGame: false },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
 			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
-		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },
+		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"], never: ["user.notes-only"] },
 		editor: "E:/modding/Tools/DovaStashEditor.exe", hotkeyClash: "",
 		diagnostics: { categories: [{ error: false, source: "Categories/50_OCF.json", message: "keyword OCF_Foo is not loaded" }], templates: [], settings: [], selfSorting: [] },
 		templates: [{ source: "c", name: "Hjerim", version: "1.0.0", cell: "Hjerim", installed: false, missing: ["Hjerim Rebuilt.esp"] },{ source: "a", name: "Breezehome", version: "1.0.2", cell: "Breezehome", installed: true },
@@ -261,8 +261,25 @@
 				...filters.filter((f) => !f.parent || f.parent === root).map((f) => ({ pattern: f.id, label: f.name }))];
 		}
 	};
+	// As HomeRegistry::FilterUses (core FilterUsage, DESIGN §7.3): where each filter is used, worked out afresh on every push
+	// from this home's containers, displays and keep rules, another home's layout file (Whitepeak, not loaded: its
+	// Strongbox takes Journals Only) and the keep rules for every home. Journals Only: three places in two homes; Notes Only:
+	// every home's keep rules alone; Scrolls Only: nothing; Keepsakes: one container here.
+	const elsewhere = [{ filter: "user.journals-only", kind: "container", name: "Strongbox", home: "Whitepeak" }];
+	const named = (p) => { const id = String(p ?? "").replace(/\.\*$/, ""); return /^user\.[^*]+$/.test(id) ? id : null; };
+	const keepIds = (k) => new Set([...(k?.always ?? []), ...(k?.never ?? []), ...(k?.restock ?? [])].map((e) => named(typeof e === "string" ? e : e.category)).filter(Boolean));
+	const syncUses = () => {
+		const uses = [];
+		for (const c of home.containers) for (const id of new Set((c.patterns ?? []).map(named).filter(Boolean))) uses.push({ filter: id, kind: c.sell ? "sell" : "container", name: c.label, home: home.name, here: true, ref: c.ref });
+		for (const d of displays.rows) for (const id of new Set((d.categories ?? []).map(named).filter(Boolean))) uses.push({ filter: id, kind: "display", name: d.name, home: home.name, here: true, ref: d.ref });
+		for (const id of keepIds(home.keep)) uses.push({ filter: id, kind: "keep", home: home.name, here: true });
+		uses.push(...elsewhere);
+		for (const id of keepIds(global.globalKeep)) uses.push({ filter: id, kind: "everyHome" });
+		for (const f of home.filters) f.uses = uses.filter((u) => u.filter === f.id).map(({ filter, ...u }) => u);
+	};
 	const syncFilters = (resend) => {
 		home.filters = filters.map((f) => ({ id: f.id, name: f.name, ...(f.parent ? { parent: f.parent } : {}), spec: f.spec }));
+		syncUses();
 		home.categories = treeWithFilters();
 		syncDisplayChoices();
 		if (resend && iconsOn()) deliver({ t: "icons", data: iconsNow() });  // as FilterIconsAfter: Host::IconsChanged
@@ -272,7 +289,7 @@
 	// As PrismaJson: the kind icon a display's mark floats (overlay::MarkIconKey: a glass case's slot the case's).
 	for (const x of displays.rows) x.markIcon = x.caseRef ? "case" : x.kind;
 	const deliver = (m) => window.dovaReceive(JSON.stringify(m));
-	const push = () => { home.serial++; deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
+	const push = () => { home.serial++; syncUses(); deliver({ t: "home", data: home }); deliver({ t: "displays", data: displays }); };
 	const row = (ref) => home.containers.find((r) => r.ref === ref);
 	const drow = (ref) => displays.rows.find((r) => r.ref === ref);
 	// As Host::Toast: the text, the icon of what it is about, failed (the warning mark) or idle (nothing done: the icon dimmed).
@@ -350,11 +367,19 @@
 			syncFilters(true);
 			break;
 		}
+		// As Controller::DeleteFilter: only once nothing uses it (the page offers it only then); nothing is unbound.
 		case "deleteFilter": {
+			const used = home.filters.find((f) => f.id === m.id)?.uses?.length ?? 0;
+			if (used) { say(`Filter not deleted: used in ${used} ${used === 1 ? "place" : "places"}`, "warn", { failed: true }); break; }
 			const i = filters.findIndex((f) => f.id === m.id);
 			if (i >= 0) filters.splice(i, 1);
-			for (const c of home.containers) c.patterns = c.patterns.filter((p) => p !== m.id);
 			syncFilters(true);
+			break;
+		}
+		// As Controller::RemoveFilterUse: the filter off this container or display only.
+		case "removeFilterUse": {
+			const strip = (list) => list.filter((p) => named(p) !== m.id);
+			if (r) { r.patterns = strip(r.patterns); r.managed = true; } else if (d) d.categories = strip(d.categories);
 			break;
 		}
 		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored", "restore"); break;

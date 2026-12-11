@@ -132,6 +132,12 @@ namespace dova::home
 		// one move to the next; a game load forgets it): Restock on leaving (DESIGN §8.7) runs against it once the
 		// player is outside. nullptr otherwise. Call Current() first, so that the move has been seen.
 		[[nodiscard]] Home* Departed(const core::FormRef& a_home);
+		// Where the player's filters are used (DESIGN §7.3, core/FilterUsage.h), computed afresh: every home's layout file
+		// (Store::FilterUsesByHome), the homes in memory as they are now (a change not yet written counts), and the global
+		// keep rules. Main thread.
+		[[nodiscard]] std::vector<core::FilterUse> FilterUses() const;
+		// The name of the home whose main cell is `a_cell`: the loaded home's, else its layout's name, else its cell's.
+		[[nodiscard]] std::string HomeNameOf(const core::FormRef& a_cell) const;
 		// Any thread: the published copy of the home loaded for the player's current cell, or nullptr
 		// (another cell, or nothing loaded yet). Never causes a load. For per-frame display code.
 		[[nodiscard]] std::shared_ptr<const DisplayHome> Display() const;

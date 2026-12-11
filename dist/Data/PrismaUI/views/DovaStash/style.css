@@ -255,6 +255,16 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 /* A picker row is one line: a long name ends in an ellipsis, and shows whole as its tip (cutName). */
 .picker .opt .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-slot.filter-mark > .ui-icon { color: var(--muted); }
+/* The custom-filter badge (Mark, DESIGN §7.3): a filter's mark, its own icon kept, with two sliders at its lower right. */
+.icon-slot.badged { position: relative; margin-right: 0.125rem; }
+.filter-badge { position: absolute; right: -0.1875rem; bottom: -0.1875rem; width: 0.6875rem; height: 0.6875rem; fill: none; stroke: currentColor;
+	stroke-width: 3; stroke-linecap: square; stroke-linejoin: miter; pointer-events: none; }
+.filter-badge .fill { fill: currentColor; stroke: none; }
+/* Settings › Custom filters: a filter's places one per line, under its name (its mark's room kept), then its builder. */
+.custom-filter-open { display: flex; flex-direction: column; gap: 0.25rem; padding: 0 0 0.75rem 2.25rem; }
+.filter-places { display: flex; flex-direction: column; align-items: flex-start; }
+.place-far { gap: var(--gap); padding: 0 var(--pad); }
+.place-far > .ui-icon { color: var(--dim); }
 .opt .count { color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
 .opt .count.zero { color: var(--dim); }
 .opt.current { background: transparent; position: relative; }

@@ -90,6 +90,7 @@ namespace dova::home
 		LoadGlobalKeep();
 		LoadSelfSorting();
 		LoadHomeCellIndex();
+		LogMissingFilters();
 	}
 
 	void Store::LoadSelfSorting()
@@ -353,6 +354,7 @@ namespace dova::home
 			return std::nullopt;
 		}
 		if (!exists) {
+			IndexFilterUses(a_cell, nullptr);  // removed by hand since Load()
 			return std::nullopt;
 		}
 		core::Diagnostics diags;
@@ -368,6 +370,7 @@ namespace dova::home
 			// and saving is refused for this cell (see HomeRegistry) so we never overwrite it.
 			logger::error("Layout {} could not be parsed; leaving it untouched", PathText(path));
 			a_broken = true;
+			IndexFilterUsesOfFile(a_cell, path);  // the filters it names stay in use until it is fixed
 		} else {
 			if (layout->cell && *layout->cell != a_cell) {
 				logger::warn("Layout {} declares cell {} but is stored for {}; it is used (and saved) for {}", PathText(path),
@@ -378,6 +381,7 @@ namespace dova::home
 			core::ValidateLayoutCategories(*layout, _categories, PathText(path.filename()), catDiags);
 			LogDiagnostics(catDiags, "Layout");
 			IndexHomeCells(a_cell, &*layout);  // the file may have been edited by hand since Load()
+			IndexFilterUses(a_cell, &*layout);
 		}
 		return layout;
 	}
@@ -401,6 +405,7 @@ namespace dova::home
 		if (ok) {
 			logger::info("Saved layout {}", PathText(path));
 			IndexHomeCells(a_cell, &a_layout);
+			IndexFilterUses(a_cell, &a_layout);
 			return true;
 		}
 		logger::error("Saving {} failed; the setup stays unsaved in the game and the next change tries again", PathText(path));
@@ -569,6 +574,7 @@ namespace dova::home
 		const bool ok = KeepInHistory(LayoutPath(a_cell), true, "Reset");
 		if (ok) {
 			IndexHomeCells(a_cell, nullptr);  // its extra cells belong to no home any more
+			IndexFilterUses(a_cell, nullptr);  // a reset home uses no filter
 		}
 		return ok;
 	}

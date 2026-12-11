@@ -1,5 +1,6 @@
 #pragma once
 
+#include <dova/core/FilterUsage.h>
 #include <dova/core/PlayerData.h>
 
 // JSON data I/O (DESIGN §6): categories, templates, global keep defaults, player layouts.
@@ -159,13 +160,25 @@ namespace dova::home
 		// file in its history), and recompiles the categories. The reason when it cannot (a broken file is never overwritten).
 		[[nodiscard]] std::optional<std::string> SaveFilter(core::CategoryDef a_filter);
 		[[nodiscard]] std::optional<std::string> DeleteFilter(std::string_view a_id);
-		// The filters a template carries that the player has none of by that id: added (a filter of the player's own
-		// is never replaced). How many were added.
-		std::size_t ImportFilters(std::span<const core::CategoryDef> a_filters);
+		// The filters a template carries beside the player's (core::ImportFilters): the new ones are added to Filters.json,
+		// the player's own are never changed. Returns the import (the template's references follow `relinked`); nothing
+		// added when the file is broken or cannot be written.
+		core::FilterImport ImportFilters(std::span<const core::CategoryDef> a_filters);
 		// The newest copy in its history back over Filters.json (the file there, broken or not, goes to history first).
 		bool RestoreFilters();
 		// Bumps whenever the categories are compiled again (a filter saved, deleted, restored or imported).
 		[[nodiscard]] std::uint64_t CategoriesSerial() const noexcept { return _categoriesSerial; }
+
+		// --- where the filters are used (core/FilterUsage.h, DESIGN §7.3) -------------------------------------------
+		// Per home (its main cell): the uses its layout file yields and the name the layout gives the home. Built by Load()
+		// from every Layouts/*.json, and kept current by every read, write and removal of a layout file; a file that does
+		// not parse counts by its text. The homes in memory and the global keep rules are added by HomeRegistry::FilterUses.
+		struct HomeFilterUses
+		{
+			std::string                   name;  // the layout's "name" ("" when it has none)
+			std::vector<core::FilterUse>  uses;
+		};
+		[[nodiscard]] const std::map<core::FormRef, HomeFilterUses>& FilterUsesByHome() const noexcept { return _filterUses; }
 
 		// --- the player's saved outfits (core/Outfit.h; Home/Outfits.cpp), kept as Filters.json is -------------------
 		[[nodiscard]] FiltersState            OutfitFileState() const noexcept { return _outfitsState; }
@@ -194,6 +207,14 @@ namespace dova::home
 		void LoadHomeCellIndex();
 		// Records the cells a player layout lists (nullptr: the cell has no layout any more).
 		void IndexHomeCells(const core::FormRef& a_cell, const core::Layout* a_layout) const;
+		// Records the filters a player layout uses (nullptr: no layout file any more); IndexFilterUsesOfFile: of a file that
+		// does not parse, by its text (Home/Filters.cpp).
+		void IndexFilterUses(const core::FormRef& a_cell, const core::Layout* a_layout) const;
+		void IndexFilterUsesOfFile(const core::FormRef& a_cell, const std::filesystem::path& a_path) const;
+		// Load(): the filters named somewhere that no filter has (an older DLL's Delete, a hand edit), logged once.
+		void LogMissingFilters() const;
+
+		mutable std::map<core::FormRef, HomeFilterUses> _filterUses;  // main thread
 
 		mutable std::vector<core::HomeCellsEntry> _homeCells;  // player layouts that list extra cells (main thread)
 		core::CategorySet                    _categories;

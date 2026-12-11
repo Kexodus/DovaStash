@@ -333,6 +333,8 @@ namespace dova::ui::prisma
 					}
 				}, false, After::Counts } },
 				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); FilterIconsAfter(a.cell); panel::DisplaysModel::Get().RequestRefresh(true); }, false, After::Counts } },
+				// The builder's Remove from here: the filter off this container or display only (it stays defined).
+				{ "removeFilterUse", { [](const Act& a) { C().RemoveFilterUse(a.cell, *a.ref, a.Str("id")); panel::DisplaysModel::Get().RequestRefresh(true); }, true, After::Home } },
 				{ "restoreFilters", { [](const Act&) { C().RestoreFilters(); }, false, After::Counts } },
 				{ "previewFilter",  { &PreviewFilter, false, After::None } },
 				{ "setLabel",        { [](const Act& a) { C().SetLabel(a.cell, *a.ref, a.Str("label")); }, true, After::Home } },

@@ -206,9 +206,26 @@ namespace dova::ui::panel
 		snap->categories = Categories();
 		{
 			auto& store = home::Store::Get();
+			// Where each is used (a filter is an object, DESIGN §7.3): worked out afresh from every home's layout, the homes in
+			// memory and the global keep rules, so it never drifts.
+			const auto& registry = home::HomeRegistry::Get();
+			const auto  uses = registry.FilterUses();
+			std::map<core::FormRef, std::string> homeNames;
+			const auto homeName = [&](const core::FormRef& a_cell) -> const std::string& {
+				auto it = homeNames.find(a_cell);
+				if (it == homeNames.end()) {
+					it = homeNames.emplace(a_cell, registry.HomeNameOf(a_cell)).first;
+				}
+				return it->second;
+			};
 			for (const auto& c : store.Categories().Categories()) {
 				if (c.user) {
-					snap->filters.push_back(FilterRow{ c.id, c.name, c.parent, core::FilterFromCategory(c) });
+					FilterRow row{ c.id, c.name, c.parent, core::FilterFromCategory(c), {} };
+					for (const auto& u : core::UsesOf(uses, c.id)) {
+						row.uses.push_back(FilterUseRow{ std::string(core::ToString(u.kind)), u.label, u.home ? homeName(*u.home) : std::string{},
+							u.home ? u.home->ToString() : std::string{}, u.ref ? u.ref->ToString() : std::string{} });
+					}
+					snap->filters.push_back(std::move(row));
 				}
 			}
 			switch (store.FilterFileState()) {

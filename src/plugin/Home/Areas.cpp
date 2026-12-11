@@ -366,6 +366,7 @@ namespace dova::home
 	void Store::LoadHomeCellIndex()
 	{
 		_homeCells.clear();
+		_filterUses.clear();
 		const auto      dir = PlayerFile("Layouts");
 		std::error_code ec;
 		std::size_t     extra = 0;
@@ -385,6 +386,12 @@ namespace dova::home
 				layout = core::LoadLayoutFile(it->path(), "Layouts/" + name, diags);
 			} catch (const std::exception& e) {
 				logger::debug("Multi-cell homes: cannot read {}: {}", name, e.what());
+			}
+			// Where the filters are used (DESIGN §7.3): every home, loaded this session or not.
+			if (layout) {
+				IndexFilterUses(*cell, &*layout);
+			} else {
+				IndexFilterUsesOfFile(*cell, it->path());
 			}
 			if (layout && !layout->cells.empty()) {
 				IndexHomeCells(*cell, &*layout);

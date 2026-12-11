@@ -187,6 +187,12 @@ namespace dova::home
 		if (_filtersState == FiltersState::Broken) {
 			return "Filters.json has errors; fix it or restore its copy first"s;
 		}
+		// The files' uses; the caller (Controller::DeleteFilter) has checked the homes in memory and the global keep rules.
+		for (const auto& [cell, home] : _filterUses) {
+			if (!core::CanDeleteFilter(home.uses, a_id)) {
+				return std::format("{} uses it", core::LayoutFileName(cell));
+			}
+		}
 		auto filters = _filters;
 		if (std::erase_if(filters, [&](const core::CategoryDef& d) { return core::IEquals(d.id, a_id); }) == 0) {
 			return std::format("no filter \"{}\"", a_id);
@@ -198,27 +204,69 @@ namespace dova::home
 		return std::nullopt;
 	}
 
-	std::size_t Store::ImportFilters(std::span<const core::CategoryDef> a_filters)
+	core::FilterImport Store::ImportFilters(std::span<const core::CategoryDef> a_filters)
 	{
 		if (_filtersState == FiltersState::Broken || a_filters.empty()) {
-			return 0;
+			return {};
 		}
-		auto        filters = _filters;
-		std::size_t added = 0;
-		for (const auto& f : a_filters) {
-			if (!core::IsUserCategoryId(f.id) || std::ranges::any_of(filters, [&](const core::CategoryDef& d) { return core::IEquals(d.id, f.id); })) {
-				continue;
+		// The player's filters are never replaced (DESIGN §7.3): same id and meaning is theirs, a clash comes in under a new
+		// id and name and the template follows it.
+		auto import = core::ImportFilters(_filters, a_filters);
+		for (const auto& [from, to] : import.relinked) {
+			logger::info("Filters: the template's {} is {} here", from, to);
+		}
+		if (import.added.empty()) {
+			return import;
+		}
+		auto filters = _filters;
+		for (auto f : import.added) {
+			f.source = std::string(core::kFiltersFileName);
+			logger::info("Filters: {} ({}) added from a template", f.id, f.name);
+			filters.push_back(std::move(f));
+		}
+		if (!WriteFilters(std::move(filters))) {
+			// Nothing added: the template's references to a clashing id must not point at the player's filter either, so
+			// they keep the carried id (a missing filter, matching nothing) rather than follow a relink to nowhere.
+			std::erase_if(import.relinked, [&](const auto& a_pair) { return std::ranges::any_of(import.added, [&](const core::CategoryDef& d) { return d.id == a_pair.second; }); });
+			import.added.clear();
+		}
+		return import;
+	}
+
+	void Store::IndexFilterUses(const core::FormRef& a_cell, const core::Layout* a_layout) const
+	{
+		if (!a_layout) {
+			_filterUses.erase(a_cell);
+			return;
+		}
+		_filterUses[a_cell] = HomeFilterUses{ a_layout->name, core::FilterUsesOf(*a_layout, a_cell) };
+	}
+
+	void Store::IndexFilterUsesOfFile(const core::FormRef& a_cell, const std::filesystem::path& a_path) const
+	{
+		const auto text = ReadText(a_path);
+		auto       uses = text ? core::FilterUsesInText(*text, a_cell) : std::vector<core::FilterUse>{};
+		if (!uses.empty()) {
+			logger::debug("Filters: {} does not parse; the {} filter(s) its text names stay in use", PathText(a_path.filename()), uses.size());
+		}
+		_filterUses[a_cell] = HomeFilterUses{ {}, std::move(uses) };
+	}
+
+	void Store::LogMissingFilters() const
+	{
+		std::vector<core::FilterUse> uses;
+		for (const auto& [cell, home] : _filterUses) {
+			uses.insert(uses.end(), home.uses.begin(), home.uses.end());
+		}
+		const auto global = core::FilterUsesOf(_globalKeep, std::nullopt);
+		uses.insert(uses.end(), global.begin(), global.end());
+		for (const auto& id : core::MissingFilters(uses, _categories)) {
+			std::string where;
+			for (const auto& u : core::UsesOf(uses, id)) {
+				where += std::format("{}{} {}", where.empty() ? "" : ", ", core::ToString(u.kind), u.home ? core::LayoutFileName(*u.home) : "Settings.json"s);
 			}
-			auto copy = f;
-			copy.source = std::string(core::kFiltersFileName);
-			filters.push_back(std::move(copy));
-			++added;
-			logger::info("Filters: {} added from a template", f.id);
+			logger::warn("Filters: {} is named ({}) but no filter has that id; kept as written, it matches nothing", id, where);
 		}
-		if (added && !WriteFilters(std::move(filters))) {
-			return 0;
-		}
-		return added;
 	}
 
 	bool Store::RestoreFilters()

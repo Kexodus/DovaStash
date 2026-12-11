@@ -503,24 +503,30 @@ namespace dova::home
 		const auto source = a_template.source;  // a_template may live in the store; copy what we log
 		const auto version = a_template.layout.version;
 		const auto before = !a_home.layout ? "no setup"s : a_home.layout->basedOn ? *a_home.layout->basedOn : "a custom setup"s;
-		// The filters the template carries (DESIGN §7.3) join the player's own; one the player has by that id is kept.
+		// The filters the template carries (DESIGN §7.3) join the player's own, which are never replaced: one with the same
+		// id and meaning is the player's, one whose id the player uses for another filter comes in under a new id, and the
+		// template follows it (core::ImportFilters).
+		std::optional<core::TemplateCandidate> relinked;
 		{
 			core::Diagnostics filterDiags;
 			const auto        carried = core::CarriedFilters(a_template.layout, a_template.source, filterDiags);
 			Store::LogDiagnostics(filterDiags, "Template filters");
-			if (const auto added = Store::Get().ImportFilters(carried); added > 0) {
-				logger::info("Template {}: {} filter(s) added to Filters.json", source, added);
+			if (const auto import = Store::Get().ImportFilters(carried); !import.added.empty() || !import.relinked.empty()) {
+				logger::info("Template {}: {} filter(s) added to Filters.json, {} relinked", source, import.added.size(), import.relinked.size());
+				relinked = a_template;
+				core::RelinkFilters(relinked->layout, import.relinked);
 			}
 		}
 		// The saved outfits its mannequins wear (core/Outfit.h) join the player's; the template follows any new id.
-		std::optional<core::TemplateCandidate> relinked;
 		{
 			core::Diagnostics outfitDiags;
 			const auto        carried = core::CarriedOutfits(a_template.layout, a_template.source, outfitDiags);
 			Store::LogDiagnostics(outfitDiags, "Template outfits");
 			if (const auto import = Store::Get().ImportOutfits(carried); import.added > 0 || !import.relinked.empty()) {
 				logger::info("Template {}: {} outfit(s) added to Outfits.json, {} relinked", source, import.added, import.relinked.size());
-				relinked = a_template;
+				if (!relinked) {
+					relinked = a_template;
+				}
 				core::RelinkOutfits(relinked->layout, import.relinked);
 			}
 		}
@@ -535,6 +541,55 @@ namespace dova::home
 			LogAreas(a_home);
 		}
 		return Save(a_home);
+	}
+
+	std::vector<core::FilterUse> HomeRegistry::FilterUses() const
+	{
+		const auto& store = Store::Get();
+		std::vector<core::FilterUse> uses;
+		const auto inMemory = [&](const core::FormRef& a_cell) -> const Home* {
+			for (const auto* h : { _home ? &*_home : nullptr, _departed ? &*_departed : nullptr }) {
+				if (h && h->cell == a_cell && !h->layoutBroken) {
+					return h;
+				}
+			}
+			return nullptr;
+		};
+		for (const auto& [cell, file] : store.FilterUsesByHome()) {
+			if (!inMemory(cell)) {
+				uses.insert(uses.end(), file.uses.begin(), file.uses.end());
+			}
+		}
+		for (const auto* h : { _home ? &*_home : nullptr, _departed ? &*_departed : nullptr }) {
+			if (!h || h->layoutBroken || (h == (_departed ? &*_departed : nullptr) && _home && _home->cell == h->cell)) {
+				continue;
+			}
+			if (h->layout) {
+				const auto own = core::FilterUsesOf(*h->layout, h->cell);
+				uses.insert(uses.end(), own.begin(), own.end());
+			}
+		}
+		const auto global = core::FilterUsesOf(store.GlobalKeep(), std::nullopt);
+		uses.insert(uses.end(), global.begin(), global.end());
+		return uses;
+	}
+
+	std::string HomeRegistry::HomeNameOf(const core::FormRef& a_cell) const
+	{
+		for (const auto* h : { _home ? &*_home : nullptr, _departed ? &*_departed : nullptr }) {
+			if (h && h->cell == a_cell) {
+				return h->DisplayName();
+			}
+		}
+		const auto& byHome = Store::Get().FilterUsesByHome();
+		if (const auto it = byHome.find(a_cell); it != byHome.end() && !it->second.name.empty()) {
+			return it->second.name;
+		}
+		auto* form = game::LookupForm(a_cell);
+		if (auto* cell = form ? form->As<RE::TESObjectCELL>() : nullptr) {
+			return game::CellName(cell);
+		}
+		return a_cell.ToString();
 	}
 
 	bool HomeRegistry::CanSetUpMainCell(const core::TemplateCandidate& a_whole) const

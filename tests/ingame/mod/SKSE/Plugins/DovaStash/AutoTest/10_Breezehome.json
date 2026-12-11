@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "3.6a-filters", "title": "A filter made on the page lives in the player data's Filters.json and binds its container; on arrival its icon follows what it takes; deleting it keeps a history copy",
+      "id": "3.6a-filters", "title": "A filter made on the page lives in the player data's Filters.json and binds its container; on arrival its icon follows what it takes; it is not deleted while its container uses it; taken off, deleting it keeps a history copy",
       "steps": [
         {"do": "prismaSend", "message": {"t": "act", "a": "saveFilter", "ref": "Skyrim.esm|0x000CB433", "filter": {"name": "AutoTest Daggers", "groups": [{"any": false, "conditions": [{"field": "weaponType", "op": "is", "value": "OneHandDagger"}]}]}}},
         {"check": "log", "contains": "Filter AutoTest Daggers (user.autotest-daggers) made"},
@@ -493,6 +493,12 @@
         {"do": "enter", "coc": "WhiterunBanneredMare"},
         {"do": "enter"},
         {"check": "log", "since": "action", "regex": "Filter icons: user\\.autotest-daggers takes mostly ", "within": 10},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-daggers"}},
+        {"check": "notify", "since": "action", "contains": "Filter not deleted: used in 1 place"},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "contains": {"id": "user.autotest-daggers"}, "within": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "removeFilterUse", "ref": "Skyrim.esm|0x000CB433", "id": "user.autotest-daggers"}},
+        {"check": "layout", "pointer": "/containers", "lacks": {"ref": "Skyrim.esm|0x000CB433", "categories": ["user.autotest-daggers"]}},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "contains": {"id": "user.autotest-daggers"}, "within": 3},
         {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-daggers"}},
         {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "lacks": {"id": "user.autotest-daggers"}, "within": 3},
         {"check": "files", "dir": "PlayerData", "regex": "Filters\\.json\\.\\d{8}-\\d{6}(-\\d+)?\\.bak", "ge": 1},
@@ -618,7 +624,7 @@
       ]
     },
     {
-      "id": "3.8f", "title": "Keep, Never and Restock name a filter: Deposit leaves its count, Restock fetches it, Never deposits it; a deleted filter's rules stay in the setup and do nothing",
+      "id": "3.8f", "title": "Keep, Never and Restock name a filter: Deposit leaves its count, Restock fetches it, Never deposits it; used on a container and in a keep rule it is not deleted; taken off the container, the rule still works and the filter stays; unused, it is deleted; a rule naming a filter that doesn't exist stays and does nothing",
       "steps": [
         {"do": "prismaSend", "message": {"t": "act", "a": "saveFilter", "filter": {"name": "AutoTest Iron Daggers", "groups": [{"any": false, "conditions": [{"field": "weaponType", "op": "is", "value": "OneHandDagger"}, {"field": "name", "op": "is", "value": "Iron Dagger"}]}]}}},
         {"check": "log", "contains": "Filter AutoTest Iron Daggers (user.autotest-iron-daggers) made"},
@@ -639,12 +645,24 @@
         {"do": "keep", "keep": {"always": ["user.autotest-iron-daggers"], "restock": [{"category": "user.autotest-iron-daggers", "count": 3}]}},
         {"do": "op", "op": "Restock"},
         {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "changeCategories", "ref": "Skyrim.esm|0x000CB433", "add": ["user.autotest-iron-daggers"], "remove": []}},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x000CB433", "categories": ["user.autotest-iron-daggers"]}},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-iron-daggers"}},
+        {"check": "notify", "since": "action", "contains": "Filter not deleted: used in 2 places"},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "contains": {"id": "user.autotest-iron-daggers"}, "within": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "removeFilterUse", "ref": "Skyrim.esm|0x000CB433", "id": "user.autotest-iron-daggers"}},
+        {"check": "layout", "pointer": "/containers", "lacks": {"ref": "Skyrim.esm|0x000CB433", "categories": ["user.autotest-iron-daggers"]}},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "contains": {"id": "user.autotest-iron-daggers"}, "within": 3},
+        {"check": "layout", "pointer": "/keep/always", "contains": ["user.autotest-iron-daggers"]},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 3},
+        {"do": "keep", "keep": null},
         {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-iron-daggers"}},
         {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "lacks": {"id": "user.autotest-iron-daggers"}, "within": 3},
-        {"check": "layout", "pointer": "/keep/always", "contains": ["user.autotest-iron-daggers"]},
-        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "user.autotest-iron-daggers", "count": 3}},
+        {"do": "keep", "keep": {"always": ["user.autotest-gone"]}},
         {"do": "op", "op": "Deposit"},
         {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 0},
+        {"check": "layout", "pointer": "/keep/always", "contains": ["user.autotest-gone"]},
         {"do": "keep", "keep": null},
         {"check": "noErrors"}
       ]
@@ -674,6 +692,7 @@
         {"do": "take", "from": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x0002F83C", "count": 1},
         {"do": "removeitem", "item": "Skyrim.esm|0x00088FE2", "count": 1},
         {"do": "removeitem", "item": "Skyrim.esm|0x0002F83C", "count": 1},
+        {"do": "prismaSend", "message": {"t": "act", "a": "removeFilterUse", "ref": "Skyrim.esm|0x000CB46C", "id": "user.autotest-journals-only"}},
         {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-journals-only"}},
         {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "lacks": {"id": "user.autotest-journals-only"}, "within": 3},
         {"do": "fillDisplays", "mode": null},

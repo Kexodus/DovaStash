@@ -796,13 +796,32 @@ Breezehome set up as in 3.8a. Automated in plan 10's 3.8f (the rules through the
 6. A weapon rack's card (Auto-fill on) › its category +: the list ends with the filters that fit (Iron Daggers, not a
    Books filter) and the sliders sit beside Done. Make a filter there; Save adds it to the rack. A bookshelf offers only
    book filters. A mannequin in *By category* the same with armor filters.
-7. Delete Iron Daggers from a pencil (asks). **Expected:** the Never and Restock entries stay, dimmed, *Iron daggers
-   (missing filter)*, their tip says why; nothing moves for them; the log warns that the pattern matches no known
-   category. Make a filter named Iron Daggers again: the rules work again.
+7. A filter is an object (DESIGN §7.3). Bind Iron Daggers to a container too, then open it from that container's chip and
+   press the bin. **Expected:** *Used in 2 places: <container>, Breezehome keep rules* (muted; the keep block is one place) with **Remove from
+   here** and Cancel; nothing is deleted. Remove from here: the chip is gone from the container, the line names the
+   places left, Keep, Never and Restock still work, `Filters.json` still has it. Remove the keep entries too; the bin now
+   asks *Delete Iron Daggers? Nothing uses it.* Delete: it is gone from every picker. A rule left on a missing id (an
+   older DLL's Delete, or `user.gone` typed into the layout by hand) stays, dimmed, *Gone (missing filter)*, its tip
+   says why; nothing moves for it; the log names it once at game start (*Filters: user.gone is named ... but no filter
+   has that id*).
+7a. Settings › Custom filters: every filter with its mark (the badge on it), its name and *N places* or *Unused*. Open one
+   used in this home: its places, one per line, each a link (a container's card, the display's card, Home › Keep on
+   player & restock, Settings' Keep rules); another home's place is dimmed with *<home> isn't loaded*. Its builder has
+   no Back; Esc folds the row. Its bin while used says *Used in n places · Take it off each first.*; once unused it
+   deletes. With no filters: *None saved · make one with Advanced in any category picker*. The search finds a filter by
+   name and opens its row.
+7b. Templates: save a template with Iron Daggers on a container, change Iron Daggers' conditions, then apply the template
+   to another home. **Expected:** `Filters.json` keeps your Iron Daggers as changed and gains *Iron Daggers (2)*
+   (`user.iron-daggers-2`) with the template's conditions, and that home's container names `user.iron-daggers-2`; the log
+   says *the template's user.iron-daggers is user.iron-daggers-2 here*. Unchanged, the template uses your filter and
+   nothing is added.
+7c. The badge: a filter's chip, picker row, keep chip, display choice, rail mark and search result show its own icon
+   with two small sliders at the lower right (tip *Custom filter*), at 1920×1080, 1280×720 and in the Nordic theme; a
+   shipped category never has it; a missing filter never has it.
 8. Every filter row and chip has an icon (its items', its group's, else the sliders); a long name ends in an ellipsis
    on one line and shows whole when hovered.
-9. **Fail if** a filter in a rule is ever dropped from the setup without the player removing it, or an item moves
-   because of a filter that is gone.
+9. **Fail if** a filter in a rule is ever dropped from the setup without the player removing it, a filter is deleted
+   while anything uses it (any home, the keep rules for every home), or an item moves because of a filter that is gone.
 
 ### 3.8g The more specific rule wins (DESIGN §7.4)
 
@@ -1556,8 +1575,9 @@ template, same name, round trip), 3.6a (backup copy, restore, broken copy); 3.6b
 shelf and a weapon on a rack where empty racks exist; 3.7-armorset and 6.2-mb-armorset (the message-box *Armor set...* picker: *[x] Auto*, Iron, *wears*, *picks its
 own set*) in `14_VlindrelHall`; 3.7-hendraheim-soulgems); 3.8b (hooks installed, a storage session at the cooking pot counts the
 stored materials on the menu's thread, a consumption and a craft through the menu's own callback take the
-shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8f (Keep with a count, Restock and Never naming a filter; a deleted
-filter's rules stay in the setup and do nothing); 3.8c (Restock on leaving through the front door, and off); 3.8d (the front door marked When used restocks with
+shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8f (Keep with a count, Restock and Never naming a filter; a filter used on a
+container and in a keep rule is not deleted, taken off the container the rule still works and the filter stays, unused
+it is deleted; a rule naming a filter that doesn't exist stays and does nothing); 3.8c (Restock on leaving through the front door, and off); 3.8d (the front door marked When used restocks with
 the setting off, Never skips it, Automatic takes the mark off); 3.9 (add,
 rename, Deposit from, remove an area; 3.9.6 takes in an untouched cellar; 3.9.7 in the Lakeview and Heljarchen plans
 enables the second grounds chest first; 3.9-myrwatch-whole in plan 31: the home's template from the tower, the
@@ -1590,7 +1610,7 @@ name an older save carries is taken into the layout. Player data (§3.6a) in `10
 template and `Filters.json` over from the legacy folder (`Migration.json` records each, the Data copies stay, a template
 the player removed is not brought back), 3.6a-expiry (history of removed files expires after 30 days, a recent one and a
 live file's stay), 3.6a-filters (a page-made filter lives in `Filters.json` and binds its container; its icon is worked
-out on arrival; deleting it keeps a history copy); 3.8a also covers *Restock after Deposit* off and the keep rules'
+out on arrival; Delete is refused while its container uses it; taken off, deleting it keeps a history copy); 3.8a also covers *Restock after Deposit* off and the keep rules'
 data-loss guard through the page's own messages (`setKeep` with `keep: null`, no `keep`, `{}`, empty lists or
 `inherit` alone, and `setGlobalKeep` with `{}` or empty lists, are refused and change nothing; a real default save
 writes `Settings.json` in the player data). `14_VlindrelHall` 6.3-saved-outfit and 6.3-outfit-template: saved outfits

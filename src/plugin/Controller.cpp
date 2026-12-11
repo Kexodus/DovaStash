@@ -1818,27 +1818,46 @@ namespace dova
 		}
 	}
 
-	void Controller::DeleteFilter(RE::FormID a_cellId, const std::string& a_id)
+	void Controller::DeleteFilter(RE::FormID, const std::string& a_id)
 	{
 		if (!core::IsUserCategoryId(a_id)) {
 			return;
 		}
+		// A filter is an object (DESIGN §7.3): it goes only once nothing uses it, in any home or the global keep rules. The
+		// page offers Delete only then; nothing is unbound here.
+		if (const auto uses = core::UsesOf(Registry().FilterUses(), a_id); !uses.empty()) {
+			logger::info("Filter {} not deleted: {} place(s) still use it", a_id, uses.size());
+			Notify(std::format("Filter not deleted: used in {} {}", uses.size(), uses.size() == 1 ? "place" : "places"), true);
+			return;
+		}
 		if (const auto error = home::Store::Get().DeleteFilter(a_id)) {
 			Notify(std::format("Filter not deleted: {}", *error), true);
-			return;
 		}
-		// This home's containers lose the binding; nothing moves.
+	}
+
+	void Controller::RemoveFilterUse(RE::FormID a_cellId, const core::FormRef& a_ref, const std::string& a_id)
+	{
 		auto* home = Registry().CurrentIf(a_cellId);
-		if (!home || !home->layout) {
+		const auto id = core::FilterNamedBy(a_id);
+		if (!home || !home->layout || id.empty()) {
 			return;
 		}
-		bool changed = false;
-		for (auto& c : home->layout->containers) {
-			changed = std::erase_if(c.categories, [&](const std::string& p) { return core::IEquals(p, a_id); }) > 0 || changed;
-		}
-		if (changed) {
-			logger::info("{}: unbound the deleted filter {}", home->name, a_id);
-			SaveLayout(*home);
+		// Only this place: the filter's own patterns on it ("user.x" and "user.x.*"), through the picker's own path.
+		const auto named = [&](const std::vector<std::string>& a_patterns) {
+			std::vector<std::string> out;
+			std::ranges::copy_if(a_patterns, std::back_inserter(out), [&](const std::string& p) { return core::FilterNamedBy(p) == id; });
+			return out;
+		};
+		if (const auto* c = home->layout->FindContainer(a_ref)) {
+			if (const auto remove = named(c->categories); !remove.empty()) {
+				logger::info("{}: {} taken off {} (the filter stays)", home->name, id, c->label);
+				ChangeCategories(a_cellId, a_ref, {}, remove);
+			}
+		} else if (const auto* d = home->layout->FindDisplay(a_ref)) {
+			if (const auto remove = named(d->categories); !remove.empty()) {
+				logger::info("{}: {} taken off display {} (the filter stays)", home->name, id, d->label);
+				ChangeDisplayCategories(a_cellId, a_ref, {}, remove);
+			}
 		}
 	}
 

@@ -1053,7 +1053,7 @@ planner checks that filter before learned destinations (`"overLearned": true` in
 - Each group has one **All / Any** dropdown. **+ Condition** adds a row; × removes one.
 - A live line shows what the filter takes in this home ("12 items") and the first few names.
 - **Save** creates the category and binds it to this container. An existing user category opens in the builder from
-  its chip, with **Delete** (asks; containers that bind it lose the binding, nothing moves).
+  its chip, with **Delete** (only once nothing uses it: *A filter is an object*, below).
 - Keyboard and gamepad work as in every picker. No helper text.
 
 **Not in v1:** value ranges (weight, gold), regexes, per-home filters.
@@ -1078,10 +1078,50 @@ Not offered: Retrieve (a one-off verb; its tree lists the saved filters that hol
 be a side effect), the mannequin's category question while switching from a set or outfit (one step of a mode
 change; the By category picker after it has Advanced), armor sets and outfits (they name pieces, not categories).
 
-A rule or binding whose filter was deleted (or that `Filters.json` lost) keeps its entry and is skipped: it matches
-nothing until a filter with that id is back (made again under its name, restored, or carried by a template). The
-page shows it as "<words of its id> (missing filter)", dimmed, its tip saying so; the layout check warns. Deleting a
-filter unbinds it from the current home's containers (as before); keep rules and displays keep it.
+A rule or binding whose filter doesn't exist (`Filters.json` lost it, a hand edit, a shared layout, or a Delete by a
+DLL before 2026-12-11) keeps its entry and is skipped: it matches nothing until a filter with that id is back (made
+again under its name, restored, or carried by a template). The page shows it as "<words of its id> (missing filter)",
+dimmed, its tip saying so; the layout check warns. The plugin never makes one itself any more: a filter is deleted
+only once nothing uses it (below).
+
+**A filter is an object (2026-12-11).** The user: "when creating a custom filter, it should be an object that can only
+be fully removed once all instances of said object are no longer used. That way, if a custom filter is made, then used
+somewhere else, then removed in some specific part of the mod, it doesn't break a bunch of random shit."
+- **A use** is a filter's id (`user.<slug>`, or `user.<slug>.*`; any case) in: a container's categories (the sell
+  chest's too), a display's categories (racks, mannequins, bookshelves, plaques), a home's keep block (`always`,
+  `never`, a counted entry's or a restock target's `category`, an entry kept verbatim), the global keep rules
+  (`Settings.json`), and any quoted `"user.<slug>"` in a layout file that does not parse (so a file the player will fix
+  by hand keeps its filters). `user.*` names no one filter and is no use of any. A template is no use either: it carries
+  the definitions it names and brings them back when applied. Learned displays hold items, never categories.
+- **Where it is computed** (`core/FilterUsage.h`, pure, `tests/FilterUsageTests.cpp`): `FilterUsesOf(layout, home)`,
+  `FilterUsesOf(keep, home?)`, `FilterUsesInText`, `UsesOf`, `CanDeleteFilter`. No counter is stored: the plugin keeps
+  the uses each `Layouts/*.json` yields (`Store::FilterUsesByHome`, built at load from every home's file, loaded this
+  session or not, and redone on every read, write and removal of a layout file), and `HomeRegistry::FilterUses` adds
+  the homes in memory as they are now and the global keep rules each time it is asked (every snapshot, every Delete).
+- **Removing a use never deletes the definition.** A chip's ×, a keep chip's ×, a display's choices, Clear categories,
+  Remove from setup, Reset, a template applied over the setup and the builder's **Remove from here** take the filter off
+  that place only; `Filters.json` keeps it. Remove from here (`Controller::RemoveFilterUse`, the `removeFilterUse`
+  action) takes it off the container or display the builder was opened from, through the picker's own path.
+- **Deleted only when unused.** `Controller::DeleteFilter` refuses while anything uses it (*Filter not deleted: used in
+  3 places*) and unbinds nothing. In the builder the bin then shows where it is used (*Used in 3 places: End Table,
+  Bookshelf, Strongbox in Whitepeak*), with **Remove from here** when the builder came from one of them; once nothing
+  uses it, *Delete Journals? Nothing uses it.* Nothing is deleted when the last use goes: an unused filter stays in
+  every picker, ready to use again, and is deleted from its builder.
+- **Settings › Custom filters** (the user's ask, 2026-12-11): every saved filter with its mark, its name and how many
+  places use it (*3 places*, *Unused*). One opens under its row into its places (this home's, and every home's keep
+  rules, link to them; another home's are named, as it isn't loaded) and its builder, whose bin deletes it only once
+  nothing uses it. Nothing of it shows elsewhere. PRISMA-UI §2.
+- **The custom-filter badge**: wherever a filter shows beside the shipped categories, its mark (its own icon kept) wears
+  two small sliders at its lower right, tip *Custom filter* (PRISMA-UI §3.2). A missing filter keeps its own look.
+- **Templates never overwrite a player's filter** (`core::ImportFilters`, `RelinkFilters`, as outfits do): a carried
+  filter with the same id and the same meaning (match, priority, Beats learned; name and group don't count) is the
+  player's own and stays as the player has it; one whose meaning the player saved under another id links to that one;
+  one whose id the player uses for a different filter comes in under a new id (`user.journals-2`), one whose name is
+  taken under a new name (*Journals (2)*), and the template's containers, displays and keep rules follow the new id. A
+  new filter comes in as it is. The player's filters are never changed or replaced.
+- **Migration.** Nothing changes meaning: references that are already missing (an older DLL's Delete left them) stay
+  as they are, and the plugin logs each once at game start (*Filters: user.x is named (keep Skyrim.esm_000165A7.json)
+  but no filter has that id; kept as written, it matches nothing*, `Store::LogMissingFilters`).
 
 **Icons.** A filter wears what most of the items it takes wear (`sort::RefreshFilterIcons`), else its group's icon,
 else (under no group) its first Category test's; with none, the page draws the sliders. A filter row always shows its
@@ -1120,8 +1160,9 @@ design above:
   `books.notes` › Books, else from the first positive Record type, Weapon type or Armor type row: Book › Books), else
   under one **Filters** group (`user`). Choosing Books doesn't choose its filters, and a filter is chosen alone.
   Each filter row has a pencil (shown on hover or focus) that opens it; display choices never list filters.
-- **Delete** unbinds the filter from the current home only. Other homes keep the binding, which then moves
-  nothing (as any unresolvable category), until the player removes it.
+- **Delete** (until 2026-12-11) unbound the filter from the current home's containers only, leaving other homes' bindings
+  and every keep rule and display on a missing id. Since then a filter is deleted only once nothing uses it (*A filter
+  is an object*, above).
 - **The file:** `Filters.json` accepts only `user.*` ids. Saving writes the file (temp file, then rename), and on
   the first write of a session the previous file goes to its history (newest 5). A broken file is never
   overwritten: saving is refused until **Restore** (in the builder) brings the newest history entry back; a

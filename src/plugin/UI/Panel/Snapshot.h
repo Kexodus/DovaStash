@@ -35,6 +35,16 @@ namespace dova::ui::panel
 		std::string refText;  // "Skyrim.esm|0x0001C4E6": what the keep rule stores
 	};
 
+	// One place a filter is used (core::FilterUse, DESIGN §7.3), named for the page.
+	struct FilterUseRow
+	{
+		std::string kind;      // "container", "sell", "display", "keep", "everyHome", "file" (core::ToString)
+		std::string name;      // the container's or display's name; empty for keep rules and files
+		std::string home;      // the home's name; empty for the global keep rules
+		std::string homeCell;  // the home's main cell ("Skyrim.esm|0x000165A7"): the page marks this home's uses
+		std::string ref;       // the container or display ("Skyrim.esm|0x000AAAAA"); empty otherwise
+	};
+
 	// A player filter (DESIGN §7.3) as the category picker's Advanced builder edits it.
 	struct FilterRow
 	{
@@ -42,6 +52,7 @@ namespace dova::ui::panel
 		std::string                     name;
 		std::string                     parent;  // the group it shows under ("books"); empty: the Filters group
 		std::optional<core::FilterSpec> spec;    // nullopt: written by hand with something the builder has no row for
+		std::vector<FilterUseRow>       uses;    // where it is used, every home and the global keep rules (empty: unused)
 	};
 
 	struct CategoryTree

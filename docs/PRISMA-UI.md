@@ -297,7 +297,10 @@ of ours:
     Reset settings, Put back; `refresh` (two arrows chasing round a ring): Look for displays again (an icon button);
   - filters (DESIGN §7.3): `tune` (three sliders, solid knobs; not a funnel, which reads as filtering a list's
     results, 2026-12-10): the category picker's Advanced; `tag`: the filter's name field;
-    `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off); the builder's
+    `beats` (a pin): Beats learned; `trash` (a bin): Delete filter (a filter is gone, not taken off; only once unused);
+    `unlink` (a chain link broken in two): Remove from here (taken off one place, the filter kept); `chest` (a chest,
+    lid over body): a container among a filter's places in Settings › Custom filters; the custom-filter badge (two
+    small sliders on a filter's mark, §3.2) is a mark, never a verb; the builder's
     row out is `remove`, its row in `add`, its Save `done`, its tree pencil `rename`. Alone (no word) they are icon
     buttons (`IconBtn`, `.btn.icon`: square, a row high, named by their tooltip).
   - toasts (§4.3) lead with the icon of the verb they report, from this list; two state marks are theirs only, never
@@ -329,6 +332,14 @@ of ours:
   (`sort::RefreshFilterIcons`), else its group's, else (under no group) its first Category test's
   (`icons::ForCategory`); with none, the page draws the sliders (`tune`, muted) in the slot, as it does for the
   *Filters* group, so every filter row and chip has a mark.
+- **The custom-filter badge** (the user's ask, 2026-12-11: "an icon that indicates that said thing is a custom
+  filter"). A saved filter's mark, its own icon kept, also wears two small sliders at its lower right (`FilterBadge` in
+  `Mark`, so every place a mark shows has it: chips, picker rows, keep, never and restock chips, display choices, the
+  rail, search results, Settings › Custom filters), with the tip *Custom filter*. Drawn on the 32 grid at 0.6875 rem
+  with the stroke doubled (3) so it reads at the icons' weight, in the row's own text colour (a selected row's too):
+  a kind of thing, never a warning colour. A chip or choice list that leaves its marks out when they are all alike
+  keeps a filter's. A filter that wears the sliders itself (no icon of its own) gets no badge: its mark says it
+  already. A filter that no longer exists keeps its own look, *(missing filter)* dimmed, with no badge.
 
 ### 3.3 Adaptive UI skin theming and font
 
@@ -476,8 +487,14 @@ Use as storage?                                ( )
   ticking, several allowed; a dropdown; or text for Name, Keyword and Plugin, where commas list several), a minus to
   take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the
   operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
-  switch **Beats learned**, then the bin (an existing filter's **Delete**, which asks in the card as every destructive
-  verb asks at its verb, §4.4: "Delete Journals? Containers stop taking it.", Delete, Cancel, in place of the builder's foot) and **Save** (its ✓ icon;
+  switch **Beats learned**, then the bin (an existing filter's **Delete**; a filter is an object, DESIGN §7.3, deleted
+  only once nothing uses it, so the bin answers in the card in place of the builder's foot, §4.4: while the filter is
+  used, *Used in 3 places* and where, muted (*End Table, Bookshelf, Strongbox in Whitepeak*; four names, then *and N
+  more*), with **Remove from here** (the broken link, `unlink`) when the builder was opened from one of those places (a
+  container's chip or picker, a display's choices: `here`), and Cancel; Remove from here takes the filter off that
+  place only (`removeFilterUse`), the line then naming the places left, or closing when that was the last (Delete is
+  never where Remove from here was, so a double click can't delete); unused, *Delete Journals? Nothing uses it.*,
+  Delete, Cancel. The bin's tip says which: *Delete filter*, or *Used in 3 places: delete it once nothing uses it*) and **Save** (its ✓ icon;
   blocked, §2, without a name, with a name another filter has, or without one filled row): it saves, binds a new
   filter to this container, applies the picker's other ticks and closes the picker (Delete applies them too, less the
   filter deleted). A new filter starts from the picker's ticks, the unapplied ones included (one Category row
@@ -972,6 +989,19 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep on player & restock (every home's Keep, Never and Restock,
   then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting; named *Keep rules* until 2026-12-11, which
   stays its key in `settings.section` and the search's nav, `SECTION_LABELS` showing the name),
+  **Custom filters** (the user's ask, 2026-12-11: "a dedicated view that shows all custom filters, which could then
+  track where it's being used and the option to delete them when none of them are being used ... keep it in the
+  settings view where if someone wants to they can get complicated"; the last group, before Templates): every saved
+  filter as a disclosure row, its mark with the badge, its name and *N places* or *Unused* at the right; one unfolds at
+  a time under itself (folded at first, kept as left in `settings.filter`), into where it is used, one line each with
+  its icon (a chest, the sell chest's, the display's kind, the keep rules' `remember`), this home's places and every
+  home's keep rules a link that goes there as a search result does (`searchGo`), another home's named only and dimmed
+  (its tip: *Whitepeak isn't loaded*), then its builder with no Back (Esc or its row folds it), whose bin explains
+  instead of deleting while it is used (*Used in 3 places · Take it off each first.*) and deletes it once unused. A
+  filter written by hand that the builder can't show has *Written by hand · edit it in Filters.json* and the bin,
+  dimmed with that reason while used. With none saved: *None saved · make one with Advanced in any category picker*.
+  Nothing of it shows anywhere else. The search finds each filter by name (*Custom filters · Used in 3 places*) and
+  opens its row.
   Templates (in a home, first the heading *This Home <name>* (the user's ask, 2026-12-10), the templates the plugin
   offers that home (`home.templates`: the plugin's own match, the chosen one first, then the others and the hidden
   ones, as the Home tab lists them) in the catalogue's rows, each with its state, *In use* or *Hidden* (none when it is
@@ -1126,7 +1156,8 @@ The page's own questions (the plugin never sees these), each at its verb:
 | Restore ‹date›? | Replaces your setup. (broken file: The broken file is kept as .bak.) | Restore |
 | Reset ‹home›'s setup? | A backup is kept. | Reset setup |
 | Reset every setting? | The hotkey stays. | Reset settings |
-| Delete ‹filter›? | Containers stop taking it. | Delete |
+| Used in n places (a filter's bin while it is used) | ‹the places›, or in Settings: Take it off each first. | Remove from here (opened from one of them) |
+| Delete ‹filter›? (unused) | Nothing uses it. | Delete |
 | Return n armor pieces to your containers? | | Return to stash |
 | Use ‹set›? / Use ‹outfit›? / Use what it wears? / Save it as ‹name›? / Use ‹category›? | Clears ‹what it replaces›. | Use set / Use outfit / Use |
 | Keep what it wears as its outfit? (Set mode) | Clears set: ‹set›. | Keep outfit |
@@ -1269,8 +1300,12 @@ Each action maps one to one onto a Controller call, with the cell checked there:
 - `makeMaster`, `makeAreaMaster {area}`, `setIgnored {on}`, `setSell {on}`, `remove`;
 - `toggleCategory {pattern}`, `clearCategories`, `setLabel {label}`, `browse`;
 - `saveFilter {filter, ref?}` (`filter`: `{id, name, overLearned, groups: [{any, conditions: [{field, op: is|not, value}]}]}`,
-  `id` empty for a new one, bound to `ref`), `deleteFilter {id}`, `restoreFilters`, `previewFilter {filter, seq, ref?}`
-  (answered by `filterPreview`, §3.1; with `ref` the backtest for that container, `sort::PreviewFilter`, nothing moves); the home snapshot carries `filters [{id, name, parent?, spec?}]`,
+  `id` empty for a new one, bound to `ref`), `deleteFilter {id}` (refused, *Filter not deleted: used in n places*, while
+  anything uses it; nothing is unbound), `removeFilterUse {ref, id}` (the filter off that container or display only,
+  through the picker's own `changeCategories` / `changeDisplayCategories`), `restoreFilters`, `previewFilter {filter, seq, ref?}`
+  (answered by `filterPreview`, §3.1; with `ref` the backtest for that container, `sort::PreviewFilter`, nothing moves); the home snapshot carries `filters [{id, name, parent?, spec?, uses}]`
+  (`uses`: `[{kind: container|sell|display|keep|everyHome|file, name?, home?, here?, ref?}]`, every place it is used,
+  worked out afresh by `HomeRegistry::FilterUses`),
   `filtersProblem` (`missing` \| `broken`) and `filtersBackup` (the copy's date);
 - `forgetLearned`, `removeLearned {item}`, `forgetStale`;
 - `acceptSuggestion` / `declineSuggestion` / `clearDeclined {category}`;
