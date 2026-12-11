@@ -75,10 +75,13 @@ standing objections, into a checklist with a lint finding or a manual check for 
    kept in `store.prefs` (`usePref`), saved to
    `SKSE/DovaStash/PrismaView.json` 400 ms after the last change; a value back at its default is dropped. Sub-tasks
    (pickers, forms, questions, solo panels) always start closed. A verb that hands over to a game menu (Open, Browse,
-   Dress by hand, a crafting station: `act`'s `close`) keeps where the menu stood; the next open within 3 minutes comes
-   back there, the same view, tab, row and card, focus on the verb that left (the user's rule, 2026-12-10: "when exiting
-   menu and going back in, PUT ME BACK WHERE I LEFT OFF"), unless it asks for something of its own: a quick key's tab or
-   part, Settings, the spotlight, a prompt, another home, or a card on another thing. The lint's `resume` flow checks
+   Dress by hand, a crafting station: `act`'s `close`) keeps where the menu stood; the next open, however long after,
+   comes back there, the same view, tab, row and card, focus on the verb that left (the user's rule, 2026-12-10: "when
+   exiting menu and going back in, PUT ME BACK WHERE I LEFT OFF"; no time limit since 2026-12-11), unless it asks for
+   something of its own (a quick key's tab or part, Settings, the spotlight, a prompt, another home, or a card on another
+   thing) or the place is gone: a card's container or display listed in the home when left and no longer listed (the
+   plugin pushes the home and its displays before `open`) opens what was asked for, and a manager row gone selects the
+   list's first. The lint's `resume` flow checks
    it (Dress by hand from the Displays tab, a changed snapshot, the reopen). Each scrolling pane (the manager's rail and detail
    per tab, Settings per section, a card's body per kind) opens where it was scrolled (`scroll.<where>.<pane>`, restored
    once its content is there, up to 1.5 s). The wheel scrolls three times Ultralight's step, at least 90 px a notch.
@@ -1120,24 +1123,21 @@ A display's result carries its state mark, the one the Displays rail shows (`Sta
 filled, empty, not used, off, can't fill, with the same tooltip), in the manager's suggestions too; its line says each
 thing once: no state word (the mark says it), its kind only when the name doesn't (*Weapon Rack 1* has none), what it
 holds without the name it is called by (a plaque named for its item).
-Arrows (d-pad) move, Enter (A) opens the thing: a container's or a display's card in place of the spotlight, anything
-else in the manager, as above. **The Dova Stash hotkey held with Enter** (the gamepad hotkey held with A) goes to where
-Dova Stash keeps the result instead of running a search there (`landingOf`): a container or a display, its detail; a
-learned item, its row in its container's Learned list (opened, scrolled to); a category, its chip on the container
+Arrows (d-pad) move, and **Enter** (A, a click on the row) goes to where Dova Stash keeps the result instead of running
+a search there (`landingOf`): a container or a display, its detail; a learned item, its row in its container's Learned list (opened, scrolled to); a category, its chip on the container
 Sort all sends it to (the master when none takes it); a keep rule, template, area or door, its row in its Home fold; a
 setting, its row, focused. The row lands lit (`.landed`) until the next key, click or button, and focus never lands on
-a verb inside it (a stray Enter must not remove a keep rule). The chosen row (the one under the mouse) ends in its keys,
-in the player's own button art: Enter and what it does (*Open* a card, *Show* in the manager, *Go to* a setting, a
-section or a Home part), then the hotkey + Enter and *Go to* where that goes elsewhere; with a gamepad in use, A and
-the gamepad hotkey + A. A click on a key does it. The last row, **Open in Dova Stash**, shows Enter alone and opens
+a verb inside it (a stray Enter must not remove a keep rule). There is no chord for it: the Dova Stash hotkey held with
+Enter, which went there until 2026-12-11 while Enter opened a card, never reached the page in game, and the user ruled
+out Shift + Enter too, so Enter does it (and a card is one click away in the detail). The chosen row (the one under the
+mouse) ends in its key, in the player's own button art: Enter and *Go to* (with a gamepad in use, A). A click on the
+key does it. The last row, **Open in Dova Stash**, shows Enter alone and opens
 the manager with the same search on the tab of the best match. Esc (B) closes, or first folds what a landing opened.
 
-*The keys are the player's.* The hotkey, the gamepad hotkey, the quick-key modifier and the search key are read from
-the settings when pressed; a hotkey on a key with a menu job (Esc, Tab, Enter, Space, an arrow; the d-pad, A, B) chords
-nothing. Held, the hotkey types nothing into the field: a letter hotkey's character is typed when it is let go, or
-before the next character when typing runs on, unless it chorded. *Chords on purpose:* in a text field (the spotlight's,
-the manager's search, a rail's filter, a rename) a chord, the search chord and the hotkey + Enter alike, fires only when
-its key goes down and up while the modifier is still held. Typing rolls over: the modifier let go first ("breakfast",
+*The keys are the player's.* The quick-key modifier and the search key are read from the settings when pressed; the
+hotkey types into the spotlight's field like any key (a letter hotkey as the modifier: the search chord takes its letter
+back out, `chordUndo`). *Chords on purpose:* in a text field (the spotlight's, the manager's search, a rail's filter, a
+rename) the search chord fires only when its key goes down and up while the modifier is still held. Typing rolls over: the modifier let go first ("breakfast",
 k up before f up), the key down within 30 ms of the modifier, or another key down before the key is let go; then the
 key types, in order. A Shift modifier needs 200 ms of Shift first, as a typed capital brings Shift in just before its
 letter. Outside a text field a chord fires on the key's press, as before.
@@ -1145,15 +1145,15 @@ letter. Outside a text field a chord fires on the key's press, as before.
 *Naming a key.* Ultralight leaves `KeyboardEvent.code` empty in game, so the page names a key by its code where the
 event has one, else by its Windows key code (`keyCode`), else by `KeyboardEvent.key` (its characters on a US layout,
 shifted or not, or its name: `keyIs`). A key none of these names (a numpad digit, mouse buttons 6 to 8) comes from the
-game: the plugin's input sink sends the hotkey and the modifier going down and up as `held`, before Typing Mode's
+game: the plugin's input sink sends the hotkey and the modifier (the hotkey can be the modifier) going down and up as `held`, before Typing Mode's
 check. A key the page's own events have named keeps to them, as they come in order with the other keys and `held`
 comes in its own time. A key binding's press comes from the plugin the same way (`captured`).
 
 *Key art* is SkyUI's `Interface/skyui/buttonart.swf`, sprite `ButtonArt`, whose frame N draws SKSE key code N (keyboard
 1–255, mouse 256–265, gamepad 266–281), so the art is whichever skin's copy of that file wins (SkyUI's grey caps, Nordic
 UI's plates, Dragonborn's frames). The plugin draws the frames as SVG (`core::SwfSvg::SymbolFrameSvg`,
-`IconService::KeyArtSvg`) into `global.keyArt`; a key with none is named in plain text ("K+Enter"), as the game names
-keys without SkyUI. Outside a home you set up the chord still works and the spotlight searches
+`IconService::KeyArtSvg`) into `global.keyArt`; a key with none is named in plain text ("Enter"), as the game names
+keys without SkyUI. Outside a home you set up the search chord still works and the spotlight searches
 Settings alone, with a muted *Settings* at the field's end saying so; Open in Dova Stash opens Settings.
 
 ## 5. Feature parity map

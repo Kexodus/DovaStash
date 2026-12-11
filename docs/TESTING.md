@@ -1510,7 +1510,7 @@ home) and `6N_` Wynter's Breezehome Redux (its own profile). The mod homes need 
 
 Manual: everything you look at or click in a menu (the Prisma cards and manager, the activate prompt, QuickLoot
 IE, floating icons: section 6; among them Back between sub-menus, Save as template in place and the *This Home* section,
-the world marks' own icons, the spotlight's hotkey + Enter landing, menus reopening where they were left, the mannequin
+the world marks' own icons, the spotlight's Enter landing, menus reopening where they were left, the mannequin
 card's verbs and outfit picker, the one search bar, resizing windows: the page's own code, which no step drives), Typing
 Mode installed (its DLLs hold the keys; plan 26 covers only its absence), a mannequin dressed by hand through its
 inventory while not used (nothing is learned), a game without Prisma UI (section 5), the hotkey with menus open (1.7,

@@ -90,26 +90,38 @@ function act(a, args = {}, close = false) {
 }
 
 // A verb that hands over to a game menu (Open, Browse, Dress by hand, a crafting station: act's `close`) keeps where the
-// menu stood: the view, the manager's tab and selection, the card, and the verb pressed. The next open, within
-// HANDOFF_MS, comes back exactly there (the user's rule, 2026-12-10: "when exiting menu and going back in, PUT ME BACK
-// WHERE I LEFT OFF"), unless it asks for something of its own: a quick-key chord's tab, Settings, the spotlight, or
-// another home. Scroll, folds and filters come back as always (prefs); focus lands on the verb that left.
-const HANDOFF_MS = 180000;
+// menu stood: the view, the manager's tab and selection, the card, and the verb pressed. The next open comes back
+// exactly there, however long after (the user's rule, 2026-12-10: "when exiting menu and going back in, PUT ME BACK
+// WHERE I LEFT OFF"; no time limit since 2026-12-11), unless it asks for something of its own (a quick-key chord's tab,
+// Settings, the spotlight, another home) or the place is gone (the card's thing left the home's snapshot). Scroll, folds
+// and filters come back as always (prefs); focus lands on the verb that left. A manager row gone falls to the list's first.
 let handoff = null;
 function rememberHandoff() {
 	const verb = recentVerb()?.textContent?.trim() ?? "";
-	handoff = { at: performance.now(), view: store.view, tab: store.tab, sel: store.view === "manager" ? store.prefs[`sel.${store.tab}`] ?? store.sel : store.sel,
+	handoff = { view: store.view, tab: store.tab, sel: store.view === "manager" ? store.prefs[`sel.${store.tab}`] ?? store.sel : store.sel,
 		ctx: store.ctx, verb };
+	handoff.listed = handoffListed(handoff);
 }
 function takeHandoff(ctx) {
 	const h = handoff;
 	handoff = null;
-	if (!h || performance.now() - h.at > HANDOFF_MS || ctx.tab || ctx.part || (ctx.cell ?? 0) !== (h.ctx?.cell ?? 0)) return null;
+	if (!h || ctx.tab || ctx.part || (ctx.cell ?? 0) !== (h.ctx?.cell ?? 0)) return null;
 	// A prompt, Settings or the spotlight, or a card on another thing than the one left: what was asked for opens.
 	if (!["manager", "home", "container", "mannequin", "display"].includes(ctx.kind)) return null;
 	if (ctx.ref && ctx.ref !== h.ctx?.ref && ctx.ref !== h.sel) return null;
-	return h;
+	return handoffThere(h) ? h : null;
 }
+// Whether the card left is still there: the plugin pushes the home and its displays before `open`, so a container or a
+// display listed when the menu was left and no longer listed (its setup changed, the template swapped) has gone, and
+// what was asked for opens instead. One never listed (a container not set up, its bare Open card) stays itself.
+function handoffListed(h) {
+	if (h.view !== "card" || !h.ctx?.ref) return null;
+	const cell = h.ctx.cell ?? 0;
+	const rows = h.ctx.kind === "container" ? store.home?.cell === cell && store.home.containers
+		: h.ctx.kind === "display" || h.ctx.kind === "mannequin" ? store.displays?.cell === cell && store.displays.rows : null;
+	return rows ? rows.some((r) => r.ref === h.ctx.ref) : null;  // null: no snapshot of this home to tell by
+}
+const handoffThere = (h) => h.listed !== true || handoffListed(h) !== false;
 // Focus on the verb that handed over (its words), else the view's first focus.
 function focusVerb(words) {
 	const root = scope();
@@ -2835,8 +2847,10 @@ function DisplaysTab() {
 		${html`<div class="manager-main">
 		${store.detailSolo ? null : html`<div class="rail">${editable ? html`<div class="rail-head"><${FillMenu} displays=${displays} /><${Rescan} /></div>` : null}
 			<div class="rail-list">${[...groups].map(([kind, items]) => html`<div key=${kind}>
-				${groups.size > 1 ? html`<button class=${"group fold-group" + (found && !items.some((it) => found.keys.has("d:" + it.ref)) ? " gs-dim" : "")} aria-expanded=${isOpen(kind)} disabled=${!folding}
-					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span>${folding ? html`<span class="chevron" aria-hidden="true"></span>` : null}</button>` : null}
+				${groups.size < 2 ? null : folding ? html`<button class=${"group fold-group" + (found && !items.some((it) => found.keys.has("d:" + it.ref)) ? " gs-dim" : "")} aria-expanded=${isOpen(kind)}
+					onClick=${() => setFolds({ ...folds, [kind]: !isOpen(kind) })}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span><span class="chevron" aria-hidden="true"></span></button>`
+					// Searching or filtered, every group is open: its head is a heading, not a control that does nothing.
+					: html`<div class=${"group fold-group" + (found && !items.some((it) => found.keys.has("d:" + it.ref)) ? " gs-dim" : "")}><${KindIcon} kind=${kind} /><span class="grow">${groupLabel(kind)}</span><span class="num">${items.length}</span></div>`}
 				${!isOpen(kind) ? null : items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.pills ? " has-pills" : "") + dimUnless("d:" + it.ref, found)} aria-current=${sel === it.ref}
 					aria-label=${it.pills ? `${it.name}: ${it.pills.map((x) => x.name).join(", ")}` : undefined}
 					onClick=${() => { shown.current = it.ref; set({ sel: it.ref }); }}>${it.pills ? html`<span class="name stack"><span class="row-name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
@@ -3566,7 +3580,7 @@ const TIPS = {
 	problems: "What went wrong loading categories, templates and settings, mods that sort homes themselves, and this home's warnings.",
 	logLevel: "How much goes into Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log. Trace logs everything, for a bug report.",
 	resetSettings: "Puts every setting back to its default. Your hotkeys, quick keys and keep rules stay.",
-	spotLand: "Go to it in Dova Stash",
+	spotLand: "Opens the menu on the row where it is kept",
 	// Home tab
 	foldTemplates: "Templates made for this home. Using one sets the master, sell chest and categories; learned items and keep rules stay, and nothing is moved.",
 	foldAreas: "The cells this home spans. Containers in another area are used while it is loaded or when persistent; displays fill only in the area you are in.",
@@ -4139,7 +4153,7 @@ function searchGo(e) {
 function searchFocus(e) {
 	const n = e.nav;
 	let el = null;
-	// A landing (the spotlight's hotkey + Enter): the row where the result is kept, scrolled to and marked.
+	// A landing (the spotlight's Enter): the row where the result is kept, scrolled to and marked.
 	const landing = n.land?.();
 	if (landing) { landAt(landing.el, landing.focus); return; }
 	if (n.row) {
@@ -4279,8 +4293,8 @@ function KeyArt({ code }) {
 }
 
 // ---- Landing: where Dova Stash keeps a result ---------------------------------------------------------------------
-// The spotlight's hotkey + Enter (§4.5) goes to the thing itself in the manager, not to a search there: a container's or a
-// display's detail; a learned item's row in its container's Learned list (opened); a category's chip on the container
+// The spotlight's Enter (A, a click; §4.5) goes to the thing itself in the manager, not to a search there: a container's or
+// a display's detail; a learned item's row in its container's Learned list (opened); a category's chip on the container
 // Sort all sends it to (the master when none takes it); a setting's row; a Home part's or a Settings section's entry.
 function landingOf(e) {
 	const n = { ...e.nav, mark: true };
@@ -4366,8 +4380,9 @@ function spotLand(e) {
 // ---- Spotlight: the search chord over the game ---------------------------------------------------------------------
 // One field near the top third of the screen and, under it, the matches as they come, grouped by kind (the best group
 // first), each with its mark and a count with its unit; the last row opens the manager with the same search. Arrows (the
-// d-pad) move, Enter (A) opens the thing (a container's or a display's card, anything else in the manager), the Dova Stash
-// hotkey held with Enter (its gamepad button with A) goes to it in the manager (landingOf), Esc (B) closes.
+// d-pad) move, Enter (A, a click) goes to where Dova Stash keeps the result in the manager (landingOf); Esc (B) closes.
+// No chord: the hotkey + Enter that went there before never worked in game, and Shift + Enter would not either (the user,
+// 2026-12-11), so the one key does it.
 let spot = null;  // the open spotlight's moves, for the gamepad
 const SPOT_PER_GROUP = 5;
 
@@ -4376,13 +4391,6 @@ function spotGroups(r) {
 	const by = new Map();
 	for (const e of r.list) { if (!by.has(e.group)) by.set(e.group, []); by.get(e.group).push(e); }
 	return [...by].map(([name, all]) => ({ name, count: all.length, items: all.slice(0, SPOT_PER_GROUP) }));
-}
-
-// Opens what a result names: a container's or a display's card in place of the spotlight, anything else in the manager.
-function spotAct(e) {
-	if (!e.card) { searchGo(e); return; }
-	set({ ctx: { ...e.card, cell: store.ctx?.cell || store.home?.cell || 0 }, view: "card", sel: e.card.ref });
-	requestAnimationFrame(focusFirst);
 }
 
 // The manager with the spotlight's search applied, on the tab of its best match.
@@ -4394,19 +4402,6 @@ function spotOpenManager(q) {
 	requestAnimationFrame(() => document.querySelector(".gs-field input")?.focus());
 }
 
-// The Dova Stash hotkey held in the spotlight chords Enter (its gamepad button, A). A hotkey on a key with a menu job
-// (Esc, Tab, Enter, Space, an arrow; the d-pad, A, B) keeps that job and chords nothing.
-const MENU_KEYS = new Set([1, 15, 28, 57, 156, 200, 203, 205, 208, 266, 267, 268, 269, 276, 277]);
-function chordKeys() {
-	const input = store.global?.settings?.input;
-	const key = input?.hotkey ?? store.init?.hotkey?.code ?? -1;
-	const pad = input?.gamepadHotkey ?? store.init?.gamepadHotkey ?? -1;
-	return { key: key > 0 && !MENU_KEYS.has(key) ? key : -1, pad: pad > 0 && !MENU_KEYS.has(pad) ? pad : -1 };
-}
-// Held: the hotkey's key (or mouse button) and gamepad button. Its key types nothing while held: its character (K is a
-// letter) is typed on release, or before the next character when typing runs on ("ki"), unless it chorded.
-const held = { key: false, pad: false, typed: null, at: 0 };
-const isHotkey = (e) => { const k = chordKeys().key; return k > 0 && k <= 255 && keyIs(e, k); };
 // The hotkey and the quick-key modifier as the game reads them: `held`, from the plugin's input sink (Host::HeldKey). In
 // game Ultralight's key events carry no code, so a key the page's own events cannot name (keyIs) is read from here (a
 // key without a character, a mouse button past 5). A key they do name keeps to them: they come in order with the other
@@ -4416,42 +4411,20 @@ const domNames = new Set();  // DirectInput keys the page's own events have name
 function gameKey(code, down) {
 	if (!down) gameDown.delete(code);
 	else if (!gameDown.has(code)) gameDown.set(code, performance.now());
-	const mouse = Object.values(MOUSE_DX).includes(code);  // the page's mousedown has these
-	if (code === chordKeys().key && !mouse && !domNames.has(code)) {
-		if (!down) { held.key = false; typeHeld(); } else if (!held.key) { held.key = true; held.at = performance.now(); }
-	}
 	if (!down && pending?.gameMod === code && !domNames.has(code)) rollChord();
 }
-// The hotkey let go: its key, or its mouse button.
-const hotkeyUp = (e) => (e.type === "mouseup" ? MOUSE_DX[e.button] != null && MOUSE_DX[e.button] === chordKeys().key : isHotkey(e));
 function typeInto(f, ch) {
 	const from = f.selectionStart, to = f.selectionEnd;
 	if (from == null) f.value += ch;  // a number field has no caret to read
 	else { f.value = f.value.slice(0, from) + ch + f.value.slice(to); f.setSelectionRange(from + 1, from + 1); }
 	f.dispatchEvent(new Event("input", { bubbles: true }));
 }
-function typeHeld() {
-	const ch = held.typed;
-	held.typed = null;
-	const f = document.querySelector(".spot-field input");
-	if (ch && f && store.view === "spotlight") typeInto(f, ch);
-}
-window.addEventListener("keyup", (e) => { if (!isHotkey(e)) return; held.key = false; typeHeld(); }, true);
-// A mouse-button hotkey: held, it keeps the focus in the field (Enter must still reach it).
-window.addEventListener("mousedown", (e) => {
-	if (MOUSE_DX[e.button] == null || MOUSE_DX[e.button] !== chordKeys().key) return;
-	held.key = true;
-	held.at = performance.now();
-	if (store.view === "spotlight") e.preventDefault();
-}, true);
-window.addEventListener("mouseup", (e) => { if (MOUSE_DX[e.button] != null && MOUSE_DX[e.button] === chordKeys().key) held.key = false; }, true);
-window.addEventListener("blur", () => { held.key = held.pad = false; held.typed = null; });
 
 // A chord typed into a text field fires only on purpose: its key goes down and up while the modifier is still held (the
 // hotkey held, the search key tapped). Typing rolls over: the modifier let go first ("breakfast": k up before f up), the
 // key down right after the modifier, or another key down before the key is let go. Then the key types (or does its own
 // job), in order. Shift's job is capitals, so a Shift modifier needs a longer lead: a typed "F" brings Shift in just before.
-// The keys are the player's (settings.input), read when pressed. After the hotkey's keyup above, so its letter types first.
+// The keys are the player's (settings.input), read when pressed.
 const ROLL_MS = 30, SHIFT_LEAD_MS = 200;
 let pending = null;  // the chord's key, held back: { code, ch, el, isMod(e), gameMod, fire(), roll() }
 const inField = (el) => !!el?.matches?.(TEXT_FIELD);
@@ -4466,7 +4439,6 @@ function holdChord(e, since, lead, chord) {
 function rollChord() {
 	const p = pending;
 	pending = null;
-	typeHeld();  // the hotkey's letter came first ("kfa" in the spotlight)
 	if (p.ch && p.el.isConnected) typeInto(p.el, p.ch);
 	p.roll?.();
 }
@@ -4481,26 +4453,14 @@ window.addEventListener("keyup", (e) => {
 }, true);
 window.addEventListener("mouseup", (e) => { if (pending?.isMod(e)) rollChord(); }, true);
 window.addEventListener("blur", () => { pending = null; });
-window.prismaUi?.controls?.addEventListener("gamepadbuttonup", (e) => { if (PAD[e.detail?.w3cButtonIndex] === chordKeys().pad) held.pad = false; });
 
-// What Enter does with a result: a container or a display opens its card, a setting, a section or a Home part is gone to,
-// anything else is shown in the manager (its tab, its list). `land`: the hotkey + Enter goes somewhere else (landingOf).
-function spotVerbs(e) {
-	const kind = e.key.slice(0, e.key.indexOf(":"));
-	if (kind === "s" || kind === "sec" || kind === "part") return { enter: "Go to", land: false };
-	return { enter: e.card ? "Open" : "Show", land: true };
-}
-// The chosen row's keys, in the player's button art: Enter and its verb, then the hotkey + Enter where it differs (with a
-// gamepad: A, and its button + A). `e` null: the "Open in Dova Stash" row, whose label is its verb. A click on a key does it.
-function SpotHint({ e, onRun, onLand }) {
-	const { key, pad } = chordKeys();
-	const v = e ? spotVerbs(e) : { enter: "", land: false };
-	const step = (cls, codes, verb, go, tip) => html`<span class=${"hint-step " + cls} data-tip=${tip} onClick=${(ev) => { ev.stopPropagation(); go(); }}>
-		${codes.map((c) => html`<${KeyArt} key=${c} code=${c} />`)}${verb ? html`<span class="hint-verb">${verb}</span>` : null}</span>`;
-	return html`<span class="spot-hint" onMouseDown=${(ev) => ev.preventDefault()}>
-		${step("chord-kb", [28], v.enter, onRun)}${step("chord-pad", [276], v.enter, onRun)}
-		${v.land && key > 0 ? step("chord-kb", [key, 28], "Go to", onLand, TIPS.spotLand) : null}
-		${v.land && pad > 0 ? step("chord-pad", [pad, 276], "Go to", onLand, TIPS.spotLand) : null}</span>`;
+// The chosen row's key, in the player's button art: Enter and what it does, Go to (with a gamepad: A). `e` null: the "Open
+// in Dova Stash" row, whose label is its verb. A click on the key does it.
+function SpotHint({ e, onRun }) {
+	const verb = e ? "Go to" : "";
+	const step = (cls, code) => html`<span class=${"hint-step " + cls} data-tip=${e ? TIPS.spotLand : undefined} onClick=${(ev) => { ev.stopPropagation(); onRun(); }}>
+		<${KeyArt} code=${code} />${verb ? html`<span class="hint-verb">${verb}</span>` : null}</span>`;
+	return html`<span class="spot-hint" onMouseDown=${(ev) => ev.preventDefault()}>${step("chord-kb", 28)}${step("chord-pad", 276)}</span>`;
 }
 
 function Spotlight() {
@@ -4519,33 +4479,25 @@ function Spotlight() {
 	const at = Math.max(0, Math.min(active, total - 1));
 	const ghost = searchGhost(q, r);
 	useLayoutEffect(() => { list.current?.querySelector(".spot-row.on")?.scrollIntoView?.({ block: "nearest" }); }, [at, q]);
-	const run = (i) => (i >= rows.length ? spotOpenManager(q) : spotAct(rows[i]));
-	const land = (i) => (i >= rows.length ? spotOpenManager(q) : spotLand(rows[i]));
+	// Enter, A and a click go to the result's place (landingOf); the last row opens the manager.
+	const run = (i) => (i >= rows.length ? spotOpenManager(q) : spotLand(rows[i]));
 	const step = (d) => { if (total) setActive((at + d + total) % total); };
-	spot = { move: step, act: () => { if (total) run(at); }, land: () => land(total ? at : rows.length) };
+	spot = { move: step, act: () => { if (total) run(at); } };
 	const onKey = (ev) => {
 		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
-		if (isHotkey(ev)) {  // held: no typing, no repeats (typeHeld types it on release)
-			ev.preventDefault(); ev.stopPropagation();
-			if (!ev.repeat) { held.key = true; held.at = performance.now(); held.typed = ev.key.length === 1 ? ev.key : null; }
-			return;
-		}
 		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); ev.stopPropagation(); step(ev.key === "ArrowDown" ? 1 : -1); }
 		else if (((ev.key === "Tab" && !ev.shiftKey) || (ev.key === "ArrowRight" && end)) && ghost) { ev.preventDefault(); ev.stopPropagation(); setQ(q + ghost); setActive(0); }
 		else if (ev.key === "Tab") { ev.preventDefault(); ev.stopPropagation(); }
 		else if (ev.key === "Enter" && !ev.repeat) {
 			ev.preventDefault(); ev.stopPropagation();
-			// The hotkey held: Enter lands, on purpose only (holdChord); typed on ("k" then Enter) it is a plain Enter.
-			const plain = () => { typeHeld(); setTimeout(() => spot?.act()); };  // after the letter's render
-			if (!held.key) { if (total) run(at); }
-			else if (!holdChord(ev, held.at, ROLL_MS, { isMod: hotkeyUp, gameMod: chordKeys().key, fire: () => { held.typed = null; spot?.land(); }, roll: plain })) plain();
+			if (total) run(at);
 		}
 	};
 	const row = (e, i) => html`<button key=${e.key} role="option" tabIndex="-1" aria-selected=${i === at} class=${"spot-row" + (i === at ? " on" : "")}
 		onMouseMove=${() => i !== at && setActive(i)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => run(i)}>
 		<${ResultIcon} e=${e} /><span class="spot-label">${hi(e.label, r)}</span>${e.sub ? html`<span class="spot-sub">${e.sub}</span>` : null}
 		${e.value ? html`<span class="spot-value num">${e.value}</span>` : null}
-		${i === at ? html`<${SpotHint} e=${e} onRun=${() => run(i)} onLand=${() => land(i)} />` : null}${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`;
+		${i === at ? html`<${SpotHint} e=${e} onRun=${() => run(i)} />` : null}${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`;
 	return html`<div class="win spotlight-win"><div class="spotlight" role="dialog" aria-label="Search">
 		<label class="spot-field"><${UiIcon} name="search" />
 			<span class="spot-input"><span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${q}</span>${ghost}</span>
@@ -4585,7 +4537,6 @@ function isModifier(e, mod) {
 	return side === 42 ? e.key === "Shift" : side === 29 ? e.key === "Control" : side === 56 ? e.key === "Alt" : keyIs(e, mod);
 }
 function searchChord() {
-	held.typed = null;  // the hotkey as the modifier: its letter chorded
 	const undo = chordUndo;
 	chordUndo = null;
 	if (undo?.el.isConnected && undo.el.value !== undo.value) { undo.el.value = undo.value; undo.el.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -4616,14 +4567,6 @@ window.addEventListener("keydown", (e) => {
 	e.preventDefault();
 	e.stopPropagation();
 	if (!e.repeat) searchChord();
-}, true);
-
-// The hotkey held in the spotlight and another key: a chord (Enter, the search key, an arrow) drops the hotkey's letter;
-// typing that runs on ("ki") types it first, so the letters keep their order. After the search chord's listener above.
-window.addEventListener("keydown", (e) => {
-	if (!held.key || e.repeat || isHotkey(e) || pending?.code === keyId(e) || e.key === "Enter") return;  // a held-back chord settles it
-	if (held.typed && !e.defaultPrevented && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) typeHeld();
-	else held.typed = null;
 }, true);
 
 const TABS = [
@@ -5593,11 +5536,10 @@ window.prismaUi?.controls?.addEventListener("gamepadbuttondown", (e) => {
 		else if (!capture.pad && action === "cancel") capture.done(null);
 		return;
 	}
-	// The spotlight keeps the focus in its field: A opens the chosen result, the d-pad's up and down choose; the hotkey's
-	// button held with A goes to it in the manager (§4.5).
-	if (store.view === "spotlight" && b != null && PAD[b] === chordKeys().pad) { held.pad = true; return; }
+	// The spotlight keeps the focus in its field: A goes to the chosen result in the manager (§4.5); the d-pad's up and down
+	// choose.
 	if (store.view === "spotlight" && spot && !store.asks.length && (action === "accept" || b === 12 || b === 13)) {
-		if (action === "accept") { if (held.pad) spot.land(); else spot.act(); } else spot.move(b === 12 ? -1 : 1);
+		if (action === "accept") spot.act(); else spot.move(b === 12 ? -1 : 1);
 		return;
 	}
 	if (action === "accept") {
