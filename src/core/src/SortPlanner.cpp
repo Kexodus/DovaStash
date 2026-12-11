@@ -154,43 +154,53 @@ namespace dova::core
 			}
 		}
 
-		// The container a category reaches: the most specific pattern that binds it. A player filter is reached only by a
-		// pattern that names it ("user.x", "user.*"), never by "*" (DESIGN §7.3): a filter made in another home changes
-		// nothing here until a container here takes it.
-		const auto bindingFor = [&](const std::string& a_category) -> const ContainerBinding* {
-			const bool              filter = IsUserCategoryId(a_category);
+		// The available container with the strongest claim on the item through `a_matched` (DESIGN §7.4, ClaimOf): a player
+		// filter before any shipped category, the better filter first; then the item's best category, on whose line the
+		// pattern naming the deepest group wins (an exact parent binding included). A filter is reached only by a pattern
+		// that names it ("user.x", "user.*"), never by "*" (DESIGN §7.3). Equal claims: a sell chest wins over a storage
+		// container (the junk category it binds on creation would otherwise never reach it in a template home, §8.8), then
+		// list order. Unavailable containers are passed over, so the next claim takes the item.
+		const auto claimFor = [&](std::span<const std::string> a_matched) -> std::optional<Destination> {
 			const ContainerBinding* best = nullptr;
-			int                     bestScore = -1;
+			Claim                   bestClaim;
+			std::size_t             bestAt = 0;
 			for (const auto& c : _layout.containers) {
 				if (c.ignored) {
 					continue;
 				}
 				for (const auto& pattern : c.categories) {
-					if (!CategoryPatternMatches(pattern, a_category) || (filter && !IsUserCategoryId(pattern))) {
+					std::size_t at = 0;
+					const auto  claim = ClaimOf(pattern, a_matched, &at);
+					if (!claim) {
 						continue;
 					}
-					const int score = CategoryPatternSpecificity(pattern);
-					// Equal patterns: list order, except that a sell chest wins over a storage container (the
-					// junk category it binds on creation would otherwise never reach it in a template home, §8.8).
-					const bool wins = score > bestScore ||
-					                  (score == bestScore && best && _layout.IsSellChest(c.ref) && !_layout.IsSellChest(best->ref));
+					const bool wins = !best || *claim > bestClaim ||
+					                  (*claim == bestClaim && _layout.IsSellChest(c.ref) && !_layout.IsSellChest(best->ref));
 					if (wins && IsAvailable(c.ref)) {
 						best = &c;
-						bestScore = score;
+						bestClaim = *claim;
+						bestAt = at;
 					}
 				}
 			}
-			return best;
+			if (!best) {
+				return std::nullopt;
+			}
+			return Destination{ best->ref, Destination::Reason::Category, a_matched[bestAt] };
 		};
 		const auto matched = _categories.MatchAll(a_item);
 
 		// 1b. A player filter with "Beats learned" on (DESIGN §7.3) comes before learned destinations.
+		std::vector<std::string> overLearned;
 		for (const auto& category : matched) {
 			const auto* def = IsUserCategoryId(category) ? _categories.Find(category) : nullptr;
 			if (def && def->overLearned) {
-				if (const auto* c = bindingFor(category)) {
-					return Destination{ c->ref, Destination::Reason::Category, category };
-				}
+				overLearned.push_back(category);
+			}
+		}
+		if (!overLearned.empty()) {
+			if (auto dest = claimFor(overLearned)) {
+				return dest;
 			}
 		}
 
@@ -212,11 +222,9 @@ namespace dova::core
 			}
 		}
 
-		// 3. Categories, best first; most specific binding pattern wins.
-		for (const auto& category : matched) {
-			if (const auto* best = bindingFor(category)) {
-				return Destination{ best->ref, Destination::Reason::Category, category };
-			}
+		// 3. Filters, then categories: the most specific claim wins.
+		if (auto dest = claimFor(matched)) {
+			return dest;
 		}
 
 		// 4. Master (or, out of reach, the area's own).

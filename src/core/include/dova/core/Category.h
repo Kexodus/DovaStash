@@ -23,12 +23,15 @@
 //   and keys starting with '_' or '$' are allowed silently). An invalid FormRef inside `forms` /
 //   `formLists` is a warning and only that entry is dropped.
 // - Keyword EditorIDs and plugin names compare case-insensitively.
-// - Ordering: priority (desc), then specificity = number of id segments (desc), then definition order.
+// - Ordering: priority (desc), then specificity = number of id segments (desc), then player filters before shipped
+//   categories, then definition order (shipped) or, between two filters, the narrowest category it is built on (desc),
+//   more conditions (desc) and the id: never the order of Filters.json (DESIGN §7.4).
 //   Classify() returns the first match; MatchAll() returns every match in that order.
 // - Player filters (DESIGN §7.3): a category whose id starts with "user." is the player's own (Filters.json, or the
 //   `categories` block of a template that uses it). It never becomes an item's primary category (Classify skips it, so
 //   keep rules, Retrieve and counts by category see the shipped one), a binding reaches it only by naming it ("user.x"
-//   or "user.*", never "*"), and among filters of equal priority the one with more conditions is checked first.
+//   or "user.*", never "*"), and among filters of equal priority the one built on the narrower category, then the one
+//   with more conditions, then the lower id is checked first.
 //   "parent" names the group it shows under in the pickers; "overLearned": true puts it before learned destinations.
 // - Name tests ("nameContains", "nameNone") compare case-folded text (FoldName): ASCII and the UTF-8 Latin-1, Latin
 //   Extended-A, Greek and Cyrillic letters.
@@ -49,6 +52,7 @@
 //   "a.b"      exactly "a.b"
 // Any other use of '*' is invalid and matches nothing. Patterns are compared case-insensitively.
 
+#include <compare>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -108,6 +112,10 @@ namespace dova::core
 		[[nodiscard]] bool Empty() const noexcept;
 		// How many conditions it holds, nested ones included (a filter with more is checked first, DESIGN §7.3).
 		[[nodiscard]] std::size_t Conditions() const noexcept;
+		// The depth of the narrowest category it is built on (DESIGN §7.4): `categories` "books.notes" is 2, "books" 1, none
+		// 0. A list is as narrow as its broadest entry (any of them); ANDed parts (`all`) take the narrowest; `any` takes its
+		// broadest alternative; `not` doesn't count.
+		[[nodiscard]] int CategoryDepthBuiltOn() const noexcept;
 	};
 
 	struct CategoryDef
@@ -137,6 +145,45 @@ namespace dova::core
 	// "*" is 0. Returns -1 for an invalid pattern.
 	[[nodiscard]] int CategoryPatternSpecificity(std::string_view a_pattern);
 	[[nodiscard]] int CategoryDepth(std::string_view a_id);
+
+	// --- Specificity: which rule claims an item (DESIGN §7.4) -----------------------------------
+	//
+	// One order, used wherever rules compete for an item (container bindings in the sort planner, displays, keep rules):
+	//   1. explicit items (a container's "forms", a display's own items, a keep entry naming the form)
+	//   2. the player's filters ("user.<slug>", "user.*"): the better-ranked filter first (CategorySet: priority as written,
+	//      then the narrowest category it is built on, then more conditions, then its id), then "user.x" before "user.*"
+	//   3. shipped categories: the item's best category first (priority, as Classify ranks them), and on that category's
+	//      line the pattern that names the deepest group ("books.notes" and "books.notes.*" over "books.*" over "*"), an
+	//      exact id before a wildcard of the same depth. An exact parent binding ("books.notes") reaches the item's deeper
+	//      categories ("books.notes.journals") when the item also matches the parent, so a broader wildcard never beats it.
+	// Greater claims win. Ties are left to the caller (container order, the sell chest, a keep rule's kind).
+	struct Claim
+	{
+		enum class Tier : std::uint8_t
+		{
+			Open,      // takes anything (a display without categories)
+			Category,  // a shipped category pattern
+			Filter,    // a player filter pattern
+			Item       // the item itself
+		};
+
+		Tier tier{ Tier::Open };
+		int  reach{ 0 };  // minus the index of the filter, or of the item's category, it is reached through (0: the best one)
+		int  depth{ 0 };  // depth of the group the pattern names: "*" 0, "books.*" 1, "books.notes" 2, "user.*" 1, "user.x" 2
+		bool exact{ false };
+		int  narrowing{ 0 };  // more conditions on the same pattern (a keep entry's keywords)
+
+		[[nodiscard]] static constexpr Claim ItemClaim() noexcept { return Claim{ Tier::Item, 0, 0, false, 0 }; }
+
+		friend constexpr auto operator<=>(const Claim&, const Claim&) = default;
+	};
+
+	// How `a_pattern` claims an item whose categories are `a_matched` (CategorySet::MatchAll's list, best first, filters
+	// included; or the primary category and the filters for keep rules), or nullopt when it doesn't take it. A filter
+	// pattern only takes filters, any other pattern only shipped categories ("*" never takes a filter, and an item with
+	// no shipped category is not taken by "*"). `a_at`, when given, receives the index in `a_matched` of the category
+	// the claim is decided on.
+	[[nodiscard]] std::optional<Claim> ClaimOf(std::string_view a_pattern, std::span<const std::string> a_matched, std::size_t* a_at = nullptr);
 
 	// --- Loading ---------------------------------------------------------------------------------
 

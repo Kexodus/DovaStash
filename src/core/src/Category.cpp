@@ -1,6 +1,7 @@
 #include "dova/core/Category.h"
 
 #include <algorithm>
+#include <climits>
 #include <map>
 #include <system_error>
 
@@ -94,6 +95,60 @@ namespace dova::core
 			return CategoryDepth(a_pattern.substr(0, a_pattern.size() - 2));  // 1..N
 		}
 		return 1000 + CategoryDepth(a_pattern);  // exact always beats wildcards
+	}
+
+	std::optional<Claim> ClaimOf(std::string_view a_pattern, std::span<const std::string> a_matched, std::size_t* a_at)
+	{
+		if (!IsValidCategoryPattern(a_pattern)) {
+			return std::nullopt;
+		}
+		const bool wildcard = a_pattern == "*" || a_pattern.ends_with(".*");
+		const auto named = a_pattern == "*" ? std::string_view{} : wildcard ? a_pattern.substr(0, a_pattern.size() - 2) : a_pattern;
+		const bool filterPattern = IsUserCategoryId(a_pattern);
+		// An exact parent ("books.notes") the item matches reaches its deeper categories too ("books.notes.journals"), so a
+		// broader wildcard that takes the deeper one ("books.*") never gets ahead of it.
+		const bool parentReach = !wildcard && !filterPattern &&
+		                         std::ranges::any_of(a_matched, [&](const std::string& a_id) { return CategoryPatternMatches(a_pattern, a_id); });
+		const std::string below = parentReach ? std::string(a_pattern) + ".*" : std::string{};
+		int               rank = 0;  // index among the item's categories of the pattern's kind (filters, or shipped ones)
+		for (std::size_t i = 0; i < a_matched.size(); ++i) {
+			const auto& id = a_matched[i];
+			if (IsUserCategoryId(id) != filterPattern) {
+				continue;  // a filter is reached only by a pattern that names it; "*" and "books.*" never take one
+			}
+			if (CategoryPatternMatches(a_pattern, id) || (parentReach && CategoryPatternMatches(below, id))) {
+				if (a_at) {
+					*a_at = i;
+				}
+				return Claim{ filterPattern ? Claim::Tier::Filter : Claim::Tier::Category, -rank, CategoryDepth(named), !wildcard, 0 };
+			}
+			++rank;
+		}
+		return std::nullopt;
+	}
+
+	int CategoryMatch::CategoryDepthBuiltOn() const noexcept
+	{
+		int depth = 0;
+		if (categories && !categories->empty()) {
+			int broadest = INT_MAX;
+			for (const auto& id : *categories) {
+				const std::string_view v = id.ends_with(".*") ? std::string_view(id).substr(0, id.size() - 2) : std::string_view(id);
+				broadest = std::min(broadest, CategoryDepth(v));
+			}
+			depth = broadest;
+		}
+		for (const auto& m : all) {
+			depth = std::max(depth, m.CategoryDepthBuiltOn());
+		}
+		if (!any.empty()) {
+			int broadest = INT_MAX;
+			for (const auto& m : any) {
+				broadest = std::min(broadest, m.CategoryDepthBuiltOn());
+			}
+			depth = std::max(depth, broadest);
+		}
+		return depth;
 	}
 
 	bool CategoryMatch::Empty() const noexcept
@@ -875,10 +930,13 @@ namespace dova::core
 			c.match = compile(def.match);
 		}
 
-		// Rank: priority desc, depth desc, (two player filters: more conditions first), definition order asc.
+		// Rank: priority desc, depth desc, player filters before shipped categories; then shipped: definition order asc;
+		// two filters (DESIGN §7.4): the narrowest category it is built on, more conditions, the id (never file order).
 		std::vector<std::size_t> conditions(set._info.size());
+		std::vector<int>         builtOn(set._info.size());
 		for (std::size_t i = 0; i < conditions.size(); ++i) {
 			conditions[i] = set._info[i].match.Conditions();
+			builtOn[i] = set._info[i].match.CategoryDepthBuiltOn();
 		}
 		std::vector<std::size_t> order(set._info.size());
 		for (std::size_t i = 0; i < order.size(); ++i) {
@@ -893,8 +951,17 @@ namespace dova::core
 			if (l.depth != r.depth) {
 				return l.depth > r.depth;
 			}
-			if (l.user && r.user && conditions[a_lhs] != conditions[a_rhs]) {
-				return conditions[a_lhs] > conditions[a_rhs];
+			if (l.user != r.user) {
+				return l.user;
+			}
+			if (l.user) {
+				if (builtOn[a_lhs] != builtOn[a_rhs]) {
+					return builtOn[a_lhs] > builtOn[a_rhs];
+				}
+				if (conditions[a_lhs] != conditions[a_rhs]) {
+					return conditions[a_lhs] > conditions[a_rhs];
+				}
+				return l.id < r.id;
 			}
 			return l.order < r.order;
 		});

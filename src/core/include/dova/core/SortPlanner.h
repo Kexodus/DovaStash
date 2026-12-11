@@ -6,12 +6,14 @@
 // Destination precedence for an item (first that applies):
 //   1. explicit per-item binding: a non-ignored container whose "forms" lists the item's base form (or
 //      the item it is made from, ItemInfo::family: an enchanted variant follows its root item)
+//   1b. a player filter with "Beats learned" (overLearned) that a container binds, as in step 3
 //   2. learned destination for the base form, else for its family root, if it is a non-ignored container of
 //      the layout that is neither the master nor an area master
-//   3. categories: the item's matching categories are tried best-first (CategorySet::MatchAll); for the
-//      first category that any non-ignored container binds, the container with the most specific
-//      matching pattern wins (exact > deeper wildcard > shallower wildcard > "*"), ties go to the
-//      container listed first
+//   3. the most specific claim (ClaimOf, DESIGN §7.4): a player filter the item matches always beats a shipped
+//      category, the better-ranked filter first; among shipped categories the item's best category decides the
+//      line, and on it the pattern naming the deepest group wins ("books.notes" over "books.*" over "*", exact
+//      before a wildcard of the same depth; an exact parent binding takes the item's deeper categories). Equal
+//      claims: the sell chest, then the container listed first. Never depends on the order of Filters.json.
 //   4. the master container ("homeless"); while it is not available, the area master (HomeCell::master, DESIGN §6.7)
 //      of the player's area (SetPlayerArea), else the first available area master in `cells` order
 // Candidates rejected by the availability callback (unloaded, disabled, failed safety checks) are
