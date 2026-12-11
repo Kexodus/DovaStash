@@ -1923,19 +1923,19 @@ and only the editor set the flag. The separate list ends the question.) Targets 
 global defaults (Settings.json) both count, with the same layering as Deposit (the global ones only when the home's
 block inherits).
 
-**Where.** Manage home › Home › *Keep rules* has, under Keep and Never, the **Restock** row ("Restock: 50 Arrows,
+**Where.** Manage home › Home › *Keep on player & restock* has, under Keep and Never, the **Restock** row ("Restock: 50 Arrows,
 10 Health potions", each a chip whose number is edited in place; *Add restock target* picks a thing and opens its
-count) and the **Doors** marked from their cards. Settings › *Keep rules* has the same rows for every home, then the
+count) and the **Doors** marked from their cards. Settings › *Keep on player & restock* has the same rows for every home, then the
 switches *Restock after Deposit* and *Restock on leaving* (moved there from Sorting; the search finds them there).
 
 **When.** *Restock* on the home card (always listed; with no restock target in force it is muted, says so, and opens
-Manage home › Home › Keep rules at the Restock row instead) and the Restock quick key (which then opens the keep rules
+Manage home › Home › Keep on player & restock at the Restock row instead) and the Restock quick key (which then opens the keep rules
 too). And after every Deposit, in the same pass, when `[Sorting] bRestockAfterDeposit` is on (the default; Settings ›
-Keep rules has it): it only acts on restock targets, so it moves nothing for anyone who did not set one. Not on entering
+Keep on player & restock has it): it only acts on restock targets, so it moves nothing for anyone who did not set one. Not on entering
 a home: moving items into the player's pockets without a key press is too surprising (Storehouse does it; an
 option could come later).
 
-**On leaving** (`[Sorting] bRestockOnLeave`, on by default, Settings › Keep rules *Restock on leaving*; the user's ask,
+**On leaving** (`[Sorting] bRestockOnLeave`, on by default, Settings › Keep on player & restock *Restock on leaving*; the user's ask,
 2026-12-08). Leaving is when the targets are wanted, and like Restock after Deposit it only acts on restock targets, so
 it is on by default. Leaving is the player's cell changing from a cell of the home (any of its cells, §6.7)
 to one that is not: walking between the hall, the cellar and the grounds of one home is not leaving. Only after a real
@@ -1982,7 +1982,7 @@ that finds the targets met moves nothing and says nothing. Feedback as above: on
 debug `Door ... in Breezehome is marked Restock when used: Restock`, `Door ... is marked Never: no restock at the
 door`, `Left Breezehome through a door marked never: no restock after the move`, and `Door ... (Whiterun) in
 Breezehome: marked always` when it is marked. The manager's Home tab lists the marked doors, each with the same
-dropdown, in a **Doors** section of *Keep rules* under Restock, shown only when there is one.
+dropdown, in a **Doors** section of *Keep on player & restock* under Restock, shown only when there is one.
 
 **How many.** Per target: N minus what the player carries of it, counted exactly as Deposit counts
 against the target (stacks kept whole by `always` or the hard rules that match the rule's selectors, plus the
@@ -2015,7 +2015,7 @@ stored ones, never the player's).
 **Feedback.** One HUD line: *Dova Stash: restocked 10 items*; after a Deposit it is appended: *Dova Stash:
 deposited 12 items into 3 containers, restocked 10*. Nothing to do: *Dova Stash: nothing to restock*; no
 restock target: the card's Restock and the quick key both open the manager at the keep rules' Restock section, its add
-control focused, and the quick key says *Dova Stash: no restock targets here; set one up in Keep rules*. Log: one info line per run, and at
+control focused, and the quick key says *Dova Stash: no restock targets here; set one up in Keep on player & restock*. Log: one info line per run, and at
 debug one line per target (`Restock: restock alchemy.potions magicalchrestorehealth 10 (layout): carried 3,
 taking 7`) and one per stack taken.
 
@@ -2420,7 +2420,7 @@ buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modi
 - **Where:** only in a set-up home, under the hotkey's conditions (no menu open, Dova Stash's own unpaused page included, not paused, no text entry). The
   verb runs on the whole home as its menu runs it (`Controller::OnQuickKey`): Deposit, Sort all, Restock (without a restock target: the
   manager at the keep rules' Restock section, its add control focused, and *no restock targets here; set one up in
-  Keep rules*), Open master (the
+  Keep on player & restock*), Open master (the
   area's own master where the player stands in an area that has one), Sell (every reachable sell chest, asking first unless `[Selling]
   bConfirmSell` is off).
 - **The game never sees it there:** MenuControls' and PlayerControls' `ProcessEvent` are hooked (vtable), and

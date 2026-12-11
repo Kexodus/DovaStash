@@ -86,7 +86,7 @@ iLearnUndoSeconds = 5
 iFillDisplayKinds = 31
 
 ; true = after a Deposit, Dova Stash tops you up from the home's containers to every keep quota marked
-; "Restock" (keep 10 health potions, 50 arrows... edit them under Keep rules). The menus also have
+; "Restock" (keep 10 health potions, 50 arrows... edit them under Keep on player & restock). The menus also have
 ; Restock on its own. Nothing happens without such a quota; it never gives you more than the quota.
 bRestockAfterDeposit = true
 

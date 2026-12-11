@@ -92,8 +92,8 @@ Press [b]K[/b] and choose [b]Manage home[/b] (outside a home, [b]K[/b] opens Set
 [*][b]Containers:[/b] every container of the home by area, with its role, categories and learned items.
 [*][b]Displays:[/b] every rack, mannequin, bookshelf, plaque and case in the home, with filters, bulk enable and a searchable armor-set picker for mannequins.
 [*][b]Learned:[/b] what the home has learned, and where it goes.
-[*][b]Home:[/b] templates (use, switch, save as template), areas, keep rules (equipped, favorited and quest items are always kept; gold, lockpicks and torches by default), sales, saved backups and reset.
-[*][b]Settings:[/b] hotkey and quick keys, menus, QuickLoot IE, floating icons, sorting, learning, crafting, selling, default keep rules, templates and troubleshooting (log detail, problems, about).
+[*][b]Home:[/b] templates (use, switch, save as template), areas, keep on player & restock (equipped, favorited and quest items are always kept; gold, lockpicks and torches by default), sales, saved backups and reset.
+[*][b]Settings:[/b] hotkey and quick keys, menus, QuickLoot IE, floating icons, sorting, learning, crafting, selling, keep on player & restock for every home, templates and troubleshooting (log detail, problems, about).
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-07-compatibility.png[/img][/center]

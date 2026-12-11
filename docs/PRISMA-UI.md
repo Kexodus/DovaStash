@@ -108,7 +108,7 @@ standing objections, into a checklist with a lint finding or a manual check for 
      button"): a view that takes the place of the one before it, rather than opening under its trigger, has a Back
      (`BackBtn`): the `back` arrow and the word, at the right end of the view's head line (the card's title row, before
      the X: Setup's Other ways, Change master; the heading of a keep or restock picker; the filter
-     builder's name line). Its tip names where it goes ("Back to categories · Esc", "Back to Keep rules · Esc"). Back,
+     builder's name line). Its tip names where it goes ("Back to categories · Esc", "Back to Keep on player & restock · Esc"). Back,
      Esc and gamepad B do the same thing there: the view before comes back as it was left (search, folds, ticks, scroll),
      focus on what opened this one. A first step from a card (a picker under its +, a question, a form) has no Back: its
      way out is Done, Cancel (×) or Esc. Back is never a ×; the lint's `back` finding checks the arrow and the tip, and
@@ -532,11 +532,11 @@ Breezehome                                    Hall
   muted (`.btn.unset`) and says why at its right end, muted, where a verb's count goes: *No restock targets · 3 to set
   up* (the user's ask, 2026-12-10: "Add a hint explaining nothing is setup and pressing 3 will direct them to setting
   this up"). The number is the row's own key (*press to set up* with a gamepad, or for a row without one); there is no
-  tooltip besides. Choosing it (a click or its number) opens Manage home on the Home tab with **Keep rules** open and
+  tooltip besides. Choosing it (a click or its number) opens Manage home on the Home tab with **Keep on player & restock** open and
   the focus on the Restock section's add control (`data-landing="restock-add"`, `RESTOCK_LANDING` in app.js); Esc
-  closes Keep rules, then the manager. The Restock quick key (the Dova Stash key plus the Restock key) lands there too
+  closes Keep on player & restock, then the manager. The Restock quick key (the Dova Stash key plus the Restock key) lands there too
   (`Controller::OnQuickKey` opens the manager with a `part`, "keep" or "restock"), with the line *Dova Stash: no
-  restock targets here; set one up in Keep rules*; without Prisma UI the line alone.
+  restock targets here; set one up in Keep on player & restock*; without Prisma UI the line alone.
 - Sell shows only with a sell chest, and Buy back only after a sale; each carries its count and gold on the button,
   and the item lists stay in the questions and the manager. The container's role reads **Sell chest**; its action
   reads **Sell 14 items** (that chest's count, "Sell now" when there is none to show).
@@ -849,7 +849,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   Reapply; Use over your own changes asks at its verb, saying what it replaces ("Use Breezehome (mine)? Replaces your
   changes. · Use · Cancel"), and the template in use offers **Reapply** while the home has changes of its
   own ("Reapply Breezehome? Replaces your changes."); when the home has templates, hidden ones included, or is set up), Areas (each renamed in place by the pencil after its name, the main area excepted; **Remove** asks at its verb:
-  "Remove Grounds? Its containers stop sorting from here. No items move."; only with more than one), Keep rules (one switch, **Also apply every home's rules**, on by default, over this home's own Keep, Never and
+  "Remove Grounds? Its containers stop sorting from here. No items move."; only with more than one), Keep on player & restock (one switch, **Also apply every home's rules**, on by default, over this home's own Keep, Never and
   Restock rows, then **Doors** (only with a marked door, DESIGN §8.7: one settings row per door, its name and the door
   card's Restock dropdown; Automatic takes the door off the list); folded as "Every home", "This home + every home" or
   "This home"; nothing of its own with the switch on is saved as no keep block), Selling with Sell, Buy back and the past sales folded under **Sales history** (only with a sell chest or a sale;
@@ -872,7 +872,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   proper option/ui flow where quotas formerly was") reads "50 Arrows, 10 Health potions" with **Add restock target**:
   a pick adds the thing at 1 with its number open to type. Every home's targets show under a home's as one muted line,
   *Every home*. Each list's + opens its picker in place of its row, under one heading with **Back** at its end
-  ("Keep", "Never keep", "Restock"; Back to Keep rules); a pick saves and closes. What is already in the list is not
+  ("Keep", "Never keep", "Restock"; Back to Keep on player & restock); a pick saves and closes. What is already in the list is not
   offered, and a search that finds it lists it as "Torch · Already added" (every home's Keep entry reads "Torch · Every
   home" in a home's Keep picker, still pickable; in the Never picker what Keep keeps is a row that can't be picked,
   "Daggers · Always kept here"). Typed text becomes a rule (**Use "…"**) only as a form reference the core accepts
@@ -899,8 +899,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`, plain text with or without an interaction-icon mod, DESIGN §10.3; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
-  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's Keep, Never and Restock,
-  then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting),
+  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep on player & restock (every home's Keep, Never and Restock,
+  then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting; named *Keep rules* until 2026-12-11, which
+  stays its key in `settings.section` and the search's nav, `SECTION_LABELS` showing the name),
   Templates (in a home, first the heading *This Home <name>* (the user's ask, 2026-12-10), the templates the plugin
   offers that home (`home.templates`: the plugin's own match, the chosen one first, then the others and the hidden
   ones, as the Home tab lists them) in the catalogue's rows, each with its state, *In use* or *Hidden* (none when it is
@@ -1071,10 +1072,10 @@ key typed costs no plugin round trip. It holds:
 - **Categories:** every node of the category tree with what is stored of it ("61 items", Retrieve's counts) and the
   containers that take it, and the player's filters.
 - **Learned** items and their containers.
-- **Home:** its parts (Templates, Areas, Keep rules, Selling, Setup file), its templates, areas and marked doors (which
-  open Keep rules, where Doors is), and its keep rules (Keep with their numbers, Never, Restock targets).
+- **Home:** its parts (Templates, Areas, Keep on player & restock, Selling, Setup file), its templates, areas and marked doors (which
+  open Keep on player & restock, where Doors is), and its keep rules (Keep with their numbers, Never, Restock targets).
 - **Settings:** each section, and each row by its label, its heading and its tooltip (`SETTING_ROWS`), so "restock" finds
-  Restock (Quick keys), Restock after Deposit and Restock on leaving (both in Keep rules) and the restock targets; every home's keep rules;
+  Restock (Quick keys), Restock after Deposit and Restock on leaving (both in Keep on player & restock) and the restock targets; every home's keep rules;
   the template catalogue.
 
 As Google completes a name, a word typed matches at a word's start: in the name first (whole, its start, a word's
@@ -1179,7 +1180,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Display: use, categories, fill, take down, stop | display list, panel | Display card ✓ |
 | Displays to fill (home `fillDisplays`), Use all of a kind | panel only | Manager Displays tab |
 | Mannequin: modes, sets (owned / all), redress, stash, remember, dress by hand | lists, SMF window | Mannequin card ✓ |
-| Keep rules (home, defaults) | panel only | Manager Home tab ✓ (home); Settings tab ✓ (every home) |
+| Keep on player & restock (home, defaults) | panel only | Manager Home tab ✓ (home); Settings tab ✓ (every home) |
 | Sales history | panel only | Manager Home tab ✓ |
 | Settings, press-to-bind | panel only | Manager Settings tab ✓ (key capture in JS); hotkey outside a home ✓ |
 | About / diagnostics | panel only | Manager Settings tab: Problems (every diagnostic) and the bug-report details ✓ |

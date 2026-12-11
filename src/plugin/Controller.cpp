@@ -605,7 +605,7 @@ namespace dova
 				if (UI().Available()) {
 					UI().OpenManager(*home, "home", "keep");
 				}
-				Notify("Dova Stash: no restock targets here; set one up in Keep rules", true);
+				Notify("Dova Stash: no restock targets here; set one up in Keep on player & restock", true);
 				return;
 			}
 			logger::debug("Quick key -> Restock in {}", home->name);

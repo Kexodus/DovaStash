@@ -3000,7 +3000,7 @@ function SelectorList({ label, list, onChange, adding, setAdding, kept = [], win
 	const removeAt = (sel, i) => { onChange(list.filter((x) => x !== sel), true); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
 	// Picking: one heading ("Never keep") with Back at its end.
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep</span>
-		<${BackBtn} buttonRef=${trigger} to="Keep rules" onClick=${close} /></div>
+		<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} /></div>
 		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} /></div>`;
 	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)} /></div></div></div>`;
@@ -3129,7 +3129,7 @@ function CountList({ label, tip, addLabel, list, onChange, adding, setAdding, al
 		requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus());
 	};
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label}</span>
-		<${BackBtn} buttonRef=${trigger} to="Keep rules" onClick=${close} /></div>
+		<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} /></div>
 		<${SelectorPicker} exclude=${taken} everyHome=${everyHome} onPick=${(id) => {
 			setAdding(false);
 			if (taken.some((x) => refKey(x) === refKey(id))) return focusAfterRender(trigger);
@@ -3364,7 +3364,7 @@ function HomeTab() {
 			${multi ? html`<div class="list">${home.areas.map((ar) => html`<${AreaRow} key=${ar.cell} area=${ar} />`)}</div>` : null}
 			${home.areasExcluded?.length ? html`<div class="muted note">Have a setup of their own: ${home.areasExcluded.join(", ")}</div>` : null}<//>` : null}
 
-		${home.enabled ? html`<${Fold} id="keep" title="Keep rules" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
+		${home.enabled ? html`<${Fold} id="keep" title="Keep on player & restock" tip=${TIPS.foldKeep} summary=${!everyOn ? "This home" : ownOf(keep) ? "This home + every home" : "Every home"} ...${f}>
 			${keepPicking ? null : html`<${Toggle} label="Also apply every home's rules" on=${everyOn} tip=${TIPS.keepInherit} onChange=${(on) => saveKeep({ ...(keep ?? {}), inherit: on })} />`}
 			<${KeepEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} onActive=${setKeepPicking}
 				after=${html`<${RestockEditor} keep=${keep ?? {}} onSave=${saveKeep} inherited=${everyOn ? home.globalKeep : null} />
@@ -3543,7 +3543,7 @@ const TIPS = {
 	price: "What a sale pays, as a share of what a merchant would pay you with your Speech and perks. 100%: the game's price.",
 	autoSell: "What has been in the sell chest this long sells by itself when you come home, close a container or wake up there. Never: only Sell sells.",
 	confirmSell: "Sell shows the total first, with Look inside to check the chest. Off: it sells at once; the last sale can still be bought back.",
-	// Keep rules (Settings › Keep rules and the Home tab)
+	// Keep on player & restock (Settings › Keep on player & restock and the Home tab)
 	keepAlways: "Deposit leaves these on you: all of each, or the number before it. What is kept whole a sell chest never sells. Worn, favorited and quest items stay without a rule.",
 	keepNever: "Deposit takes these even when a keep rule or a restock target would leave some. Keep wins over Never.",
 	keepNeverHome: "Deposit takes these even when a keep rule, a restock target or every home's rules would leave some. Keep wins over Never.",
@@ -3552,7 +3552,7 @@ const TIPS = {
 	countChip: "Set how many",
 	countKeep: "How many to keep; empty keeps all. ↑ ↓ change it, Enter saves.",
 	countRestock: "How many to carry. ↑ ↓ change it, Enter saves.",
-	inheritedRules: "Every home's rules (Settings › Keep rules). They apply here after this home's own.",
+	inheritedRules: "Every home's rules (Settings › Keep on player & restock). They apply here after this home's own.",
 	keepInherit: "This home's rules come first; every home's rules cover the rest. Off: only this home's rules.",
 	// Settings › Templates
 	autoEnable: "Sets a home up from its template as soon as you walk in, instead of asking. Not in a home you reset.",
@@ -3630,12 +3630,17 @@ const CREDITS = [
 const LEVELS = ["Trace", "Debug", "Info", "Warnings", "Errors", "Critical", "Off"];
 const SECTION_GROUPS = [["Hotkey", "Menus", "QuickLoot", "World"], ["Sorting", "Learning", "Crafting", "Selling"], ["Keep rules", "Templates", "Troubleshooting"]];
 const SECTIONS = SECTION_GROUPS.flat();
+// A section's name as shown, where it differs from its key: the key stays what store.prefs ("settings.section", the
+// scroll places) and the search's nav hold (the user's rename, 2026-12-11: "Keep rules" to "Keep on player & restock",
+// since the section has the Restock switches too).
+const SECTION_LABELS = { "Keep rules": "Keep on player & restock" };
+const sectionLabel = (name) => SECTION_LABELS[name] ?? name;
 
 // The section rail: picks the one section the pane shows.
 function SectionRail({ body, active, onPick }) {
 	const found = searchNow();  // the manager's search (§4.5): a section with nothing it finds dims
 	return html`<div class="rail sections"><div class="rail-list">${SECTIONS.map((name) => html`<button key=${name} class=${"item" + (active === name ? " on" : "") + (SECTION_GROUPS.some((g, i) => i && g[0] === name) ? " group-start" : "")
-		+ (found && !found.sections.has(name) ? " gs-dim" : "")} aria-current=${active === name} onClick=${() => onPick(name)}><span class="name">${hi(name, found)}</span></button>`)}</div></div>`;
+		+ (found && !found.sections.has(name) ? " gs-dim" : "")} aria-current=${active === name} onClick=${() => onPick(name)}><span class="name">${hi(sectionLabel(name), found)}</span></button>`)}</div></div>`;
 }
 
 // Every template installed or not, as the old Templates page listed them: what it needs, what stops it.
@@ -3850,7 +3855,7 @@ const SETTING_ROWS = [
 	["Troubleshooting", "Log", TIPS.logLevel], ["Troubleshooting", "Reset settings", TIPS.resetSettings],
 ];
 const ROLE_WORDS = { master: "Master", sell: "Sell chest", off: "Off", sorted: "" };
-const HOME_PARTS = [["templates", "Templates", TIPS.foldTemplates], ["areas", "Areas", TIPS.foldAreas], ["keep", "Keep rules", TIPS.foldKeep],
+const HOME_PARTS = [["templates", "Templates", TIPS.foldTemplates], ["areas", "Areas", TIPS.foldAreas], ["keep", "Keep on player & restock", TIPS.foldKeep],
 	["selling", "Selling", TIPS.foldSelling], ["file", "Setup file", TIPS.foldFile]];
 const SEARCH_GROUPS = { containers: "Containers", displays: "Displays", categories: "Categories", learned: "Learned", home: "Home", settings: "Settings" };
 
@@ -3948,9 +3953,9 @@ function searchIndex() {
 		keepEntries(home.keep, "This home", { tab: "home", part: "keep" }, SEARCH_GROUPS.home, add);
 	}
 	// Settings: every home's, so they are found outside a home too.
-	for (const name of SECTIONS) add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "sec:" + name, label: name, sub: "Section", nav: { tab: "settings", section: name }, ui: "settings", boost: 2 });
+	for (const name of SECTIONS) add({ group: SEARCH_GROUPS.settings, tab: "settings", key: "sec:" + name, label: sectionLabel(name), sub: "Section", nav: { tab: "settings", section: name }, ui: "settings", boost: 2 });
 	for (const [section, label, tip, heading, shown] of SETTING_ROWS) {
-		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: `s:${section}:${label}`.toLowerCase(), label: shown ?? label, sub: [section, heading].filter(Boolean).join(" · "), tip,
+		add({ group: SEARCH_GROUPS.settings, tab: "settings", key: `s:${section}:${label}`.toLowerCase(), label: shown ?? label, sub: [sectionLabel(section), heading].filter(Boolean).join(" · "), tip,
 			terms: [heading], nav: { tab: "settings", section, row: label }, ui: "settings", boost: 3 });
 	}
 	keepEntries(g?.globalKeep, "Every home", { tab: "settings", section: "Keep rules" }, SEARCH_GROUPS.settings, add);

@@ -195,7 +195,7 @@
         {"do": "keep", "keep": null},
         {"check": "layout", "pointer": "/keep", "absent": true},
         {"do": "quickKey", "verb": "Restock"},
-        {"check": "notify", "contains": "Dova Stash: no restock targets here; set one up in Keep rules"},
+        {"check": "notify", "contains": "Dova Stash: no restock targets here; set one up in Keep on player & restock"},
         {"check": "log", "contains": "no restock targets, to the keep rules"},
         {"check": "prismaCard", "kind": "manager", "fields": {"tab": "home", "part": "keep"}, "within": 5},
         {"do": "prismaClose"},

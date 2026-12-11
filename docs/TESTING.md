@@ -687,16 +687,16 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
 `iLogLevel = 0`. Start with no restock target of your own.
 
 1. **Nothing for people who did not ask.** Home card (hotkey at nothing): *Restock* is dimmed, *No restock targets · 3
-   to set up*; choosing it opens Manage home › Home › Keep rules with the focus on *Add restock target*. Deposit behaves
+   to set up*; choosing it opens Manage home › Home › Keep on player & restock with the focus on *Add restock target*. Deposit behaves
    exactly as before (no *restocked* in the HUD line).
 2. Stock the home: `player.additem 0003EADE 20` (Potion of Minor Healing), a few better healing potions
    (`help "Potion of Healing" 4` gives an ID), `player.additem 0001397F 120` (Steel Arrow),
    `player.additem 0001397D 30` (Iron Arrow). Deposit: everything goes into the satchel and the quiver chest.
-3. Manage home → Home → Keep rules → Restock → *Add restock target*: Potions (its number opens: type 10, Enter), and
+3. Manage home → Home → Keep on player & restock → Restock → *Add restock target*: Potions (its number opens: type 10, Enter), and
    another: Arrows, 50. **Expected:** the row reads *Restock: 10 Potions, 50 Arrows*, and Keep ends with *+ Restock
    targets*. `Layouts/<cell>.json` has `"keep": {"restock": [{"category": "alchemy.potions", "count": 10}, ...]}`.
 3a. **No loss on leaving an edit** (the 2026-12-10 loss): click *50 Arrows*, press ↑ three times, then click another
-   fold (Selling). **Expected:** one *keep rules saved*, and Keep rules open again shows *53 Arrows* with every other
+   fold (Selling). **Expected:** one *keep rules saved*, and Keep on player & restock open again shows *53 Arrows* with every other
    rule still there. Set it back to 50.
 4. Home card → **Restock** (no longer dimmed). **Expected:** HUD *Dova Stash: restocked 60
    items*; you carry 10 potions, the most valuable first (the better healing potions before minor ones), and
@@ -710,16 +710,16 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
    went back into a container (log: the potions and arrows are `kept by restock ...`).
 7. Carry more than the target (`player.additem 0001397F 30`) and Deposit: the 30 extra steel arrows go to the
    quiver chest (the target keeps 50 on you); nothing is restocked.
-8. Settings → Keep rules → turn off *Restock after Deposit* (`[Sorting] bRestockAfterDeposit`). Drop to 5 potions and
+8. Settings → Keep on player & restock → turn off *Restock after Deposit* (`[Sorting] bRestockAfterDeposit`). Drop to 5 potions and
    Deposit: nothing comes back. Home card → Restock still works. Turn it on again.
 9. Remove the Arrows target (its ×) and add Arrows to Keep with 50 instead: Restock tops potions only, and Deposit
    still leaves 50 arrows on you. The JSON has `"always": [{"category": "ammo.arrows", "count": 50}]`.
-10. A global target on one item: Settings → Keep rules → Restock → *Add restock target*, type `Skyrim.esm|0xA`
+10. A global target on one item: Settings → Keep on player & restock → Restock → *Add restock target*, type `Skyrim.esm|0xA`
    (lockpicks have no category of their own), 5. Store 20 lockpicks in a container, carry 2. **Expected:** Restock
    brings 3 (the default *Keep: Lockpick* does not block it); Deposit leaves all 5 on you. A home's Restock row shows
    it under its own as *Every home: 5 Lockpick*.
 10a. An older file: in a home's setup file write `"keep": {"quotas": [{"category": "alchemy.potions", "quota": 4,
-   "restock": true}, {"category": "ammo.arrows", "quota": 20}]}` and load. **Expected:** Keep rules show *Keep: 20
+   "restock": true}, {"category": "ammo.arrows", "quota": 20}]}` and load. **Expected:** Keep on player & restock shows *Keep: 20
    Arrows* and *Restock: 4 Potions*; the next change saves them as `always` and `restock` and drops `quotas`.
 11. Ignored containers and displays: put potions in an ignored barrel and on nothing else; Restock takes none
    (*nothing to restock* if storage has no other potions). Quest items in storage never come.
@@ -734,7 +734,7 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
     Never, each with a tooltip. Pick **When used**, turn *Restock on leaving* off, drop to 5 potions and leave:
     *Dova Stash: restocked 5 items* as the door is taken (log: `Door ... in Breezehome is marked Restock when used:
     Restock`, then `Left Breezehome through a door marked always: no restock after the move`); the setup file has
-    `"doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}]`. Manage home → Home → Keep rules shows
+    `"doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}]`. Manage home → Home → Keep on player & restock shows
     **Doors** under Restock with the door and its dropdown; with no marked door there is no Doors section. **Never** with *Restock
     on leaving* on: leaving brings nothing (log: `is marked Never: no restock at the door`). In a multi-cell home mark
     the door to the grounds (Lakeview Manor) before the grounds have loaded this session: When used restocks at it,
@@ -913,7 +913,7 @@ In Breezehome, set up, with a sell chest holding a few tankards and favorite 1 b
    A tap of K alone opens the home's menu when the key comes up.
 2. **Sort all / Open master / Restock.** K+2 sorts every container; K+3 opens the master (the same 3 as the home
    card's *Open master*); K+4 restocks to your restock targets, or says *no restock
-   targets here; set one up in Keep rules* without one (and opens Keep rules at Restock).
+   targets here; set one up in Keep on player & restock* without one (and opens Keep on player & restock at Restock).
 3. **Sell.** K+5. **Expected:** *Sell N items for G gold?* with *Sell*, *Look inside*, *Cancel* (focus on
    Cancel). *Look inside* opens the sell chest; close it and the question is back. Settings › Selling › *Ask before
    selling* off: K+5 sells at once.
@@ -1061,7 +1061,7 @@ your normal skin.
 | 6.7.4 | Put an Iron Sword by hand into a managed container that is not for weapons | Notification "Iron Sword now goes to <container>. K: undo". After the 5 s undo window, its card's Learned list -> Forget on Iron Sword removes it. |
 | 6.7.5 | QuickLoot on a container holding items that belong elsewhere | Those items read "Iron Sword  >  Weapon Rack" in QuickLoot's list; items that belong there are unchanged. |
 | 6.7.7 | QuickLoot on the master, then on a container bound to Weapons, Armor and Alchemy | The master shows the Dova Stash logo bottom-right (no text). The bound container shows three category icons (your SkyUI/I4 art) bottom-right in binding order, no text, clear of the weight readout; with more than 5 categories the rest show as "+N". The button reads "Stash". |
-| 6.7.8 | Settings -> Keep rules (every home) -> Always keep -> Potions | Settings.json is written; Deposit now keeps potions in every home. Manage home -> Home -> Keep rules shows them as every home's rules. |
+| 6.7.8 | Settings -> Keep on player & restock (every home) -> Always keep -> Potions | Settings.json is written; Deposit now keeps potions in every home. Manage home -> Home -> Keep on player & restock shows them as every home's rules. |
 
 
 ## 7. What to send back

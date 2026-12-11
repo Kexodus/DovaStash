@@ -642,8 +642,9 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 .ui-icon.mark-blocked { color: var(--warn); }
 .ui-icon.mark-unused, .ui-icon.mark-struck { color: var(--muted); }
 
-/* Settings: a rail of sections beside the one scroll. */
-.rail.sections { width: 13rem; }
+/* Settings: a rail of sections beside the one scroll, as wide as its longest name on one line ("Keep on player & restock":
+   12.4rem in the Nordic theme + 2.5rem padding; 16rem leaves room for a scrollbar, under the manager's 40% at its 44rem least). */
+.rail.sections { width: 16rem; }
 .rail.sections .rail-list { padding-top: 0.75rem; }
 .detail.settings { position: relative; }
 
