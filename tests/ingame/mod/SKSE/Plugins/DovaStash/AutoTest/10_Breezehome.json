@@ -650,6 +650,37 @@
       ]
     },
     {
+      "id": "3.8g", "title": "The more specific rule wins (DESIGN 7.4): with Books on one container and the filter Journals Only on another, Deposit puts a journal in the filter's container and a skill book with Books",
+      "steps": [
+        {"do": "setCategories", "ref": "Skyrim.esm|0x000CB42E", "categories": ["books.*"]},
+        {"do": "setCategories", "ref": "Skyrim.esm|0x000CB46C", "categories": ["keys"]},
+        {"do": "prismaSend", "message": {"t": "act", "a": "saveFilter", "ref": "Skyrim.esm|0x000CB46C", "filter": {"name": "AutoTest Journals Only", "groups": [{"any": false, "conditions": [{"field": "category", "op": "is", "value": "books"}, {"field": "name", "op": "is", "value": "journal"}]}]}}},
+        {"check": "log", "contains": "Filter AutoTest Journals Only (user.autotest-journals-only) made"},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x000CB46C", "categories": ["user.autotest-journals-only"]}},
+        {"check": "layout", "pointer": "/containers", "contains": {"ref": "Skyrim.esm|0x000CB42E", "categories": ["books.*"]}},
+        {"do": "fillDisplays", "mode": "Off"},
+        {"do": "additem", "item": "Skyrim.esm|0x00088FE2", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x0002F83C", "count": 1},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "log", "regex": "Deposit: Fisherman's Journal \\[Skyrim\\.esm\\|0x00088FE2\\] x1 -> .*\\(category user\\.autotest-journals-only\\)", "within": 10},
+        {"check": "count", "item": "Skyrim.esm|0x00088FE2", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB46C", "item": "Skyrim.esm|0x00088FE2", "eq": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x00088FE2", "eq": 0},
+        {"check": "count", "item": "Skyrim.esm|0x0002F83C", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x0002F83C", "eq": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000CB46C", "item": "Skyrim.esm|0x0002F83C", "eq": 0},
+        {"do": "take", "from": "Skyrim.esm|0x000CB46C", "item": "Skyrim.esm|0x00088FE2", "count": 1},
+        {"do": "take", "from": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x0002F83C", "count": 1},
+        {"do": "removeitem", "item": "Skyrim.esm|0x00088FE2", "count": 1},
+        {"do": "removeitem", "item": "Skyrim.esm|0x0002F83C", "count": 1},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-journals-only"}},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "lacks": {"id": "user.autotest-journals-only"}, "within": 3},
+        {"do": "fillDisplays", "mode": null},
+        {"check": "noErrors"}
+      ]
+    },
+    {
       "id": "3.8c", "title": "Restock on leaving: the front door tops you up to the restock target; off, nothing comes",
       "steps": [
         {"do": "settings", "set": {"bRestockOnLeave": true}},

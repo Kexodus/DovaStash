@@ -4,6 +4,13 @@
 
 ### Changed
 
+- The more specific rule always wins. Your own filters (*Journals Only*, *Black Books & Elder Scrolls*) now beat every
+  whole category, whatever its priority (Dwemer, Tools, Building materials and Curios used to beat them), and a
+  container bound to *Notes & recipes* beats one bound to *Books* or *Everything* for a journal. When the specific
+  container can't take an item (not built, not loaded), the next most specific one does. Two filters that both take
+  an item no longer depend on the order you made them: the one built on the narrower category, then the one with more
+  conditions, wins. Keep rules follow the same rule: *Keep Arrows 10* beats *Never Ammo* for arrows. The filter
+  builder's preview says which filter ranks first.
 - Gold is never sold: it is not counted or priced in a sell chest, Deposit and Sort all never send it there, and Sort all takes it out of one. A home's containers no longer keep what they came with in the wrong place: when you set up a home (its template, a restored setup, a container's first category, Make sell chest), what the home came with goes into the containers that take it, once ("moved 14 items the home came with into their containers"), and a new sell chest is emptied. Displays, masters, NPC-owned and quest items are left alone. For a home set up before, Sort all does it.
 - Your filters work everywhere you choose items: the Keep, Never and Restock pickers (for one home and for every home) and a display's or mannequin's categories list your saved filters with their icons, and their sliders build a new one in place (Back returns to the list; Save adds it). Keep and Restock take a count of a filter as of a category, and templates carry the filters their keep rules use. A display offers only the filters that fit it (a Books filter on a bookshelf, not on a rack). A rule whose filter you deleted stays, marked *(missing filter)*, and does nothing until a filter of that name is back.
 - Every filter shows an icon in the pickers and on its chips (what its items wear, else its group's, else the sliders), and a long name in a picker stays on one line, shown whole when you point at it.

@@ -839,14 +839,16 @@ Bindings accept wildcards (`weapons.*`). Evaluation order for a given item:
 
 1. Per-item **explicit binding** in the layout (rare; the escape hatch): the item's base form, else the
    item it is made from (its *family* root, below)
-2. **Learned** destination for that exact base form, else for its family root
-3. **Categories**: the item's matching categories are tried best-first (priority, then specificity: deeper IDs
-   win over shallower ones; `CategorySet::MatchAll`). For the first one that an available, non-ignored container
-   binds, the container whose matching pattern is most specific wins (exact > deeper `.*` > shallower `.*` >
-   `*`); on an equal pattern a sell chest beats storage (§8.8), then list order decides. A category no
-   container binds, or whose containers are all unavailable (not built, not loaded, failed checks), falls
-   through to the next one (§7.2 *Exact parent bindings*, §16). An item that matches no category is not
-   caught by `"*"`: it is homeless
+2. **Learned** destination for that exact base form, else for its family root (a filter with **Beats learned**,
+   §7.3, comes before it)
+3. **Filters and categories: the most specific claim wins** (§7.4). A filter of the player's that the item matches
+   beats every shipped category. Among shipped categories the item's best one (priority, then deeper ids;
+   `CategorySet::MatchAll`) decides the line, and on it the container whose pattern names the narrowest group wins
+   (`books.notes` and `books.notes.*` over `books.*` over `*`; an exact id before a `.*` of the same depth; an exact
+   parent binding the item also matches takes its deeper categories too). On an equal claim a sell chest beats
+   storage (§8.8), then list order decides. A container that is unavailable (not built, not loaded, failed checks)
+   is passed over and the next claim takes the item (§7.2 *Exact parent bindings*, §16). An item that matches no
+   category is not caught by `"*"`: it is homeless
 4. No match → item stays in / goes to **master** ("homeless")
 
 **Item families.** An enchanted weapon or armor is its own base form, made from a plain one (WEAP `CNAM`,
@@ -984,10 +986,9 @@ hands them out. Every shipped template binds `misc.curios` with `misc.gems` (the
 - **Exact parent bindings keep working.** The planner tries `MatchAll` best-first (§8). If no container
   binds `armor.jewelry.rings`, a ring falls through to `armor.jewelry`, so templates that bind exact default
   ids still receive refined items. An item that matches only the OCF category falls through to the default
-  category it matched before. One exception: a `"*"` binding catches the refined item before the
-  exact parent binding gets it. With this set installed, bind `armor.jewelry.*` rather than `armor.jewelry`
-  when another container has `"*"`. Keep rules and Retrieve compare the *primary* category, so use `x.*`
-  patterns there too.
+  category it matched before. A broader binding (`"*"`, `armor.*`) never takes the refined item ahead of the
+  exact parent binding: the parent names the narrower group (§7.4; until 2026-12-11 a `"*"` did). Keep rules and
+  Retrieve compare the *primary* category, so use `x.*` patterns there.
 - `tests/OcfCategoryTests.cpp` checks that the file loads next to `00_Default.json` with no diagnostics,
   that every keyword is in `tests/data/ocf_keywords.txt` (or `kit_keywords.txt`) for the matched record type, and
   that without OCF.esp every category drops (with KIT alone, only journals and letters stay). It also checks
@@ -1037,8 +1038,8 @@ Example:
 name, and the rule reads that name. Tests cover both.
 
 **Where it ranks.** A user category's id is `user.<slug>`. It shows under the group of its first type
-(Books › Journals) and gets priority 150, so it beats the shipped category the same item also matches
-(`books` 100). An explicit item binding (§7 step 1) always wins. A learned destination (step 2) wins unless the
+(Books › Journals) and beats every shipped category the same item also matches, whatever their priorities (§7.4; until
+2026-12-11 it ranked by its priority, 150, so *Dwemer* at 200 took a Dwemer filter's items). An explicit item binding (§7 step 1) always wins. A learned destination (step 2) wins unless the
 filter has **Beats learned** on, a switch in the builder that is off by default (the user's choice): then the
 planner checks that filter before learned destinations (`"overLearned": true` in the file).
 
@@ -1094,7 +1095,9 @@ design above:
   Retrieve and the counts by category still see the shipped one (a journal stays a Book). A filter reaches items
   through patterns that name it (`CategorySet::PatternTakes`, `MatchFilters`): only `user.<slug>` or `user.*`,
   never `*` or `books.*`. So a filter made in another home changes nothing in a home that doesn't bind it.
-- **Precedence among filters:** at equal priority the one with more conditions is tried first.
+- **Precedence among filters** (§7.4): a priority written by hand in `Filters.json` first (the builder writes 150 for
+  every filter), then the one built on the narrower category (*Category is Notes & recipes* before *Category is
+  Books*), then the one with more conditions, then the id. Never the order of the file.
 - **`all` and `not`** joined `any` as nested matches: the builder writes a group of All rows that can't merge into
   the flat match as `all`, and a negated row of a field with no negative predicate as `not`. The spec (`FilterSpec`)
   is groups ANDed, each All or Any of its rows.
@@ -1156,6 +1159,52 @@ design above:
   logged at debug, never per frame. No majority (or no I4 icon): the icon of its group (`parent`), as before.
 - **Chips edit.** A category chip shows a pencil (*Edit*) before its × on hover or focus, its room kept so nothing
   shifts: a filter's opens the builder, a shipped category's opens the picker scrolled to it, its groups unfolded.
+
+### 7.4 Specificity: the more specific rule wins (2026-12-11)
+
+The user's rule: *"ensure that custom/advanced/specific filters always beat the more generic 'use this entire category'
+like filtering. More specific filters should always win"*. A Bookcase holds Books and a chest holds the filter
+*Journals Only*: a journal goes to the chest, every time, whatever the container order, the master or the template says.
+
+**The order**, most specific first (`core::Claim`, `core::ClaimOf`):
+1. **The item itself**: a container's fixed items (`forms`), then its family root's (§7). Learned destinations come next
+   (§8.6), unless a filter with **Beats learned** (§7.3) takes the item: that filter goes before them.
+2. **A filter of the player's** that the item matches, bound by its id (or `user.*`). Of two such filters: a priority
+   written by hand first, then the one built on the narrower category, then the one with more conditions, then the id
+   (alphabetical). Never the order they were saved in.
+3. **The deepest category**: the item's best shipped category (priority, as its primary category is chosen) decides
+   which line counts, and on it the binding that names the narrowest group wins: *Journals & diaries* over *Notes &
+   recipes* over *Books* over *Everything*. An exact id beats a group of the same depth (`books.notes` over
+   `books.notes.*`). An exact binding of a parent the item also matches (`books.notes`) counts for its deeper
+   categories, so a journal goes to *Notes & recipes*, not to *Books*.
+4. **A broader category**, down to `*`; then the master (or the area's, §6.7).
+
+**Between branches** priority still decides: a gem matches *Gems* and OCF's *Valuables*; Gems has the higher priority,
+so the gem goes where Gems goes even when another container binds Valuables exactly.
+
+**When the specific one can't take it**, the next does. A destination that is unavailable (not built, not loaded,
+failed checks), ignored or not set up in this home is passed over, and the next most specific claim takes the item,
+down to the master. With nothing available the item stays where it is: never left behind while a generic
+destination exists, never lost. Equal claims: a sell chest over a storage container (§8.8), then the container listed
+first.
+
+**Where it applies.**
+- Every planner decision (`SortPlanner::ResolveDestination`): Deposit, Sort all, Distribute (master close, sort on
+  arrival), the home's own stock (§8.1a), the container Restock prefers (§8.7), QuickLoot's destination, Craft from
+  storage, smart Learn (*already its destination*) and the filter builder's backtest.
+- The sell chest competes like any container: its narrower route wins, an equal one wins the tie (§8.8).
+- Keep rules (§8.3): in a layer the most specific rule decides (*Keep Arrows 10* beats *Never Ammo* for arrows; *Never
+  Journals Only* beats *Keep Books* for journals). The home's block still comes before the global one.
+- The page: the spotlight lands a category on the container the planner picks (`takerOf`), and the backtest's tip names
+  a filter that ranks first (*Journals Only comes first: goes to Chest*).
+
+**Not yet: displays.** Racks, mannequins and bookshelves with categories are filled kind by kind, each taking the best
+item it allows (§8.4), so two displays whose categories compete (a *Swords* rack and a *Weapons* rack) are not yet ranked
+by this order. `core::BindingClaim` gives a display's claim on an item for the fill passes (they were being rewritten
+when this landed).
+
+Tests: `tests/SpecificityTests.cpp` (every rank pair, filter ties, fallback, all 720 container orders, the sell chest,
+the backtest), `tests/KeepSpecificityTests.cpp`; in game, plan 10's 3.8g (TESTING §3.8g).
 
 ---
 
@@ -1284,14 +1333,18 @@ that applies decides, so a layout can override a global keep with `never`. The r
   (hard rules, whatever a keep block says; the
   `equipped`, `favorited` and `quest` tokens stay valid but are redundant, so the keep pickers do not offer
   them).
-- Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats counted entries and targets.
+- Within a layer the most specific rule decides (§7.4): the item's form before a filter before a category pattern, the
+  deeper pattern first, and keywords narrow a counted entry. So *Keep Arrows 10* beats *Never Ammo* for arrows, and
+  *Never Arrows* beats *Keep Ammo*. Equally specific: `always` beats `never` (keeping is the safe side) and `never`
+  beats counted entries and targets (until 2026-12-11 that held whatever the patterns).
 - Entries are the tokens `equipped`, `favorited` and `quest`, category patterns, or form refs
   (`"Skyrim.esm|0x0000000F"`). Patterns test the item's *primary* category; an item without one only
   matches `"*"`. A player filter's id (`"user.journals"`, §7.3) takes what the filter matches, in every kind of
   entry (`always`, `never`, a counted entry's or a target's `category`); a filter that no longer loads matches
   nothing and its entry stays. Templates carry the filters their keep rules name (`core::CarryFilters`).
 - A counted entry or a target selects stacks by every selector it has (`category` AND `keywordsAny` AND `forms`); the
-  first match claims a stack, the layer's restock targets before its counted entries, each in file order. Stacks
+  most specific one claims a stack (above), and of equals the layer's restock targets before its counted entries, each
+  in file order. Stacks
   already kept whole (an `always` string) that match it count against N first; the rest of N goes to the most
   valuable copies. When a counted entry and a target name the same thing, Deposit leaves the larger of the two and
   Restock still brings only the target (`KeepRules::Quota::keep`). An entry may carry a `note` (a comment).
@@ -2628,7 +2681,7 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 - **Patterns:** only `*` and a trailing `.*` are allowed. `a.*` matches `a` and its descendants. Items
   with no category are *not* caught by a `*` binding; they go to the master.
 - **Same category on several containers:** this acts as an ordered fallback chain. The most specific
-  pattern wins, then a sell chest over a storage container (§8.8), then list order. Unavailable containers are skipped, for example unbuilt Hearthfire wings
+  claim wins (§7.4), then a sell chest over a storage container (§8.8), then list order. Unavailable containers are skipped, for example unbuilt Hearthfire wings
   (disabled refs).
 - **Explicit per-item bindings:** `"forms": [FormRef…]` on a container entry.
 - **Keep:** one list with amounts (`always`: a thing, all of it, or `{thing, "count": N}`), `never`, and the restock

@@ -485,7 +485,8 @@ Use as storage?                                ( )
   its Save binds the filter in place of the unapplied ticks it was seeded from. The count is a button: it unfolds the
   backtest under the name (folded by default), one line per stack Sort all and Deposit would bring here with the filter
   bound (its inventory icon, name, count, *from <container>* or *from you*), muted when a learned or hand-set route
-  keeps it where it is (the reason its tooltip, the pin when Beats learned would bring it); eight lines, then it
+  or a filter that ranks first (DESIGN §7.4) keeps it elsewhere (the reason its tooltip: *Learned: stays in Bookshelf*,
+  *Journals Only comes first: goes to Chest*; the pin when Beats learned would bring it); eight lines, then it
   scrolls, *and N more* past 50. Saved filters show in the tree under their group (Books ›
   Journals, else **Filters**) with a pencil on hover or focus, and as chips whose name opens the builder on them. Every
   category chip edits by a click on its name (no pencil; the tip says *Click to edit*; the user, 2026-12-10): a
@@ -1142,7 +1143,7 @@ thing once: no state word (the mark says it), its kind only when the name doesn'
 holds without the name it is called by (a plaque named for its item).
 Arrows (d-pad) move, and **Enter** (A, a click on the row) goes to where Dova Stash keeps the result instead of running
 a search there (`landingOf`): a container or a display, its detail; a learned item, its row in its container's Learned list (opened, scrolled to); a category, its chip on the container
-Sort all sends it to (the master when none takes it); a keep rule, template, area or door, its row in its Home fold; a
+Sort all sends it to, as the planner picks it (`takerOf`, DESIGN §7.4: a filter only where it is bound; the master when none takes it); a keep rule, template, area or door, its row in its Home fold; a
 setting, its row, focused. The row lands lit (`.landed`) until the next key, click or button, and focus never lands on
 a verb inside it (a stray Enter must not remove a keep rule). There is no chord for it: the Dova Stash hotkey held with
 Enter, which went there until 2026-12-11 while Enter opened a card, never reached the page in game, and the user ruled

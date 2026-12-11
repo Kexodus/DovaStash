@@ -771,6 +771,26 @@ Breezehome set up as in 3.8a. Automated in plan 10's 3.8f (the rules through the
 9. **Fail if** a filter in a rule is ever dropped from the setup without the player removing it, or an item moves
    because of a filter that is gone.
 
+### 3.8g The more specific rule wins (DESIGN §7.4)
+
+Breezehome set up from its template. Automated in plan 10's 3.8g (Deposit with a Books container and a Journals Only
+filter); unit tests in `tests/SpecificityTests.cpp` and `tests/KeepSpecificityTests.cpp`.
+
+1. The Bedroom end table (right) binds Books (`books.*`). On the Small living room sack, the category picker's
+   Advanced: *Journals Only*, *Category is Books* and *Name contains journal*. Save.
+2. Carry a journal (*Fisherman's Journal*) and a skill book (*Battle of Red Mountain*). Deposit.
+   **Expected:** the journal is in the sack, the skill book on the end table, whatever order the containers are
+   listed in; the log reads `Deposit: Fisherman's Journal [...] x1 -> ... (category user.autotest-journals-only)`.
+3. Bind *Notes & recipes* alone (`books.notes`) on another container, and *Everything* on a third. A letter goes to
+   the Notes container, not to Books or Everything. A journal still goes to the sack.
+4. Disable the sack (or take its filter off): Deposit sends the next journal to the next most specific container
+   (Notes & recipes, else Books), never leaves it with you while one is there.
+5. Keep rules: *Keep Arrows 10* and *Never Ammo* in the same home: Deposit leaves 10 arrows and takes every bolt.
+6. The filter builder on another container with a broader filter (*Category is Books*): the backtest mutes the journal,
+   its tip *Journals Only comes first: goes to Small living room sack*.
+7. **Fail if** a broader container ever takes an item a more specific one here could take, or an item is left with you
+   or lost while any container could take it.
+
 ### 3.8b Materials at the workbench: Craft from storage (DESIGN §8.5)
 
 Same home as 3.8, Settings → *Materials at the workbench* → **Auto** (`iCraftingSupply = 0`, the default),
