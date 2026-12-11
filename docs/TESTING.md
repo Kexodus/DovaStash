@@ -1000,7 +1000,11 @@ In Breezehome, set up, with a sell chest holding a few tankards and favorite 1 b
    favorite 1 as usual; in the home with the inventory open, K+1 does nothing of ours.
 5. **Follows the hotkey.** Settings › Hotkey: Keyboard → J. J+1 deposits; K+1 is the game's again.
 6. **Rebind.** *Modifier same as hotkey* off: Modifier shows J. Modifier → Ctrl, Deposit → 5. Ctrl+5 deposits, and
-   J opens its menu on the press again. Pressing 2 for Deposit takes it from Sort all (Sort all shows Off).
+   J opens its menu on the press again.
+7. **Keys stay put.** Settings › Hotkey: click Sort all and press 1. **Expected:** *1 is Deposit's key* under Sort
+   all; Deposit still 1, Sort all still 2, the home card still numbers Deposit 1. Press 6 for Sort all: it takes it,
+   the note goes, *Default keys · Put back* appears; Put back brings 1-5 and F back. Modifier → 1, or the keyboard
+   hotkey → 3 with *Modifier same as hotkey* on: refused the same way. Off on Sell unbinds Sell alone.
 
 ### 3.10 The sell chest (DESIGN §8.8)
 
@@ -1594,7 +1598,9 @@ in `Outfits.json` (at most 5 history copies), carried by Save as template, added
 `26_PrismaCards`: prisma-rename (a rename goes to the layout's `names`, not the setup's label), prisma-restock-hint (the
 Restock quick key with no restock target says so and opens the manager on the keep rules, `part: keep`),
 prisma-key-capture (a key binding takes the next press from the plugin's input sink: numpad keys, gamepad and mouse
-waits, one press only, closing ends the wait), prisma-typing-absent (no Typing Mode: no marker menu).
+waits, one press only, closing ends the wait; a captured 1 sent on as the old page's steal, as a plain take, as the
+modifier, and the hotkey moved onto Sell's 5, are each refused with a debug line, and no quick key or the hotkey
+changes), prisma-typing-absent (no Typing Mode: no marker menu).
 
 Plans per home (file-name prefix): `1N_` the vanilla and DLC city homes (Hjerim, Honeyside, Proudspire Manor, Vlindrel
 Hall, Severin Manor, the Arch-Mage's Quarters; `17_`/`18_` the hotkey menus), `2N_` the Hearthfire homes built, each as

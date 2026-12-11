@@ -962,7 +962,9 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
   **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, then **Search** (§4.5), each with Off; every key field keeps
   Off's room while it has none, so the fields line up in one column; the verbs hide while the
-  modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
+  modifier is off. A key that the modifier or another verb has is refused in place, under the row that asked (*1 is Deposit's key*, *K is the modifier*;
+  `bindQuick`, `bindHotkey`, one `reason note` at a time until the next try), and nothing moves: only a row's Off unbinds a verb. **Default keys** ·
+  *Put back* (the reset icon) follows the verbs while any of them is off its default and restores all six at once. Not on VR; DESIGN §11.1), Menus (
   **Size**, 85–190% in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`, plain text with or without an interaction-icon mod, DESIGN §10.3; then the heading *Icons over containers*

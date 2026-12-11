@@ -3642,17 +3642,38 @@ const modifierName = (code) => ({ 42: "Shift", 29: "Ctrl", 56: "Alt" })[sideless
 const HOTKEY_MODIFIER = -2;
 const modifierKey = (input) => input.quickModifier !== HOTKEY_MODIFIER ? input.quickModifier : input.hotkey > 0 && input.hotkey <= 255 ? input.hotkey : -1;
 
-// One key per verb, never the modifier: a key another verb had moves to this one (one change, so nothing is refused).
+// Quick keys stay where the player put them (DESIGN §11.1): one key per verb, never the modifier's. A key the modifier or
+// another verb has is refused, and the row says whose it is; nothing moves or turns off behind the player's back. Off
+// on a row is the one way to unbind a verb. The plugin refuses the same (Settings::Update, core/QuickKeys.h).
+function quickHolder(input, which, key) {
+	if (key == null || key < 0) return null;
+	if (which !== "quickModifier" && sideless(key) === sideless(modifierKey(input))) return "the modifier";
+	const q = QUICK.find((q) => q.key !== which && input[q.key] >= 0 && sideless(input[q.key]) === sideless(key));
+	return q ? `${q.label}'s key` : null;
+}
+// Binds `which` (a verb, or the modifier) to `code`; returns why not ("1 is Deposit's key"), or null once sent.
 function bindQuick(input, which, code) {
-	const patch = { [which]: code };
-	if (which === "quickModifier") {
-		const key = code === HOTKEY_MODIFIER ? modifierKey({ ...input, quickModifier: code }) : code;
-		for (const q of QUICK) if (key >= 0 && sideless(input[q.key]) === sideless(key)) patch[q.key] = -1;
-	} else {
-		if (code >= 0 && sideless(code) === sideless(modifierKey(input))) return;
-		for (const q of QUICK) if (q.key !== which && code >= 0 && input[q.key] === code) patch[q.key] = -1;
-	}
-	act("applySettings", { settings: { input: patch } });
+	const key = which === "quickModifier" && code === HOTKEY_MODIFIER ? modifierKey({ ...input, quickModifier: code }) : code;
+	const holder = quickHolder(input, which, key);
+	if (holder) return `${which === "quickModifier" ? modifierName(key) : keyName(key)} is ${holder}`;
+	act("applySettings", { settings: { input: { [which]: code } } });
+	return null;
+}
+// The hotkey, while the modifier follows it (-2), is the modifier: a verb's key is refused the same way.
+function bindHotkey(input, code) {
+	const holder = input.quickModifier === HOTKEY_MODIFIER && code > 0 && code <= 255 ? quickHolder(input, "quickModifier", code) : null;
+	if (holder) return `${keyName(code)} is ${holder}`;
+	setting("input", "hotkey", code);
+	return null;
+}
+// Put back: every verb's default key at once (DESIGN §11.1), the modifier left as it is.
+const QUICK_KEYS_DEFAULT = { ...QUICK_DEFAULTS, quickSearch: 33 };
+const quickKeysDefault = (input) => QUICK.every((q) => input[q.key] === QUICK_KEYS_DEFAULT[q.key]);
+function quickKeysPutBack(input) {
+	const taken = QUICK.find((q) => sideless(QUICK_KEYS_DEFAULT[q.key]) === sideless(modifierKey(input)));
+	if (taken) return `${keyName(QUICK_KEYS_DEFAULT[taken.key])} is the modifier`;
+	act("applySettings", { settings: { input: { ...QUICK_KEYS_DEFAULT } } });
+	return null;
 }
 
 // The Settings section a row is drawn in (SettingsTab), so the manager's search (§4.5) dims the rows it doesn't find there
@@ -3693,6 +3714,7 @@ const TIPS = {
 	gamepad: "The hotkey on a controller; off by default, as every button already has a game action. Click, then press a button.",
 	quickSame: "Hold the hotkey and press a quick key to run its verb; a tap still opens the menu. Off: the quick keys get a modifier of their own.",
 	quickModifier: "Hold this key and press a quick key to run its verb without a menu. Shift, Ctrl and Alt count on either side.",
+	quickDefaults: "Puts every quick key back to its own: Deposit 1, Sort all 2, Restock 3, Open master 4, Sell 5, Search F.",
 	// Settings › Menus
 	menuScale: "Makes these menus bigger or smaller. 100 % matches SkyUI's menus and follows your screen height.",
 	matchGameUI: "Adapts Dova Stash's colours and font to match your installed Skyrim UI reskin and font mod. Off: uses Dova Stash's default monochrome Jost look.",
@@ -3931,9 +3953,12 @@ function SettingsTab() {
 	const body = useRef(null);
 	const [active, setActive] = usePref("settings.section", SECTIONS[0], (v) => SECTIONS.includes(v));
 	const [keepPicking, setKeepPicking] = useState(false);
+	// A key binding refused in place: { row, text } under the row that asked ("1 is Deposit's key"), until the next try.
+	const [keyNote, setKeyNote] = useState(null);
 	useSolo(keepPicking);
 	if (!g?.settings) return html`<div class="manager-main"><div class="detail"></div></div>`;
 	const pick = (name) => {
+		setKeyNote(null);
 		setActive(name);
 		if (body.current) body.current.scrollTop = 0;
 	};
@@ -3952,18 +3977,25 @@ function SettingsTab() {
 	// 2026-12-08: "Its just 3 more options"). The rail names the section, so the pane doesn't again; a group inside a
 	// section gets a heading (Quick keys).
 	const head = (text, tip) => html`<div class="section" data-tip=${tip}>${text}</div>`;
+	const tryKey = (row, why) => setKeyNote(why ? { row, text: why } : null);
+	const keyNoteFor = (row) => keyNote?.row === row ? html`<div class="reason note" role="status">${keyNote.text}</div>` : null;
 	return html`<div class="manager-main">${keepPicking ? null : html`<${SectionRail} active=${active} onPick=${pick} />`}<${SettingsSection.Provider} value=${active}><div key=${active} class=${"detail settings" + (keepPicking ? " solo" : "")} ref=${body}>
-		${active === "Hotkey" ? html`		<${Row} label="Keyboard" tip=${TIPS.hotkey}><${KeyBind} value=${v.input.hotkey} tip=${TIPS.hotkey} onChange=${(x) => set1("input", "hotkey", x)} /><//>
+		${active === "Hotkey" ? html`		<${Row} label="Keyboard" tip=${TIPS.hotkey}><${KeyBind} value=${v.input.hotkey} tip=${TIPS.hotkey} onChange=${(x) => tryKey("hotkey", bindHotkey(v.input, x))} /><//>
+		${keyNoteFor("hotkey")}
 		${g.hotkeyClash ? html`<div class="reason note">${keyName(v.input.hotkey)} is also ${g.hotkeyClash}</div>` : null}
 		<${Row} label="Gamepad" tip=${TIPS.gamepad}><${KeyBind} pad=${true} allowOff=${true} value=${v.input.gamepadHotkey} tip=${TIPS.gamepad} onChange=${(x) => set1("input", "gamepadHotkey", x)} /><//>
 		${g.gamepadClash ? html`<div class="reason note">${keyName(v.input.gamepadHotkey)} is also ${g.gamepadClash}</div>` : null}
 		${g.vr ? null : html`${head("Quick keys", "In a home you set up: hold the modifier and press a key.")}
 		<${Toggle} label="Modifier same as hotkey" on=${v.input.quickModifier === HOTKEY_MODIFIER} tip=${TIPS.quickSame}
-			onChange=${(x) => bindQuick(v.input, "quickModifier", x ? HOTKEY_MODIFIER : modifierKey(v.input) >= 0 ? modifierKey(v.input) : 42)} />
+			onChange=${(x) => tryKey("quickSame", bindQuick(v.input, "quickModifier", x ? HOTKEY_MODIFIER : modifierKey(v.input) >= 0 ? modifierKey(v.input) : 42))} />
+		${keyNoteFor("quickSame")}
 		${v.input.quickModifier === HOTKEY_MODIFIER ? null : html`<${Row} label="Modifier" tip=${TIPS.quickModifier}><${KeyBind} keysOnly=${true} allowOff=${true} value=${v.input.quickModifier} shown=${v.input.quickModifier >= 0 ? modifierName(v.input.quickModifier) : null}
-			tip=${TIPS.quickModifier} onChange=${(x) => bindQuick(v.input, "quickModifier", x)} /><//>`}
+			tip=${TIPS.quickModifier} onChange=${(x) => tryKey("quickModifier", bindQuick(v.input, "quickModifier", x))} /><//>${keyNoteFor("quickModifier")}`}
 		${modifierKey(v.input) >= 0 ? QUICK.map((q) => html`<${Row} key=${q.key} label=${q.label} tip=${q.tip + (q.where ?? QUICK_WHERE)}><${KeyBind} allowOff=${true} value=${v.input[q.key]} tip=${q.tip + (q.where ?? QUICK_WHERE)}
-			onChange=${(x) => bindQuick(v.input, q.key, x)} /><//>`) : null}`}
+			onChange=${(x) => tryKey(q.key, bindQuick(v.input, q.key, x))} /><//>${keyNoteFor(q.key)}`) : null}
+		${modifierKey(v.input) >= 0 && !quickKeysDefault(v.input) ? html`<${Row} label="Default keys" tip=${TIPS.quickDefaults}><${Btn} kind="framed" tip=${TIPS.quickDefaults} icon="reset"
+			onClick=${() => tryKey("quickDefaults", quickKeysPutBack(v.input))}>Put back<//><//>` : null}
+		${keyNoteFor("quickDefaults")}`}
 		` : null}
 		${active === "Menus" ? html`		<${Row} label="Size" tip=${TIPS.menuScale}>${step("ui", "scale", 85, 190, 5, (x) => `${x}%`)}<//>
 		${tog("Match game UI skin and font", "ui", "matchGameUI", TIPS.matchGameUI)}
@@ -4030,7 +4062,7 @@ function SettingsTab() {
 const SETTING_ROWS = [
 	["Hotkey", "Keyboard", TIPS.hotkey], ["Hotkey", "Gamepad", TIPS.gamepad],
 	["Hotkey", "Modifier same as hotkey", TIPS.quickSame, "Quick keys"], ["Hotkey", "Modifier", TIPS.quickModifier, "Quick keys"],
-	...QUICK.map((q) => ["Hotkey", q.label, q.tip, "Quick keys"]),
+	...QUICK.map((q) => ["Hotkey", q.label, q.tip, "Quick keys"]), ["Hotkey", "Default keys", TIPS.quickDefaults, "Quick keys"],
 	["Menus", "Size", TIPS.menuScale], ["Menus", "Match game UI skin and font", TIPS.matchGameUI], ["Menus", "Pause the game", TIPS.pauseGame], ["Menus", "Windows", TIPS.windows],
 	["QuickLoot", "Info bar and button", TIPS.quickLoot], ["QuickLoot", "Where items belong", TIPS.quickLootTags], ["QuickLoot", "Category icons", TIPS.quickLootIcons],
 	["World", "Categories in the prompt", TIPS.activatePrompt], ["World", "Show", TIPS.overlay, "Icons over containers", "Show icons over containers"],

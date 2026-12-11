@@ -211,7 +211,7 @@
       ]
     },
     {
-      "id": "prisma-key-capture", "title": "A key binding on the page takes the next press from the plugin (captured): a numpad key the page cannot name; one press only; the gamepad wait ignores keys; keys only ignores mouse buttons; left click never binds; closing stops the wait",
+      "id": "prisma-key-capture", "title": "A key binding on the page takes the next press from the plugin (captured): a numpad key the page cannot name; one press only; the gamepad wait ignores keys; keys only ignores mouse buttons; left click never binds; closing stops the wait; a captured key another verb or the modifier has binds nothing, both keep theirs",
       "steps": [
         {"do": "aim", "ref": null},
         {"do": "hotkey"},
@@ -253,6 +253,21 @@
         {"do": "wait", "seconds": 1},
         {"check": "log", "contains": "Prisma UI: key binding took", "count": 3},
         {"do": "key", "code": 79, "down": false},
+        {"do": "prismaSend", "message": {"t": "capture", "on": true, "pad": false, "keysOnly": false}},
+        {"do": "key", "code": 2},
+        {"check": "log", "contains": "Prisma UI: key binding took 1"},
+        {"do": "key", "code": 2, "down": false},
+        {"do": "prismaSend", "message": {"t": "act", "a": "applySettings", "settings": {"input": {"quickSortAll": 2, "quickDeposit": -1}}}},
+        {"check": "log", "since": "action", "contains": "Settings: iQuickDeposit -> -1 refused: only its own Off unbinds a quick key"},
+        {"check": "log", "since": "action", "contains": "Settings: iQuickSortAll -> 2 refused: iQuickDeposit has that key"},
+        {"do": "prismaSend", "message": {"t": "act", "a": "applySettings", "settings": {"input": {"quickSortAll": 2}}}},
+        {"check": "log", "since": "action", "contains": "Settings: iQuickSortAll -> 2 refused: iQuickDeposit has that key"},
+        {"do": "prismaSend", "message": {"t": "act", "a": "applySettings", "settings": {"input": {"quickModifier": 2}}}},
+        {"check": "log", "since": "action", "contains": "Settings: iQuickModifier -> 2 refused: iQuickDeposit has that key"},
+        {"do": "prismaSend", "message": {"t": "act", "a": "applySettings", "settings": {"input": {"hotkey": 6}}}},
+        {"check": "log", "since": "action", "contains": "Settings: iQuickModifier -> 6 refused: iQuickSell has that key"},
+        {"do": "wait", "seconds": 1},
+        {"check": "log", "regex": "Settings: (iQuick\\w+|iHotkey) -?\\d+ -> ", "absent": true},
         {"do": "prismaClose"},
         {"check": "noErrors"}
       ]

@@ -6,6 +6,7 @@
 
 #include <dova/core/CraftingStorage.h>
 #include <dova/core/MenuSize.h>
+#include <dova/core/QuickKeys.h>
 
 namespace dova
 {
@@ -110,6 +111,55 @@ namespace dova
 				{ "iQuickRestock", &a_input.quickRestock }, { "iQuickOpenMaster", &a_input.quickOpenMaster }, { "iQuickSell", &a_input.quickSell },
 				{ "iQuickSearch", &a_input.quickSearch } } };
 		}
+		static_assert(core::kQuickVerbCount == 6, "QuickKeys lists the verbs in core::QuickKeySet's order");
+
+		// The quick keys as core sees them (core/QuickKeys.h): the modifier resolved, the verbs in QuickKeys' order.
+		core::QuickKeySet QuickKeySetOf(Settings::Input a_input)
+		{
+			core::QuickKeySet set;
+			set.modifier = Settings::QuickModifierKey(a_input);
+			const auto keys = QuickKeys(a_input);
+			for (std::size_t i = 0; i < keys.size(); ++i) {
+				set.verbs[i] = *keys[i].second;
+			}
+			return set;
+		}
+
+		void SetQuickVerbs(Settings::Input& a_input, const core::QuickKeySet& a_set)
+		{
+			const auto keys = QuickKeys(a_input);
+			for (std::size_t i = 0; i < keys.size(); ++i) {
+				*keys[i].second = a_set.verbs[i];
+			}
+		}
+
+		const char* QuickSlotName(std::size_t a_slot)
+		{
+			Settings::Input input;
+			return a_slot == core::kQuickModifierSlot ? "iQuickModifier" : QuickKeys(input)[a_slot].first;
+		}
+
+		// Quick keys stay where the player put them (DESIGN §11.1): a change that would put two of them on one key, or
+		// unbind a verb along with another change, keeps the key in use. The page refuses these first (bindQuick); this
+		// holds for every way in (applySettings, the AutoTest's settings step).
+		void KeepQuickKeys(const Settings::Values& a_now, Settings::Values& a_wanted)
+		{
+			auto       wanted = QuickKeySetOf(a_wanted.input);
+			const auto refused = core::MergeQuickKeys(QuickKeySetOf(a_now.input), wanted);
+			for (const auto& r : refused) {
+				if (r.holder) {
+					logger::debug("Settings: {} -> {} refused: {} has that key", QuickSlotName(r.slot), r.key, QuickSlotName(*r.holder));
+				} else {
+					logger::debug("Settings: {} -> {} refused: only its own Off unbinds a quick key, not another change", QuickSlotName(r.slot), r.key);
+				}
+				if (r.slot == core::kQuickModifierSlot) {
+					// The modifier is iQuickModifier, or the hotkey while it follows it: both stay.
+					a_wanted.input.quickModifier = a_now.input.quickModifier;
+					a_wanted.input.hotkey = a_now.input.hotkey;
+				}
+			}
+			SetQuickVerbs(a_wanted.input, wanted);
+		}
 	}
 
 	Settings& Settings::GetSingleton() noexcept
@@ -131,27 +181,22 @@ namespace dova
 			v.input.gamepadHotkey = kNoKey;
 		}
 		// Quick keys: the modifier a keyboard key, each verb's key a keyboard key or mouse button that is not the
-		// modifier and not another verb's (the first verb keeps a shared key).
+		// modifier and not another verb's (the first verb keeps a shared key; a verb left off stays off).
 		if (v.input.quickModifier != kNoKey && v.input.quickModifier != kHotkeyModifier && (v.input.quickModifier <= 0 || v.input.quickModifier > 255)) {
 			logger::warn("Settings: iQuickModifier={} is not a keyboard key (1-255) or -2 (the hotkey), quick keys off", v.input.quickModifier);
 			v.input.quickModifier = kNoKey;
 		}
-		const auto                modifier = QuickModifierKey(v.input);
-		std::vector<std::int32_t> taken;
 		for (auto [name, key] : QuickKeys(v.input)) {
-			if (*key == kNoKey) {
-				continue;
-			}
-			if (*key <= 0 || *key > 265) {
+			if (*key != kNoKey && (*key <= 0 || *key > 265)) {
 				logger::warn("Settings: {}={} is not a keyboard key or mouse button (1-265), unbound", name, *key);
 				*key = kNoKey;
-			} else if (*key == modifier || std::ranges::contains(taken, *key)) {
-				logger::warn("Settings: {}={} is already the quick-key modifier or another quick key, unbound", name, *key);
-				*key = kNoKey;
-			} else {
-				taken.push_back(*key);
 			}
 		}
+		auto quick = QuickKeySetOf(v.input);
+		for (const auto& d : core::DropSharedQuickKeys(quick)) {
+			logger::warn("Settings: {}={} is {}'s key already, unbound", QuickSlotName(d.slot), d.key, QuickSlotName(*d.holder));
+		}
+		SetQuickVerbs(v.input, quick);
 		if (v.general.logLevel < 0 || v.general.logLevel > 6) {
 			logger::warn("Settings: iLogLevel={} is not 0-6, using default {}", v.general.logLevel, def.general.logLevel);
 			v.general.logLevel = def.general.logLevel;
@@ -362,9 +407,10 @@ namespace dova
 		if (a_saved) {
 			*a_saved = true;
 		}
+		const auto current = *_v.load();
+		KeepQuickKeys(current, a_values);
 		Validate(a_values);
 		std::vector<std::string> changed;
-		const auto               current = *_v.load();
 		for (const auto& key : Keys()) {
 			const auto before = key.write(current);
 			const auto after = key.write(a_values);

@@ -2610,8 +2610,22 @@ and press a verb's key: `iQuickDeposit` 1, `iQuickSortAll` 2, `iQuickRestock` 3,
 `iQuickSell` 5 (scan codes; -1 unbinds one, a modifier of -1 turns them all off). The home card numbers its verbs
 with these keys and lays them out in that order, so a chord does what the card's same number does (a verb bound off the number row shows no number;
 Buy back has none). Keyboard keys and mouse
-buttons bind a verb, a keyboard key the modifier; a key bound twice, or the modifier itself, is unbound on load
-(the first verb keeps a shared key; the Settings tab moves a key to the verb it was just pressed for).
+buttons bind a verb, a keyboard key the modifier.
+
+- **Keys stay where the player put them** (the user, 2026-12-11: "You should always be able to use deposit with
+  one ... Why is it randomly switching?"). Nothing moves or unbinds a verb's key behind the player's back
+  (`core/QuickKeys.h`). Binding a key the modifier or another verb has is refused: Settings › Hotkey says so under
+  the row, *1 is Deposit's key* or *K is the modifier*, and both keep their keys. No swap, no steal. The same goes
+  for the modifier (its own key, *Modifier same as hotkey*, or the hotkey while the modifier follows it). The
+  plugin enforces it for every Settings change, whatever sent it (`Settings::Update` → `core::MergeQuickKeys`): a
+  change that would leave two of them on one key keeps the key in use, and a verb is unbound (-1) only by a change
+  that does nothing else, the row's **Off**. Each refusal is a debug line (*Settings: iQuickSortAll -> 2 refused:
+  iQuickDeposit has that key*). **Default keys › Put back** (shown while any verb's key differs) restores all six at once,
+  modifier untouched. Until 2026-12-11 a key pressed for one verb was taken from the verb that had it, which left
+  Deposit and Sell unbound for a player whose captures went wrong.
+- **Loading** keeps a verb the INI leaves at -1 off (the player may have cleared it). A verb on the modifier's key or
+  on an earlier verb's is unbound with a warning; the first verb keeps a shared key (`core::DropSharedQuickKeys`).
+  Shift, Ctrl and Alt count on either side here as everywhere.
 
 - **The hotkey as modifier (default):** `iQuickModifier = -2` (`Settings::kHotkeyModifier`, *Modifier same as
   hotkey* in Settings › Hotkey) is whatever `iHotkey` is, and follows a rebind; `Settings::QuickModifierKey`
