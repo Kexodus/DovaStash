@@ -578,11 +578,6 @@ namespace dova::icons
 		return source.size() > 4 && (core::IEquals(source.substr(source.size() - 4), ".dds") || core::IEquals(source.substr(source.size() - 4), ".png"));
 	}
 
-	IconRow RowForContainer(const core::Layout& a_layout, RE::TESObjectREFR* a_container, std::size_t a_max)
-	{
-		IconRow    row;
-		const auto ref = a_container ? game::ToFormRef(a_container) : std::nullopt;
-		if (!ref) {
 	std::optional<core::IconTint> ApplyTint(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const std::optional<std::uint32_t>& a_color)
 	{
 		if (!a_movie || !a_clip.IsDisplayObject()) {
@@ -632,6 +627,11 @@ namespace dova::icons
 		return read;
 	}
 
+	IconRow RowForContainer(const core::Layout& a_layout, RE::TESObjectREFR* a_container, std::size_t a_max)
+	{
+		IconRow    row;
+		const auto ref = a_container ? game::ToFormRef(a_container) : std::nullopt;
+		if (!ref) {
 			return row;
 		}
 		if (a_layout.IsAnyMaster(*ref)) {
