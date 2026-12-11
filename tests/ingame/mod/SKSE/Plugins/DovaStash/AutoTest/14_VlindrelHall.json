@@ -907,6 +907,44 @@
           "check": "noErrors"
         }
       ]
+    },
+    {
+      "id": "6.3-outfit-template", "title": "Saved outfits live in the player data's Outfits.json (never more than 5 history copies; the run's first write has nothing to keep); Save as template carries the outfit the mannequin wears; applying that template when the player no longer has it adds it back to Outfits.json and the mannequin keeps it; no item lost",
+      "steps": [
+        {"do": "require", "enabled": "Skyrim.esm|0x00102D4C", "why": "the Vlindrel mannequin starts disabled (3.7-mannequin enables it)"},
+        {"do": "displayUse", "ref": "Skyrim.esm|0x00102D4C", "on": true},
+        {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
+        {"do": "wait", "seconds": 3},
+        {"do": "additem", "item": "Skyrim.esm|0x00012E49", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00012E4B", "count": 1},
+        {"do": "snapshot", "name": "carry"},
+        {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"},
+        {"do": "fill", "ref": "Skyrim.esm|0x00102D4C"},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E4B", "within": 15},
+        {"do": "prismaSend", "message": {"t": "act", "a": "saveOutfit", "ref": "Skyrim.esm|0x00102D4C", "name": "AutoTest Carry"}},
+        {"check": "notify", "contains": "saved outfit AutoTest Carry", "within": 5},
+        {"check": "playerFile", "name": "Outfits.json", "pointer": "/outfits", "contains": {"id": "autotest-carry", "name": "AutoTest Carry"}, "within": 3},
+        {"check": "files", "dir": "PlayerData", "regex": "Outfits\\.json\\.\\d{8}-\\d{6}(-\\d+)?\\.bak", "le": 5},
+        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}, "within": 5},
+        {"do": "export", "name": "AutoTest Vlindrel Outfits"},
+        {"check": "templateFile", "name": "AutoTest Vlindrel Outfits.json", "pointer": "/outfits", "contains": {"id": "autotest-carry", "name": "AutoTest Carry"}},
+        {"check": "templateFile", "name": "AutoTest Vlindrel Outfits.json", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteOutfit", "id": "autotest-carry"}},
+        {"check": "playerFile", "name": "Outfits.json", "pointer": "/outfits", "lacks": {"id": "autotest-carry"}, "within": 3},
+        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}, "within": 3},
+        {"do": "useTemplate", "source": "Templates/User/AutoTest Vlindrel Outfits.json"},
+        {"check": "log", "contains": "Template Templates/User/AutoTest Vlindrel Outfits.json: 1 outfit(s) added to Outfits.json"},
+        {"check": "playerFile", "name": "Outfits.json", "pointer": "/outfits", "contains": {"id": "autotest-carry", "name": "AutoTest Carry"}, "within": 3},
+        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}, "within": 5},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 15},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteOutfit", "id": "autotest-carry"}},
+        {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
+        {"do": "wait", "seconds": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "clearMode", "ref": "Skyrim.esm|0x00102D4C"}},
+        {"check": "conserved", "snapshot": "carry"},
+        {"check": "noErrors"}
+      ]
     }
   ]
 }

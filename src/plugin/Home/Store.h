@@ -76,6 +76,10 @@ namespace dova::home
 		// (core::DecideMigration): never replacing anything newer, never bringing back a file the player reset. Load()
 		// runs it first; the in-game tests again (AutoTest "migrate").
 		void MigrateLegacy() const;
+		// Deletes the history of files gone for more than core::kRemovedHistoryDays (a home reset, a template removed by
+		// hand), in Layouts/ and Templates/User/. Load() runs it after MigrateLegacy; the in-game tests again (AutoTest
+		// "expireHistory").
+		void ExpireRemovedHistory() const;
 
 		// One history entry ("<file>.<YYYYMMDD-HHMMSS>[-n].bak" next to the file) of any file the mod writes.
 		struct HomeBackup
@@ -186,9 +190,6 @@ namespace dova::home
 		void LoadTemplates();
 		void LoadGlobalKeep();
 		void LoadSelfSorting();
-		// Load(): deletes the history of files gone for more than core::kRemovedHistoryDays (a home reset, a template
-		// removed by hand), in Layouts/ and Templates/User/.
-		void ExpireRemovedHistory() const;
 		// Load(): reads every Layouts/*.json once for its `cells` (Home/Areas.cpp).
 		void LoadHomeCellIndex();
 		// Records the cells a player layout lists (nullptr: the cell has no layout any more).

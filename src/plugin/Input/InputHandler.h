@@ -28,6 +28,10 @@
 namespace dova::input
 {
 	void RegisterInputSink();
+	// The in-game tests (AutoTest "key"): one button event for SKSE key code `a_code` (keyboard, mouse 256-265, gamepad
+	// 266-281) handed to Dova Stash's own input sink as the game sends it: `a_down` pressed this frame, else let go after
+	// being held. No other sink, and not the quick-key hook, sees it. Main thread. False for a code with no device.
+	bool SendTestKey(std::int32_t a_code, bool a_down);
 
 	// SKSE key code space: keyboard = scan code, mouse = 256 + button, gamepad = 266 + index.
 	[[nodiscard]] std::optional<std::int32_t> ToSKSEKeyCode(RE::INPUT_DEVICE a_device, std::uint32_t a_idCode);

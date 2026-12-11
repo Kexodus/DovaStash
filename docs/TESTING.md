@@ -1292,7 +1292,12 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
 
 - **Isolation.** The player data folder (§3.6a) is `SKSE/DovaStash/AutoTest/PlayerData` and the legacy Data
   folder `SKSE/DovaStash/AutoTest/Legacy` (`Store::RedirectPlayerData`; the runner clears `AutoTest/` before a
-  run), so a run never reads or writes the player's setups, templates or filters, and starts with none.
+  run), so a run never reads or writes the player's setups, templates, filters, saved outfits, `Settings.json`,
+  `Migration.json` or the copy of `DovaStash.ini`, and starts with none. Within a run they carry from plan to plan
+  (only `Templates/User/AutoTest *.json` is cleared at each plan's start); the run folder gets a copy (`PlayerData/`,
+  `Legacy/`). `DovaStash.ini` itself is the AutoTest mod's (MO2 virtualises it; `install.ps1` puts it back each run):
+  the plugin reads it before the redirect, so the AutoTest mod must ship it (a missing INI would be restored from
+  the player's own copy in Documents).
 - **Start.** At the main menu it waits a few seconds, then `coc <home>` (the console command, through `RE::Script`)
   starts a game in the plan's home. Plans run one after the other in file-name order.
 - **Drive.** Steps call the Controller as the menus do (Make master, Use template, Deposit, Sort all, Retrieve,
@@ -1407,12 +1412,14 @@ plan:
 | `displayUse`, `displayUseAll` (`kind`: *Use all* on the displays of that kind found in the cell), `displayCategory`, `displayCategories` (`ref`, `categories`: a used display's categories, `[]` clears), `fill`, `fillDisplays` (`mode`: `All`, `UniquesOnly`, `Off`, a kind or a list of kinds, or null = as in Settings; the Displays tab's *Displays to fill*), `chooseArmorSet` (`ref`, `set`: a piece of the set, or null = Auto) | displays (the layout stores the set by its indexed piece, e.g. the Iron cuirass `0x00012E49`) |
 | `export` (`expect`: `ok` / `exists`) | Save as template |
 | `exitDoor` (`"activate": true`: the player takes the door, TESActivateEvent first; else `player.moveto` its linked door), `markDoor` (`mark`: `always`, `never` or `auto`; `ref`, or the door `exitDoor` takes: the door card's Restock), `addArea`, `renameArea`, `removeArea` | homes over several cells; leaving a home |
-| `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `choose` (`entry`: its text or start, or `index`; -1 = Esc), `acceptSuggestion`, `declineSuggestion` | by hand |
+| `openContainer` (waits 16 s, past Browse's own retry), `store`, `take`, `closeMenu`, `answerMessageBox` (`button`), `hotkey` (`target`), `acceptSuggestion`, `declineSuggestion` | by hand |
+| `key` (`code`: an SKSE key code, keyboard 1-255, mouse 256-265, gamepad 266-281; `down`: true by default, false lets it go after being held) | a press through Dova Stash's own input sink as the game sends it (`input::SendTestKey`): a key binding's capture (`captured`), the page's held keys. The game's controls and the quick-key hook never see it |
 | `learnMany` (`to`, `count`: 130 by default) | learned items in bulk (paging tests) |
-| `bindHotkey` (`target`: `keyboard` / `gamepad`; `code`, `cancel` or `clear`), `panelVisible` (`page`), `setCategories` (`ref`, `categories`) | the panel (`bindHotkey` logs `Hotkey capture (test): ...`) |
+| `setCategories` (`ref`, `categories`) | a container's categories, as the category picker sets them |
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
 | `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write; the backup is the newest entry of the layout's history, so the plan resets first), `clearContainer` | the plan's own home |
-| `writeLegacy` (`text`, or `"from": "history"`: the newest history entry), `migrate` | a layout of the plan's home in the run's legacy Data folder, written now; `migrate` does what a game start does first (`Store::MigrateLegacy`, DESIGN §6.6) |
+| `writeLegacy` (`text`, or `"from": "history"`: the newest history entry), `migrate`, `expireHistory` | a layout of the plan's home in the run's legacy Data folder, written now; `migrate` does what a game start does first (`Store::MigrateLegacy`, DESIGN §6.6), `expireHistory` what it does next (`Store::ExpireRemovedHistory`: the history of a file gone for more than 30 days is deleted) |
+| `writePlayerFile` (`path`: relative, inside the run's player data folder, or with `"in": "legacy"` its legacy Data folder; `text`, or `"delete": true`) | any file there: a saved template or `Filters.json` left under Data for `migrate`, a dated history entry for `expireHistory`. Never outside the run's folders |
 | `console`, `snapshot`, `wait`, `waitIdle` | |
 | `saveGame`, `loadGame` (`name`; `timeout`: 60 / 120 s) | a save in the profile's own saves (`LocalSaves`, never the player's): `saveGame` waits for the file to stop growing, `loadGame` for the loading screen to close and the player to stand in a cell; the runner survives the load (it lives in the DLL) |
 | `savedName` (`ref`, `name`) | puts a name on the reference as a save from an older Dova Stash carries it (a player-set `ExtraTextDisplayData`), for the import into the layout (DESIGN §6.4) |
@@ -1423,9 +1430,9 @@ plan:
 | `count` (`in`, `item`, `filter`, `from`: change since a snapshot, `eq`/`ge`/`le`/`gt`/`lt`/`ne`), `gold` | inventories |
 | `log`, `notify` (`contains` / `regex`, `absent`, `count`, `max`, `since`) | the log since the test (or `action`: the last action, `plan`, `run`); `AutoTest:` lines are skipped |
 | `noErrors` (`except`) | no `[error]` line |
-| `layout`, `templateFile`, `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `eq` ignores a string's case unless `exact`), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`) | files |
+| `layout`, `templateFile`, `playerFile` (`name`: a path in the run's player data folder, e.g. `Outfits.json`, `Filters.json`, `Settings.json`, `Migration.json`, `Templates/User/<file>`), `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `eq` ignores a string's case unless `exact`; `absent` with no `pointer`: the file is not there), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `PlayerData` (the run's player data folder itself: `Filters.json`, `Outfits.json` and their history), `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`; `eq`/`ge`/`le`/...) | files |
 | `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
-| `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
+| `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin` / `manager` / `spotlight`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `clock` (`runs`: true by default; `seconds`: 2 by default) | the game clock (GameDaysPassed): `runs` passes once it moved, `runs: false` waits the whole time and passes when it stayed put (a menu that pauses the game, `bPauseGame`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |
@@ -1475,8 +1482,20 @@ line (`10_Breezehome`), 6.2.5-bloodchill (Browse right after a container closed,
 `25_WindstadManorShipped` check that the shipped template is chosen and applied. `27_Names` (Breezehome): a template
 carrying names (`Templates/AutoTest/BreezehomeNames.json`) names its references, a case-only rename of the master
 ("master" to "Master") is in the layout and shown, and stays after saving and loading that save and after loading a
-save from before the rename; Reapply keeps the player's name over the template's; a name an older save carries is taken
-into the layout.
+save from before the rename; Reapply keeps the player's name over the template's; Save as template carries the names; a
+name an older save carries is taken into the layout. Player data (§3.6a) in `10_Breezehome`: 3.6a also brings a saved
+template and `Filters.json` over from the legacy folder (`Migration.json` records each, the Data copies stay, a template
+the player removed is not brought back), 3.6a-expiry (history of removed files expires after 30 days, a recent one and a
+live file's stay), 3.6a-filters (a page-made filter lives in `Filters.json` and binds its container; its icon is worked
+out on arrival; deleting it keeps a history copy); 3.8a also covers *Restock after Deposit* off and the keep rules'
+data-loss guard through the page's own messages (`setKeep` with `keep: null`, no `keep`, `{}`, empty lists or
+`inherit` alone, and `setGlobalKeep` with `{}` or empty lists, are refused and change nothing; a real default save
+writes `Settings.json` in the player data). `14_VlindrelHall` 6.3-saved-outfit and 6.3-outfit-template: saved outfits
+in `Outfits.json` (at most 5 history copies), carried by Save as template, added back when that template is applied.
+`26_PrismaCards`: prisma-rename (a rename goes to the layout's `names`, not the setup's label), prisma-restock-hint (the
+Restock quick key with no restock target says so and opens the manager on the keep rules, `part: keep`),
+prisma-key-capture (a key binding takes the next press from the plugin's input sink: numpad keys, gamepad and mouse
+waits, one press only, closing ends the wait), prisma-typing-absent (no Typing Mode: no marker menu).
 
 Plans per home (file-name prefix): `1N_` the vanilla and DLC city homes (Hjerim, Honeyside, Proudspire Manor, Vlindrel
 Hall, Severin Manor, the Arch-Mage's Quarters; `17_`/`18_` the hotkey menus), `2N_` the Hearthfire homes built, each as
@@ -1490,7 +1509,11 @@ home) and `6N_` Wynter's Breezehome Redux (its own profile). The mod homes need 
 (§9.1).
 
 Manual: everything you look at or click in a menu (the Prisma cards and manager, the activate prompt, QuickLoot
-IE, floating icons: section 6), a game without Prisma UI (section 5), the hotkey with menus open (1.7,
+IE, floating icons: section 6; among them Back between sub-menus, Save as template in place and the *This Home* section,
+the world marks' own icons, the spotlight's hotkey + Enter landing, menus reopening where they were left, the mannequin
+card's verbs and outfit picker, the one search bar, resizing windows: the page's own code, which no step drives), Typing
+Mode installed (its DLLs hold the keys; plan 26 covers only its absence), a mannequin dressed by hand through its
+inventory while not used (nothing is learned), a game without Prisma UI (section 5), the hotkey with menus open (1.7,
 2.5), how displays look (3.7 placement, nodes, bookshelves), favorited and quest items (2.2), items a script hands
 back (2.7), other home mods (3.6b), Move mode at a forge (3.8; Breezehome has
 none), the forge outside a built Lakeview Manor (3.9-lakeview; plans 21-23 cover the rest of the built Hearthfire

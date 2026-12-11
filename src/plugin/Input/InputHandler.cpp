@@ -411,4 +411,37 @@ namespace dova::input
 			logger::error("Input: BSInputDeviceManager unavailable");
 		}
 	}
+
+	bool SendTestKey(std::int32_t a_code, bool a_down)
+	{
+		// ToSKSEKeyCode backwards: the device and the id the game would send.
+		auto          device = RE::INPUT_DEVICE::kKeyboard;
+		std::uint32_t id = static_cast<std::uint32_t>(a_code);
+		if (a_code >= 266) {
+			device = RE::INPUT_DEVICE::kGamepad;
+			id = 0;
+			for (const auto candidate : { Pad::kUp, Pad::kDown, Pad::kLeft, Pad::kRight, Pad::kStart, Pad::kBack, Pad::kLeftThumb, Pad::kRightThumb,
+					 Pad::kLeftShoulder, Pad::kRightShoulder, Pad::kA, Pad::kB, Pad::kX, Pad::kY, Pad::kLeftTrigger, Pad::kRightTrigger }) {
+				if (GamepadCode(candidate) == a_code) {
+					id = candidate;
+				}
+			}
+			if (id == 0) {
+				return false;
+			}
+		} else if (a_code >= 256) {
+			device = RE::INPUT_DEVICE::kMouse;
+			id = static_cast<std::uint32_t>(a_code - 256);
+		} else if (a_code <= 0) {
+			return false;
+		}
+		auto* event = RE::ButtonEvent::Create(device, RE::BSFixedString{ "" }, id, a_down ? 1.0f : 0.0f, a_down ? 0.0f : 0.1f);
+		if (!event) {
+			return false;
+		}
+		RE::InputEvent* events = event;
+		g_inputSink.ProcessEvent(&events, nullptr);
+		RE::free(event);
+		return true;
+	}
 }

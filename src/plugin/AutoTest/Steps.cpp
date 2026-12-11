@@ -391,6 +391,17 @@ namespace dova::autotest
 			return history.front().path;
 		}
 
+		// `a_relative` ("Outfits.json", "Layouts/x.json.20200101-000000.bak"; UTF-8, forward slashes) under `a_root`, or
+		// nullopt when it is empty, absolute or climbs out ("..").
+		std::optional<std::filesystem::path> UnderRoot(const std::filesystem::path& a_root, std::string_view a_relative)
+		{
+			const auto relative = std::filesystem::path(std::u8string(a_relative.begin(), a_relative.end())).lexically_normal();
+			if (relative.empty() || relative.is_absolute() || relative.has_root_name() || *relative.begin() == "..") {
+				return std::nullopt;
+			}
+			return a_root / relative;
+		}
+
 		std::optional<Json> ReadJson(const std::filesystem::path& a_path, std::string& a_error)
 		{
 			std::ifstream in(a_path, std::ios::binary);
@@ -407,10 +418,14 @@ namespace dova::autotest
 		}
 
 		// "Layouts" (and "Backups": the history lives next to the layouts) and "TemplatesUser" in the run's player data
-		// folder; "Legacy" its legacy Data folder (what MigrateLegacy reads); "DataLayouts" the real Data folder's Layouts,
-		// where nothing may be written any more (DESIGN §6.6).
+		// folder; "PlayerData" that folder itself (Filters.json, Outfits.json, Settings.json, Migration.json and their
+		// history); "Legacy" its legacy Data folder (what MigrateLegacy reads); "DataLayouts" the real Data folder's
+		// Layouts, where nothing may be written any more (DESIGN §6.6).
 		std::filesystem::path DirOf(std::string_view a_name)
 		{
+			if (core::IEquals(a_name, "PlayerData")) {
+				return home::Store::PlayerDir();
+			}
 			if (core::IEquals(a_name, "TemplatesUser")) {
 				return home::Store::PlayerFile("Templates/User");
 			}
@@ -712,6 +727,18 @@ namespace dova::autotest
 					std::string error;
 					const auto  doc = ReadJson(path, error);
 					return JsonCheck(std::format("template {} {}{}", name, s.value("pointer", ""s), s.contains("eq") ? " == " + s["eq"].dump() : ""), doc, error, s);
+				});
+			}
+			if (a_kind == "playerFile") {
+				// A file of the run's player data folder (DESIGN §6.6; the test run's, never the player's): "name" relative to
+				// it ("Outfits.json", "Filters.json", "Settings.json", "Migration.json"), with the layout check's pointer and
+				// comparisons; "absent": true with no pointer passes when the file is not there.
+				return Check(s, c, [s]() {
+					const auto  name = s.value("name", ""s);
+					const auto  path = UnderRoot(home::Store::PlayerDir(), name);
+					std::string error = "not a path in the player data folder";
+					const auto  doc = path ? ReadJson(*path, error) : std::nullopt;
+					return JsonCheck(std::format("player file {} {}{}", name, s.value("pointer", ""s), s.contains("eq") ? " == " + s["eq"].dump() : ""), doc, error, s);
 				});
 			}
 			if (a_kind == "backupFile") {
@@ -2800,6 +2827,42 @@ namespace dova::autotest
 			if (a_kind == "migrate") {
 				// What a game start does first: bring the legacy files over (Store::MigrateLegacy). Re-enter to see it.
 				home::Store::Get().MigrateLegacy();
+				return std::nullopt;
+			}
+			if (a_kind == "expireHistory") {
+				// What a game start does next: delete the history of files gone for more than 30 days (Store::ExpireRemovedHistory).
+				home::Store::Get().ExpireRemovedHistory();
+				return std::nullopt;
+			}
+			if (a_kind == "writePlayerFile") {
+				// A file of the run's player data folder ("in": "player", the default) or of its legacy Data folder ("in":
+				// "legacy"), by "path" relative to it: "text" written as is, or "delete": true removes it. Never outside the
+				// run's folders (AutoTest.cpp redirects both).
+				const bool legacy = s.value("in", "player"s) == "legacy";
+				const auto path = UnderRoot(legacy ? home::Store::LegacyDir() : home::Store::PlayerDir(), s.value("path", ""s));
+				if (!path) {
+					AbortTest(c, a_kind, std::format("\"path\" is not a relative path: {}", Text(s.value("path", Json()))));
+					return std::nullopt;
+				}
+				std::error_code ec;
+				if (s.value("delete", false)) {
+					std::filesystem::remove(*path, ec);
+				} else {
+					std::filesystem::create_directories(path->parent_path(), ec);
+					std::ofstream out(*path, std::ios::binary | std::ios::trunc);
+					out << s.value("text", ""s);
+				}
+				logger::info("AutoTest: writePlayerFile {} {}", s.value("delete", false) ? "deleted" : "wrote", home::Store::PathText(*path));
+				return std::nullopt;
+			}
+			if (a_kind == "key") {
+				// A key, mouse button or gamepad button (SKSE code "code") pressed ("down": true, the default) or let go,
+				// through Dova Stash's own input sink as the game sends it (input::SendTestKey: a key binding's capture, the
+				// page's held keys). The game and the quick-key hook never see it.
+				const auto code = s.value("code", 0);
+				if (!input::SendTestKey(code, s.value("down", true))) {
+					AbortTest(c, a_kind, std::format("no device has key code {}", code));
+				}
 				return std::nullopt;
 			}
 			if (a_kind == "ownCell") {

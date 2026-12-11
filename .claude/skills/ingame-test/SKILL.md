@@ -128,9 +128,11 @@ and the `all:` line adds its counts. A header of a run that did not finish ends 
 - **Never activate a crafting station whose menu is open or opening.** It gets the player up and closes the menu;
   it preceded silent game exits (runs 20261028-011117, 021524). `sit` now only waits then, and leaves 2-6 s after a
   MoveTo before activating.
-- **The run has its own player data.** Layouts, saved templates, filters and their history go to
-  `SKSE/DovaStash/AutoTest/PlayerData` (legacy files under `AutoTest/Legacy`), copied to `<run>/PlayerData` at the
-  end; the user's `Documents/.../DovaStash` and `Data/SKSE/Plugins/DovaStash` are never read or written. MO2's
+- **The run has its own player data.** Layouts, saved templates, `Filters.json`, `Outfits.json`, `Settings.json`,
+  `Migration.json` and their history go to `SKSE/DovaStash/AutoTest/PlayerData` (legacy files under `AutoTest/Legacy`),
+  cleared by the runner before a run and copied to `<run>/PlayerData` at the end; the user's `Documents/.../DovaStash`
+  and `Data/SKSE/Plugins/DovaStash` are never read or written. Within a run they carry from plan to plan. Check them
+  with `playerFile` (`files` `dir: PlayerData` for history), plant files with `writePlayerFile`. MO2's
   overwrite folder still gets the game's other writes: the runner moves the run's files out to `<run>/written/`.
 - **Leftovers from an aborted run** (layouts, backups, `Templates/User/AutoTest*` in overwrite, `selected_profile`
   still the AutoTest profile in `ModOrganizer.ini`): the next `run.ps1` finishes a killed run's cleanup first

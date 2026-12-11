@@ -6,7 +6,7 @@
   "templates": ["BreezehomeNames.json"],
   "tests": [
     {
-      "id": "names-1", "title": "A template's names show in game; a case-only rename takes; both come from the layout after a save and an older save are loaded",
+      "id": "names-1", "title": "A template's names show in game; a case-only rename takes; both come from the layout after a save and an older save are loaded; Reapply keeps the player's name; Save as template carries the names",
       "steps": [
         {"do": "enter"},
         {"do": "reset"},
@@ -31,6 +31,9 @@
         {"check": "layout", "pointer": "/names/Skyrim.esm|0x000F3922", "eq": "Master", "exact": true},
         {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB42E", "eq": "Book Table", "exact": true},
         {"check": "refName", "ref": "Skyrim.esm|0x000F3922", "eq": "Master"},
+        {"do": "export", "name": "AutoTest Names"},
+        {"check": "templateFile", "name": "AutoTest Names.json", "pointer": "/names/Skyrim.esm|0x000F3922", "eq": "Master", "exact": true},
+        {"check": "templateFile", "name": "AutoTest Names.json", "pointer": "/names/Skyrim.esm|0x000CB42E", "eq": "Book Table", "exact": true},
         {"check": "noErrors"}
       ]
     },
