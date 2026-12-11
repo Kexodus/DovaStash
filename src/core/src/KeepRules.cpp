@@ -91,7 +91,18 @@ namespace dova::core
 			std::optional<std::string> primary;
 			std::vector<std::string>   filters;   // the player filters it matches (DESIGN §7.3)
 			std::vector<std::string>   keywords;  // lower-cased
+			std::vector<std::string>   claims;    // the filters, then the primary category: what ClaimOf ranks a pattern by
 		};
+
+		// Below every pattern that names a category: "*" for an item without one, a quota of keywords only.
+		constexpr Claim kLeastClaim{ Claim::Tier::Category, -1000, 0, false, 0 };
+
+		// How specifically an entry takes the item (DESIGN §7.4): a form (or a token: hard rules anyway) before a filter
+		// before a category, the deeper pattern first. Whether it takes the item at all is decided elsewhere.
+		Claim ClaimOfPattern(std::string_view a_pattern, const ItemView& a_view)
+		{
+			return ClaimOf(a_pattern, a_view.claims).value_or(kLeastClaim);
+		}
 
 		bool PatternMatchesItem(std::string_view a_pattern, const ItemView& a_view)
 		{
@@ -184,7 +195,82 @@ namespace dova::core
 			for (const auto& k : a_item.keywords) {
 				view.keywords.push_back(ToLower(k));
 			}
+			view.claims = view.filters;
+			if (view.primary) {
+				view.claims.push_back(*view.primary);
+			}
 			return view;
+		}
+
+		Claim SelectorClaim(const KeepSelector& a_sel, const ItemView& a_view)
+		{
+			return a_sel.kind == KeepSelector::Kind::Category ? ClaimOfPattern(a_sel.pattern, a_view) : Claim::ItemClaim();
+		}
+
+		Claim QuotaClaim(const KeepRules::Quota& a_q, const ItemView& a_view)
+		{
+			auto claim = a_q.forms ? Claim::ItemClaim() : a_q.category ? ClaimOfPattern(*a_q.category, a_view) : kLeastClaim;
+			claim.narrowing = a_q.keywordsAny ? 1 : 0;  // keywords narrow the same pattern
+			return claim;
+		}
+
+		// The rule of one layer that decides for the item (DESIGN §7.4, §8.3): the most specific one that takes it; equally
+		// specific, Keep (always) before Never before a counted entry, and counted entries in their order (restock targets
+		// first, then file order). Counted entries take part only with `a_quotas`.
+		struct LayerPick
+		{
+			enum class Kind : std::uint8_t
+			{
+				Always,
+				Never,
+				Quota
+			};
+			Kind        kind{ Kind::Always };
+			std::size_t index{ 0 };
+			Claim       claim;
+		};
+
+		std::optional<LayerPick> Decide(const KeepRules::Layer& a_layer, const ItemView& a_view, bool a_quotas)
+		{
+			std::optional<LayerPick> best;
+			const auto offer = [&](LayerPick::Kind a_kind, std::size_t a_index, const Claim& a_claim) {
+				if (!best || a_claim > best->claim) {  // equal claims: the earlier kind and index, offered first, stay
+					best = LayerPick{ a_kind, a_index, a_claim };
+				}
+			};
+			for (std::size_t i = 0; i < a_layer.always.size(); ++i) {
+				if (SelectorMatches(a_layer.always[i], a_view)) {
+					offer(LayerPick::Kind::Always, i, SelectorClaim(a_layer.always[i], a_view));
+				}
+			}
+			for (std::size_t i = 0; i < a_layer.never.size(); ++i) {
+				if (SelectorMatches(a_layer.never[i], a_view)) {
+					offer(LayerPick::Kind::Never, i, SelectorClaim(a_layer.never[i], a_view));
+				}
+			}
+			for (std::size_t i = 0; a_quotas && i < a_layer.quotas.size(); ++i) {
+				if (QuotaMatches(a_layer.quotas[i], a_view)) {
+					offer(LayerPick::Kind::Quota, i, QuotaClaim(a_layer.quotas[i], a_view));
+				}
+			}
+			return best;
+		}
+
+		// The most specific counted entry of the layer that takes the item (first of equals), if any.
+		std::optional<std::size_t> BestQuota(const KeepRules::Layer& a_layer, const ItemView& a_view)
+		{
+			std::optional<std::size_t> best;
+			Claim                      bestClaim;
+			for (std::size_t i = 0; i < a_layer.quotas.size(); ++i) {
+				if (QuotaMatches(a_layer.quotas[i], a_view)) {
+					const auto claim = QuotaClaim(a_layer.quotas[i], a_view);
+					if (!best || claim > bestClaim) {
+						best = i;
+						bestClaim = claim;
+					}
+				}
+			}
+			return best;
 		}
 
 		// How Deposit sees an inventory: the views, the stacks kept whole (hard rule or `always`) with the rule
@@ -224,25 +310,20 @@ namespace dova::core
 					ev.why[i] = item.equipped ? "worn item" : "favorited item";
 					continue;
 				}
-				bool decided = false;
-				for (std::size_t l = 0; l < a_layers.size() && !decided; ++l) {
+				// The first layer with a rule that takes the item decides; in it, the most specific rule (Decide).
+				for (std::size_t l = 0; l < a_layers.size(); ++l) {
 					const auto& layer = a_layers[l];
-					if (const auto it = std::ranges::find_if(layer.always, [&](const KeepSelector& s) { return SelectorMatches(s, ev.views[i]); });
-						it != layer.always.end()) {
-						ev.keptAll[i] = true;
-						decided = true;
-						ev.why[i] = std::format("always {} ({})", SelectorLabel(*it), layer.name);
-					} else if (std::ranges::any_of(layer.never, [&](const KeepSelector& s) { return SelectorMatches(s, ev.views[i]); })) {
-						decided = true;
-					} else {
-						for (std::size_t q = 0; q < layer.quotas.size(); ++q) {
-							if (QuotaMatches(layer.quotas[q], ev.views[i])) {
-								ev.claims[{ l, q }].push_back(i);
-								decided = true;
-								break;
-							}
-						}
+					const auto  pick = Decide(layer, ev.views[i], true);
+					if (!pick) {
+						continue;
 					}
+					if (pick->kind == LayerPick::Kind::Always) {
+						ev.keptAll[i] = true;
+						ev.why[i] = std::format("always {} ({})", SelectorLabel(layer.always[pick->index]), layer.name);
+					} else if (pick->kind == LayerPick::Kind::Quota) {
+						ev.claims[{ l, pick->index }].push_back(i);
+					}
+					break;
 				}
 			}
 			return ev;
@@ -309,12 +390,13 @@ namespace dova::core
 		view.item = &a_item;
 		view.primary = a_categories.Classify(a_item);
 		view.filters = a_categories.MatchFilters(a_item);
+		view.claims = view.filters;
+		if (view.primary) {
+			view.claims.push_back(*view.primary);
+		}
 		for (const auto& layer : _layers) {
-			if (const auto it = std::ranges::find_if(layer.always, [&](const KeepSelector& s) { return SelectorMatches(s, view); }); it != layer.always.end()) {
-				return why(std::format("always {} ({})", SelectorLabel(*it), layer.name));
-			}
-			if (std::ranges::any_of(layer.never, [&](const KeepSelector& s) { return SelectorMatches(s, view); })) {
-				return false;
+			if (const auto pick = Decide(layer, view, false)) {
+				return pick->kind == LayerPick::Kind::Always && why(std::format("always {} ({})", SelectorLabel(layer.always[pick->index]), layer.name));
 			}
 		}
 		return false;
@@ -406,18 +488,19 @@ namespace dova::core
 		const auto view = MakeView(a_item, a_categories);
 		for (std::size_t l = 0; l < _layers.size(); ++l) {
 			const auto& layer = _layers[l];
-			const bool  always = std::ranges::any_of(layer.always, [&](const KeepSelector& s) { return SelectorMatches(s, view); });
-			if (!always && std::ranges::any_of(layer.never, [&](const KeepSelector& s) { return SelectorMatches(s, view); })) {
+			const auto  pick = Decide(layer, view, true);
+			if (!pick) {
+				continue;
+			}
+			if (pick->kind == LayerPick::Kind::Never) {
 				return std::nullopt;
 			}
-			for (std::size_t q = 0; q < layer.quotas.size(); ++q) {
-				if (QuotaMatches(layer.quotas[q], view)) {
-					if (!layer.quotas[q].restock) {
-						return std::nullopt;
-					}
-					return RuleId{ l, q };
-				}
+			// Keep doesn't block: the most specific counted entry of the layer still owns it (none: the next layer).
+			const auto q = pick->kind == LayerPick::Kind::Quota ? std::optional<std::size_t>(pick->index) : BestQuota(layer, view);
+			if (!q) {
+				continue;
 			}
+			return layer.quotas[*q].restock ? std::optional<RuleId>(RuleId{ l, *q }) : std::nullopt;
 		}
 		return std::nullopt;
 	}

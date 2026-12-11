@@ -9,9 +9,12 @@
 // - Layers: the layout's keep block (if any) is consulted first; the global defaults are consulted
 //   after it when the layout has no keep block or its `inherit` is true (the default). The first layer
 //   with an applicable rule decides, so a layout can override a global keep with `never`.
-// - Within a layer: `always` beats `never` (keeping is the safe side), `never` beats counted entries, and the
-//   first matching counted entry claims the stack: the restock targets first (a target also says how many Deposit
-//   leaves), then the counted keeps, each in file order. ("Quota" below is a counted entry of either kind.)
+// - Within a layer the most specific rule that takes the stack decides (DESIGN §7.4, core::ClaimOf): a form before a
+//   player filter before a category pattern, the deeper pattern first ("ammo.arrows" over "ammo.*" over "*"), and
+//   keywords narrow a counted entry's pattern. So Keep "ammo.arrows 10" beats Never "ammo.*" for arrows. Equally
+//   specific: `always` beats `never` (keeping is the safe side), `never` beats counted entries, and counted entries go
+//   in order: the restock targets first (a target also says how many Deposit leaves), then the counted keeps, each in
+//   file order. ("Quota" below is a counted entry of either kind.)
 // - Category patterns (in always/never/quota.category) are tested against the item's *primary*
 //   category (CategorySet::Classify). Items without a category only match "*".
 // - Quota rules select stacks by every selector they have (category AND keywordsAny AND forms).
@@ -26,9 +29,10 @@
 // - Goal: the rule's quota minus what the player carries of it, counted exactly as Deposit counts against
 //   the quota (stacks kept whole by `always` or the hard rule that match the rule's selectors, plus the
 //   stacks the rule claims). So a Deposit right after a Restock leaves everything restocked on the player.
-// - Owner: a stored stack belongs to the first quota rule that matches it (layers in order, rules in file
-//   order). A `never` rule of the same or an earlier layer that matches it (and no `always` rule of that
-//   layer does) means it is never restocked. `always` does not block: it only says what you carry stays.
+// - Owner: a stored stack belongs to the quota rule that decides for it (layers in order, the most specific rule
+//   of the layer, as above). A `never` rule that decides (more specific than the layer's other rules that take it)
+//   means it is never restocked. `always` does not block: it only says what you carry stays, and the layer's most
+//   specific quota rule that takes it still owns it.
 //   A stack whose owning rule does not restock (a counted keep) is not restocked by a later rule either. Quest, non-playable
 //   items and items that come back when stored never belong to a rule.
 
@@ -99,8 +103,8 @@ namespace dova::core
 		[[nodiscard]] std::optional<RuleId> RestockRuleFor(const ItemInfo& a_item, const CategorySet& a_categories) const;
 		// The sell chest's protection (DESIGN §8.8): true when an `always` entry keeps the item (quest items,
 		// non-playable items and items that come back when stored always count). Layers decide as above (a
-		// layout's `never` overrides a global `always`); quotas say how many to carry, not what may be sold, so
-		// they are not consulted. `a_why` receives the rule ("always misc.gems (layout)").
+		// layout's `never` overrides a global `always`; in a layer the more specific of `always` and `never`); quotas
+		// say how many to carry, not what may be sold, so they are not consulted. `a_why` receives the rule ("always misc.gems (layout)").
 		[[nodiscard]] bool AlwaysKeeps(const ItemInfo& a_item, const CategorySet& a_categories, std::string* a_why = nullptr) const;
 
 		struct Quota

@@ -92,11 +92,15 @@ TEST_CASE("Layout layer overrides the inherited global layer", "[keep]")
 		layout.never = { kGoldForm.ToString() };
 		CHECK(Keep(inv, DefaultKeepConfig(), &layout) == std::vector<std::int32_t>{ 0, 5, 0 });
 	}
-	SECTION("always beats never inside one layer")
+	SECTION("inside one layer the more specific rule decides, and always beats an equally specific never")
 	{
 		KeepConfig layout;
 		layout.always = { "misc.clutter" };
 		layout.never = { kGoldForm.ToString(), "misc.*" };
+		// Gold: Never names the item itself, more specific than Keep's category (DESIGN §7.4). The rest: Keep's
+		// misc.clutter is deeper than Never's misc.*.
+		CHECK(Keep(inv, DefaultKeepConfig(), &layout) == std::vector<std::int32_t>{ 0, 5, 2 });
+		layout.never = { "misc.clutter" };
 		CHECK(Keep(inv, DefaultKeepConfig(), &layout) == std::vector<std::int32_t>{ 100, 5, 2 });
 	}
 	SECTION("inherit: false drops the global defaults")
