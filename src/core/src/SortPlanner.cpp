@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "dova/core/HomeStock.h"
+
 namespace dova::core
 {
 	namespace
@@ -124,6 +126,15 @@ namespace dova::core
 		return !_available || _available(a_container);
 	}
 
+	SortPlanner SortPlanner::WithoutSellChests() const
+	{
+		SortPlanner planner(_layout, _categories, [layout = &_layout, available = _available](const FormRef& a_container) {
+			return !layout->IsSellChest(a_container) && (!available || available(a_container));
+		});
+		planner._area = _area;
+		return planner;
+	}
+
 	bool SortPlanner::IsManaged(const FormRef& a_container) const
 	{
 		if (_layout.IsMaster(a_container) || IsAreaMaster(a_container)) {
@@ -135,6 +146,11 @@ namespace dova::core
 
 	std::optional<Destination> SortPlanner::ResolveDestination(const ItemInfo& a_item) const
 	{
+		// Gold is never sold (DESIGN §8.8): it goes where it would go if the home had no sell chest, whatever binds it there
+		// (misc.clutter claims it, and a sell chest wins that tie).
+		if (IsCurrency(a_item) && std::ranges::any_of(_layout.containers, [&](const ContainerBinding& c) { return _layout.IsSellChest(c.ref) && IsAvailable(c.ref); })) {
+			return WithoutSellChests().ResolveDestination(a_item);
+		}
 		// 1. Explicit per-item binding: the item itself, then the item it is made from (its family root).
 		const auto explicitFor = [&](const FormRef& a_form) -> const ContainerBinding* {
 			for (const auto& c : _layout.containers) {
@@ -490,6 +506,9 @@ namespace dova::core
 	{
 		if (a_item.questItem || !a_item.playable || a_item.name.empty() || a_item.returns) {
 			return LearnResult::RejectedItem;
+		}
+		if (IsCurrency(a_item) && a_layout.IsSellChest(a_container)) {
+			return LearnResult::RejectedItem;  // gold is never sold, so it never learns a sell chest (DESIGN §8.8)
 		}
 		if (a_layout.IsAnyMaster(a_container)) {
 			return LearnResult::RejectedMaster;

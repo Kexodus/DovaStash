@@ -1002,6 +1002,24 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
     differs from the confirmation, a buy-back gives back other items, or items appear on the floor next to the
     chest instead of disappearing (then `RemoveItem` without a target drops rather than removes: send the log).
 
+### 3.10c The home's own stock (DESIGN §8.1a)
+
+1. **Setup.** Breezehome, Reset, put a sword, 3 apples, 25 gold and a cast iron pot into the loft cupboard and 2 pots
+   into the master, then *Use template*. **Expected:** one line *moved 29 items the home came with into their
+   containers*; the sword stays (the cupboard takes weapons), the apples go to the dining cupboard, the gold and the
+   pot to the kitchen sack (clutter), the master's pots stay. The layout has `"setupSorted": true`; Re-apply moves
+   nothing (log at debug: `... sorted when it was set up (setupSorted)`).
+2. **Make sell chest.** Put apples, a sword and gold into the kitchen sack, make it the sell chest. **Expected:** the
+   gold, apples and sword leave; the pot stays (clutter). Put gold in by hand: the confirmation lists it under what
+   stays and never in the count or total; **Sort all** takes it to the master.
+3. **Deposit.** With gold not kept, Deposit: the gold goes to the master, never the sell chest.
+4. **Whitepeak Tower** (a home set up before this): the Large Sack sell chest keeps its gold and garlic on load;
+   **Sort all** moves them out, the player's clutter stays.
+5. **Fail if** a display, mannequin, rack or bookshelf loses or gains anything, a master's items move at setup, an
+   NPC-owned or quest item moves, or the sweep runs again on Re-apply.
+
+Automated in plan 48 (`48_HomeStock.json`: *8.1a-setup*, *8.8-sellchest-made*, *8.8-gold-deposit*).
+
 ## 4. Robustness
 
 | # | Steps | Expected |

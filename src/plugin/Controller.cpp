@@ -15,6 +15,7 @@
 #include "Log.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
+#include "Sort/HomeStock.h"
 #include "Sort/SellChest.h"
 #include "Sort/CraftingStorage.h"
 #include "UI/Labels.h"
@@ -908,6 +909,7 @@ namespace dova
 				}
 				// First visit: the player did nothing yet, so say what to do (the hotkey anywhere opens the master menu).
 				Notify(ui::Notice::Template, SetupEnabledText(name, CountUnavailable(*home), HotkeyName()));
+				SortHomeStock(home->cellId);  // what the home came with goes where it belongs (DESIGN §8.1a)
 			}
 			return;
 		}
@@ -1521,6 +1523,34 @@ namespace dova
 		});
 	}
 
+	void Controller::SortHomeStock(RE::FormID a_cellId, std::optional<core::FormRef> a_only)
+	{
+		// Queued: the setup's own notice comes first, and nothing moves while a container shows its items (DESIGN §8.2).
+		SKSE::GetTaskInterface()->AddTask([this, a_cellId, only = std::move(a_only)]() {
+			RunWhenContainerMenuClosed([this, a_cellId, only]() {
+				auto* home = Registry().CurrentIf(a_cellId);
+				if (!home || !home->layout || home->layoutBroken) {
+					return;
+				}
+				if (!only && core::HomeStockSorted(*home->layout)) {
+					logger::debug("{}: what it came with was sorted when it was set up (setupSorted)", home->name);
+					return;
+				}
+				// A sell chest's own role: the home's share and gold leave it, the player's junk stays (SortAll's rules).
+				const bool sellChest = only && home->layout->IsSellChest(*only);
+				const auto result = sort::stock::Run(*home, sellChest ? core::StockScope::SortAll : core::StockScope::Setup, only);
+				if (!only && result.ran) {
+					SaveLayout(*home);  // the setupSorted mark
+				}
+				if (result.items > 0) {
+					Registry().Flush();
+					integrations::quickloot::Refresh();
+					Notify(ui::Notice::Sort, result.message);
+				}
+			});
+		});
+	}
+
 	RE::TESObjectREFR* Controller::UsableContainer(home::Home& a_home, const core::FormRef& a_container)
 	{
 		auto*      ref = game::LookupRef(a_container);
@@ -1638,6 +1668,7 @@ namespace dova
 
 		// Report bindings that fail the safety checks right now (disabled Hearthfire furniture, etc.).
 		Notify(ui::Notice::Template, SetupEnabledText(name, CountUnavailable(*home)));
+		SortHomeStock(a_cellId);
 	}
 
 	void Controller::UsePartOfTemplate(RE::FormID a_cellId)
@@ -1663,6 +1694,9 @@ namespace dova
 		}
 		UI().OnHomeChanged();
 		Notify(ui::Notice::Template, SetupEnabledText(name, now && now->layout ? CountUnavailable(*now) : 0));
+		if (now) {
+			SortHomeStock(now->cellId);
+		}
 	}
 
 	void Controller::ResetHome(RE::FormID a_cellId)
@@ -1699,6 +1733,7 @@ namespace dova
 			integrations::quickloot::Refresh();
 			UI().OnHomeChanged();
 			Notify(ui::Notice::Restore, std::format("Dova Stash: {} restored", home->name));
+			SortHomeStock(a_cellId);  // a setup sorted before (setupSorted) is not sorted again
 			break;
 		case home::HomeRegistry::RestoreResult::Broken:
 			Notify("Dova Stash: that saved setup is broken (see DovaStash.log)", true);
@@ -1715,7 +1750,8 @@ namespace dova
 		if (!home || !UsableContainer(*home, a_container)) {
 			return;
 		}
-		auto* binding = EnsureBinding(*home, a_container);
+		const bool first = home->layout && !home->layout->FindContainer(a_container);  // its first role: its own stock is sorted
+		auto*      binding = EnsureBinding(*home, a_container);
 		if (!binding) {
 			return;
 		}
@@ -1729,6 +1765,9 @@ namespace dova
 			logger::info("{}: bound {}", binding->label, a_pattern);
 		}
 		SaveLayout(*home);
+		if (first) {
+			SortHomeStock(a_cellId, a_container);
+		}
 	}
 
 	void Controller::ChangeCategories(RE::FormID a_cellId, const core::FormRef& a_container, std::span<const std::string> a_add, std::span<const std::string> a_remove)
@@ -1740,12 +1779,16 @@ namespace dova
 		if (!home || !UsableContainer(*home, a_container)) {
 			return;
 		}
-		auto* binding = EnsureBinding(*home, a_container);
+		const bool first = home->layout && !home->layout->FindContainer(a_container);  // its first role: its own stock is sorted
+		auto*      binding = EnsureBinding(*home, a_container);
 		if (!binding || !EditPatterns(binding->categories, a_add, a_remove)) {
 			return;
 		}
 		logger::info("{}: bound {}; unbound {}", binding->label, JoinPatterns(a_add), JoinPatterns(a_remove));
 		SaveLayout(*home);
+		if (first) {
+			SortHomeStock(a_cellId, a_container);
+		}
 	}
 
 	void Controller::SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec)
@@ -1954,6 +1997,7 @@ namespace dova
 		logger::info("{}: {} is now the sell chest{}", home->name, game::Describe(ref), junk.empty() ? "" : " (bound misc.clutter)");
 		Notify(ui::Notice::Sell, junk.empty() ? std::format("Dova Stash: {} is now the sell chest", binding->label) :
 		                                        std::format("Dova Stash: {} is now the sell chest ({})", binding->label, junk));
+		SortHomeStock(a_cellId, a_container);  // what it came with and gold leave it: never sold by accident (DESIGN §8.8)
 	}
 
 	void Controller::SellNow(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo, std::size_t a_look)
@@ -2876,6 +2920,7 @@ namespace dova
 			SaveLayout(*home);
 		}
 		Notify(ui::Notice::Template, SetupEnabledText(chosen->layout.name, CountUnavailable(*home)));
+		SortHomeStock(a_cellId);
 	}
 
 	void Controller::SetTemplateHidden(RE::FormID a_cellId, std::string_view a_source, bool a_hidden)

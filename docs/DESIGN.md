@@ -104,6 +104,8 @@ Stash Organizer (FNV/TTW, by Eddoursul) is the model. Its v2 is per-cell; v3 is 
    *"Dova Stash: Breezehome setup available (press [Hotkey])"*; the template's author is named in the setup
    prompt. A template that does not fit the home as it is (another mod rebuilt it, §9.1) is never enabled on its
    own: *"Dova Stash: Breezehome setup may not fit (press [Hotkey])"*.
+   Once a setup is in place, what the home's containers came with is sorted into them, once (§8.1a):
+   *Dova Stash: moved 14 items the home came with into their containers*.
 3. Player presses the hotkey: **Deposit** runs and loot flows into the right containers.
 
 ### 4.2 Manual setup (no template)
@@ -1165,13 +1167,44 @@ design above:
 |----------------|---------------------------------------|-------------------------------------------------------------------|
 | **Deposit**    | Player → destinations (or master)     | The home card (also on the master's card in the manager) and the quick key |
 | **Distribute** | Master (or an area master, §6.7) → destinations | The master's menu closes (`bDistributeOnMasterClose`), or about 0.4 s after an item is put into it (`bSortOnArrival`) |
-| **Sort all**   | Master + bound containers → correct one (see §16) | Manual (e.g. after changing bindings)                             |
+| **Sort all**   | Master + bound containers → correct one (see §16); what the containers came with, a sell chest's gold (§8.1a) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
 | **Restock**    | Managed containers → player, up to the restock targets (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
 | **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iFillDisplayKinds`, or the home's `fillDisplays`: a set of kinds, Uniques only (every unique display, set up or not), off); one display with *Fill now* on its card |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
 | **Sell**       | Sell chest → gold for the player (§8.8) | *Sell* (the home card, a sell chest's card, the manager, the quick key) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
+
+### 8.1a The home's own stock (`core::PlanHomeStock`, `sort::stock`)
+
+A home comes with things in its containers: its record's items and leveled lists (a large sack's gold and garlic),
+and whatever its author left in a cupboard. Once a container sorts categories or sells, that stock is in the wrong
+place (a sell chest would hold gold and offer the rest for sale), so Dova Stash sorts it **once, when the home is set
+up** (`core::StockScope::Setup`):
+
+- **When.** A template or layout is put in place: the first visit's auto-enable, *Use template* (also switching
+  templates), *Use part of a template* and *Restore* a setup sweep the whole home, after the notice and once the
+  container menu is closed. The layout records it (`"setupSorted": true`, among its unknown keys, kept when a template
+  is applied over it and left out of an exported template), so a re-apply moves nothing; a Reset clears it with the
+  layout. One container is swept when it gets its first category (Storage on, a category from the card or the
+  manager) and when it is made the sell chest.
+- **What moves.** In a container that sorts categories and in a sell chest, each stack goes where Deposit would send
+  it (its learned container, else the most specific category claim, else the master, §8.3), never into a sell chest.
+  What the container's own role takes stays. A sell chest is emptied: at setup nothing in it is the player's.
+- **What is never touched.** Masters and area masters (Distribute deals with them, and their stock is the player's
+  starting pile), displays (racks, plaques, mannequins, cases, bookshelves), containers with no job, ignored or
+  unavailable ones, containers that run a Papyrus script, stacks an NPC owns, and what never moves (quest items,
+  nameless or non-playable items, §8.2). Skipped containers and owned stacks are logged.
+- **Notice.** One line with Sort's icon: *Dova Stash: moved 14 items the home came with into their containers*
+  (*Large Sack came with* for one container).
+- **Homes set up earlier** move nothing on load. **Sort all** (`StockScope::SortAll`) fixes them: it moves the
+  record's share of a stack (what `game::SubtractBaseStock` leaves out of its plan) that does not belong, and from a
+  sell chest also gold and whatever that chest would not take itself. What the player put in a sell chest that its
+  categories or learned items take stays.
+
+**Gold** (`core::IsCurrency`: `Skyrim.esm|0x0000000F`) is never sold, counted or priced (§8.8), never routed to a sell
+chest by Deposit, Distribute or Sort all (it goes where it would go without one: its category's container, else the
+master) and never learned into one.
 
 ### 8.2 Moving items safely (`ItemMover`)
 
@@ -2071,7 +2104,7 @@ QuickLoot's info bar text say *Sell: ...*; the cards and the manager's rail read
 the same base, §8.6). Deposit and
 Sort all route to it. When a storage container binds the same category with an equally specific pattern (many
 shipped templates bind `misc.clutter` somewhere; the others leave it to the master), the sell chest wins the tie (`SortPlanner::ResolveDestination`):
-otherwise the junk category it gets on creation would never reach it. It is a **target only**: Sort all never empties it (`SortPlanner::IsSortSource`), Retrieve,
+otherwise the junk category it gets on creation would never reach it. Gold never goes there, and is never learned there (§8.1a). It is a **target only**: Sort all never empties it (`SortPlanner::IsSortSource`; it takes out only gold and what the chest would not take itself, §8.1a), Retrieve,
 the Retrieve counts, display filling and the workbench never take from it (`SortPlanner::Retrieve`,
 `SortEngine`'s `SnapshotManaged`, `crafting::SnapshotStored`). What the player put there stays until it is sold
 or taken out by hand. The category question after a few learns (§8.6) is never asked for it: a *Yes* there would
@@ -2100,7 +2133,7 @@ sell a whole category.
   Never while a container menu is open. Making a container the sell chest says when timed selling is on.
 
 **Never sold** (`core::sell::Judge`; they stay in the chest and the confirmation counts them): quest items,
-non-playable and nameless items, items that come back when stored (§8.2), worn or favorited copies, gold itself,
+non-playable and nameless items, items that come back when stored (§8.2), worn or favorited copies, gold itself (never counted or priced either; Sort all takes it out, §8.1a),
 forms without a load-order identity (potions and poisons the player made), customized copies (tempered, enchanted
 by the player, renamed, poisoned), soul-trapped gems and copies with any extra data besides a count or a unique id,
 stolen copies (any owner), anything an `always` keep rule protects (`KeepRules::AlwaysKeeps`, the layers decide as
@@ -2632,7 +2665,8 @@ parsing, keep-rule math) is kept separate from CommonLib calls so it can be unit
 - **Template authoring tool:** `tools/esm_dump.py` (see `tools/README.md`).
 - **Sort all sources:** only the master and containers with at least one category binding or explicit
   `forms` entry are emptied by Sort all. Containers without bindings (typically added by Learn:
-  "keepsake chests") are targets only, for learned items, and are never emptied.
+  "keepsake chests") are targets only, for learned items, and are never emptied. Neither is a sell chest; Sort all takes out of it only
+  gold and what it would not take itself, and the base record's share of any container that does not belong (§8.1a).
 - **Nameless items** (empty base name, usually script tokens that mods track state with) are never
   moved, learned or counted: they are invisible in container menus.
 - **Applying a template over a player layout** first writes a timestamped backup

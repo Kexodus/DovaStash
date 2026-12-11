@@ -557,6 +557,9 @@ Breezehome                                    Hall
 - Sell shows only with a sell chest, and Buy back only after a sale; each carries its count and gold on the button,
   and the item lists stay in the questions and the manager. The container's role reads **Sell chest**; its action
   reads **Sell 14 items** (that chest's count, "Sell now" when there is none to show).
+- Setting up a home sorts what its containers came with, once, and says so in one line with Sort's icon (DESIGN
+  §8.1a): *Dova Stash: moved 14 items the home came with into their containers*. Gold in a sell chest is never in
+  its count or gold; Sort all takes it out.
 - **Retrieve** is on the master's card in the manager only (§4.2), under its other verbs; the hotkey card has none
   (the user's ask, 2026-12-08: pointless in the quick menu). It has no number key, so a stray digit never starts taking things out.
   It opens a list of categories with right-aligned counts, folded like the category picker, with a

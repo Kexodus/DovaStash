@@ -1,5 +1,7 @@
 #include "dova/core/Sell.h"
 
+#include "dova/core/HomeStock.h"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -123,8 +125,8 @@ namespace dova::core::sell
 		if (item.equipped || item.favorited) {
 			return Verdict::Protected;
 		}
-		if (item.form == kGoldForm) {
-			return Verdict::Gold;
+		if (IsCurrency(item)) {
+			return Verdict::Gold;  // never sold, and Sort all takes it out of a sell chest (HomeStock.h)
 		}
 		if (!item.form.IsValid()) {
 			return Verdict::Dynamic;

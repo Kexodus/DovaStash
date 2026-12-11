@@ -77,6 +77,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	Sort/CraftingSupply.cpp
 	Sort/SellChest.h
 	Sort/SellChest.cpp
+	Sort/HomeStock.h
+	Sort/HomeStock.cpp
 	Sort/CraftingDetail.h
 	Sort/CraftingStorage.h
 	Sort/CraftingStorage.cpp

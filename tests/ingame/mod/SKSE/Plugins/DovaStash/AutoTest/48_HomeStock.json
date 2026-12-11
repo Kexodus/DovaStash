@@ -1,0 +1,91 @@
+{
+  "$schema": "dovastash-autotest-1",
+  "name": "The home's own stock (DESIGN §8.1a): what Breezehome's containers held is sorted when it is set up, once; a new sell chest keeps only what it takes; gold is never sold (§8.8)",
+  "home": "Skyrim.esm|0x000165A8",
+  "coc": "WhiterunBreezehome",
+  "tests": [
+    {
+      "id": "8.1a-setup", "title": "Use template: apples, gold and a pot leave the loft cupboard (the sword stays), the master is left as it is, one notice, setupSorted; Re-apply sorts nothing again",
+      "steps": [
+        {"do": "enter"},
+        {"do": "buyHome"},
+        {"do": "clearInventory"},
+        {"do": "reset"},
+        {"check": "home", "layout": false},
+        {"do": "clearContainer", "ref": "Skyrim.esm|0x000CB437"},
+        {"do": "clearContainer", "ref": "Skyrim.esm|0x0003EE69"},
+        {"do": "clearContainer", "ref": "Skyrim.esm|0x000CB45E"},
+        {"do": "clearContainer", "ref": "Skyrim.esm|0x000F3922"},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x00012EB7", "count": 1},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x00064B2F", "count": 3},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x0000000F", "count": 25},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x000318FA", "count": 1},
+        {"do": "additem", "to": "Skyrim.esm|0x000F3922", "item": "Skyrim.esm|0x000318FA", "count": 2},
+        {"do": "snapshot", "name": "stock"},
+        {"do": "useTemplate"},
+        {"check": "notify", "contains": "Dova Stash: Breezehome is set up"},
+        {"check": "notify", "regex": "Dova Stash: moved \\d+ items the home came with into their containers", "within": 10},
+        {"check": "log", "contains": "Home stock (setup) in Breezehome"},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x00012EB7", "eq": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x00064B2F", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x0000000F", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x000318FA", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x0003EE69", "item": "Skyrim.esm|0x00064B2F", "ge": 3},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x0000000F", "ge": 25},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000318FA", "ge": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000F3922", "item": "Skyrim.esm|0x000318FA", "eq": 2},
+        {"check": "layout", "pointer": "/setupSorted", "eq": true},
+        {"check": "conserved", "snapshot": "stock"},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x000318FA", "count": 1},
+        {"do": "useTemplate"},
+        {"check": "log", "contains": "what it came with was sorted when it was set up (setupSorted)", "within": 10},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x000318FA", "eq": 1},
+        {"check": "noErrors", "except": ["reset failed"]}
+      ]
+    },
+    {
+      "id": "8.8-sellchest-made", "title": "The clutter sack made the sell chest: gold, apples and a sword leave it, the pot (junk it takes) stays; the quote never counts gold; Sort all takes hand-put gold out again",
+      "steps": [
+        {"do": "additem", "to": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x00064B2F", "count": 2},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x00012EB7", "count": 1},
+        {"do": "snapshot", "name": "sell"},
+        {"do": "sellChest", "ref": "Skyrim.esm|0x000CB45E"},
+        {"check": "notify", "contains": "is now the sell chest"},
+        {"check": "notify", "regex": "Dova Stash: moved \\d+ items .* came with into their containers", "within": 10},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x0000000F", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x00064B2F", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x00012EB7", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000318FA", "ge": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000F3922", "item": "Skyrim.esm|0x0000000F", "ge": 25},
+        {"check": "count", "in": "Skyrim.esm|0x000CB437", "item": "Skyrim.esm|0x00012EB7", "ge": 2},
+        {"check": "conserved", "snapshot": "sell"},
+        {"do": "additem", "to": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x0000000F", "count": 40},
+        {"do": "quote", "chest": "Skyrim.esm|0x000CB45E"},
+        {"check": "quote", "ge": 1, "stays": "gold"},
+        {"do": "op", "op": "SortAll"},
+        {"do": "waitIdle"},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x0000000F", "eq": 0, "within": 5},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x000318FA", "ge": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000F3922", "item": "Skyrim.esm|0x0000000F", "ge": 65},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "8.8-gold-deposit", "title": "With no keep rule for gold, Deposit sends it to the master, never to the sell chest that binds misc.clutter",
+      "steps": [
+        {"do": "keep", "keep": {"inherit": false, "always": ["equipped"]}},
+        {"do": "additem", "item": "Skyrim.esm|0x0000000F", "count": 10},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "count", "item": "Skyrim.esm|0x0000000F", "eq": 0, "within": 5},
+        {"check": "count", "in": "Skyrim.esm|0x000CB45E", "item": "Skyrim.esm|0x0000000F", "eq": 0},
+        {"check": "count", "in": "Skyrim.esm|0x000F3922", "item": "Skyrim.esm|0x0000000F", "ge": 75},
+        {"do": "keep", "keep": null},
+        {"do": "sellChest", "ref": "Skyrim.esm|0x000CB45E", "on": false},
+        {"do": "reset"},
+        {"check": "layoutFile", "exists": false},
+        {"check": "noErrors"}
+      ]
+    }
+  ]
+}

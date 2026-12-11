@@ -264,6 +264,10 @@ namespace dova
 		core::ContainerBinding* EnsureBinding(home::Home& a_home, const core::FormRef& a_container);
 		// Container ref by FormRef if it is currently usable in this home; notifies the reason otherwise.
 		RE::TESObjectREFR* UsableContainer(home::Home& a_home, const core::FormRef& a_container);
+		// The home's own stock (sort::stock, DESIGN §8.1a), queued until no container menu is open: the whole home after a
+		// setup (once: the setup's setupSorted mark), or `a_only` (a new sell chest, a container's first role). One notice
+		// when something moved.
+		void SortHomeStock(RE::FormID a_cellId, std::optional<core::FormRef> a_only = std::nullopt);
 
 		// Sort on arrival (DESIGN §8.1): true when `a_container` is the master or an area master of the current
 		// home (the item was put into an inbox); schedules a Distribute from it once arrivals stop for a moment.

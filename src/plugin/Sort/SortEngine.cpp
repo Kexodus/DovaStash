@@ -11,6 +11,7 @@
 #include "Hooks/QuietHooks.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
+#include "Sort/HomeStock.h"
 #include "Icons/IconService.h"
 #include "dova/core/Filter.h"
 #include "dova/core/Preview.h"
@@ -412,6 +413,9 @@ namespace dova::sort
 					displays = display::Prepare(a_home, cell, std::move(stock));
 					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
+				// What the containers came with (DESIGN §8.1a): the base record's share of a stack, which `contents` leaves out,
+				// so no copy is planned twice and none goes on display; from a sell chest also gold and what it would not take.
+				std::ranges::move(sort::stock::Plan(a_home, planner, stacks, core::StockScope::SortAll), std::back_inserter(moves));
 			}
 			break;
 		case Op::Retrieve:

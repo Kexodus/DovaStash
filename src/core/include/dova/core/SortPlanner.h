@@ -195,6 +195,10 @@ namespace dova::core
 		// Quest items, non-playable items, nameless items and empty stacks are never moved.
 		[[nodiscard]] static bool CanMove(const ItemInfo& a_item) noexcept;
 
+		// The same planner with every sell chest left out as a destination (unavailable to it), the player's area kept. What
+		// is never sold is planned with it: gold (IsCurrency, HomeStock.h) and the home's own stock (PlanHomeStock).
+		[[nodiscard]] SortPlanner WithoutSellChests() const;
+
 	private:
 		const Layout&         _layout;
 		const CategorySet&    _categories;

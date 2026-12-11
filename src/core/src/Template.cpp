@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "JsonUtil.h"
+#include "dova/core/HomeStock.h"
 #include "dova/core/TemplateDisplays.h"
 #include "dova/core/Version.h"
 
@@ -518,6 +519,9 @@ namespace dova::core
 		layout.unparsedDeclined = nlohmann::json::object();
 		layout.basedOn = MakeBasedOn(a_template.source, a_template.layout.version);
 		layout.autoDraft = false;  // the player's layout now, not a file "Draft all homes" may refresh
+		if (layout.extra.is_object()) {
+			layout.extra.erase(std::string(kSetupSortedKey));  // the player's home sorted its stock, never a template's (HomeStock.h)
+		}
 		layout.hiddenTemplates.clear();  // the player's, never a template's
 		layout.replaces.clear();  // which retired files the template takes over: the template's business
 		layout.categories = nlohmann::json::array();  // its filters go to the player's Filters.json (DESIGN §7.3), not the setup
@@ -800,6 +804,9 @@ namespace dova::core
 		out.basedOn.reset();  // `names` stays: the template carries the names the player gave (DESIGN §6.5)
 		out.hiddenTemplates.clear();  // which templates this player removed from the home: not part of a shared setup
 		out.autoDraft = false;  // the player's own setup
+		if (out.extra.is_object()) {
+			out.extra.erase(std::string(kSetupSortedKey));  // whether this home sorted its own stock: not part of a shared setup
+		}
 		for (auto& plugin : ReferencedPlugins(out)) {
 			if (!PluginLoaded(plugin, out.requiredPlugins)) {
 				out.requiredPlugins.push_back(std::move(plugin));
