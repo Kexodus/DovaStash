@@ -366,6 +366,44 @@ TEST_CASE("IconRefToJson round-trips", "[icons][parse]")
 	CHECK_FALSE(ParseIconColor("#"));
 }
 
+TEST_CASE("Icon tint: a colour is flat, none is the art's own", "[icons]")
+{
+	// The grey book (2026-12-11): a clip that showed KIT's note in #CBBF9A, then the uncoloured "inv_books", must be reset.
+	const auto note = TintFor(0xCBBF9Au);
+	CHECK(note.ra == 0.0);
+	CHECK(note.ga == 0.0);
+	CHECK(note.ba == 0.0);
+	CHECK(note.rb == 0xCB);
+	CHECK(note.gb == 0xBF);
+	CHECK(note.bb == 0x9A);
+	CHECK(note.aa == 100.0);  // a tint never touches alpha (the overlay fades the row, not the icon)
+	CHECK(note.ab == 0.0);
+	CHECK_FALSE(note.Identity());
+
+	const auto books = TintFor(std::nullopt);
+	CHECK(books.Identity());
+	CHECK(books == IconTint{});
+	CHECK_FALSE(books == note);  // so an icon change from one to the other always writes the transform
+
+	CHECK(DescribeTint(books) == "own colours");
+	CHECK(DescribeTint(note) == "#CBBF9A");
+	CHECK(DescribeTint(TintFor(0x000000u)) == "#000000");  // black is a colour, not "none"
+
+	// Read back from GFx in fixed point: within a unit counts.
+	auto read = note;
+	read.rb += 0.5;
+	read.ra = 0.39;
+	CHECK(TintShows(read, 0xCBBF9Au));
+	CHECK_FALSE(TintShows(read, std::nullopt));
+	CHECK_FALSE(TintShows(note, 0xCBBF9Bu + 0x10));
+	CHECK(TintShows(IconTint{ .ra = 99.6 }, std::nullopt));
+	// A half-faded alpha is not "own colours".
+	IconTint faded;
+	faded.aa = 40.0;
+	CHECK_FALSE(TintShows(faded, std::nullopt));
+	CHECK(DescribeTint(faded).starts_with("ra=100 "));
+}
+
 // --- Category icons ------------------------------------------------------------------------------------
 
 TEST_CASE("Category icon field", "[icons][categories]")

@@ -2364,7 +2364,17 @@ shows the Dova Stash logo (the word "Master" with `bQuickLootIcons` off).
 
 **Overlay rules.**
 - Only shown inside an enabled home.
-- Only within a configurable radius, with distance fade and a cap on how many icons are drawn.
+- Only within a configurable radius, with distance fade and a cap on how many icons are drawn. The fade is the row's
+  opacity and size only (100 % to 40 % and full to half size at `fRadius`; a marked display never fades): an icon is
+  never greyed or recoloured to say anything.
+- **Proper colours, always.** An icon is its art's own colours, or flat in the colour its icon names (an I4 rule's
+  `iconColor`, SkyUI's gold on the sell chest's badge), the way SkyUI tints. The overlay's icon clips (one per slot,
+  reused as containers come into and out of view) and QuickLoot's (kept while its loot menu stays open) keep their colour
+  transform through `loadMovie` and `gotoAndStop`, so every icon change writes it, coloured or not (`icons::ApplyTint`,
+  `core::TintFor`: identity for none), and reads it back: the log has `Overlay: <container> icon <n> shows '<label>' from
+  <swf>, <#RRGGBB | own colours>` once per change and a warning when the clip reads back otherwise. Before, only coloured
+  icons wrote it, and a clip that had shown a filter wearing KIT's `#CBBF9A` note drew the next container's orange book
+  as a flat grey-beige silhouette (in game, 2026-12-11).
 - Anchored at the top of the reference's bounds.
 - Hidden while any menu is open, during combat, and on VR.
 - Toggle in settings (`bEnabled`); a hold-hotkey toggle comes with the planned highlight (§10.2).

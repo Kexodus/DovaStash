@@ -583,6 +583,55 @@ namespace dova::icons
 		IconRow    row;
 		const auto ref = a_container ? game::ToFormRef(a_container) : std::nullopt;
 		if (!ref) {
+	std::optional<core::IconTint> ApplyTint(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const std::optional<std::uint32_t>& a_color)
+	{
+		if (!a_movie || !a_clip.IsDisplayObject()) {
+			return std::nullopt;
+		}
+		// new Color(clip): setRGB for a colour (how SkyUI tints icons), setTransform back to identity for none. loadMovie
+		// and gotoAndStop keep a clip's transform, so "none" must be written too.
+		RE::GFxValue color;
+		a_movie->CreateObject(&color, "Color", &a_clip, 1);
+		if (!color.IsObject()) {
+			return std::nullopt;
+		}
+		if (a_color) {
+			const RE::GFxValue rgb(static_cast<double>(*a_color & 0xFFFFFF));
+			color.Invoke("setRGB", nullptr, &rgb, 1);
+		} else {
+			const auto   tint = core::TintFor(std::nullopt);
+			RE::GFxValue transform;
+			a_movie->CreateObject(&transform);
+			transform.SetMember("ra", RE::GFxValue(tint.ra));
+			transform.SetMember("ga", RE::GFxValue(tint.ga));
+			transform.SetMember("ba", RE::GFxValue(tint.ba));
+			transform.SetMember("aa", RE::GFxValue(tint.aa));
+			transform.SetMember("rb", RE::GFxValue(tint.rb));
+			transform.SetMember("gb", RE::GFxValue(tint.gb));
+			transform.SetMember("bb", RE::GFxValue(tint.bb));
+			transform.SetMember("ab", RE::GFxValue(tint.ab));
+			color.Invoke("setTransform", nullptr, &transform, 1);
+		}
+		RE::GFxValue now;
+		if (!color.Invoke("getTransform", &now) || !now.IsObject()) {
+			return std::nullopt;
+		}
+		const auto field = [&now](const char* a_name, double& a_out) {
+			RE::GFxValue v;
+			if (!now.GetMember(a_name, &v) || !v.IsNumber()) {
+				return false;
+			}
+			a_out = v.GetNumber();
+			return true;
+		};
+		core::IconTint read;
+		if (!field("ra", read.ra) || !field("ga", read.ga) || !field("ba", read.ba) || !field("aa", read.aa) || !field("rb", read.rb) ||
+			!field("gb", read.gb) || !field("bb", read.bb) || !field("ab", read.ab)) {
+			return std::nullopt;
+		}
+		return read;
+	}
+
 			return row;
 		}
 		if (a_layout.IsAnyMaster(*ref)) {

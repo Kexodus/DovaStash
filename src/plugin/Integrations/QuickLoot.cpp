@@ -163,17 +163,23 @@ namespace dova::integrations::quickloot
 			return loaded.IsNumber() && total.IsNumber() && total.GetNumber() > 0.0 && loaded.GetNumber() >= total.GetNumber();
 		}
 
+		// UI thread: the icon's colour, or its art's own (icons::ApplyTint). The row's clips outlive the container they were
+		// loaded for (aiming from one container to the next keeps the loot menu), so "no colour" is written too.
+		void TintIcon(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const core::IconRef& a_icon, std::string_view a_kind)
+		{
+			const auto tint = icons::ApplyTint(a_movie, a_clip, a_icon.color);
+			if (tint && !core::TintShows(*tint, a_icon.color)) {
+				logger::warn("QuickLoot icons: {} '{}' from {} drawn {}, not {}", a_kind, a_icon.label, a_icon.source, core::DescribeTint(*tint),
+					a_icon.color ? core::FormatIconColor(*a_icon.color) : "own colours"s);
+			}
+		}
+
 		// UI thread: a badge (the sell chest's gold, DESIGN §10.3) at `a_size`, its bottom-right corner on (`a_right`,
 		// `a_bottom`): the icon cell's corner, as the overlay draws it.
 		void PlaceBadge(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const core::IconRef& a_badge, double a_right, double a_bottom, double a_size)
 		{
 			a_clip.GotoAndStop(a_badge.label.c_str());
-			if (a_badge.color) {
-				RE::GFxValue color;
-				a_movie->CreateObject(&color, "Color", &a_clip, 1);
-				const RE::GFxValue rgb(static_cast<double>(*a_badge.color));
-				color.Invoke("setRGB", nullptr, &rgb, 1);
-			}
+			TintIcon(a_movie, a_clip, a_badge, "badge");
 			RE::GFxValue::DisplayInfo reset;
 			reset.SetScale(100.0, 100.0);
 			a_clip.SetDisplayInfo(reset);
@@ -271,12 +277,7 @@ namespace dova::integrations::quickloot
 				} else {
 					slot.SetMember("forceSmoothing", RE::GFxValue(true));  // a scaled bitmap is drawn unfiltered otherwise
 				}
-				if (ref.color) {
-					RE::GFxValue color;
-					movie->CreateObject(&color, "Color", &slot, 1);
-					const RE::GFxValue rgb(static_cast<double>(*ref.color));
-					color.Invoke("setRGB", nullptr, &rgb, 1);
-				}
+				TintIcon(movie.get(), slot, ref, "icon");
 				RE::GFxValue::DisplayInfo reset;
 				reset.SetScale(100.0, 100.0);
 				slot.SetDisplayInfo(reset);

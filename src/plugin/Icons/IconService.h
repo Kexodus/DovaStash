@@ -27,6 +27,11 @@ namespace dova::icons
 	[[nodiscard]] core::IconRef MasterIcon();
 	// The icon is a whole image file (loadMovie shows it as is; no frame label to go to).
 	[[nodiscard]] bool IsImage(const core::IconRef& a_icon) noexcept;
+	// Gives an icon clip on a Scaleform movie (the overlay's, QuickLoot's) its colour: `a_color` flat, as SkyUI's setRGB, or
+	// the art's own colours for nullopt (core::TintFor). Call on every icon change, coloured or not: a reused clip keeps its
+	// last colour otherwise (DESIGN §10.3). Returns the transform the clip has afterwards, read back (Color.getTransform),
+	// nullopt when it cannot be read. UI thread.
+	std::optional<core::IconTint> ApplyTint(RE::GFxMovieView* a_movie, RE::GFxValue& a_clip, const std::optional<std::uint32_t>& a_color);
 	// The icon "Mark in the world" floats over a display (overlay::SetMarked), by its kind (overlay::MarkIconKey: "rack",
 	// "mannequin", "item", "case", "bookshelf"): Dova Stash's own display-kind art, the page's KIND_ICONS drawn white
 	// (Data/Interface/DovaStash/mark-<key>.dds, tools/prisma-preview/mark-icons.js), since the game has no icon for a weapon

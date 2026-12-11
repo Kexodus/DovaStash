@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <map>
 #include <set>
 #include <span>
@@ -1832,6 +1833,42 @@ namespace dova::core
 		char buf[8]{};
 		std::snprintf(buf, sizeof(buf), "#%06X", static_cast<unsigned>(a_color & 0xFFFFFF));
 		return buf;
+	}
+
+	IconTint TintFor(const std::optional<std::uint32_t>& a_color) noexcept
+	{
+		if (!a_color) {
+			return {};
+		}
+		IconTint tint;
+		tint.ra = tint.ga = tint.ba = 0.0;
+		tint.rb = static_cast<double>((*a_color >> 16) & 0xFF);
+		tint.gb = static_cast<double>((*a_color >> 8) & 0xFF);
+		tint.bb = static_cast<double>(*a_color & 0xFF);
+		return tint;
+	}
+
+	bool TintShows(const IconTint& a_tint, const std::optional<std::uint32_t>& a_color) noexcept
+	{
+		// GFx keeps a transform in fixed point: what reads back is the value set to within a unit.
+		const auto want = TintFor(a_color);
+		const auto near = [](double a_a, double a_b) { return std::abs(a_a - a_b) <= 1.0; };
+		return near(a_tint.ra, want.ra) && near(a_tint.ga, want.ga) && near(a_tint.ba, want.ba) && near(a_tint.aa, want.aa) &&
+		       near(a_tint.rb, want.rb) && near(a_tint.gb, want.gb) && near(a_tint.bb, want.bb) && near(a_tint.ab, want.ab);
+	}
+
+	std::string DescribeTint(const IconTint& a_tint)
+	{
+		if (TintShows(a_tint, std::nullopt)) {
+			return "own colours";
+		}
+		const auto channel = [](double a_v) { return static_cast<std::uint32_t>(std::clamp(std::lround(a_v), 0L, 255L)); };
+		const auto flat = (channel(a_tint.rb) << 16) | (channel(a_tint.gb) << 8) | channel(a_tint.bb);
+		if (TintShows(a_tint, flat)) {
+			return FormatIconColor(flat);
+		}
+		return std::format("ra={} ga={} ba={} aa={} rb={} gb={} bb={} ab={}", a_tint.ra, a_tint.ga, a_tint.ba, a_tint.aa, a_tint.rb, a_tint.gb,
+			a_tint.bb, a_tint.ab);
 	}
 
 	std::optional<IconRef> ParseIconRef(const json& a_json, std::string_view a_where, Diagnostics& a_diags)

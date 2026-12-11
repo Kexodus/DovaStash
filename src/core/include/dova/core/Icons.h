@@ -97,6 +97,25 @@ namespace dova::core
 	[[nodiscard]] std::optional<std::uint32_t> ParseIconColor(std::string_view a_text);
 	[[nodiscard]] std::string                  FormatIconColor(std::uint32_t a_color);  // "#RRGGBB"
 
+	// The colour transform an icon clip is drawn with, in the fields of AS2's Color.setTransform (multipliers in percent,
+	// offsets 0..255). An icon with a colour is that colour, flat, the way SkyUI's setRGB tints its icons; one without is its
+	// SWF's own art (identity). Set on every icon change, coloured or not (DESIGN §10.3): a clip reused for an uncoloured icon
+	// keeps the last transform otherwise, and draws its art in the previous icon's colour (the grey book over a scroll rack,
+	// 2026-12-11: the clip of a filter wearing KIT's #CBBF9A note reused for the orange "inv_books").
+	struct IconTint
+	{
+		double ra{ 100.0 }, ga{ 100.0 }, ba{ 100.0 }, aa{ 100.0 };
+		double rb{ 0.0 }, gb{ 0.0 }, bb{ 0.0 }, ab{ 0.0 };
+
+		[[nodiscard]] bool Identity() const noexcept { return *this == IconTint{}; }
+		bool               operator==(const IconTint&) const = default;
+	};
+	[[nodiscard]] IconTint TintFor(const std::optional<std::uint32_t>& a_color) noexcept;
+	// Whether a transform read back from a clip draws `a_color` (or the art's own colours for nullopt), within rounding.
+	[[nodiscard]] bool TintShows(const IconTint& a_tint, const std::optional<std::uint32_t>& a_color) noexcept;
+	// For the log: "own colours", "#RRGGBB" (a flat colour), else every field.
+	[[nodiscard]] std::string DescribeTint(const IconTint& a_tint);
+
 	// Parses an I4 rule file as leniently as I4's JSON reader (jsoncpp defaults): // and /* */
 	// comments, trailing commas and a UTF-8 BOM are accepted. Reports and returns nullopt on error.
 	[[nodiscard]] std::optional<nlohmann::json> ParseI4Json(std::string_view a_text, std::string_view a_source, Diagnostics& a_diags);

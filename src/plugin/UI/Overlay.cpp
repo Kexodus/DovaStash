@@ -364,8 +364,10 @@ namespace dova::ui::overlay
 			return a_clip.GetMember(a_member, &v) && v.IsNumber() ? v.GetNumber() : 0.0;
 		}
 
-		// Loads/labels one icon clip; returns true once it shows `a_icon`.
-		bool PrepareIcon(RE::GFxMovieView* a_movie, IconState& a_state, RE::GFxValue& a_iconClip, const core::IconRef& a_icon)
+		// Loads/labels one icon clip; returns true once it shows `a_icon`. `a_container`, `a_kind` and `a_index` name the clip
+		// in the log ("icon 0", "badge 0" of that container's row).
+		bool PrepareIcon(RE::GFxMovieView* a_movie, IconState& a_state, RE::GFxValue& a_iconClip, const core::IconRef& a_icon, RE::FormID a_container,
+			std::string_view a_kind, std::size_t a_index)
 		{
 			const std::string source = a_icon.source.empty() ? std::string(core::kSkyUIItemIcons) : a_icon.source;
 			if ((!a_state.loading && !a_state.labelSet) || a_state.applied.source != source) {
@@ -403,12 +405,17 @@ namespace dova::ui::overlay
 				} else {
 					a_iconClip.SetMember("forceSmoothing", RE::GFxValue(true));  // a scaled bitmap is drawn unfiltered otherwise
 				}
-				if (a_icon.color) {
-					// new Color(clip).setRGB(0xRRGGBB): how SkyUI tints icons.
-					RE::GFxValue color;
-					a_movie->CreateObject(&color, "Color", &a_iconClip, 1);
-					const RE::GFxValue rgb(static_cast<double>(*a_icon.color));
-					color.Invoke("setRGB", nullptr, &rgb, 1);
+				// Its colour, or its art's own: written either way, since the clip may have shown a coloured icon before (a slot
+				// reused for another container, a filter's icon falling back to its group's). Logged once per change.
+				const auto tint = icons::ApplyTint(a_movie, a_iconClip, a_icon.color);
+				const auto want = a_icon.color ? core::FormatIconColor(*a_icon.color) : "own colours"s;
+				if (!tint) {
+					logger::debug("Overlay: {:08X} {} {} shows '{}' from {}, {} (transform not readable)", a_container, a_kind, a_index, a_icon.label, appliedSource, want);
+				} else if (!core::TintShows(*tint, a_icon.color)) {
+					logger::warn("Overlay: {:08X} {} {} shows '{}' from {} drawn {}, not {}", a_container, a_kind, a_index, a_icon.label, appliedSource,
+						core::DescribeTint(*tint), want);
+				} else {
+					logger::debug("Overlay: {:08X} {} {} shows '{}' from {}, {}", a_container, a_kind, a_index, a_icon.label, appliedSource, want);
 				}
 				RE::GFxValue::DisplayInfo info;
 				info.SetScale(100.0, 100.0);
@@ -517,7 +524,7 @@ namespace dova::ui::overlay
 				if (GetChild(a_slotClip, std::format("b{}", k), static_cast<std::int32_t>(100 + k), badges[k], badge)) {
 					if (badge) {
 						// A badge that fails to load is left off; the icon shows without it.
-						badged[k] = PrepareIcon(a_movie, a_slot.badges[k], badges[k], icons[k].Badge());
+						badged[k] = PrepareIcon(a_movie, a_slot.badges[k], badges[k], icons[k].Badge(), a_target.formID, "badge", k);
 						ready = badged[k] && ready;
 					} else {
 						SetVisible(badges[k], false);
@@ -531,7 +538,7 @@ namespace dova::ui::overlay
 					SetVisible(clips[k], false);
 					continue;
 				}
-				ready = PrepareIcon(a_movie, a_slot.icons[k], clips[k], icons[k]) && ready;
+				ready = PrepareIcon(a_movie, a_slot.icons[k], clips[k], icons[k], a_target.formID, "icon", k) && ready;
 			}
 			if (!ready) {
 				return false;
