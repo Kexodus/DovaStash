@@ -163,7 +163,15 @@
 		{ name: "Ebony Sword of Frost", type: "WEAP", weaponType: "OneHandSword", enchanted: true }, { name: "Iron Dagger", type: "WEAP", weaponType: "OneHandDagger" },
 		{ name: "Ebony Cuirass", type: "ARMO", armorType: "Heavy" }, { name: "Silver Ring of Wisdom", type: "ARMO", armorType: "Clothing", enchanted: true, keywords: ["ArmorJewelry"] },
 	];
-	const filters = [];
+	// A player's filters as Filters.json holds them (the user's own three, 2026-12-11, and one under no group: it has no icon
+	// of its own nor a group's, so the page draws the sliders).
+	const seed = (id, name, parent, conditions) => ({ id, name, parent, spec: { id, name, overLearned: false, groups: [{ any: false, conditions }] } });
+	const filters = [
+		seed("user.notes-only", "Notes Only", "books", [{ field: "type", op: "is", value: "BOOK" }, { field: "name", op: "is", value: "Note" }]),
+		seed("user.scrolls-only", "Scrolls Only", "books", [{ field: "type", op: "is", value: "BOOK" }, { field: "name", op: "is", value: "Scroll" }, { field: "name", op: "not", value: "Elder" }]),
+		seed("user.journals-only", "Journals Only", "books", [{ field: "type", op: "is", value: "BOOK" }, { field: "name", op: "is", value: "Journal" }]),
+		seed("user.keepsakes", "Keepsakes", undefined, [{ field: "name", op: "is", value: "Keepsake" }]),
+	];
 	const treeWithFilters = () => {
 		const tree = JSON.parse(JSON.stringify(shippedTree));
 		const at = (id) => tree.nodes.findIndex((n) => n.id === id);
@@ -194,9 +202,34 @@
 	};
 	const filterTakes = (spec, item) => spec.groups.every((g) => (g.any ? g.conditions.some((c) => rowTakes(c, item)) : g.conditions.every((c) => rowTakes(c, item))));
 	const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "filter";
-	const syncFilters = () => {
+	// As PrismaJson::IconsJson: every category's icon, its own else its parent's (IconService::ForCategory), a filter's its
+	// group's; a filter under no group has none.
+	const iconsNow = () => {
+		const of = { ...window.PREVIEW_ICONS.of };
+		const up = (id) => { for (let x = id; x; x = x.includes(".") ? x.slice(0, x.lastIndexOf(".")) : "") if (of[x] !== undefined) return of[x]; return undefined; };
+		for (const n of home.categories.nodes) {
+			const f = filters.find((x) => x.id === n.id);
+			const i = f ? (f.parent ? up(f.parent) : undefined) : up(n.id);
+			if (i !== undefined) of[n.id] = i;
+		}
+		return { svgs: window.PREVIEW_ICONS.svgs, of };
+	};
+	const iconsOn = () => !!window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0";
+	// As core::DisplayCategoryChoices: each fit's choices, then the filters that fit it (by the group they show under: weapons
+	// on a rack, armor on a mannequin, books on a shelf; one under no group, by name alone, fits any).
+	const fitRoot = { rack: "weapons", mannequin: "armor", bookshelf: "books" };
+	const syncDisplayChoices = () => {
+		for (const [fit, list] of Object.entries(displays.choices)) {
+			const root = fitRoot[fit.split(":")[0]];
+			displays.choices[fit] = [...list.filter((c) => !/^user\./.test(c.pattern)),
+				...filters.filter((f) => !f.parent || f.parent === root).map((f) => ({ pattern: f.id, label: f.name }))];
+		}
+	};
+	const syncFilters = (resend) => {
 		home.filters = filters.map((f) => ({ id: f.id, name: f.name, ...(f.parent ? { parent: f.parent } : {}), spec: f.spec }));
 		home.categories = treeWithFilters();
+		syncDisplayChoices();
+		if (resend && iconsOn()) deliver({ t: "icons", data: iconsNow() });  // as FilterIconsAfter: Host::IconsChanged
 	};
 	syncFilters();
 
@@ -278,14 +311,14 @@
 			const f = { id, name: spec.name, parent: category ? category.value.split(",")[0].split(".")[0] : type ? filterRoots[type.value] : undefined, spec: { ...spec, id } };
 			if (old) filters.splice(filters.indexOf(old), 1, f); else filters.push(f);
 			if (!old && r) { r.patterns.push(id); r.managed = true; }
-			syncFilters();
+			syncFilters(true);
 			break;
 		}
 		case "deleteFilter": {
 			const i = filters.findIndex((f) => f.id === m.id);
 			if (i >= 0) filters.splice(i, 1);
 			for (const c of home.containers) c.patterns = c.patterns.filter((p) => p !== m.id);
-			syncFilters();
+			syncFilters(true);
 			break;
 		}
 		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored", "restore"); break;
@@ -513,7 +546,7 @@
 	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout,
 		quick: { modifier: 37, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 } });
 	// Once per page load, as the plugin sends them (?icons=0 shows the dots the page falls back to).
-	if (window.PREVIEW_ICONS && new URLSearchParams(location.search).get("icons") !== "0") deliver({ t: "icons", data: window.PREVIEW_ICONS });
+	if (iconsOn()) deliver({ t: "icons", data: iconsNow() });
 	// Every kind of notice the plugin sends (Controller::Notify, docs/PRISMA-UI.md §4.3), as the toast shows it: the icon and
 	// [text, outcome]. window.previewNotices(from, count) shows `count` of them (3 at most stay up), from `from`.
 	window.PREVIEW_NOTICES = [

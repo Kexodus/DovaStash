@@ -432,6 +432,11 @@ namespace dova::icons
 			if (const auto it = g_filterIcons.find(id); it != g_filterIcons.end()) {
 				return it->second;  // what most of its items wear (SetFilterIcons), else its group's below
 			}
+			// Under no group (nothing it matches on hand yet): its first Category test's icon ("misc.gems" for "Gems I
+			// keep"); else none, and the page draws the sliders (app.js Mark).
+			if (const auto* filter = categories.Find(id); filter && filter->parent.empty() && filter->match.categories && !filter->match.categories->empty()) {
+				id = core::ToLower(PatternCategory(filter->match.categories->front()));
+			}
 		}
 		while (!id.empty()) {
 			const auto* category = categories.Find(id);

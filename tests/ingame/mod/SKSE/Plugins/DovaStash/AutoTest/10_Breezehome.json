@@ -618,6 +618,38 @@
       ]
     },
     {
+      "id": "3.8f", "title": "Keep, Never and Restock name a filter: Deposit leaves its count, Restock fetches it, Never deposits it; a deleted filter's rules stay in the setup and do nothing",
+      "steps": [
+        {"do": "prismaSend", "message": {"t": "act", "a": "saveFilter", "filter": {"name": "AutoTest Iron Daggers", "groups": [{"any": false, "conditions": [{"field": "weaponType", "op": "is", "value": "OneHandDagger"}, {"field": "name", "op": "is", "value": "Iron Dagger"}]}]}}},
+        {"check": "log", "contains": "Filter AutoTest Iron Daggers (user.autotest-iron-daggers) made"},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "contains": {"id": "user.autotest-iron-daggers"}, "within": 3},
+        {"do": "additem", "item": "Skyrim.esm|0x0001397E", "count": 3},
+        {"do": "keep", "keep": {"always": [{"category": "user.autotest-iron-daggers", "count": 2}]}},
+        {"check": "layout", "pointer": "/keep/always", "contains": {"category": "user.autotest-iron-daggers", "count": 2}},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 2},
+        {"do": "keep", "keep": {"restock": [{"category": "user.autotest-iron-daggers", "count": 3}]}},
+        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "user.autotest-iron-daggers", "count": 3}},
+        {"do": "op", "op": "Restock"},
+        {"check": "notify", "since": "action", "contains": "Dova Stash: restocked 1 item"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 3},
+        {"do": "keep", "keep": {"never": ["user.autotest-iron-daggers"], "always": [{"category": "weapons.*", "count": 10}]}},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 0},
+        {"do": "keep", "keep": {"always": ["user.autotest-iron-daggers"], "restock": [{"category": "user.autotest-iron-daggers", "count": 3}]}},
+        {"do": "op", "op": "Restock"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteFilter", "id": "user.autotest-iron-daggers"}},
+        {"check": "playerFile", "name": "Filters.json", "pointer": "/categories", "lacks": {"id": "user.autotest-iron-daggers"}, "within": 3},
+        {"check": "layout", "pointer": "/keep/always", "contains": ["user.autotest-iron-daggers"]},
+        {"check": "layout", "pointer": "/keep/restock", "contains": {"category": "user.autotest-iron-daggers", "count": 3}},
+        {"do": "op", "op": "Deposit"},
+        {"check": "count", "item": "Skyrim.esm|0x0001397E", "eq": 0},
+        {"do": "keep", "keep": null},
+        {"check": "noErrors"}
+      ]
+    },
+    {
       "id": "3.8c", "title": "Restock on leaving: the front door tops you up to the restock target; off, nothing comes",
       "steps": [
         {"do": "settings", "set": {"bRestockOnLeave": true}},

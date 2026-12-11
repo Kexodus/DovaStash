@@ -307,7 +307,12 @@ function markOf(pattern) {
 
 // A category's mark: its icon, or its colour dot when it has none. With icons on the page every mark takes the icon's
 // fixed slot, so a dot and an icon line up and nothing jumps; `quiet` keeps the slot empty, as does no `p`.
+// A filter with no icon (none of its own, nor its group's: SetFilterIcons, IconService::ForCategory) wears the sliders,
+// the player's own filter, in the house style, as does the "Filters" group of those under none: every filter row and
+// chip has its mark.
+const filterMark = (p) => { const id = p.replace(/\.\*$/, ""); return (id === "user" || isFilterId(id)) && !iconOf(p); };
 function Mark({ p, quiet }) {
+	if (p && !quiet && filterMark(p)) return html`<span class="icon-slot filter-mark" aria-hidden="true"><${UiIcon} name="tune" /></span>`;
 	if (!store.icons?.size) return html`<span class=${"dot" + (p ? "" : " blank")} style=${p ? { background: quiet ? "transparent" : colourOf(p) } : null} aria-hidden="true"></span>`;
 	const icon = p && !quiet ? iconOf(p) : null;
 	return html`<span class="icon-slot" aria-hidden="true">${icon ? html`<img src=${icon.url} alt="" />`
@@ -408,8 +413,19 @@ function choiceLabel(c) {
 function patternName(pattern) {
 	if (pattern === "*") return "Everything";
 	const id = pattern.replace(/\.\*$/, "");
+	if (missingFilter(id)) return `${filterWords(id)} (missing filter)`;
 	return categoryTree()?.byId.get(id)?.name ?? id;
 }
+
+// A filter a rule or a container still names after it was deleted, or Filters.json lost it: the rule keeps it and
+// skips it (core: it matches nothing) until a filter with that id is back (made again under its name, Restore, a
+// template carrying it). Shown by its id's words, never dropped.
+function missingFilter(pattern) {
+	const id = pattern.replace(/\.\*$/, "");
+	const tree = categoryTree();
+	return isFilterId(id) && !!tree && !tree.byId.has(id);
+}
+const filterWords = (id) => { const w = id.slice(5).replace(/-/g, " ").trim(); return w ? w[0].toUpperCase() + w.slice(1) : id; };
 
 function patternMatches(pattern, id) {
 	if (pattern === "*" || pattern === id) return true;
@@ -1165,7 +1181,8 @@ function FilterBuilder({ id, patterns, filterRef, onClose, onDone, kept }) {
 		if (stop()) return;
 		act("saveFilter", saved ? { filter: spec } : { filter: { ...spec, id: "" }, ref: filterRef });
 		// A new filter takes the place of the ticks it was seeded from (not yet applied): the container takes it, not them.
-		onDone(undefined, saved ? [] : draft.seeded ?? []);
+		// `made`: its name, for a picker that adds it itself once it is saved (SelectorPicker's keep rules).
+		onDone(undefined, saved ? [] : draft.seeded ?? [], saved ? null : spec.name);
 	};
 	// Delete asks in place of the builder's last line (its bin, Save); the conditions above stay as they are, dimmed.
 	const [deleting, setDeleting] = useState(false);
@@ -1286,7 +1303,9 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 		for (const p of patterns) if (patternMatches(group, idOf(p))) onToggle(p);
 		focusOn(group);
 	};
-	const quietDot = (r) => (r.pattern === "*" && !iconOf("*")) || (!q && r.depth > 0 && markOf(r.pattern) === markOf(isFilterId(r.id) ? filterGroup(r.id) : r.pattern.split(".")[0]));
+	// A colour dot that only repeats its group's stays empty; an icon always shows, its group's too (a filter, a category
+	// with no icon of its own: the user's "Missing icons here", 2026-12-11).
+	const quietDot = (r) => (r.pattern === "*" && !iconOf("*")) || (!q && r.depth > 0 && !isFilterId(r.id) && !iconOf(r.pattern) && markOf(r.pattern) === markOf(r.pattern.split(".")[0]));
 	// What this container learned per category: a hint at what it already takes.
 	const learned = (pattern) => learnedBy ? Object.entries(learnedBy).filter(([id]) => patternMatches(pattern, id)).reduce((n, [, c]) => n + c, 0) : 0;
 	return html`<div key="tree" class="picker" ref=${box}>
@@ -1313,8 +1332,8 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 		})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>`;
 }
 
-// A flat list of patterns (a display's choices).
-function ChoicePicker({ patterns, choices, onToggle, onClose, exit }) {
+// A flat list of patterns (a display's choices). `onEdit(id)`: a saved filter's pencil opens the builder (Categories).
+function ChoicePicker({ patterns, choices, onToggle, onClose, exit, onEdit }) {
 	useLayer(true, onClose);
 	const list = useRef(null);
 	const shownChoices = choices.filter((c) => !(choiceState(patterns, c.pattern) === "part" && patterns.some((p) => covers(p, c.pattern) && choices.some((o) => o.pattern === p))));
@@ -1352,7 +1371,8 @@ function ChoicePicker({ patterns, choices, onToggle, onClose, exit }) {
 			${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span><span class="count">Included</span></div>`;
 		return html`<div key=${c.pattern} class="choice-group"><div class="tree-row choice-row" data-depth="0"><button class="opt" role="checkbox" data-pattern=${c.pattern} aria-checked=${state === "on"}
 			onClick=${() => onToggle(c.pattern)}><span class=${"box " + state}></span>
-			${dots ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button></div></div>`;
+			${dots || isFilterId(c.pattern) ? html`<${Mark} p=${c.pattern} />` : null}<span class="name">${choiceLabel(c)}</span></button>${onEdit && filterOf(c.pattern)?.spec
+				? html`<button class="row-edit" data-filter=${c.pattern} aria-label=${`Edit ${choiceLabel(c)}`} data-tip="Edit filter" onClick=${() => onEdit(c.pattern)}><${UiIcon} name="rename" /></button>` : null}</div></div>`;
 	})}</div>${exit ?? null}</div>`;
 }
 
@@ -1373,14 +1393,22 @@ const NO_DRAFT = { add: [], remove: [] };
 
 // `onClear`: an eraser after the + clears every category (a container's Clear categories, asked in place). It shows from
 // two chips up: one chip's own × already clears it, so one more icon there would only repeat it.
-function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef, onClear }) {
+// `filters`: a display's choices offer the player's filters too (core DisplayCategoryChoices): the sliders at the end of the
+// picker's last row open the builder in place of the choices, with Back, as the category picker's Advanced does; a new
+// filter is added once the display's choices offer it.
+function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disabled, learnedBy, headDone, refocus, none, exitLabel = "Done", filterRef, onClear, filters }) {
 	const trigger = useRef(null);
+	const control = useRef(null);
+	const [building, setBuilding] = useState(null);  // a display's builder: {id} of the filter changed, {id: null} for a new one
+	const advButton = useRef(null);
+	const builderKept = useRef({});
+	const expectFilter = useAdoptFilter((id) => { if (!patterns.includes(id)) onApply?.([id], []); }, (id) => !!choices?.some((c) => c.pattern === id), choices);
 	const clearButton = useRef(null);
 	const [clearing, setClearing] = useState(false);
 	const shown = open && !disabled;
 	const [editing, setEditing] = useState(null);  // the filter whose chip opened the picker, straight into its builder
 	const [focusing, setFocusing] = useState(null);  // the category whose chip's pencil opened the picker, focused in its tree
-	useEffect(() => { if (!shown) { setEditing(null); setFocusing(null); } }, [shown]);
+	useEffect(() => { if (!shown) { setEditing(null); setFocusing(null); setBuilding(null); builderKept.current = {}; } }, [shown]);
 	const close = () => { setOpen(false); if (headDone) refocusCard(refocus); else focusAfterRender(trigger); };
 	const [draft, setDraft] = useState(NO_DRAFT);  // the open picker's ticks, not yet applied (NO_DRAFT above)
 	useEffect(() => { if (!shown) setDraft(NO_DRAFT); }, [shown]);
@@ -1411,13 +1439,22 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 	const backOnly = exitLabel === "Cancel" && !changed;
 	const back = changed || backOnly ? html`<${Exit} key="back" buttonRef=${backOnly ? trigger : undefined} label=${exitLabel === "Cancel" ? "Cancel" : DISCARD} onClick=${close} />` : null;
 	const commit = backOnly ? null : html`<${Exit} key="commit" buttonRef=${trigger} label="Done" apply=${changed} onClick=${() => apply()} />`;
-	const exit = !exitIn ? null : exitIn === "search" ? [back, commit] : changed ? html`<div class="picker-foot">${commit}${back}</div>` : back ?? commit;
+	const advanced = choices && filters ? html`<${FilterToggle} key="advanced" open=${false} buttonRef=${advButton} onClick=${() => setBuilding({ id: null })} />` : null;
+	const exit = !exitIn ? null : exitIn === "search" ? [back, commit] : changed || advanced ? html`<div class="picker-foot">${changed ? [commit, back] : back ?? commit}${advanced}</div>` : back ?? commit;
+	// Back (Esc, B) from a display's builder: its choices as they were left, focus on what opened it.
+	const closeBuilder = () => {
+		const from = building?.from;
+		setBuilding(null);
+		requestAnimationFrame(() => ((from ? control.current?.querySelector(`.row-edit[data-filter="${CSS.escape(from)}"]`) : null) ?? advButton.current)?.focus());
+	};
+	// A new filter starts from the display's ticks, else from what it can hold (its first choice's category).
+	const seed = picked.filter((p) => !isFilterId(p)).length ? picked : (choices ?? []).slice(0, 1).map((c) => c.pattern);
 	const chipCount = patterns.filter((p) => !patterns.some((q) => covers(q, p))).length;
 	const clearable = !!onClear && !disabled && !shown && chipCount >= 2;
 	useEffect(() => { if (clearing && !clearable) setClearing(false); });
 	if (clearing && clearable) return html`<div class="category-control"><div class="chips" ref=${chips}><${InlineConfirm} text=${`Clear ${chipCount} categories?`}
 		label="Clear" icon="clear" onYes=${() => { setClearing(false); onClear(); focusAfterRender(trigger); }} onCancel=${() => { setClearing(false); focusAfterRender(clearButton); }} /></div></div>`;
-	return html`<div class="category-control">
+	return html`<div class="category-control" ref=${control}>
 		${shown ? null : html`<div class="chips" ref=${chips}>${(shown ? [] : patterns.filter((p) => !patterns.some((q) => covers(q, p)))).map((pattern, i) => {
 			const choice = choices?.find((c) => c.pattern === pattern);
 		const name = choice ? choiceLabel(choice) : patternName(pattern);
@@ -1435,7 +1472,10 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
 		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</div>`}
-		${shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} focus=${focusing} exit=${exit} />` : null}
+		${shown && building ? html`<div key="builder" class="picker"><${FilterBuilder} key=${building.id ?? ""} id=${building.id} patterns=${seed} kept=${builderKept.current}
+			onClose=${closeBuilder} onDone=${(gone, seeded, made) => { setBuilding(null); if (made) expectFilter(made); apply(gone, seeded); }} /></div>`
+		: shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} edit=${editing} focus=${focusing} exit=${exit}
+			onEdit=${choices && filters ? (id) => setBuilding({ id, from: id }) : undefined} />` : null}
 	</div>`;
 }
 
@@ -2272,7 +2312,7 @@ function DisplayCard({ ctx, inManager }) {
 		${!d.available ? html`<div class="reason">${dressWhy(d) ?? "Not built yet"}</div>` : note || left ? html`<div class="muted note">${note || left}</div>` : null}
 		${left ? null : html`<${DisplayUse} label=${inManager && fillBlocked(d) ? "Include when enabled" : "Auto-fill"} tip=${inManager && fillBlocked(d) ? TIPS.includeWhenEnabled : TIPS.autoFill}
 			first=${!inManager && !canFill && !canTake} on=${d.used} onChange=${(on) => { if (!on) setPicker(false); act("setDisplayUsed", { ref, on }); }} />`}
-		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
+		${d.used && d.choices.length && !left ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${picker} setOpen=${setPicker} none=${d.plaque ? "Any weapon or shield" : ANY_KIND[d.kind]}
 			onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}
 		${!left && !placeName && d.kind === "item" && (d.used || inManager) && d.madeFor.length && !d.madeFor.includes(d.holds) ? html`<${Line} label="Made for"><span class="value wrap">${d.madeFor.join(", ")}</span><//>` : null}
 		${!left && d.used && d.takes && !d.choices.length && !(d.kind === "item" && d.madeFor.length) ? html`<${Line} label="Takes"><span class="value wrap">${d.takes}</span><//>` : null}
@@ -2511,7 +2551,7 @@ function MannequinCard({ ctx, inManager }) {
 			${shownMode === "outfit" && !outfitsOpen && saved.length ? html`<button class="btn disclosure setting" data-outfit-row="" data-tip=${`${TIPS.outfitRow} · ${saved.join(", ")}`} onClick=${openOutfits}>
 				<span class="grow">${d.outfitName || "Its outfit"}</span><span class="muted num">${plural(saved.length, "piece", "pieces")}</span><span class="chevron" aria-hidden="true"></span></button>` : null}
 			${setBlock}${outfitBlock}${pendingCats}
-			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
+			${mode === "auto" && !picker && !outfitsOpen && !pendingCats && d.choices.length ? html`<${Categories} patterns=${d.categories} choices=${d.choices} filters=${true} open=${cats} setOpen=${setCats} none=${ANY_KIND[d.kind]}
 				onToggle=${(pattern) => act("toggleDisplayCategory", { ref, pattern })} onApply=${(add, remove) => act("changeDisplayCategories", { ref, add, remove })} />` : null}` : null}
 		${wearsShown ? html`<div class="wears"><div class="line"><span class="label">Wears</span>${customShown ? html`<span class="custom-mark" data-custom="" data-tip=${TIPS.customOutfit}>Custom</span>` : null}</div>
 			<${HeldList} d=${d} />
@@ -2957,13 +2997,32 @@ function refText(r) {
 	return `${r.plugin}|0x${r.id.toString(16).toUpperCase().padStart(8, "0")}`;
 }
 
-// What a rule can name: the three tokens, every category, the items the player carries.
-function SelectorPicker({ categoriesOnly, onPick, onClose, exclude = [], kept = [], everyHome = [] }) {
+// What a rule can name: the three tokens, every category and the player's filters, the items the player carries.
+// Advanced (the sliders in its search field) opens the filter builder in place of the tree, as the container picker's
+// does (CategoryPicker): Back or Esc brings the tree back as it was left; Save makes the filter and the picker closes
+// with it added (`onMade(name)`: the list adds it once the plugin has saved it, useAdoptFilter). A saved filter's row has
+// its pencil. `onBuilder(open)`: the list's head drops its own Back while the builder's stands.
+function SelectorPicker({ categoriesOnly, onPick, onClose, exclude = [], kept = [], everyHome = [], onMade, onBuilder }) {
 	const [query, setQuery] = useState("");
 	const [folds, toggleOne] = useFolds();
 	const toggleFold = foldOne(folds, toggleOne);
 	useLayer(true, onClose);
+	const [advanced, setAdvanced] = useState(null);  // {id} of the filter changed, {id: null} for a new one
+	const advancedButton = useRef(null);
+	const builderKept = useRef({});
+	const box = useRef(null);
+	const treeAt = useRef(0);
+	const openAdvanced = (to, from) => { treeAt.current = box.current?.querySelector(".options")?.scrollTop ?? 0; setAdvanced({ ...to, from }); onBuilder?.(true); };
+	const closeAdvanced = () => {
+		const from = advanced?.from;
+		setAdvanced(null);
+		onBuilder?.(false);
+		requestAnimationFrame(() => ((from ? box.current?.querySelector(`.row-edit[data-filter="${CSS.escape(from)}"]`) : null) ?? advancedButton.current)?.focus());
+	};
+	useLayoutEffect(() => { const list = !advanced && box.current?.querySelector(".options"); if (list) list.scrollTop = treeAt.current; }, [advanced]);
 	const tree = categoryTree();
+	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${[]}
+		kept=${builderKept.current} onClose=${closeAdvanced} onDone=${(gone, seeded, made) => { onBuilder?.(false); if (made) onMade?.(made); onClose(); }} /></div>`;
 	const q = query.trim().toLowerCase();
 	const rows = [];
 	// Worn, favorited and quest items are always kept (core Evaluate, before any rule): the tokens aren't offered; saved
@@ -2993,33 +3052,61 @@ function SelectorPicker({ categoriesOnly, onPick, onClose, exclude = [], kept = 
 		.filter(([x]) => selectorName(x).toLowerCase().includes(q)).slice(0, 5) : [];
 	const exactAdded = added.filter(([x]) => selectorName(x).toLowerCase() === q);
 	const statusRow = ([x, why]) => html`<div key=${"added:" + x} class="opt covered-row inline">${rows.some((o) => o.dot) ? html`<${Mark} />` : null}<span class="name">${selectorName(x)}</span><span class="count">${why}</span></div>`;
-	return html`<div class="picker">
-		<${Search} value=${query} onInput=${setQuery} placeholder=${categoriesOnly ? "Category" : "Category or item"} />
+	const pencil = (r) => (!r.item && filterOf(r.key)?.spec ? html`<button class="row-edit" data-filter=${r.key} aria-label=${`Edit ${r.name}`} data-tip="Edit filter"
+		onClick=${() => openAdvanced({ id: r.key }, r.key)}><${UiIcon} name="rename" /></button>` : null);
+	return html`<div key="tree" class="picker" ref=${box}>
+		<${Search} value=${query} onInput=${setQuery} placeholder=${categoriesOnly ? "Category" : "Category or item"}
+			action=${html`<${FilterToggle} key="advanced" open=${false} buttonRef=${advancedButton} onClick=${() => openAdvanced({ id: null })} />`} />
 		<div class="options">${exactAdded.map(statusRow)}${rows.slice(0, 160).map((r) => r.foldOnly ? html`<${TreeRow} key=${r.id} row=${{ ...r, id: r.key ?? r.id }} toggle=${toggleFold} searching=${false}>
 			<button class="opt" aria-expanded=${r.open} onClick=${() => toggleFold(r.key ?? r.id)}><${Mark} p=${r.id} /><span class="name">${r.name}</span></button><//>`
 			: kept.length && !r.item && keptBy(kept, r.id) ? html`<${TreeRow} key=${r.id} row=${{ ...r, group: false, id: r.key ?? r.id }} toggle=${toggleFold} searching=${!!q} inline=${!!q}>
-				<div class=${"opt covered-row" + (q ? " inline" : "")}><span class="name">${r.name}</span><span class="count">Always kept here</span></div><//>`
+				<div class=${"opt covered-row" + (q ? " inline" : "")}><span class="name">${r.name}</span><span class="count">Always kept here</span></div>${pencil(r)}<//>`
 			: html`<${TreeRow} key=${r.id} row=${{ ...r, id: r.key ?? r.id }} toggle=${toggleFold} searching=${!!q} inline=${!!q}><button class=${"opt" + (q ? " inline" : "")} onClick=${() => onPick(r.id)}>
-			${r.dot ? html`<${Mark} p=${r.id} />` : q && rows.some((o) => o.dot) ? html`<${Mark} />` : null}<span class="name">${r.name}${r.item && rows.some((o) => !o.item && (o.name.toLowerCase().startsWith(r.name.toLowerCase()) || r.name.toLowerCase().startsWith(o.name.toLowerCase()))) ? html`<span class="muted"> · Item</span>` : null}${everyHome.some((x) => refKey(x) === refKey(r.id)) ? html`<span class="muted"> · Every home</span>` : null}${kept.length && keptBy(kept, r.id) ? html`<span class="muted"> · Always kept here</span>` : null}</span></button><//>`)}
+			${r.dot ? html`<${Mark} p=${r.id} />` : q && rows.some((o) => o.dot) ? html`<${Mark} />` : null}<span class="name">${r.name}${r.item && rows.some((o) => !o.item && (o.name.toLowerCase().startsWith(r.name.toLowerCase()) || r.name.toLowerCase().startsWith(o.name.toLowerCase()))) ? html`<span class="muted"> · Item</span>` : null}${everyHome.some((x) => refKey(x) === refKey(r.id)) ? html`<span class="muted"> · Every home</span>` : null}${kept.length && keptBy(kept, r.id) ? html`<span class="muted"> · Always kept here</span>` : null}</span></button>${pencil(r)}<//>`)}
 			${raw ? html`<button class="opt" onClick=${() => onPick(refText(typedRef))}><span class="name">Use “${typed}”</span></button>` : null}
 			${added.filter((e) => !exactAdded.includes(e)).map(statusRow)}
 			${!rows.length && !raw && !added.length ? html`<div class="picker-empty muted">${hidAdded || (typedRef && excluded.has(refKey(typed))) ? "Already added" : hidKept || (typedRef && taken.has(refKey(typed))) ? "Always kept here" : had ? "Already added" : "No match"}</div>` : null}</div></div>`;
 }
 
+// A filter made from a keep picker's Advanced joins that list once the plugin has saved it: its id ("user.<slug>", made
+// by the plugin from the name) comes with a snapshot, as the filter of that name (the builder allows no two). Returns
+// `expect(name)`; a save that fails adds nothing (given up after 15 s). `fits(id)`: also wait until it holds (a display:
+// its choices offer the filter, core DisplayCategoryChoices; one that never fits is not added). `watch`: what fits reads.
+function useAdoptFilter(adopt, fits, watch) {
+	const pending = useRef(null);
+	const filters = store.home?.filters;
+	const look = () => {
+		const p = pending.current;
+		if (!p) return;
+		if (Date.now() - p.at > 15000) { pending.current = null; return; }
+		const f = (store.home?.filters ?? []).find((x) => x.name.trim().toLowerCase() === p.name);
+		if (f && (!fits || fits(f.id))) { pending.current = null; adopt(f.id); }
+	};
+	useEffect(look, [filters, watch]);
+	return (name) => { pending.current = { name: name.trim().toLowerCase(), at: Date.now() }; look(); };
+}
+
+// A keep chip of a filter that is gone: dimmed, its tip says what that means (missingFilter).
+const missingTip = (sel) => (typeof sel === "string" && missingFilter(sel) ? TIPS.missingFilter : undefined);
+
 // The Never row: things Deposit always takes. `onChange(list, removed)`.
 function SelectorList({ label, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [], tip }) {
 	const trigger = useRef(null);
 	const chips = useRef(null);
+	const [building, setBuilding] = useState(false);
+	useEffect(() => { if (!adding) setBuilding(false); }, [adding]);
 	const close = () => { setAdding(false); focusAfterRender(trigger); };
 	const removeAt = (sel, i) => { onChange(list.filter((x) => x !== sel), true); requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus()); };
-	// Picking: one heading ("Never keep") with Back at its end.
+	const expectFilter = useAdoptFilter((id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); focusAfterRender(trigger); });
+	// Picking: one heading ("Never keep") with Back at its end; the filter builder brings its own.
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label} keep</span>
-		<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} /></div>
-		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} /></div>`;
+		${building ? null : html`<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} />`}</div>
+		<${SelectorPicker} exclude=${list} kept=${kept} everyHome=${everyHome} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close}
+			onMade=${expectFilter} onBuilder=${setBuilding} /></div>`;
 	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)} /></div></div></div>`;
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
-		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : "")}>
+		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) || missingTip(sel) ? " inactive" : "")} data-tip=${missingTip(sel)}>
 			<${KeepMark} sel=${sel} />
 			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Keep wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} expanded=${adding} onClick=${adding ? close : () => setAdding(true)} /></div></div>
@@ -3111,7 +3198,8 @@ function CountChip({ entry, all, editing, onEdit, onCount, onRemove }) {
 			else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); finish(true, true); }
 		}}
 		onBlur=${() => finish(true, false)} /><span>${name}</span></span>${x}</span>`;
-	return html`<span class="chip split"><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${TIPS.countChip} onClick=${() => onEdit(true)}>
+	const gone = missingTip(entryThing(entry) ?? entry.category);
+	return html`<span class=${"chip split" + (gone ? " inactive" : "")}><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${gone ?? TIPS.countChip} onClick=${() => onEdit(true)}>
 		<${EntryMark} e=${entry} />${count != null ? html`<span class="num">${grouped(count)}</span>` : null}<span>${name}</span></button>${x}</span>`;
 }
 
@@ -3128,8 +3216,17 @@ function CountList({ label, tip, addLabel, list, onChange, adding, setAdding, al
 		const i = list.findIndex((e) => entryThing(e) && refKey(entryThing(e)) === refKey(opening));
 		if (i >= 0) { setEditing(i); setOpening(null); }
 	});
+	const [building, setBuilding] = useState(false);
+	useEffect(() => { if (!adding) setBuilding(false); }, [adding]);
 	const close = () => { setAdding(false); focusAfterRender(trigger); };
 	const taken = list.map(entryThing).filter(Boolean);
+	// A pick, or a filter made from the picker once saved: Keep takes all of it, Restock 1 with its count open to type.
+	const addThing = (id) => {
+		if (taken.some((x) => refKey(x) === refKey(id))) return focusAfterRender(trigger);
+		onChange([...list, all ? id : counted(id, 1)]);
+		if (all) focusAfterRender(trigger); else setOpening(id);
+	};
+	const expectFilter = useAdoptFilter(addThing);
 	const setCount = (i, count) => {
 		const e = list[i];
 		const thing = entryThing(e);
@@ -3143,13 +3240,9 @@ function CountList({ label, tip, addLabel, list, onChange, adding, setAdding, al
 		requestAnimationFrame(() => (chips.current?.querySelectorAll(".chip .x")[i] ?? trigger.current)?.focus());
 	};
 	if (adding) return html`<div class="keep-list"><div class="line"><span class="grow fold-title">${label}</span>
-		<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} /></div>
-		<${SelectorPicker} exclude=${taken} everyHome=${everyHome} onPick=${(id) => {
-			setAdding(false);
-			if (taken.some((x) => refKey(x) === refKey(id))) return focusAfterRender(trigger);
-			onChange([...list, all ? id : counted(id, 1)]);
-			if (all) focusAfterRender(trigger); else setOpening(id);
-		}} onClose=${close} /></div>`;
+		${building ? null : html`<${BackBtn} buttonRef=${trigger} to="Keep on player & restock" onClick=${close} />`}</div>
+		<${SelectorPicker} exclude=${taken} everyHome=${everyHome} onPick=${(id) => { setAdding(false); addThing(id); }} onClose=${close}
+			onMade=${expectFilter} onBuilder=${setBuilding} /></div>`;
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
 		${list.map((e, i) => html`<${CountChip} key=${"e:" + (entryThing(e) ?? i)} entry=${e} all=${all && !!entryThing(e)} editing=${editing === i}
 			onEdit=${(on) => setEditing(on ? i : -1)} onCount=${(c) => setCount(i, c)} onRemove=${() => removeAt(i)} />`)}
@@ -3564,6 +3657,7 @@ const TIPS = {
 	keepRestocked: "Deposit also leaves what Restock tops you up to.",
 	restockTargets: "Carry this many: Restock tops you up from your containers, and Deposit leaves them on you.",
 	countChip: "Set how many",
+	missingFilter: "This filter was deleted, or Filters.json lost it. The rule stays and does nothing until a filter of that name is made again or restored.",
 	countKeep: "How many to keep; empty keeps all. ↑ ↓ change it, Enter saves.",
 	countRestock: "How many to carry. ↑ ↓ change it, Enter saves.",
 	inheritedRules: "Every home's rules (Settings › Keep on player & restock). They apply here after this home's own.",
@@ -5409,17 +5503,22 @@ function placeTip(box, target) {
 // A click that puts something new under a pointer that doesn't move (+ opening the picker's search field there) shows
 // no tip until the pointer moves: a tip answers a hover, never a click.
 let pointerStill = false;
+// A picker row's name cut short by its ellipsis shows itself whole as its tip (never a tip that repeats a label in full).
+function cutName(el) {
+	const name = el?.closest?.(".picker .opt .name");
+	return name && name.scrollWidth > name.clientWidth + 1 ? name : null;
+}
 function hoverTip(el) {
-	const target = el?.closest?.("[data-tip]");
+	const target = cutName(el) ?? el?.closest?.("[data-tip]");
 	if (target === tipFor) return;
 	hideTip();
-	if (!target?.dataset.tip || pointerStill) return;
+	if (!(target?.dataset.tip || target?.textContent) || pointerStill) return;
 	tipFor = target;
 	tipTimer = setTimeout(() => {
 		if (!target.isConnected) return;
 		tipBox = document.createElement("div");
 		tipBox.className = "hover-tip";
-		tipBox.textContent = target.dataset.tip;
+		tipBox.textContent = target.dataset.tip || target.textContent.trim();
 		document.body.appendChild(tipBox);
 		placeTip(tipBox, target);
 	}, 350);

@@ -310,8 +310,11 @@ of ours:
   frame, bitmap art (some single-icon I4 packs), LZMA SWFs, and anything else the converter does not draw. The
   page shows no icon until `icons` arrives.
 - **Size:** marks sit in a fixed slot so rows never jump: 24 px in lists, 20 px in chips and the rail. A dot sits
-  centred in the same slot. The rest of the dot rules hold for marks: a row whose mark equals its group's leaves it
-  to the group, and a display's picker shows marks only when they differ.
+  centred in the same slot. In the category and keep pickers' trees an icon always shows, its group's too (a filter, a
+  category with no icon of its own: the user's "Missing icons here", 2026-12-11); only a colour dot that repeats its
+  group's is left out. Retrieve's open groups still leave their mark to the group (below), and a display's picker
+  shows marks only when they differ (a filter's always). A picker row is one line: a long name ends in an ellipsis and
+  shows whole as its tip on hover (`cutName`; never a tip that repeats a name in full).
 - **Names:** a rail mark stands without its category's name, so hovering one shows the name ("Light Armor"); the
   master's mark is the Dova Stash logo ("Master") and a sell chest's SkyUI's "All" icon with the gold icon as its
   badge, half size in its bottom-right corner (`icons::SellIcon`, `@sell` in the `icons` message, composed by
@@ -323,7 +326,9 @@ of ours:
 - **A player's filter** shows the icon most of its items wear in their inventory (DESIGN §7.3): the I4 icon
   (`icons::ForInventoryItem`, the player's `InventoryInjector/*.json` rules over `ForItem`) of a strict majority of the
   stacks it takes, worked out on arriving in the home, when the menu opens and after a filter is saved or deleted
-  (`sort::RefreshFilterIcons`), else its group's.
+  (`sort::RefreshFilterIcons`), else its group's, else (under no group) its first Category test's
+  (`icons::ForCategory`); with none, the page draws the sliders (`tune`, muted) in the slot, as it does for the
+  *Filters* group, so every filter row and chip has a mark.
 
 ### 3.3 Adaptive UI skin theming and font
 
@@ -449,7 +454,16 @@ Use as storage?                                ( )
   and removing it shows the exact one. A group's learned count shows
   only where its categories don't already show the same number. Retrieve and the
   keep-rule picker fold the same way.
-- **Advanced** is the sliders (`tune`) at the right of the category picker's search field (container cards only, DESIGN §7.3).
+- **Advanced** is the sliders (`tune`) at the right of the category picker's search field (DESIGN §7.3), and the same in
+  every picker that chooses items (the user, 2026-12-11: "Advanced filtering should be available everywhere when
+  relevant"): the keep rules' Keep, Never and Restock pickers (in their search field; while the builder shows, the
+  list's own Back gives way to the builder's, and Save closes the picker with the new filter added once the plugin has
+  saved it, `useAdoptFilter`: Keep all of it, Restock at 1 with its number open) and a display's or mannequin's
+  choices (at the end of the picker's last row, beside Done; the builder takes the choices' place, seeded from the
+  display's ticks, else its first choice; a new filter is added once the display's choices offer it, core
+  `DisplayCategoryChoices`). Saved filters show in each with their icon and pencil (under their group in a tree, after
+  their group's categories in a display's list). A rule or chip whose filter is gone reads "Journals (missing
+  filter)", dimmed, its tip `missingFilter`; it stays until the player removes it.
   It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
   "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
   `previewFilter`), and **Back** after it, at the line's right end (tip *Back to categories · Esc*; it replaced the lit

@@ -252,6 +252,9 @@ body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outlin
 .opt .box.on, .filter-list .box.on { background: var(--accent); border-color: var(--accent); }
 .opt .box.part::after, .opt .box.some::after { content: ""; position: absolute; left: 3px; right: 3px; top: calc(50% - 1px); height: 2px; background: var(--muted); }
 .opt .name { flex: 1; min-width: 0; overflow-wrap: break-word; }
+/* A picker row is one line: a long name ends in an ellipsis, and shows whole as its tip (cutName). */
+.picker .opt .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-slot.filter-mark > .ui-icon { color: var(--muted); }
 .opt .count { color: var(--muted); font-size: calc(1rem * var(--font-scale)); }
 .opt .count.zero { color: var(--dim); }
 .opt.current { background: transparent; position: relative; }
@@ -889,6 +892,7 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .picker-foot > .btn.opt-foot.picker-exit { width: auto; height: var(--control); border-top: 0; }
 .picker-foot > .btn.opt-foot.picker-exit.commit { flex: 1 1 auto; }
 .picker-foot > .btn.opt-foot.picker-exit.discard { flex: none; }
+.picker-foot > .search-filter { flex: none; height: var(--control); margin-left: auto; }  /* a display's Advanced (Categories) */
 .picker-foot > .btn.opt-foot.picker-exit:hover, .picker-foot > .btn.opt-foot.picker-exit:focus { color: var(--text); }
 /* A key binding keeps its Off's room while it has none, so every key field in a section lines up. */
 .keybind .off-slot { visibility: hidden; pointer-events: none; }

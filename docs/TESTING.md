@@ -745,6 +745,32 @@ Breezehome (or any home) with a master and a satchel bound to *Alchemy* and a qu
    the `Inventory:` journal), something comes from an ignored container, a display or outside the home, or a
    Deposit right after a Restock moves restocked items back.
 
+### 3.8f Filters in every picker (DESIGN §7.3, §8.3)
+
+Breezehome set up as in 3.8a. Automated in plan 10's 3.8f (the rules through the keep step; the picker by hand here).
+
+1. Manage home › Home › Keep on player & restock › Keep's +: the picker's search field ends in the sliders (*Advanced*).
+   Press it: the builder takes the tree's place, **one** Back (*Back to categories*); the list's own Back is gone
+   meanwhile. Type a name ("Iron Daggers"), add *Weapon type is Dagger* and *Name contains Iron*; the count reads what
+   it takes here. Back: the tree as left, focus on the sliders; Advanced again: the draft is still there. Save.
+   **Expected:** the picker closes and Keep shows *Iron Daggers* with its icon; `Layouts/<cell>.json` has
+   `"always": [..., "user.iron-daggers"]`.
+2. Click its chip, type 2, Enter. With 3 iron daggers on you, Deposit leaves 2.
+3. Restock's +: Iron Daggers is under Weapons with its pencil; pick it (its number opens: 3). Restock brings one back.
+4. Never's +: Iron Daggers reads *· Always kept here* (Keep wins). Remove the Keep entry; Never's + now picks it, and
+   Deposit takes every iron dagger.
+5. Settings › Keep on player & restock: the same three pickers for every home, with Advanced.
+6. A weapon rack's card (Auto-fill on) › its category +: the list ends with the filters that fit (Iron Daggers, not a
+   Books filter) and the sliders sit beside Done. Make a filter there; Save adds it to the rack. A bookshelf offers only
+   book filters. A mannequin in *By category* the same with armor filters.
+7. Delete Iron Daggers from a pencil (asks). **Expected:** the Never and Restock entries stay, dimmed, *Iron daggers
+   (missing filter)*, their tip says why; nothing moves for them; the log warns that the pattern matches no known
+   category. Make a filter named Iron Daggers again: the rules work again.
+8. Every filter row and chip has an icon (its items', its group's, else the sliders); a long name ends in an ellipsis
+   on one line and shows whole when hovered.
+9. **Fail if** a filter in a rule is ever dropped from the setup without the player removing it, or an item moves
+   because of a filter that is gone.
+
 ### 3.8b Materials at the workbench: Craft from storage (DESIGN §8.5)
 
 Same home as 3.8, Settings → *Materials at the workbench* → **Auto** (`iCraftingSupply = 0`, the default),
@@ -1455,7 +1481,8 @@ template, same name, round trip), 3.6a (backup copy, restore, broken copy); 3.6b
 shelf and a weapon on a rack where empty racks exist; 3.7-armorset and 6.2-mb-armorset (the message-box *Armor set...* picker: *[x] Auto*, Iron, *wears*, *picks its
 own set*) in `14_VlindrelHall`; 3.7-hendraheim-soulgems); 3.8b (hooks installed, a storage session at the cooking pot counts the
 stored materials on the menu's thread, a consumption and a craft through the menu's own callback take the
-shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8c (Restock on leaving through the front door, and off); 3.8d (the front door marked When used restocks with
+shortfall from storage); 3.8a (Restock, Restock after Deposit); 3.8f (Keep with a count, Restock and Never naming a filter; a deleted
+filter's rules stay in the setup and do nothing); 3.8c (Restock on leaving through the front door, and off); 3.8d (the front door marked When used restocks with
 the setting off, Never skips it, Automatic takes the mark off); 3.9 (add,
 rename, Deposit from, remove an area; 3.9.6 takes in an untouched cellar; 3.9.7 in the Lakeview and Heljarchen plans
 enables the second grounds chest first; 3.9-myrwatch-whole in plan 31: the home's template from the tower, the

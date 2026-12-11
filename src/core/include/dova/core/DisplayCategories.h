@@ -18,6 +18,9 @@
 //   and the slot keywords of the game and OCF (ArmorHelmet, ClothingRing, OCF_HandTypeRing...) mark pieces
 //   that are no shield; rings and necklaces are no mannequin's. A predicate core cannot see through
 //   (`forms`, `plugins`, other keywords) does not narrow: when in doubt, it fits.
+// - The player's filters (DESIGN §7.3) are choices too where they fit: by their match as above and, when they test
+//   categories ("categories"), only where one of those fits (a Books filter on a bookshelf, never on a rack). They come
+//   after the categories of the group they show under.
 // - A grouping category (no `match`) matches nothing itself. A pattern ("weapons.*", "*") fits when one of the
 //   categories it matches fits; a pattern that matches no known category has no verdict (nullopt: the
 //   unknown-category lint is about it).

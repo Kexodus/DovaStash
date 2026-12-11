@@ -222,6 +222,24 @@ namespace dova::core
 		return (CanMatch(a_match) & Takes(a_fit)) != 0;
 	}
 
+	namespace
+	{
+		// A player filter's Category tests ("categories", DESIGN §7.3, in its own match and in the groups it needs all of):
+		// the item's primary category is one of them or below one, so the filter fits only where one of them does ("Books ›
+		// name has journal" on a bookshelf, never on a rack). A test of no known category does not narrow.
+		bool FilterCategoriesFit(const CategorySet& a_categories, const CategoryMatch& a_match, const DisplayFit& a_fit)
+		{
+			const auto fits = [&](const std::string& a_pattern) {
+				const auto wide = a_pattern == "*" || a_pattern.ends_with(".*") ? a_pattern : a_pattern + ".*";
+				return PatternFitsDisplay(a_categories, wide, a_fit).value_or(true);
+			};
+			if (a_match.categories && !a_match.categories->empty() && std::ranges::none_of(*a_match.categories, fits)) {
+				return false;
+			}
+			return std::ranges::all_of(a_match.all, [&](const CategoryMatch& a_group) { return FilterCategoriesFit(a_categories, a_group, a_fit); });
+		}
+	}
+
 	std::optional<bool> PatternFitsDisplay(const CategorySet& a_categories, std::string_view a_pattern, const DisplayFit& a_fit)
 	{
 		bool known = false;
@@ -230,7 +248,7 @@ namespace dova::core
 				continue;
 			}
 			known = true;
-			if (CategoryFitsDisplay(c.match, a_fit)) {
+			if (CategoryFitsDisplay(c.match, a_fit) && (!c.user || FilterCategoriesFit(a_categories, c.match, a_fit))) {
 				return true;
 			}
 		}
@@ -251,7 +269,7 @@ namespace dova::core
 		std::vector<std::string_view> roots;
 		for (const auto& c : a_categories.Categories()) {
 			if (c.user) {
-				continue;  // the player's filters are the containers' (DESIGN §7.3), never a display's choice
+				continue;  // the player's filters follow the group they show under (below)
 			}
 			if (const auto root = RootOf(c.id); std::ranges::find(roots, root) == roots.end()) {
 				roots.push_back(root);
@@ -260,19 +278,31 @@ namespace dova::core
 		const auto fits = [&](const std::string& a_pattern) {
 			return std::ranges::any_of(a_fits, [&](const DisplayFit& a_fit) { return PatternFitsDisplay(a_categories, a_pattern, a_fit) == true; });
 		};
+		// The player's filters that fit (DESIGN §7.3), each after the categories of the group it shows under ("parent"),
+		// those under none last.
+		const auto filters = [&](std::optional<std::string_view> a_root) {
+			for (const auto& c : a_categories.Categories()) {
+				const bool under = !c.parent.empty() && std::ranges::find(roots, RootOf(c.parent)) != roots.end();
+				if (c.user && (a_root ? under && RootOf(c.parent) == *a_root : !under) && fits(c.id)) {
+					out.push_back(c.id);
+				}
+			}
+		};
 		for (const auto root : roots) {
 			if (auto all = std::string(root) + ".*"; fits(all)) {
 				out.push_back(std::move(all));
 			}
 			for (const auto& c : a_categories.Categories()) {
-				if (c.id == root || RootOf(c.id) != root) {
+				if (c.user || c.id == root || RootOf(c.id) != root) {
 					continue;
 				}
 				if (auto choice = c.match.Empty() ? c.id + ".*" : c.id; fits(choice)) {
 					out.push_back(std::move(choice));
 				}
 			}
+			filters(root);
 		}
+		filters(std::nullopt);
 		return out;
 	}
 

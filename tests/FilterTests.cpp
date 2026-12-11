@@ -546,3 +546,228 @@ TEST_CASE("A filter's icon: the one most of its stacks wear, else none", "[filte
 	other.color = 0x112233;
 	CHECK_FALSE(DominantIcon(std::vector{ scroll, other }));  // a colour makes it another icon
 }
+
+// Keep rules name filters as they name categories (DESIGN §8.3, §7.3): Keep (all or a number), Never and Restock.
+namespace
+{
+	ItemInfo Journal(std::string_view a_name, std::uint32_t a_id, std::int32_t a_count, std::int32_t a_value, std::uint32_t a_stackId)
+	{
+		auto item = Book(a_name, a_id);
+		item.count = a_count;
+		item.value = a_value;
+		item.stackId = a_stackId;
+		return item;
+	}
+
+	KeepRules CompileKeep(const KeepConfig& a_global, const KeepConfig* a_layout = nullptr)
+	{
+		Diagnostics diags;
+		auto        rules = KeepRules::Compile(a_global, a_layout, diags);
+		CHECK(diags.Empty());
+		return rules;
+	}
+}
+
+TEST_CASE("A counted keep rule takes a filter: Deposit leaves that many of what it matches", "[filters][keep]")
+{
+	const auto set = WithFilters({ kJournals });
+	KeepConfig cfg;
+	cfg.inherit = false;
+	cfg.quotas.push_back(QuotaRule{ .category = "user.journals", .quota = 2 });
+	const auto rules = CompileKeep(cfg);
+	const std::vector inventory{ Journal("Old Journal", 0x100, 3, 10, 1), Journal("Diary of a Merchant", 0x101, 1, 50, 2), Journal("Atlas", 0x102, 4, 90, 3) };
+	std::vector<std::string> why;
+	const auto               counts = rules.ComputeKeepCounts(inventory, set, &why);
+	CHECK(counts == std::vector<std::int32_t>{ 1, 1, 0 });  // the most valuable journal first; the atlas is no journal
+	CHECK(why[1] == "keep user.journals 2 (global)");
+
+	// All of it: a plain entry.
+	cfg.quotas.clear();
+	cfg.always = { "user.journals" };
+	CHECK(CompileKeep(cfg).ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 3, 1, 0 });
+}
+
+TEST_CASE("A never rule takes a filter, and in its layer the more specific rule decides", "[filters][keep]")
+{
+	const auto  set = WithFilters({ kJournals });
+	const std::vector inventory{ Journal("Old Journal", 0x100, 2, 10, 1), Journal("Atlas", 0x102, 1, 90, 2) };
+
+	// The home's Never decides before every home's Keep.
+	KeepConfig global;
+	global.always = { "books.*" };
+	KeepConfig home;
+	home.inherit = true;
+	home.never = { "user.journals" };
+	CHECK(CompileKeep(global, &home).ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 0, 1 });
+
+	// In one layer the most specific rule decides (DESIGN 7.4): a filter before a category pattern. Never naming the
+	// filter beats Keep naming the group it sits in...
+	home.always = { "books.*" };
+	CHECK(CompileKeep(global, &home).ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 0, 1 });
+
+	// ...and Keep naming the filter beats Never naming the group: the journals stay, the atlas goes.
+	home.always = { "user.journals" };
+	home.never = { "books.*" };
+	CHECK(CompileKeep(global, &home).ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 2, 0 });
+
+	// Equally specific (both name the filter): Keep wins, as it always did.
+	home.never = { "user.journals" };
+	CHECK(CompileKeep(global, &home).ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 2, 1 });
+
+	// Never beats a counted keep of the same layer, and sell-chest protection follows Keep only.
+	KeepConfig counted;
+	counted.inherit = false;
+	counted.never = { "user.journals" };
+	counted.quotas.push_back(QuotaRule{ .category = "books.*", .quota = 5 });
+	const auto rules = CompileKeep(counted);
+	CHECK(rules.ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 0, 1 });
+	CHECK_FALSE(rules.AlwaysKeeps(inventory[0], set));
+}
+
+TEST_CASE("A restock target takes a filter: Restock fetches what it matches, Deposit leaves it", "[filters][restock]")
+{
+	const auto set = WithFilters({ kJournals });
+	Layout     layout;
+	layout.cell = Sk(0x165A7);
+	layout.master = kMaster;
+	layout.containers.push_back({ .ref = kShelf, .label = "Shelf", .categories = { "books.*" } });
+
+	KeepConfig cfg;
+	cfg.inherit = false;
+	cfg.quotas.push_back(QuotaRule{ .category = "user.journals", .quota = 3, .restock = true });
+	const auto rules = CompileKeep(cfg);
+	REQUIRE(rules.Restocks());
+	CHECK(RestockApplies(cfg, nullptr));
+
+	const std::vector inventory{ Journal("Old Journal", 0x100, 1, 10, 1) };
+	const std::vector<ContainerContents> stored{
+		{ kShelf, { Journal("Atlas", 0x102, 5, 90, 10), Journal("Diary of a Merchant", 0x101, 4, 50, 11), Journal("Old Journal", 0x100, 6, 10, 12) } },
+	};
+	std::vector<RestockLine> lines;
+	const auto               moves = SortPlanner(layout, set).Restock(inventory, stored, rules, &lines);
+	// Two missing: the diaries first (most valuable journal), never the atlas.
+	REQUIRE(moves.size() == 1);
+	CHECK(moves[0] == Move{ 11, Sk(0x101), 2, ContainerRef(kShelf), ContainerRef::Player() });
+	REQUIRE(lines.size() == 1);
+	CHECK(lines[0].label == "restock user.journals 3 (global)");
+	CHECK(lines[0].have == 1);
+
+	CHECK(rules.RestockRuleFor(stored[0].items[1], set).has_value());
+	CHECK_FALSE(rules.RestockRuleFor(stored[0].items[0], set).has_value());
+
+	// Deposit right after leaves the three journals on the player.
+	const std::vector after{ Journal("Old Journal", 0x100, 1, 10, 1), Journal("Diary of a Merchant", 0x101, 2, 50, 11), Journal("Atlas", 0x102, 1, 90, 2) };
+	CHECK(rules.ComputeKeepCounts(after, set) == std::vector<std::int32_t>{ 1, 2, 0 });
+
+	// A Never naming the filter in the same layer means it is never restocked.
+	cfg.quotas.front().category = "books.*";
+	cfg.never = { "user.journals" };
+	const auto blocked = CompileKeep(cfg);
+	CHECK_FALSE(blocked.RestockRuleFor(stored[0].items[1], set).has_value());
+	CHECK(blocked.RestockRuleFor(stored[0].items[0], set).has_value());
+}
+
+TEST_CASE("A keep rule whose filter is gone keeps its data, is skipped and still counts as a rule", "[filters][keep][restock]")
+{
+	Diagnostics diags;
+	const auto  layout = ParseLayoutText(R"({
+		"$schema": "dovastash-layout-1", "name": "Home", "cell": "Skyrim.esm|0x1", "containers": [],
+		"keep": {
+			"always": ["user.gone", { "category": "user.gone-counted", "count": 4 }],
+			"never": ["user.gone-never"],
+			"restock": [{ "category": "user.gone", "count": 3 }]
+		}
+	})", "test.json", diags);
+	REQUIRE(layout);
+	CHECK(diags.Empty());
+	REQUIRE(layout->keep);
+
+	// Nothing matches it (the filter is not in Filters.json), and nothing is dropped: the file writes it back as it was.
+	const auto  set = CompileCategories(kBooks);
+	Diagnostics lint;
+	ValidateLayoutCategories(*layout, set, "test.json", lint);
+	CHECK(lint.WarningCount() == 4);
+	CHECK_FALSE(lint.HasErrors());
+	const auto rules = CompileKeep(KeepConfig{}, &*layout->keep);
+	const std::vector inventory{ Journal("Old Journal", 0x100, 2, 10, 1) };
+	CHECK(rules.ComputeKeepCounts(inventory, set) == std::vector<std::int32_t>{ 0 });
+	const auto goals = rules.RestockGoals(inventory, set);
+	REQUIRE(goals.size() == 1);
+	CHECK(goals[0].have == 0);
+	const std::vector<ContainerContents> stored{ { kShelf, { Journal("Old Journal", 0x100, 6, 10, 12) } } };
+	CHECK(SortPlanner(*layout, set).Restock(inventory, stored, rules).empty());
+
+	const auto text = SerializeLayout(*layout);
+	for (const auto* id : { "user.gone", "user.gone-counted", "user.gone-never" }) {
+		CHECK(text.find(std::string("\"") + id + "\"") != std::string::npos);
+	}
+
+	// The data-loss guard (fa9170e): such rules are the player's, so a save that drops them all is refused.
+	KeepConfig empty;
+	empty.inherit = true;
+	CHECK(KeepDropsAllRules(&*layout->keep, &empty));
+	CHECK(KeepDropsAllRules(&*layout->keep, nullptr));
+
+	// The filter back (made again with the same name): the same rules work again.
+	const auto back = WithFilters({ R"({ "id": "user.gone", "name": "Gone", "priority": 150, "match": { "formTypes": "BOOK", "nameContains": "journal" } })" });
+	CHECK(CompileKeep(KeepConfig{}, &*layout->keep).ComputeKeepCounts(inventory, back) == std::vector<std::int32_t>{ 2 });
+}
+
+TEST_CASE("Templates carry the filters keep, never and restock rules name", "[filters][templates][keep]")
+{
+	const auto set = WithFilters({ kJournals, R"({ "id": "user.letters", "priority": 150, "match": { "formTypes": "BOOK", "nameContains": "letter" } })",
+		R"({ "id": "user.old", "priority": 150, "match": { "formTypes": "BOOK", "nameContains": "old" } })",
+		R"({ "id": "user.unused", "priority": 150, "match": { "formTypes": "MISC" } })" });
+	Layout layout;
+	layout.cell = Sk(0x165A7);
+	layout.master = kMaster;
+	KeepConfig keep;
+	keep.always = { "user.journals" };
+	keep.never = { "user.letters" };
+	keep.quotas.push_back(QuotaRule{ .category = "user.old", .quota = 2, .restock = true });
+	keep.quotas.push_back(QuotaRule{ .category = "user.missing", .quota = 1 });  // gone: nothing to carry, the rule stays
+	layout.keep = keep;
+	auto tmpl = ExportAsTemplate(layout);
+	CHECK(CarryFilters(tmpl, set) == 3);
+	std::vector<std::string> ids;
+	for (const auto& c : tmpl.categories) {
+		ids.push_back(c["id"].get<std::string>());
+	}
+	std::ranges::sort(ids);
+	CHECK(ids == std::vector<std::string>{ "user.journals", "user.letters", "user.old" });
+	REQUIRE(tmpl.keep);
+	CHECK(tmpl.keep->quotas.size() == 2);
+
+	// Through the file and back, the template's check knows them; the missing one alone is reported.
+	Diagnostics diags;
+	const auto  reread = ParseLayoutText(SerializeLayout(tmpl), "Templates/User/Home.json", diags);
+	REQUIRE(reread);
+	CHECK(CarriedFilters(*reread, "Templates/User/Home.json", diags).size() == 3);
+	Diagnostics lint;
+	ValidateLayoutCategories(*reread, CompileCategories(kBooks), "t", lint);
+	CHECK(lint.WarningCount() == 1);
+}
+
+TEST_CASE("A display offers the filters that fit what it holds, after their group's categories", "[filters][displays]")
+{
+	const auto set = WithFilters({ kJournals,
+		R"({ "id": "user.notes", "name": "Bounties", "parent": "books", "priority": 150, "match": { "categories": "books.notes", "nameContains": "bounty" } })",
+		R"({ "id": "user.daedric", "name": "Daedric", "parent": "weapons", "priority": 150, "match": { "categories": "weapons", "nameContains": "daedric" } })",
+		R"({ "id": "user.named", "name": "Named", "priority": 150, "match": { "nameContains": "of" } })" });
+	const DisplayFit shelf{ .kind = DisplayKind::Bookshelf };
+	const DisplayFit rack{ .kind = DisplayKind::Rack, .rack = RackType::Any };
+
+	// A filter by record type, by a Category test, or by name alone (could be anything: it fits).
+	CHECK(PatternFitsDisplay(set, "user.journals", shelf) == true);
+	CHECK(PatternFitsDisplay(set, "user.journals", rack) == false);
+	CHECK(PatternFitsDisplay(set, "user.notes", shelf) == true);
+	CHECK(PatternFitsDisplay(set, "user.notes", rack) == false);  // "books.notes" fits no rack
+	CHECK(PatternFitsDisplay(set, "user.daedric", rack) == true);
+	CHECK(PatternFitsDisplay(set, "user.daedric", shelf) == false);
+	CHECK(PatternFitsDisplay(set, "user.named", rack) == true);
+	CHECK(PatternFitsDisplay(set, "user.gone", rack) == std::nullopt);
+
+	CHECK(DisplayCategoryChoices(set, shelf) == std::vector<std::string>{ "books.*", "books.notes", "books.other", "user.journals", "user.notes", "user.named" });
+	CHECK(DisplayCategoryChoices(set, rack) == std::vector<std::string>{ "weapons.*", "user.daedric", "user.named" });
+	CHECK(UnfitDisplayCategories(set, std::vector<std::string>{ "user.journals", "user.daedric", "user.gone" }, rack) == std::vector<std::string>{ "user.journals" });
+}

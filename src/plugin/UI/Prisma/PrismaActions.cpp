@@ -329,9 +329,10 @@ namespace dova::ui::prisma
 					if (auto spec = FilterFrom(a)) {
 						C().SaveFilter(a.cell, a.ref, std::move(*spec));
 						FilterIconsAfter(a.cell);
+						panel::DisplaysModel::Get().RequestRefresh(true);  // the displays' choices offer the filters that fit
 					}
 				}, false, After::Counts } },
-				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); FilterIconsAfter(a.cell); }, false, After::Counts } },
+				{ "deleteFilter",   { [](const Act& a) { C().DeleteFilter(a.cell, a.Str("id")); FilterIconsAfter(a.cell); panel::DisplaysModel::Get().RequestRefresh(true); }, false, After::Counts } },
 				{ "restoreFilters", { [](const Act&) { C().RestoreFilters(); }, false, After::Counts } },
 				{ "previewFilter",  { &PreviewFilter, false, After::None } },
 				{ "setLabel",        { [](const Act& a) { C().SetLabel(a.cell, *a.ref, a.Str("label")); }, true, After::Home } },

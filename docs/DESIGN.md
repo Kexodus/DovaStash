@@ -1057,6 +1057,32 @@ planner checks that filter before learned destinations (`"overLearned": true` in
 Settled by the user (2026-12-08): filters are reusable in every home, saved in a sensible place (above); a filter
 beats learned destinations only when its own **Beats learned** switch is on.
 
+**Everywhere a picker chooses items (2026-12-11).** The user: "Advanced filtering should be available everywhere when
+relevant". Every picker that chooses what items a rule or a place takes lists the saved filters (each with its icon,
+under its group) and has the same **Advanced** (the sliders), opening the builder in place of the list with **Back**;
+**Save** makes the filter and the picker closes with it chosen, and a saved filter's row has its pencil:
+- containers and the sell chest (the category picker, from the start);
+- keep rules: Keep (all or a number), Never and Restock, a home's and every home's (§8.3, §8.7). A new filter is added
+  once the plugin has saved it (it comes back in the next snapshot under its name);
+- displays and mannequins (By category), §8.4: `core::DisplayCategoryChoices` offers the filters that fit what the
+  display holds, after their group's categories. A filter fits by its own match as any category does and, when it
+  tests categories (a Category row), only where one of those fits: "Books › name has journal" goes on a bookshelf,
+  never on a rack. A new filter made from a display is added once its choices offer it; one that fits nothing there
+  is saved and not added.
+
+Not offered: Retrieve (a one-off verb; its tree lists the saved filters that hold items, and making a rule there would
+be a side effect), the mannequin's category question while switching from a set or outfit (one step of a mode
+change; the By category picker after it has Advanced), armor sets and outfits (they name pieces, not categories).
+
+A rule or binding whose filter was deleted (or that `Filters.json` lost) keeps its entry and is skipped: it matches
+nothing until a filter with that id is back (made again under its name, restored, or carried by a template). The
+page shows it as "<words of its id> (missing filter)", dimmed, its tip saying so; the layout check warns. Deleting a
+filter unbinds it from the current home's containers (as before); keep rules and displays keep it.
+
+**Icons.** A filter wears what most of the items it takes wear (`sort::RefreshFilterIcons`), else its group's icon,
+else (under no group) its first Category test's; with none, the page draws the sliders. A filter row always shows its
+mark, its group's included (a colour dot repeating its group's is the only mark a tree row leaves out).
+
 **As built (2026-12-08).** Core: `dova/core/Filter.h` (the builder's `FilterSpec`, its category form and back,
 `Filters.json`, templates), the name and nested predicates in `Category.h`, tests in `tests/FilterTests.cpp`.
 Plugin: `Home/Filters.cpp` (load, save, backup, restore), `SortEngine::PreviewFilter`, the Prisma actions
@@ -1228,7 +1254,9 @@ that applies decides, so a layout can override a global keep with `never`. The r
 - Within a layer, `always` beats `never` (keeping is the safe side) and `never` beats counted entries and targets.
 - Entries are the tokens `equipped`, `favorited` and `quest`, category patterns, or form refs
   (`"Skyrim.esm|0x0000000F"`). Patterns test the item's *primary* category; an item without one only
-  matches `"*"`.
+  matches `"*"`. A player filter's id (`"user.journals"`, §7.3) takes what the filter matches, in every kind of
+  entry (`always`, `never`, a counted entry's or a target's `category`); a filter that no longer loads matches
+  nothing and its entry stays. Templates carry the filters their keep rules name (`core::CarryFilters`).
 - A counted entry or a target selects stacks by every selector it has (`category` AND `keywordsAny` AND `forms`); the
   first match claims a stack, the layer's restock targets before its counted entries, each in file order. Stacks
   already kept whole (an `always` string) that match it count against N first; the rest of N goes to the most
