@@ -5,7 +5,6 @@
 #include "Home/HomeRegistry.h"
 #include "Settings.h"
 #include "UI/Labels.h"
-#include "UI/PromptLabel.h"
 
 namespace dova::hooks
 {
@@ -57,18 +56,19 @@ namespace dova::hooks
 						return;
 					}
 				}
-				std::string text{ a_dst.c_str() ? a_dst.c_str() : "" };
-				if (text.empty()) {
+				// " (Weapons, Armor +2)": plain text, no font tags of ours (an interaction-icon mod draws its own).
+				const auto summary = ui::RoleSummary(ui::DescribeContainer(container));
+				if (summary.empty()) {
 					return;
 				}
-				// " (Weapons, Armor +2)", or the icon font's glyphs ([Integrations] iPromptIcons, UI/PromptLabel.h).
-				const std::string suffix = ui::PromptSuffix(ui::DescribeContainer(container), text);
-				if (suffix.empty()) {
+				std::string text{ a_dst.c_str() ? a_dst.c_str() : "" };
+				if (text.empty()) {
 					return;
 				}
 				// Put the label on the line that holds the container's name. Prompt mods (e.g. Oblivion
 				// Interaction Icons) add their own lines around it (an icon glyph above, "Empty" below), so the
 				// end of the string is not necessarily the name. No name line found: append at the end.
+				const std::string suffix = std::format(" ({})", summary);
 				const std::string name = game::RefName(a_ref);
 				std::size_t       insertAt = std::string::npos;
 				std::size_t       lineStart = 0;
@@ -108,6 +108,5 @@ namespace dova::hooks
 		REL::Relocation<std::uintptr_t> acti{ RE::VTABLE_TESObjectACTI[0] };
 		GetActivateText<RE::TESObjectACTI>::_original = acti.write_vfunc(0x4C, GetActivateText<RE::TESObjectACTI>::Thunk);
 		logger::info("Activate prompt: TESObjectCONT and TESObjectACTI GetActivateText hooked");
-		ui::LoadPromptIcons();
 	}
 }

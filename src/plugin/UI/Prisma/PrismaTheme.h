@@ -16,8 +16,4 @@ namespace dova::ui::prisma
 	// `{ "t": "theme", "data": ... }` message. When `a_enabled` is false, returns `{ "enabled": false }` so the page
 	// reverts immediately to Dova Stash's bundled monochrome Jost styling.
 	[[nodiscard]] nlohmann::json ThemePayload(bool a_enabled);
-
-	// The text of the fontconfig the game reads (Interface/fontconfig_<lang>.txt for a non-English sLanguage, else
-	// Interface/fontconfig.txt; loose over BSA), or nullopt. The activate prompt asks it which icon fonts exist.
-	[[nodiscard]] std::optional<std::string> GameFontConfig();
 }

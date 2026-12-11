@@ -1012,15 +1012,12 @@ namespace dova::sort
 			}
 		}
 		std::unordered_map<std::string, core::IconRef> out;
-		std::unordered_map<std::string, std::string>   takes;  // the prompt's glyph: the category most of them belong to
 		for (const auto* filter : filters) {
 			std::vector<core::IconRef> worn;
-			std::vector<std::string>   kinds;
 			for (const auto& pile : piles) {
 				for (const auto& item : pile) {
 					if (core::SortPlanner::CanMove(item) && categories.ItemMatches(filter->id, item)) {
 						worn.push_back(icons::ForInventoryItem(item));
-						kinds.push_back(categories.Classify(item).value_or(""));
 					}
 				}
 			}
@@ -1031,11 +1028,7 @@ namespace dova::sort
 			} else if (!worn.empty()) {
 				logger::debug("Filter icons: {} has no icon most of its {} stacks wear; its group's stands", filter->id, worn.size());
 			}
-			if (auto category = core::DominantCategory(kinds)) {
-				logger::debug("Filter icons: {} takes mostly {} (its prompt glyph)", filter->id, *category);
-				takes.emplace(filter->id, std::move(*category));
-			}
 		}
-		return icons::SetFilterIcons(std::move(out), std::move(takes));
+		return icons::SetFilterIcons(std::move(out));
 	}
 }

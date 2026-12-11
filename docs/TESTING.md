@@ -1049,7 +1049,7 @@ your normal skin.
 | 6.6.5 | Turn QuickLoot's "Info bar and button" / World's "Categories in the prompt" off | QuickLoot's info bar line and the "(Weapons)" prompt suffix disappear immediately. |
 | 6.6.6 | Set log detail to Warnings, then back to Trace | The log goes quiet, then detailed again, without a restart. |
 | 6.6.7 | Restart the game | Every change from above is still set. |
-| 6.6.8 | With Oblivion Interaction Icons (profile *Dova Stash Testing*): Settings › World › *Categories in the prompt* shows a dropdown (a switch without OII). Look at a bookshelf set to *Notes & recipes* (or a Journals filter), a chest with Weapons + Armor + Scrolls, the master and the sell chest, choosing Icons, Icons and names, Names, Off | Icons: *Shelf* then OII's book-and-quill glyph in the scheme's colour (as the Search icon above it), *Chest* and three glyphs (sword, armor, runes), *Chest (Master)*, *Crate* glyph *(Sell)*. Icons and names: *(glyph Weapons, glyph Armor +1)*. Names: as before. Off: the name only. Each applies at once; the log has "Activate prompt: N category icons; icon font $Iconographia in fontconfig". |
+| 6.6.8 | With Oblivion Interaction Icons (profile *Dova Stash Testing*): look at an empty chest bound to Weapons + Armor, the master and the sell chest; then turn Settings › World › *Categories in the prompt* (a switch) off | OII's own icon above the name and its *Empty* line below are as OII draws them; the name line reads *Chest (Weapons, Armor)*, *Chest (Master)*, *Crate (Sell)*, with no glyph of Dova Stash's after the text. Off: the name line is the name alone, OII's lines unchanged. |
 
 ### 6.7 Feedback round 1 (icons, sort on arrival, rename, learning, QuickLoot, Skyrim Souls)
 

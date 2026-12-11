@@ -320,9 +320,7 @@ of ours:
 - **A player's filter** shows the icon most of its items wear in their inventory (DESIGN §7.3): the I4 icon
   (`icons::ForInventoryItem`, the player's `InventoryInjector/*.json` rules over `ForItem`) of a strict majority of the
   stacks it takes, worked out on arriving in the home, when the menu opens and after a filter is saved or deleted
-  (`sort::RefreshFilterIcons`), else its group's. The activate prompt's glyph follows the same stacks: the category most
-  of them belong to (`core::DominantCategory`, `icons::FilterTakes`), so a Notes filter built on Books shows the notes
-  glyph, not the book.
+  (`sort::RefreshFilterIcons`), else its group's.
 
 ### 3.3 Adaptive UI skin theming and font
 
@@ -899,7 +897,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   modifier is off, and a key pressed for one verb leaves the verb that had it; not on VR, DESIGN §11.1), Menus (
   **Size**, 85–190% in steps of 5, `[UI] iMenuSize`: the page multiplies its root font size (0.8 × the screen-height
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
-  INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`; with an interaction-icon mod's font in the game (`global.promptIcons`, DESIGN §10.3) a dropdown instead, Off / Names / Icons / Icons and names, Off writing `bActivatePrompt` false and the others `iPromptIcons` 0-2 with it true; then the heading *Icons over containers*
+  INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`, plain text with or without an interaction-icon mod, DESIGN §10.3; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
   change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep rules (every home's Keep, Never and Restock,
   then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting),

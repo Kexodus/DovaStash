@@ -40,7 +40,7 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 [*][b]Search everything[/b]: [b]K+F[/b] opens a search bar over the game that suggests as you type: containers, displays, categories with their counts, learned items, keep rules and every setting; [b]K+Enter[/b] goes straight to where the result is kept. In the menu, one search bar searches the tab you are on, or every tab with one press.
 [*]Drop items straight into the master chest and they sort out to their containers automatically.
 [*]Look at any other container and press [b]K[/b] to pick its categories, open it, rename it, check its learned items, or set its role (sorted, master, sell, off).
-[*]Activate prompts show each container's role ([i]Chest (Weapons, Armor)[/i]), or with Oblivion Interaction Icons its icons in your scheme's colour; QuickLoot IE shows category icons and a [b]Stash[/b] hotkey button; optional floating container icons are available in Settings (off by default).
+[*]Activate prompts show each container's role ([i]Chest (Weapons, Armor)[/i]), beside Oblivion Interaction Icons' own icons if you use them; QuickLoot IE shows category icons and a [b]Stash[/b] hotkey button; optional floating container icons are available in Settings (off by default).
 [*]Gamepad users: bind a button under [b]Settings > Hotkey > Gamepad[/b] (unbound by default).
 [/list]
 

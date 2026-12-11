@@ -1125,9 +1125,7 @@ design above:
   the stacks it takes get. Worked out on arriving in the home, when the menu opens and after a filter is saved or deleted
   (`sort::RefreshFilterIcons`, `core::DominantIcon`), from the player's inventory and the home's containers (what the
   filter takes among what the player owns there: the items in its containers, so an empty filter shows its group's),
-  logged at debug, never per frame. No majority (or no I4 icon): the icon of its group (`parent`), as before. The
-  activate prompt's glyph (§10.3) comes from the same stacks: the most specific category holding more than half of them
-  (`core::DominantCategory`; a Notes filter built on Books whose items are notes shows the notes glyph).
+  logged at debug, never per frame. No majority (or no I4 icon): the icon of its group (`parent`), as before.
 - **Chips edit.** A category chip shows a pencil (*Edit*) before its × on hover or focus, its room kept so nothing
   shifts: a filter's opens the builder, a shipped category's opens the picker scrolled to it, its groups unfolded.
 
@@ -2289,7 +2287,7 @@ Principle 6 in practice. The menus are our Prisma UI page, which takes the skin'
 
 | Surface | Drawn by | Picks up from the player's setup | Fallback |
 |---|---|---|---|
-| Container name/role ("Chest (Weapons)") | Vanilla HUD activate prompt. We hook `TESObjectCONT`'s `GetActivateText` (vtable), so nothing is written to the save | HUD skin, fonts; an interaction-icon mod's icon font and colour scheme (Oblivion Interaction Icons) | Always available (VR included); the names without an icon font |
+| Container name/role ("Chest (Weapons)") | Vanilla HUD activate prompt. We hook `TESObjectCONT`'s `GetActivateText` (vtable), so nothing is written to the save | HUD skin, fonts; an interaction-icon mod's own lines around the name (Oblivion Interaction Icons) stay as it wrote them | Always available (VR included) |
 | Container contents summary, where the selected item goes, hotkey button | **QuickLoot IE** API: `PopulateInfoBar` (V20), `ModifyButtonBar` (V21; legacy `PopulateButtonBar` on V20). Plain text only | Whatever QuickLoot skin is installed, the game's button art | Activate prompt plus K hotkey |
 | Learning next to QuickLoot IE | Nothing to learn from a loot menu (it only takes). What it takes is a hand retrieval, not a script handing an item back: the container-changed sink checks `LootMenu` (§8.6) | — | Vanilla sink only |
 | Retrieving items | **The real `ContainerMenu`** of the bound container, opened by us. We never draw our own item lists | SkyUI 6 lists, I4/I5 item icons, sorting and search | Same (vanilla menu) |
@@ -2301,28 +2299,15 @@ Principle 6 in practice. The menus are our Prisma UI page, which takes the skin'
 **Skin-agnostic contracts.** Dova Stash targets the *mod's* interface, never a particular skin:
 - QuickLoot IE: only its public MIT API header.
 - No colours, fonts, sizes, HTML or skin-specific features in any text we hand to the activate prompt or
-  QuickLoot. The one exception is the prompt's category icons below: font tags in the interaction-icon mod's own
-  face and in the colour its own tag in that prompt carries, so they are the player's art in the player's scheme.
+  QuickLoot: plain text only, no font tags and no icon-font glyphs.
 
-**Activate prompt** (`hooks::InstallActivatePrompt`, `ui::PromptSuffix`, `core::ComposePromptLabel`). On the line that
-holds the container's name (an interaction-icon mod puts its verb icon on a line above, "Empty" below), the prompt says
-what the container takes: *Chest (Weapons, Armor +2)*, *Crate (Sell: Clutter)*, *End Table (Books, learned)*,
-*Chest (Master)*. `[Integrations] bActivatePrompt` false leaves the container's own name. With an interaction-icon mod
-whose font the game's fontconfig maps (Oblivion Interaction Icons: `map "$Iconographia"`), `iPromptIcons` shows the
-categories as that font's glyphs: 0 the names, 1 (default) one glyph per category, written once when two share it, at
-most 4 then *+N*, a name only for a category with no glyph, which with the shipped map is a filter built on no category (*Chest* &lt;glyph&gt; *(Shiny things)*), 2 each name after its glyph.
-The glyphs are data: `Data/SKSE/Plugins/DovaStash/PromptIcons/*.json` (`dovastash-prompticons-1`: `font`, `icons`
-of category id → one character; files merge in name order, a later one replacing an entry; checked by
-`esm_dump.py check`). A category without a glyph takes its group's (*weapons.bows* → *weapons*), a player filter the
-category most of what it takes belongs to (§7.3, `core::DominantCategory`: *books.notes* for notes), else the category it
-is built on (its first *Category is*, else its group), unless the map names the filter itself. Each glyph
-is `<font face='$Iconographia' color='#E5C7AA'>f</font>`, the colour copied from the first tag in the same face in
-the game's prompt (the player's OII scheme), none when there is none. Detection is once at data load; without the
-font every style reads as names and the settings page shows the plain switch. The shipped map (`00_OII.json`) covers
-every top-level group and, where OII has a fitting glyph, the subgroups (the OCF ones included): books *P*, notes and
-journals *w* (book and quill), scrolls *n*, potions *g*, poisons *h*, food *K*, drinks *J*, ingredients *r*, soul gems
-*o*, weapons *f*, axes *e*, armor *M*, jewelry and gems *m*, ores *G*, ingots and tools *k*, keys *Z*, torches *i*,
-hides *u*, animal parts *v*, misc *d*. QuickLoot IE's title is the container's own name (not the activate text), so
+**Activate prompt** (`hooks::InstallActivatePrompt`, `ui::RoleSummary`). On the line that holds the container's
+name, the prompt says what the container takes, in plain text: *Chest (Weapons, Armor +2)*, *Crate (Sell: Clutter)*,
+*End Table (Books, learned)*, *Chest (Master)*. `[Integrations] bActivatePrompt` false leaves the container's own name.
+An interaction-icon mod (Oblivion Interaction Icons) writes its own lines around the name, its verb glyph above and
+*Empty* below; they stay exactly as it wrote them, and Dova Stash adds no glyph of its own: OII's icons alone (category
+glyphs from its `$Iconographia` font were tried and dropped, 2026-12-11; an older INI's `iPromptIcons` is ignored and
+removed on the next save). QuickLoot IE's title is the container's own name (not the activate text), so
 nothing changes there; its corner already shows the category icons (`bQuickLootIcons`).
 
 **Wording.** Players never need the word *layout*: in-game text (HUD lines, the cards and the manager,

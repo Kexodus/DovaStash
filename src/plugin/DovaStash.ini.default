@@ -169,13 +169,8 @@ bQuickLootIcons = true
 
 ; Add what a container takes (its categories and filters) to the activate prompt, e.g. "Chest (Weapons, Armor)".
 ; false = the prompt shows the container's own name only. Works on VR too. Nothing is written to your save.
+; With an interaction-icon mod such as Oblivion Interaction Icons, its own icons stay as they are around the name.
 bActivatePrompt = true
-
-; With an interaction-icon mod such as Oblivion Interaction Icons, how the prompt shows those categories:
-; 0 = their names, 1 = the mod's icons, one per category (a name only where a category has no icon),
-; 2 = each name after its icon. The icons are in your scheme's colour. Without such a mod: names.
-; Which icon stands for which category: Data/SKSE/Plugins/DovaStash/PromptIcons/*.json.
-iPromptIcons = 1
 
 [Overlay]
 ; Floating icons above managed containers while you are in an enabled home. The icons are your own:

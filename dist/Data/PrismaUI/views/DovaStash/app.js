@@ -3497,13 +3497,6 @@ const SUPPLY = [
 	{ value: 1, label: "Off", tip: "Stations use only what you carry." },
 	{ value: 2, label: "Move", tip: "Sitting down brings the materials to you; getting up puts back what you didn't use. What you made stays with you." },
 	{ value: 3, label: "From storage", tip: "The crafting menu counts your containers and takes what you lack from them. Nothing moves, so a big store causes no lag." }];
-// Categories in the prompt with an interaction-icon mod's font in the game (g.promptIcons): Off is bActivatePrompt false,
-// the others its iPromptIcons (core::PromptStyle).
-const PROMPT = [
-	{ value: -1, label: "Off", tip: "The prompt shows the container's own name only." },
-	{ value: 0, label: "Names", tip: "As “Chest (Weapons, Armor)”." },
-	{ value: 1, label: "Icons", tip: "Your interaction icons, one per category, in their colour; a name only where a category has none." },
-	{ value: 2, label: "Icons and names", tip: "Each category's name after its icon." }];
 
 // Hover help (data-tip) for the settings and the manager's setup controls: what the control does, as a verb, in one or
 // two short sentences (DovaStash.ini.default explains the same settings).
@@ -3524,7 +3517,6 @@ const TIPS = {
 	quickLootIcons: "Shows a container's categories as your SkyUI or I4 icons in QuickLoot's corner, instead of their names.",
 	// Settings › World
 	activatePrompt: "Looking at a container shows what it takes, as “Chest (Weapons)”. Off: just its name. Nothing is written to your save.",
-	promptIcons: "Looking at a container shows what it takes: by name, as “Chest (Weapons)”, or with your interaction icons. Off: just its name. Nothing is written to your save.",
 	overlay: "Floats your own category icons above the containers around you, in your homes.",
 	lineOfSight: "Hides the icons of containers behind walls.",
 	range: "Icons show for containers up to this far away.",
@@ -3804,10 +3796,7 @@ function SettingsTab() {
 			${!qlOff ? html`${tog("Where items belong", "integrations", "quickLootItemTags", TIPS.quickLootTags)}${tog("Category icons", "integrations", "quickLootIcons", TIPS.quickLootIcons)}` : null}`
 			: html`<div class="muted note">QuickLoot IE not installed</div>`}
 		` : null}
-		${active === "World" ? html`		${g.promptIcons ? html`<${Row} label="Categories in the prompt" tip=${TIPS.promptIcons}><${Dropdown} label="Categories in the prompt" shown=${false}
-			value=${v.integrations.activatePrompt ? v.integrations.promptIcons : -1} options=${PROMPT}
-			onChange=${(x) => act("applySettings", { settings: { integrations: x < 0 ? { activatePrompt: false } : { activatePrompt: true, promptIcons: x } } })} /><//>`
-			: tog("Categories in the prompt", "integrations", "activatePrompt", TIPS.activatePrompt)}
+		${active === "World" ? html`		${tog("Categories in the prompt", "integrations", "activatePrompt", TIPS.activatePrompt)}
 		${head("Icons over containers", TIPS.overlay)}
 		${g.vr ? html`<div class="muted note">No floating icons on VR</div>` : html`${tog("Show", "overlay", "enabled", TIPS.overlay)}
 		${tog("Only in line of sight", "overlay", "requireLineOfSight", TIPS.lineOfSight, overlayOff)}
@@ -3848,7 +3837,7 @@ const SETTING_ROWS = [
 	...QUICK.map((q) => ["Hotkey", q.label, q.tip, "Quick keys"]),
 	["Menus", "Size", TIPS.menuScale], ["Menus", "Match game UI skin and font", TIPS.matchGameUI], ["Menus", "Pause the game", TIPS.pauseGame], ["Menus", "Windows", TIPS.windows],
 	["QuickLoot", "Info bar and button", TIPS.quickLoot], ["QuickLoot", "Where items belong", TIPS.quickLootTags], ["QuickLoot", "Category icons", TIPS.quickLootIcons],
-	["World", "Categories in the prompt", `${TIPS.activatePrompt} ${TIPS.promptIcons}`], ["World", "Show", TIPS.overlay, "Icons over containers", "Show icons over containers"],
+	["World", "Categories in the prompt", TIPS.activatePrompt], ["World", "Show", TIPS.overlay, "Icons over containers", "Show icons over containers"],
 	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],
 	["World", "Icons at most", TIPS.maxIcons, "Icons over containers"], ["World", "Icon size", TIPS.iconSize, "Icons over containers"],
 	["Sorting", "Sort what reaches the master", TIPS.sortOnArrival], ["Sorting", "Sort when the master closes", TIPS.sortOnClose],

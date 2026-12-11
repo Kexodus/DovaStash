@@ -143,10 +143,4 @@ namespace dova::core
 	// than half of them share (a strict majority: a plurality of 3 in 10 is no "most"), or nullopt (none, a tie, no
 	// majority): the filter then shows its group's icon. Badges count as part of the icon.
 	[[nodiscard]] std::optional<IconRef> DominantIcon(std::span<const IconRef> a_icons);
-	// The category most of a filter's items belong to, from the same stacks (each one's primary category,
-	// CategorySet::Classify; "" for none, left out of the count): the most specific category ("books.notes" over "books")
-	// that holds more than half of them, a category holding what sits below it. nullopt when none does. The activate
-	// prompt's glyph for the filter (PromptGlyphFor's `a_takes`), so its icon font shows what the overlay and QuickLoot
-	// show: what the filter takes, not the group it was built on.
-	[[nodiscard]] std::optional<std::string> DominantCategory(std::span<const std::string> a_categories);
 }

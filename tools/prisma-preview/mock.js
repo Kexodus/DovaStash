@@ -139,12 +139,12 @@
 	const unowned = [{ id: "Skyrim.esm|0x00013960", name: "Steel", have: 0, total: 4, pieces: ["Steel Armor", "Steel Boots", "Steel Gauntlets", "Steel Helmet"] }];
 
 	const global = {
-		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, promptIcons: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
+		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
 		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 }, templates: { autoEnable: true },
 			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 31,
 				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true, pauseGame: false },
-			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true, promptIcons: 1 },
+			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
 			overlay: { enabled: false, radius: 1200, maxIcons: 12, iconSize: 40, requireLineOfSight: true } },
 		globalKeep: { always: ["Skyrim.esm|0x0000000F", "Skyrim.esm|0x0000000A", "Skyrim.esm|0x0001D4EC"] },
 		editor: "E:/modding/Tools/DovaStashEditor.exe", hotkeyClash: "",
