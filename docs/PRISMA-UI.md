@@ -1125,6 +1125,11 @@ Typing works as Google's search box: the best completion shows after the caret i
 to six completions open under the field (scoped, the tab's own), the typed part muted, each with where it lives when
 everywhere: its tab, or for a setting the line the spotlight gives it (*Sorting*, *Hotkey · Quick keys*) beside the
 Settings gear;
+a display or a container found by an item it holds or is for, not by its own name, reads as that item, then how many
+more it holds that the query finds and where it is (*Ebony Mace +2 · Weapon Rack 17*, the user, 2026-12-11: "it should
+show the full item name & corresponding rack display"), after the item's own icon when the page has it (else the
+display's kind), in the bar and in the spotlight alike; an item's whole name ranks over names a word of it found, and a
+narrow row shortens the place before the item;
 arrows move, Enter goes to the highlighted one (the first without one). Everything that is not a match dims, still
 usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
 what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Going to a result opens its tab, selects its row (the bar takes its

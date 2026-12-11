@@ -60,6 +60,12 @@
 				full: true, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
 			{ ref: "Skyrim.esm|0x000B0002", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: false, used: false,
 				full: false, empty: true, categories: [], holds: "", fit: "rack:1:1" },
+			// Racks holding several Ebony weapons: a search for "ebony" finds each by what it holds, an exact name ("Ebony Mace") first.
+			{ ref: "Skyrim.esm|0x000B0021", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
+				full: true, empty: false, categories: ["weapons.maces"], holds: "Ebony Mace", holdsNames: ["Ebony Mace"], holdsCategories: ["weapons.maces"], fit: "rack:1:1" },
+			{ ref: "Skyrim.esm|0x000B0022", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
+				full: true, empty: false, categories: ["weapons.*"], holds: "Ebony War Axe, Ebony Dagger, Iron Dagger", holdsNames: ["Ebony War Axe", "Ebony Dagger", "Iron Dagger"],
+				holdsCategories: ["weapons.waraxes", "weapons.daggers", "weapons.daggers"], fit: "rack:3:1" },
 			{ ref: "Skyrim.esm|0x000B0003", name: "Mannequin", kind: "mannequin", kindName: "Mannequin", here: true, loaded: true, available: true, listed: true,
 				used: true, full: true, empty: false, categories: [], holds: "Ebony Cuirass, Ebony Boots, Ebony Gauntlets, Ebony Helmet", fit: "mannequin:0:1",
 				holdsNames: ["Ebony Cuirass", "Ebony Boots", "Ebony Gauntlets", "Ebony Helmet"], holdsCategories: ["armor.heavy", "armor.heavy", "armor.heavy", "armor.heavy"], holdsIcons: [0, 3, 2, 1],

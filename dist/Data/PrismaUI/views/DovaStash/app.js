@@ -4001,9 +4001,11 @@ function searchIndex() {
 			const role = roleOf(row);
 			const routes = uncovered(row.patterns);
 			const covered = tree ? tree.nodes.filter((n) => takes(row, n.id)).map((n) => n.name) : [];
+			const learnedHere = (home.learned ?? []).filter((l) => l.container === row.ref).map((l) => l.name);  // past learnedText's four
 			add({ group: SEARCH_GROUPS.containers, tab: "containers", key: "c:" + row.ref, label: row.label,
 				sub: !row.available ? row.reason ?? "" : role === null ? "Not set up" : [ROLE_WORDS[role], role === "master" ? "" : row.patterns.includes("*") ? "Everything" : routesText(row.patterns)].filter(Boolean).join(" · "),
-				terms: [row.gameName, ROLE_WORDS[role], role === "sell" ? "sell" : "", ...routes.map(patternName), ...covered, row.learnedText, row.area],
+				terms: [row.gameName, ROLE_WORDS[role], role === "sell" ? "sell" : "", ...routes.map(patternName), ...covered, row.learnedText, ...learnedHere, row.area],
+				items: learnedHere.map((name) => ({ name })),
 				nav: { tab: "containers", sel: row.ref }, card: { kind: "container", ref: row.ref, name: row.label },
 				logo: role === "master", p: role === "sell" ? (store.icons?.has("@sell") ? "@sell" : "*") : role === "sorted" && routes.length ? routes[0] : null, ui: "", boost: 6 });
 		}
@@ -4023,7 +4025,9 @@ function searchIndex() {
 					terms: [row.kindName, kind?.label, row.area, ...held, ...(row.categories ?? []).map(patternName), row.categoriesText, ...(row.madeFor ?? [])],
 					nav: { tab: "displays", sel: row.ref },
 					card: { kind: first.kind === "mannequin" || first.mannequin ? "mannequin" : "display", ref: first.ref, label: name, displayKind: first.kind, plaque: !!first.plaque },
-					kind: row.isCase ? "case" : row.kind, boost: 5 });
+					kind: row.isCase ? "case" : row.kind, boost: 5,
+					items: [...held.map((n, i) => ({ name: n, icon: row.holdsNames ? row.holdsIcons?.[i] : -1 })), ...(row.madeFor ?? []).map((n) => ({ name: n, icon: -1 }))],
+					kindSub: name.toLowerCase().includes(kindWord.toLowerCase()) ? "" : kindWord });
 			}
 		}
 		// The category tree, with what is stored of each (Retrieve's counts) and which containers take it: picking one lists
@@ -4131,6 +4135,17 @@ function searchResults(query) {
 	for (const e of index) { const s = searchScore(e, q, words); if (s > 0) scored.push({ e, s }); }
 	// What is found only inside a word ("res" in Ores) shows only when nothing is found at a word's start.
 	if (scored.some((x) => x.s >= 10)) for (let i = scored.length - 1; i >= 0; i--) if (scored[i].s < 10) scored.splice(i, 1);
+	// A display or a container found by an item it holds or is for, not by its own name, reads as that item (the user,
+	// 2026-12-11: "it should show the full item name & corresponding rack display"): the best of its items found, "+N" for
+	// the others, then where it is. An item's whole name ranks over names a word of it found.
+	for (const x of scored) {
+		const e = x.e;
+		if (!e.items?.length || words.every((w) => e.lower.includes(w))) continue;
+		const hit = itemsHit(e.items, q, words);
+		if (!hit) continue;
+		x.e = { ...e, label: hit.best.name, lower: hit.best.name.toLowerCase(), via: e.label, more: hit.count - 1, sub: e.kindSub ?? e.sub, img: itemIconUrl(hit.best.icon) ?? e.img };
+		if (x.e.lower === q) x.s = Math.max(x.s, 110 + (e.boost ?? 0));
+	}
 	scored.sort((a, b) => b.s - a.s || a.e.label.length - b.e.label.length || a.e.label.localeCompare(b.e.label));
 	const list = scored.map((x) => x.e);
 	const keys = new Set(), tabs = {}, sections = new Set(), parts = new Set();
@@ -4143,6 +4158,26 @@ function searchResults(query) {
 	const result = { q, words: [...new Set(words)].sort((a, b) => b.length - a.length), list, keys, tabs, sections, parts };
 	Object.assign(c, { q, of: index, result });
 	return result;
+}
+
+// The items the query finds among `items` (a word typed at a word's start, else inside one when none is so found; with
+// several words, those holding the most of them: "ebony dagger" is the dagger, not the axe), and the best: its whole name, more of the words, its start, else the first held (a mannequin's cuirass before its boots).
+function itemsHit(items, q, words) {
+	const seen = new Set();
+	const all = [];
+	for (const it of items) {
+		const l = (it?.name ?? "").toLowerCase();
+		if (!l || seen.has(l)) continue;  // held and made for: the held one, with its icon
+		seen.add(l);
+		all.push({ it, l, starts: words.filter((w) => atWordStart(l, w)).length, inside: words.filter((w) => l.includes(w)).length });
+	}
+	const most = (f) => Math.max(0, ...all.map((x) => x[f]));
+	const by = most("starts") ? "starts" : "inside";
+	const top = most(by);
+	if (!top) return null;
+	const found = all.filter((x) => x[by] === top);
+	found.sort((a, b) => (b.l === q) - (a.l === q) || b.starts - a.starts || b.inside - a.inside || b.l.startsWith(q) - a.l.startsWith(q));
+	return { best: found[0].it, count: found.length };
 }
 
 // Google's autocomplete: the best completion of what was typed, shown after the caret ("res" + "tock after Deposit").
@@ -4159,8 +4194,9 @@ function searchSuggestions(r, n = 6) {
 	const out = [];
 	const seen = new Set();
 	for (const e of r?.list ?? []) {
-		if (seen.has(e.lower)) continue;
-		seen.add(e.lower);
+		const name = e.via ? `${e.lower} · ${e.via}` : e.lower;  // an item on two racks: both
+		if (seen.has(name)) continue;
+		seen.add(name);
 		out.push(e);
 		if (out.length >= n) break;
 	}
@@ -4201,6 +4237,13 @@ function dimUnless(key, r = searchNow()) {
 // A completion as Google shows one: what was typed plain and muted, the rest of the name in the text's colour.
 function completion(label, r) {
 	return hi(label, r, true);
+}
+
+// A result's name, its query marked by `mark`: its own, or for one found by an item it holds or is for, that item, how
+// many more it found there ("+2"), and the display or container ("Ebony Mace +2 · Weapon Rack 17").
+function resultName(e, mark) {
+	if (!e.via) return mark(e.label);
+	return html`<span class="via-item">${mark(e.label)}</span>${e.more > 0 ? html`<span class="via-more num">+${e.more}</span>` : null}<span class="via-at">· ${e.via}</span>`;
 }
 
 // Where a result lives in the manager: its tab ("Containers"), or for one of Settings' the line the spotlight shows under
@@ -4369,7 +4412,7 @@ function ManagerSearch() {
 		${listOpen ? html`<div class="dropdown-list gs-list" role="listbox" aria-label="Suggestions">${sugs.map((e, i) => html`<button key=${e.key} role="option" tabIndex="-1"
 			aria-selected=${i === at} class=${(i === at ? "on" : "") + (e.wide ? " gs-wide" : "")} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => pick(e)}>
 			${e.wide ? html`<span class="icon-slot" aria-hidden="true"><${UiIcon} name="everywhere" /></span><span class="grow">${e.label}</span><span class="muted where">${e.value}</span>`
-				: html`<${ResultIcon} e=${e} /><span class="grow">${completion(e.label, r)}</span><span class="muted where">${wide ? whereOf(e) : e.tab === "settings" ? e.sub : ""}</span>${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}`}</button>`)}</div>` : null}</div>`;
+				: html`<${ResultIcon} e=${e} /><span class=${"grow" + (e.via ? " via" : "")}>${resultName(e, (s) => completion(s, r))}</span><span class="muted where">${wide ? whereOf(e) : e.tab === "settings" ? e.sub : ""}</span>${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}`}</button>`)}</div>` : null}</div>`;
 }
 
 // ---- Key art: the player's own button art -----------------------------------------------------------------------------
@@ -4594,7 +4637,7 @@ function Spotlight() {
 	};
 	const row = (e, i) => html`<button key=${e.key} role="option" tabIndex="-1" aria-selected=${i === at} class=${"spot-row" + (i === at ? " on" : "")}
 		onMouseMove=${() => i !== at && setActive(i)} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => run(i)}>
-		<${ResultIcon} e=${e} /><span class="spot-label">${hi(e.label, r)}</span>${e.sub ? html`<span class="spot-sub">${e.sub}</span>` : null}
+		<${ResultIcon} e=${e} /><span class=${"spot-label" + (e.via ? " via" : "")}>${resultName(e, (s) => hi(s, r))}</span>${e.sub ? html`<span class="spot-sub">${e.sub}</span>` : null}
 		${e.value ? html`<span class="spot-value num">${e.value}</span>` : null}
 		${i === at ? html`<${SpotHint} e=${e} onRun=${() => run(i)} />` : null}${e.ring ? html`<${StateMark} ring=${e.ring} />` : null}</button>`;
 	return html`<div class="win spotlight-win"><div class="spotlight" role="dialog" aria-label="Search">
