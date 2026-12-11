@@ -127,6 +127,24 @@ namespace dova::core
 		return std::nullopt;
 	}
 
+	std::optional<Claim> BindingClaim(std::span<const std::string> a_patterns, std::span<const FormRef> a_forms, const FormRef& a_form,
+		std::span<const std::string> a_matched, bool a_openWhenNone)
+	{
+		if (std::ranges::find(a_forms, a_form) != a_forms.end()) {
+			return Claim::ItemClaim();
+		}
+		if (a_patterns.empty()) {
+			return a_openWhenNone ? std::optional<Claim>(Claim{}) : std::nullopt;
+		}
+		std::optional<Claim> best;
+		for (const auto& pattern : a_patterns) {
+			if (const auto claim = ClaimOf(pattern, a_matched); claim && (!best || *claim > *best)) {
+				best = claim;
+			}
+		}
+		return best;
+	}
+
 	int CategoryMatch::CategoryDepthBuiltOn() const noexcept
 	{
 		int depth = 0;

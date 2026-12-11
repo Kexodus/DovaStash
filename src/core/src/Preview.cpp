@@ -118,6 +118,7 @@ namespace dova::core
 					line.comes = true;
 				} else if (dest) {
 					line.reason = dest->reason;
+					line.category = dest->category;
 					if (source.from.IsPlayer() || dest->container != source.from.Ref()) {
 						line.elsewhere = dest->container;
 					}

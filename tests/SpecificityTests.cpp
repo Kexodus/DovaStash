@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "TestHelpers.h"
+#include "dova/core/Preview.h"
 
 using namespace dova::core;
 using namespace dova::test;
@@ -387,4 +388,48 @@ TEST_CASE("Specificity: the sell chest competes like any container, and wins onl
 	auto tie = Home({ { .ref = kBookcase, .label = "Books", .categories = { "books.notes" } },
 		{ .ref = kNotes, .label = "Sell", .categories = { "books.notes" }, .sell = true } });
 	CHECK(To(tie, set, letter) == kNotes);  // equal: the sell chest (DESIGN §8.8)
+}
+
+TEST_CASE("BindingClaim: a display's own items, then its categories, then a display without any", "[specificity][displays]")
+{
+	const auto set = With({ kJournalsFilter });
+	const auto journal = Journal();
+	const auto matched = set.MatchAll(journal);
+	const std::vector<FormRef> none;
+	const std::vector<FormRef> own{ journal.form };
+
+	const auto preferred = BindingClaim(std::vector<std::string>{ "books.*" }, own, journal.form, matched, true);
+	const auto filter = BindingClaim(std::vector<std::string>{ "books.*", "user.journals" }, none, journal.form, matched, true);
+	const auto notes = BindingClaim(std::vector<std::string>{ "books.notes.*" }, none, journal.form, matched, true);
+	const auto books = BindingClaim(std::vector<std::string>{ "books.*" }, none, journal.form, matched, true);
+	const auto open = BindingClaim({}, none, journal.form, matched, true);
+	REQUIRE(preferred);
+	REQUIRE(filter);
+	REQUIRE(notes);
+	REQUIRE(books);
+	REQUIRE(open);
+	CHECK(*preferred > *filter);
+	CHECK(*filter > *notes);
+	CHECK(*notes > *books);
+	CHECK(*books > *open);
+	CHECK(open->tier == Claim::Tier::Open);
+
+	CHECK_FALSE(BindingClaim({}, none, journal.form, matched, false));                                    // a container without bindings
+	CHECK_FALSE(BindingClaim(std::vector<std::string>{ "misc.*" }, none, journal.form, matched, true));  // categories that don't take it
+}
+
+TEST_CASE("Backtest: a stack another filter ranks first for names that filter", "[specificity][filters][preview]")
+{
+	constexpr std::string_view broad = R"({ "id": "user.books", "name": "All books", "priority": 150, "match": { "formTypes": "BOOK" } })";
+	const auto                 set = With({ kJournalsFilter, broad });
+	const auto layout = Home({ { .ref = kJournalChest, .label = "Journals", .categories = { "user.journals" } }, { .ref = kBookcase, .label = "Books" } });
+	const std::vector<FilterBacktestSource> sources{ { ContainerRef::Player(), { Journal(), SkillBook() } } };
+
+	const auto lines = BacktestFilter(layout, set, "user.books", kBookcase, sources);
+	REQUIRE(lines.size() == 2);
+	CHECK_FALSE(lines[0].comes);  // the journal: Journals Only ranks first (more conditions)
+	CHECK(lines[0].reason == Destination::Reason::Category);
+	CHECK(lines[0].category == "user.journals");
+	CHECK(lines[0].elsewhere == kJournalChest);
+	CHECK(lines[1].comes);  // the skill book comes
 }

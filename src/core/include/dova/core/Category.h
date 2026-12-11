@@ -185,6 +185,15 @@ namespace dova::core
 	// the claim is decided on.
 	[[nodiscard]] std::optional<Claim> ClaimOf(std::string_view a_pattern, std::span<const std::string> a_matched, std::size_t* a_at = nullptr);
 
+	// The strongest claim one binding has on an item (DESIGN §7.4): a container's `forms` and category patterns, or a
+	// rack's, mannequin's or bookshelf's own `items` and categories. `a_form` listed in `a_forms`: Item; else the best of
+	// its patterns (ClaimOf); no patterns at all: Open when `a_openWhenNone` (a display without categories takes whatever
+	// fits), else nullopt. nullopt: it doesn't take the item. Where two displays compete for one item (a rack for
+	// "weapons.swords" and a rack for "weapons.*"), the greater claim should get it while it has room, the other one
+	// after: Display.cpp's fill passes can rank by it.
+	[[nodiscard]] std::optional<Claim> BindingClaim(std::span<const std::string> a_patterns, std::span<const FormRef> a_forms, const FormRef& a_form,
+		std::span<const std::string> a_matched, bool a_openWhenNone);
+
 	// --- Loading ---------------------------------------------------------------------------------
 
 	// Parses one categories document. Categories with errors are skipped (and reported).

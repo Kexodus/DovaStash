@@ -80,6 +80,7 @@ namespace dova::core
 		bool                 comes{ false };  // the planner sends it to a_target
 		std::optional<FormRef> elsewhere;     // not coming: where the planner sends it instead (nullopt: it stays put)
 		Destination::Reason  reason{ Destination::Reason::Master };  // why it goes elsewhere (Explicit, Learned...)
+		std::string          category;  // Reason::Category: what took it there (another filter ranks first, DESIGN §7.4)
 		bool                 beatsLearned{ false };  // not coming because of a learned destination: Beats learned brings it
 	};
 	struct FilterBacktestSource

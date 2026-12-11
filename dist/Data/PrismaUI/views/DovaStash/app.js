@@ -4431,15 +4431,18 @@ function landingOf(e) {
 	return n;
 }
 
-// The container Sort all sends a category to: the one whose route names it most narrowly (Skill books over Books over
-// Everything), the first of equals; `chip` is the chip its card shows for that route (a wider one of its own covers it).
+// The container Sort all sends a category to, as the planner picks it (DESIGN §7.4): the one whose route names it most
+// narrowly (Skill books over Books over Everything; Notes & recipes, bound alone, over Books for a journal), an exact id
+// before a group of the same depth, the first of equals. A filter only by a route that names it, never by Everything.
+// `chip` is the chip its card shows for that route (a wider one of its own covers it).
 function takerOf(home, id) {
 	let best = null;
 	for (const row of home.containers) {
 		if (row.ignored || row.master) continue;
 		for (const p of row.patterns ?? []) {
-			if (!patternMatches(p, id)) continue;
-			const rank = p === "*" ? 0 : p.endsWith(".*") ? 1 + p.split(".").length : 100 + p.split(".").length;
+			if (isFilterId(p) !== isFilterId(id) || !(patternMatches(p, id) || (!p.endsWith("*") && id.startsWith(p + ".")))) continue;
+			const named = p === "*" ? "" : p.replace(/\.\*$/, "");
+			const rank = (named ? named.split(".").length : 0) * 2 + (p.endsWith("*") ? 0 : 1);
 			if (!best || rank > best.rank) best = { row, rank, pattern: p };
 		}
 	}

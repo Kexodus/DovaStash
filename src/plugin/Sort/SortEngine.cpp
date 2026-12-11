@@ -980,8 +980,11 @@ namespace dova::sort
 			if (!line.comes) {
 				using R = core::Destination::Reason;
 				const auto where = line.elsewhere ? ContainerName(*a_home.layout, *line.elsewhere) : row.from.empty() ? "you"s : row.from;
-				row.why = line.reason == R::Learned ? std::format("Learned: stays in {}", where) :
+				// Another filter that ranks first (DESIGN §7.4) is named: nothing else beats a filter but an item route.
+				const auto* first = line.reason == R::Category && core::IsUserCategoryId(line.category) ? set.Find(line.category) : nullptr;
+				row.why = line.reason == R::Learned  ? std::format("Learned: stays in {}", where) :
 				          line.reason == R::Explicit ? std::format("Set by hand: stays in {}", where) :
+				          first                      ? std::format("{} comes first: goes to {}", first->name, where) :
 				                                       std::format("Goes to {}", where);
 				row.beatsLearned = line.beatsLearned;
 			}
