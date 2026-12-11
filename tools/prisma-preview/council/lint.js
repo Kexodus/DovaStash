@@ -17,7 +17,7 @@
 //   focus     no focus on open, or Tab lands on a control with no visible focus change
 //   error     a console error or page error
 // and the design rules (docs/DESIGN-RULES.md): twice, echo, tipsays, noicon, mute, collide, tile, gap, twochoice, mixed,
-// count, toast, keys, slow, gutter (rules() below) and inplace, draft, carry, esc, gutter, keep (flows, done step by step). Every state runs again in the
+// count, toast, keys, slow, gutter (rules() below) and inplace, draft, carry, esc, gutter, keep, steady (flows, done step by step). Every state runs again in the
 // Nordic UI theme (window.previewTheme('nordic'), the game's look) at 1920x1080.
 // Usage: node lint.js [outDir] (--selftest: plant one fault per design rule and check each fires)
 // node lint.js [outDir]   prints the table and the score (weighted count; 0 is clean), writes lint.json,
@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, keep: 5, resume: 5 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, steady: 3, keep: 5, resume: 5 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -728,6 +728,68 @@ async function escCheck(s, p, label, open, step, gone) {
 	return found;
 }
 
+// steady: the manager's search bar used (DESIGN-RULES 30, "nothing jumps"; the user, 2026-12-11: "the search bar moving
+// around in the main menu when being used"). Opened and at rest, then focused, typed into (its suggestions and the tabs'
+// counts come), cleared and left: the bar, its field and icons, every tab, the head, the X and the pane under the tabs keep
+// their boxes to half a pixel, at the manager's default size and dragged to its least width (where the row has no slack).
+async function steadyCheck(s, p, tab, narrow) {
+	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });
+	await s.open("manager");
+	await p.locator("nav.tabs button", { hasText: tab }).first().click();
+	if (narrow) {
+		const g = await p.locator(".manager-win .grip").last().boundingBox();
+		await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down();
+		await p.mouse.move(g.x - 3000, g.y + g.height / 2, { steps: 8 }); await p.mouse.up();
+	}
+	const label = `manager search ${tab}${narrow ? " at its least width" : ""}`;
+	const boxes = () => p.evaluate(() => {
+		const out = {};
+		const put = (k, el) => { if (!el) return; const r = el.getBoundingClientRect(); out[k] = [r.left, r.top, r.width, r.height]; };
+		const bar = document.querySelector(".gs-field");
+		put("the bar", bar);
+		put("its field", bar?.querySelector("input"));
+		put("its magnifier", bar?.querySelector("label > .ui-icon"));
+		put("its globe", bar?.querySelector(".search-filter.scope"));
+		put("its ×", bar?.querySelector('.search-filter[aria-label="Close search"]'));
+		document.querySelectorAll(".manager nav.tabs > .tab").forEach((t) => put(`the ${t.querySelector(".tab-name")?.textContent ?? t.textContent} tab`, t));
+		put("the head", document.querySelector(".manager-head"));
+		put("the window's X", document.querySelector(".manager-head .close-x"));
+		put("the pane", document.querySelector(".manager > nav.tabs")?.nextElementSibling);
+		return out;
+	});
+	// Left: the chosen tab clicked (focus goes to it, nothing else changes; a press on the head or the pane keeps the field's focus).
+	const away = async () => { await p.click(".manager nav.tabs > .tab.on"); await p.waitForTimeout(250);
+		if (await p.evaluate(() => !!document.activeElement?.closest(".gs-field"))) throw new Error("steady: the field kept the focus"); };
+	const field = async () => { const b = await p.locator(".gs-field input").boundingBox(); await p.mouse.click(b.x + Math.min(48, b.width / 4), b.y + b.height / 2); await p.waitForTimeout(250); };
+	await p.click(".tab-search");
+	await p.waitForTimeout(300);
+	await away();
+	const rest = await boxes();
+	const found = [];
+	const seen = new Set();
+	const compare = async (state) => {
+		const now = await boxes();
+		for (const [k, a] of Object.entries(rest)) {
+			const b = now[k];
+			if (seen.has(k) || (b && a.every((v, i) => Math.abs(v - b[i]) <= 0.5))) continue;
+			seen.add(k);
+			found.push({ type: "steady", el: `${label}: ${k}`, detail: b ? `${state}, it went from ${a.map(Math.round).join(",")} to ${b.map(Math.round).join(",")} (x,y,w,h)` : `${state}, it went away` });
+		}
+	};
+	await field();
+	await compare("focused");
+	await p.keyboard.type("ir");
+	await p.waitForTimeout(350);
+	await compare("typed into, its suggestions open");
+	for (let i = 0; i < 2; i++) await p.keyboard.press("Backspace");
+	await p.waitForTimeout(250);
+	await compare("cleared");
+	await away();
+	await compare("left");
+	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });  // the next state opens at the default size
+	return found;
+}
+
 // tip: shows every data-tip in the windows in turn, as a hover does (the page's 350 ms rest made instant), and checks the
 // tip's box: inside the screen, inside its window's sides, and inside its window's top and bottom unless neither side of
 // its control had the room.
@@ -926,6 +988,12 @@ async function selftest() {
 			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
 		try { return await keepCheck(s, p); } finally { s.open = open; }
 	});
+	await broken("steady", async () => {}, async () => {
+		const open = s.open;
+		// The faults the user saw: the focused bar's underline adding height, and the tabs' counts back in the row's flow.
+		s.open = async (c) => { await open(c); await p.addStyleTag({ content: ".gs-field .search:focus { height: calc(2.5rem + 4px) !important; } .tab-name { display: inline !important; } .tab-count { position: static !important; margin-left: 0.375rem; }" }); };
+		try { return await steadyCheck(s, p, "Containers", false); } finally { s.open = open; }
+	});
 	await broken("esc", async () => {}, () => escCheck(s, p, "planted Esc", async () => {
 		await s.open("container");
 		// Esc that closes the menu past an open picker.
@@ -1119,6 +1187,9 @@ async function selftest() {
 		await flow("gutter manager edges", () => edgeCheck(s, p, "manager", ".manager-head", ".manager"));
 		await flow("gutter card edges", () => edgeCheck(s, p, "container", ".card-head", ".card"));
 		await flow("gutter question edges", () => edgeCheck(s, p, "ask", ".ask .text", ".ask"));
+		// The search bar used: nothing in the row, the head or under it moves (steady).
+		for (const [t, narrow] of [["Containers", false], ["Containers", true], ["Displays", true]])
+			await flow(`steady manager search ${t}${narrow ? " narrow" : ""}`, () => steadyCheck(s, p, t, narrow));
 		// Save as template opens under its verb (no pane, no other tab), in Settings › Templates and the Home tab.
 		const templatesSection = async () => { await tab("Settings")(); await p.locator(".win .sections .item", { hasText: "Templates" }).first().click(); };
 		await flow("inplace settings save template", () => inPlace(p, "settings save template", templatesSection, p.locator(".win .detail button", { hasText: "Save as template for" })));

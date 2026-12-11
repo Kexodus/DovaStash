@@ -4263,7 +4263,9 @@ function ManagerSearch() {
 	const scope = several ? html`<button key="scope" class=${"search-filter scope" + (wide ? " on" : "")} aria-pressed=${wide} aria-label="Everywhere"
 		data-tip=${wide ? `Searching every tab · press for ${here.label} only` : "Search every tab"} onMouseDown=${(ev) => ev.preventDefault()} onClick=${() => widen(!wide)}><${UiIcon} name="everywhere" /></button>` : null;
 	const close = html`<button key="close" class="search-filter" aria-label="Close search" data-tip="Close search · Esc" onClick=${closeManagerSearch}><${UiIcon} name="close" /></button>`;
-	const icons = `--filters: ${filters.length + (scope ? 2 : 1)}`;
+	// --filters: the icons it holds now (the text stops short of them); --slots: the most it holds on any tab (Displays'
+	// Kind and Status, the globe, ×), which sizes the bar, so it keeps one size on every tab and either scope.
+	const icons = `--filters: ${filters.length + (scope ? 2 : 1)}; --slots: ${several ? 4 : 1}`;
 	return html`<div class=${"gs-field" + (wide ? " wide" : "")} style=${icons}>
 		<div class="search-box" style=${icons}><label data-tip=${label}><${UiIcon} name="search" />
 			<span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${gs.q}</span>${ghost}</span>
@@ -4605,7 +4607,7 @@ function Manager() {
 			${busy ? null : html`${tabs.length > 1 ? null : html`<${ManagerSearch} />`}<${CloseX} />`}</div>
 		${tabs.length > 1 && !busy ? html`<nav class=${"tabs" + (store.gs ? " searching" : "")} aria-label="Sections">${tabs.map((t) => html`<button key=${t.id}
 			class=${"tab" + (t.id === tab.id ? " on" : "") + (found && !found.tabs[t.id] ? " gs-dim" : "")}
-			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}${found?.tabs[t.id] ? html`<span class="tab-count num">${found.tabs[t.id]}</span>` : null}</button>`)}
+			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="tab-name"><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}</span>${found?.tabs[t.id] ? html`<span class="tab-count num">${found.tabs[t.id]}</span>` : null}</button>`)}
 			<${ManagerSearch} /></nav>` : null}
 		<${Body} key=${`${tab.id}:${store.nav ?? 0}`} /></div>`;
 }

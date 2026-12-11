@@ -104,6 +104,10 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 
 30. **Everything fades in and out, half a second at most; nothing jumps.** "smooth fade in out transitions, around half
     a second a most for every UI event". Lint `slow`; manual: a video of opening, a picker, a question, a rename, a tab.
+    A field in use moves nothing: the manager's search bar, focused, typed into (its suggestions and the tabs' counts
+    showing), cleared and left, keeps every box where it stood, its own, its icons', the tabs', the head's, the X's and
+    the pane's, at any window width. "you never fixed the search bar moving around in the main menu when being used".
+    Lint `steady`.
 
 ## Consistency
 
@@ -128,7 +132,7 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
 ## Automated findings
 
 `twice` · `echo` · `tipsays` · `noicon` · `mute` · `collide` · `tile` · `gap` · `twochoice` · `mixed` · `count` · `toast`
-· `keys` · `slow` · `back` · `onesearch` · `gutter` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` · `gutter` (done step by step), next to
+· `keys` · `slow` · `back` · `onesearch` · `gutter` (read from the page at rest) and `inplace` · `draft` · `carry` · `esc` · `back` · `gutter` · `steady` (done step by step), next to
 the older `clip` · `spill` · `scroll` · `overlap` · `offscreen` · `contrast` · `target` · `stretch` · `overflow` ·
 `tip` · `focus` · `error`. When the user raises a new kind of objection, add it here, then to the lint if a script
 can see it.

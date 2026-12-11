@@ -914,8 +914,16 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .gs-dim { opacity: 0.4; transition: opacity 120ms var(--ease); }
 .gs-dim:hover, .gs-dim:focus, .gs-dim:focus-within { opacity: 0.75; }
 mark.hit { background: transparent; color: var(--accent); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
-.tab-count { margin-left: 0.375rem; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+/* A tab's count of its matches stands just past its name, out of the row's flow: a count coming, changing or going as
+   the query is typed or cleared never widens a tab, so no tab, the bar or the X moves while the bar is used (the user,
+   2026-12-11: "the search bar moving around in the main menu when being used"). The last tab keeps the room for one
+   before the bar. */
+.tabs > .tab { position: relative; }
+.tab-name { display: block; }
+.tab-count { position: absolute; left: calc(100% - 0.375rem); top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap;
+	pointer-events: none; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
 .tab.on > .tab-count { color: var(--text); }
+.tabs.searching > .tab:last-of-type { margin-right: 1rem; }
 /* The search icon ends the tab row (or the head, outside a home); open, the field takes the row's free room. */
 .tabs > .tab-search, .manager-head > .tab-search { align-self: center; flex: none; }
 .tabs.searching { overflow: visible; align-items: center; }
@@ -926,9 +934,12 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
    cell looked bolted on): no box and no cells, the row's height and its line; the accent line under it while it has the
    focus, as under the chosen tab. Its tab's filters, the scope (Everywhere, lit while on) and × sit inside, quiet until
    pointed at, each a row-high square. */
-.tabs > .gs-field { align-self: stretch; min-width: min(calc(var(--filters, 1) * (var(--control) + 0.125rem) + 9rem), 62%); }
-/* A narrow window gives the open bar its room: the tabs shrink to their first letters (each keeps its mnemonic). */
-.tabs.searching > .tab { overflow: hidden; text-overflow: ellipsis; }
+/* Its least width holds the most icons it shows on any tab (--slots), not the ones it shows now, so it keeps one size
+   on every tab and in either scope. */
+.tabs > .gs-field { align-self: stretch; min-width: min(calc(var(--slots, var(--filters, 1)) * (var(--control) + 0.125rem) + 9rem), 62%); }
+/* A narrow window gives the open bar its room: the tabs shrink to their first letters (each keeps its mnemonic); the
+   name clips, not the tab, so its count still shows. */
+.tabs.searching > .tab > .tab-name { overflow: hidden; text-overflow: ellipsis; }
 .gs-field .search { height: 2.5rem; background: transparent; border-bottom: 2px solid transparent; transition: background-color 120ms var(--ease), border-color 120ms var(--ease); }
 .gs-field .search:hover { background: var(--bg2); }
 .gs-field .search:focus { outline: none; background: var(--bg2); border-bottom-color: var(--accent); }
