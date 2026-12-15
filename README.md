@@ -7,7 +7,7 @@ homes work with zero setup.
 An SKSE plugin built on CommonLibSSE-NG with Address Library. One DLL covers SE 1.5.97, AE 1.6.x and VR (experimental: keyboard hotkey).
 No ESP is needed.
 
-> Status: **1.0.0**, the first release on Nexus Mods. Unit tests and an unattended in-game suite cover sorting,
+> Status: **2.0.0** (menus on Prisma UI) is being tested for release; 1.0.0 is on Nexus Mods. Unit tests and an unattended in-game suite cover sorting,
 > templates, displays and Restock; VR stays experimental.
 
 ## Features
