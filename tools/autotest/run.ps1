@@ -128,7 +128,13 @@ $script:logNotes = @()  # Save-RunLogs: the logs this run did not write (not cop
 function Stop-Run([string]$message, [int]$code) {
 	$host.UI.WriteErrorLine($message)
 	if (@($script:quarantined).Count -and $script:runDir) {
-		try { Restore-Quarantined $script:runDir @($script:quarantined) } catch { Write-Warning "Set-aside files not put back: $_ (they stay in $($script:runDir)\preexisting)" }
+		try {
+			Restore-Quarantined $script:runDir @($script:quarantined)
+			# The files are back: a later stale-run cleanup must neither restore them again nor take them for this
+			# run's writes, so the state's snapshot now includes them.
+			$script:quarantined = @()
+			if (Test-Path $statePath) { Update-State @{ quarantined = @(); before = (Get-OverwriteSnapshot) } }
+		} catch { Write-Warning "Set-aside files not put back: $_ (they stay in $($script:runDir)\preexisting)" }
 	}
 	if ($script:summaryDir -and (Test-Path $script:summaryDir) -and -not (Test-Path (Join-Path $script:summaryDir 'summary.txt'))) {
 		$text = @(("Plans: {0}" -f $(if ($Only) { "-Only '$Only'" } else { 'all' })), $message) + @($script:logNotes)
