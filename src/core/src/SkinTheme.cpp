@@ -1385,13 +1385,14 @@ namespace dova::core
 		theme.onAccentMutedRgb = BlendRgb(theme.onAccentRgb, theme.accentRgb, 0.28);
 		theme.onAccentLineRgb = BlendRgb(theme.onAccentRgb, theme.accentRgb, 0.55);
 
-		// Semantic warning / error colors, contrast-safe on both dark and light themes.
+		// Status text stays on the row through hover (bg2) and selection (bg3).
+		// The panel and selected row bound the full range of surface luminances.
 		if (isLight) {
-			theme.warnRgb = EnforceContrast({ 148, 92, 10 }, theme.bgRgb, theme.bg1Rgb, 4.5, false);
-			theme.errRgb = EnforceContrast({ 172, 42, 30 }, theme.bgRgb, theme.bg1Rgb, 4.5, false);
+			theme.warnRgb = EnforceContrast({ 148, 92, 10 }, theme.bgRgb, theme.bg3Rgb, 4.5, false);
+			theme.errRgb = EnforceContrast({ 172, 42, 30 }, theme.bgRgb, theme.bg3Rgb, 4.5, false);
 		} else {
-			theme.warnRgb = EnforceContrast({ 224, 176, 74 }, theme.bgRgb, theme.bg1Rgb, 4.5, true);
-			theme.errRgb = EnforceContrast({ 217, 99, 76 }, theme.bgRgb, theme.bg1Rgb, 4.5, true);
+			theme.warnRgb = EnforceContrast({ 224, 176, 74 }, theme.bgRgb, theme.bg3Rgb, 4.5, true);
+			theme.errRgb = EnforceContrast({ 217, 99, 76 }, theme.bgRgb, theme.bg3Rgb, 4.5, true);
 		}
 
 		// Panel opacity stays within [0.90, 0.96] so text stays crisp over snow, fire, and daylight.

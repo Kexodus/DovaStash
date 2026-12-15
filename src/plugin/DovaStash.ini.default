@@ -70,7 +70,7 @@ iSuggestCategoryAfter = 3
 ; to End Table. K: undo"). 0 = no undo.
 iLearnUndoSeconds = 5
 
-; Which displays Deposit and Sort all fill with your gear, as if you had placed it by hand. Add up the ones you want
+; Which displays can be filled with your gear, as if you had placed it by hand. Add up the ones you want
 ; Dova Stash to fill: 1 = weapon racks (and shield plaques), 2 = mannequins, 4 = item plaques and 8 = display cases
 ; (the ones not made for one item; 8 also covers the weapon slots of glass display cases), 16 = bookshelves,
 ; 32 = uniques (plaques and cases made for one item: dragon priest masks, claws, Elder Scrolls, artifacts; filled in
@@ -80,9 +80,12 @@ iLearnUndoSeconds = 5
 ; what it takes like a container; templates can turn some on too. Racks get your best weapons and shields (one of
 ; each), mannequins a matching armor set, and plaques made for one item that item. A home can choose its own in
 ; Manage home > Displays (Fill). Nothing is ever taken off a display; take things down by hand as usual.
-; A display you change by hand (with learning on) is learned: Dova Stash leaves it as you placed it and remembers
-; what it holds, also in templates you save; turn Auto-fill on on its card to hand it back.
+; With learning on, Dova Stash remembers what you place by hand, including in templates you save.
+; Taking an item off a rack or plaque leaves its settings alone. Turn Auto-fill on to forget a placement.
 iAutoFillDisplays = 63
+; Display types that wait for Fill now instead of filling during a sort. Add the same numbers as above.
+; 0 = auto-fill all enabled types. 63 = fill enabled types only on request. A disabled type stays disabled.
+iManualFillDisplays = 0
 
 ; true = after a Deposit, Dova Stash tops you up from the home's containers to every keep quota marked
 ; "Restock" (keep 10 health potions, 50 arrows... edit them under Keep on player & restock). The menus also have

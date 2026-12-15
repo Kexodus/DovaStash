@@ -40,6 +40,107 @@
         {"check": "noErrors"}
       ]
     },
+    {
+      "id": "1.8-remodel", "title": "Disabling the Bedrooms safe sends new gems to the Main hall safe. Re-enabling it restores its route and preserves its contents.",
+      "steps": [
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": false, "wasAvailable": false, "reason": "not built yet"},
+        {"do": "clearInventory"},
+        {"do": "enable", "ref": "HearthFires.esm|0x0000309E"},
+        {"do": "enable", "ref": "HearthFires.esm|0x000080F0"},
+        {"do": "enable", "ref": "HearthFires.esm|0x00005129"},
+        {"do": "clearContainer", "ref": "HearthFires.esm|0x000080F0"},
+        {"do": "additem", "item": "Skyrim.esm|0x00063B45", "count": 1},
+        {"do": "snapshot", "name": "beforeRemodel"},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "count", "in": "HearthFires.esm|0x000080F0", "item": "Skyrim.esm|0x00063B45", "from": "beforeRemodel", "eq": 1},
+        {"do": "console", "ref": "HearthFires.esm|0x000080F0", "cmd": "disable"},
+        {"do": "wait", "seconds": 1},
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": false, "wasAvailable": true, "reason": "disabled"},
+        {"check": "panel", "container": "HearthFires.esm|0x000080E6", "available": false, "wasAvailable": false, "reason": "not built yet", "recoverable": 0},
+        {"do": "saveGame", "name": "DovaStashAutoTestLakeviewRemodel", "character": true},
+        {"do": "loadGame", "name": "DovaStashAutoTestLakeviewRemodel", "character": true},
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": false, "wasAvailable": true, "reason": "disabled", "recoverable": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00063B45", "count": 2},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "count", "in": "HearthFires.esm|0x00005129", "item": "Skyrim.esm|0x00063B45", "from": "beforeRemodel", "eq": 2},
+        {"do": "enable", "ref": "HearthFires.esm|0x000080F0"},
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": true, "wasAvailable": false, "within": 3},
+        {"check": "count", "in": "HearthFires.esm|0x000080F0", "item": "Skyrim.esm|0x00063B45", "from": "beforeRemodel", "eq": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00063B45", "count": 1},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "count", "in": "HearthFires.esm|0x000080F0", "item": "Skyrim.esm|0x00063B45", "from": "beforeRemodel", "eq": 2},
+        {"check": "count", "in": "HearthFires.esm|0x00005129", "item": "Skyrim.esm|0x00063B45", "from": "beforeRemodel", "eq": 2},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "1.8-recover", "title": "Recover the disabled safe's two gems once. Reject an active source, stale count and replay. Keep the setup.",
+      "steps": [
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": true, "recoverable": 0},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x000080F0", "count": 2}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x00063B45", "eq": 0},
+        {"do": "console", "ref": "HearthFires.esm|0x000080F0", "cmd": "disable"},
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": false, "wasAvailable": true, "recoverable": 2, "within": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x000080F0", "count": 1}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x00063B45", "eq": 0},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x000080F0", "count": 2}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x00063B45", "eq": 2},
+        {"check": "panel", "container": "HearthFires.esm|0x000080F0", "available": false, "wasAvailable": true, "recoverable": 0},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x000080F0", "count": 2}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x00063B45", "eq": 2},
+        {"check": "count", "in": "HearthFires.esm|0x000080F0", "item": "Skyrim.esm|0x00063B45", "eq": 0},
+        {"do": "enable", "ref": "HearthFires.esm|0x000080F0"},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "count", "in": "HearthFires.esm|0x000080F0", "item": "Skyrim.esm|0x00063B45", "eq": 2},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "1.8-satchel", "title": "Recover from the manually marked Small House satchel when the shelf has disappeared, even as master",
+      "steps": [
+        {"do": "enable", "ref": "HearthFires.esm|0x000093A9"},
+        {"do": "makeMaster", "ref": "HearthFires.esm|0x000093A9"},
+        {"do": "additem", "item": "Skyrim.esm|0x0005ACE4", "count": 3},
+        {"do": "store", "to": "HearthFires.esm|0x000093A9", "item": "Skyrim.esm|0x0005ACE4", "count": 3},
+        {"check": "panel", "container": "HearthFires.esm|0x000093A9", "available": true, "recoverable": 0},
+        {"do": "console", "ref": "HearthFires.esm|0x00009148", "cmd": "disable"},
+        {"check": "panel", "container": "HearthFires.esm|0x000093A9", "available": false, "wasAvailable": true, "recoverable": 3, "within": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x000093A9", "count": 3}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x0005ACE4", "eq": 3},
+        {"check": "count", "in": "HearthFires.esm|0x000093A9", "item": "Skyrim.esm|0x0005ACE4", "eq": 0},
+        {"check": "panel", "container": "HearthFires.esm|0x000093A9", "available": false, "wasAvailable": true, "recoverable": 0},
+        {"check": "layout", "pointer": "/master", "eq": "HearthFires.esm|0x000093A9"},
+        {"do": "makeMaster", "ref": "HearthFires.esm|0x0000309E"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "3.9-lakeview-cellar", "title": "The template's cellar master is listed without aiming and offers recovery after removal. Both masters stay assigned.",
+      "steps": [
+        {"do": "enter", "coc": "BYOHHouse1FalkreathBasement"},
+        {"do": "aim", "ref": null},
+        {"do": "enable", "ref": "HearthFires.esm|0x0000BE8F"},
+        {"do": "clearContainer", "ref": "HearthFires.esm|0x0000BE8F"},
+        {"do": "clearInventory"},
+        {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 3, "to": "HearthFires.esm|0x0000BE8F"},
+        {"check": "panel", "container": "HearthFires.esm|0x0000BE8F", "available": true, "recoverable": 0, "within": 3},
+        {"do": "console", "ref": "HearthFires.esm|0x0000BE8F", "cmd": "disable"},
+        {"check": "panel", "container": "HearthFires.esm|0x0000BE8F", "available": false, "wasAvailable": true, "recoverable": 3, "within": 3},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"do": "prismaSend", "message": {"t": "act", "a": "recoverContents", "ref": "HearthFires.esm|0x0000BE8F", "count": 3}},
+        {"check": "count", "in": "player", "item": "Skyrim.esm|0x0003EADD", "eq": 3},
+        {"check": "count", "in": "HearthFires.esm|0x0000BE8F", "item": "Skyrim.esm|0x0003EADD", "eq": 0},
+        {"check": "panel", "container": "HearthFires.esm|0x0000BE8F", "available": false, "wasAvailable": true, "recoverable": 0},
+        {"check": "layout", "pointer": "/cells", "contains": {"cell": "HearthFires.esm|0x00004849", "master": "HearthFires.esm|0x0000BE8F"}},
+        {"check": "layout", "pointer": "/master", "eq": "HearthFires.esm|0x0000309E"},
+        {"do": "aim", "clear": true},
+        {"check": "noErrors"}
+      ]
+    },
     {"id": "3.9-lakeview", "title": "Lakeview grounds as an area, forge outside", "manual": "needs the house built (Hearthfire building) and the exterior crafting area"}
   ]
 }

@@ -108,11 +108,19 @@ namespace dova::display::watch
 					RebuildWhenQuiet(a_generation, std::move(why), a_tries - 1);
 					return;
 				}
-				Later(1000ms, [a_generation, why = std::move(why)]() {
-					if (a_generation == g_generation && !Ours()) {
-						g_rebuilding = false;
-						Build(why);
+				Later(1000ms, [a_generation, why = std::move(why), a_tries]() mutable {
+					if (a_generation != g_generation) {
+						return;
 					}
+					// Another move can start during the settling second without scheduling its own fill.
+					if (Ours()) {
+						if (a_tries > 0) {
+							RebuildWhenQuiet(a_generation, std::move(why), a_tries - 1);
+						}
+						return;
+					}
+					g_rebuilding = false;
+					Build(why);
 				});
 			});
 		}
@@ -134,7 +142,9 @@ namespace dova::display::watch
 					continue;
 				}
 				auto after = game::DisplayContents(entry.display);
-				if (core::ChangedByHand(entry.contents, after)) {
+				// A removal must not trigger learning the other slots on a shield plaque. Still record the empty
+				// baseline below so placing even the same weapon back by hand is seen.
+				if (core::ChangedByHand(entry.contents, after) && core::CanLearnDisplay(entry.display.kind, *after)) {
 					logger::debug("Display watch: {} changed by hand ({} -> {} items)", game::Describe(ref), entry.contents->size(), after->size());
 					changed.push_back(entry.display);
 				}
@@ -181,10 +191,9 @@ namespace dova::display::watch
 
 	void Ours(std::string_view a_why)
 	{
+		// A first fill may supersede the pending arrival or setup read. Even without a baseline yet,
+		// replace that read with a fresh one once the fill settles. Build checks the current home.
 		++g_generation;
-		if (!g_cell) {
-			return;
-		}
 		g_rebuilding = true;
 		RebuildWhenQuiet(g_generation, std::string(a_why));
 	}

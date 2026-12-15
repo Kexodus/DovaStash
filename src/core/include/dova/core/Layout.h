@@ -191,6 +191,8 @@ namespace dova::core
 		// global one. Templates may set it; applying one over a setup keeps the player's own choice. The older "fillDisplays"
 		// (before Uniques was a switch of its own) is read through DisplayFillFromKinds and written back as "autoFill".
 		std::optional<DisplayFill>    fillDisplays;
+		// Timing is separate so disabling a type keeps its Fill now only preference.
+		std::optional<DisplayFill>    manualFill;
 		// "doors": doors the player marked to restock when used, or never (Doors.h, DESIGN §8.7). Templates may carry them;
 		// applying one over a setup keeps the player's marks (MergeDoorMarks). Written only when there is one.
 		std::vector<DoorMark>         doors;
@@ -276,7 +278,8 @@ namespace dova::core
 	// Atomic write (temp file + rename, retried 3 times about 50 ms apart: a sync client such as OneDrive may hold
 	// the target for a moment). Creates parent directories. `a_inPlaceFallback`: when the rename still fails, write
 	// the target in place instead (for copies outside Data, the home backups; a setup file under Data stays atomic).
-	[[nodiscard]] bool SaveLayoutFile(const std::filesystem::path& a_path, const Layout& a_layout, bool a_inPlaceFallback = false);
+	[[nodiscard]] bool SaveLayoutFile(const std::filesystem::path& a_path, const Layout& a_layout, bool a_inPlaceFallback = false,
+		std::string* a_error = nullptr);
 
 	// "Skyrim.esm_000165A7.json" — the player layout file name for a cell (DESIGN §6).
 	[[nodiscard]] std::string LayoutFileName(const FormRef& a_cell);

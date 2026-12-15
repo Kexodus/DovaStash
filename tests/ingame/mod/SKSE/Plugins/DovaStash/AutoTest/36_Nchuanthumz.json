@@ -75,6 +75,13 @@
         },
         {
           "check": "count",
+          "in": "ccAFDSSE001-DweSanctuary.esm|0x00029FDB",
+          "item": "Skyrim.esm|0x0003EADD",
+          "from": "unbuilt",
+          "eq": 0
+        },
+        {
+          "check": "count",
           "item": "Skyrim.esm|0x0003EADD",
           "eq": 2
         },

@@ -793,9 +793,10 @@ namespace dova::core
 		std::vector<std::vector<CategoryDef>> parsed;
 		for (const auto& file : files) {
 			const auto source = "Categories/" + detail::PathToUtf8(file.filename());
-			const auto text = detail::ReadTextFile(file);
+			std::string error;
+			const auto text = ReadTextFile(file, &error);
 			if (!text) {
-				a_diags.Error(source, "cannot read file");
+				a_diags.Error(source, "cannot read file: " + error);
 				continue;
 			}
 			parsed.push_back(ParseCategoryText(*text, source, a_diags));

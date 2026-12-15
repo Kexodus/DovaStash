@@ -1,0 +1,58 @@
+﻿Check order,Area,Container,Console reference,Assignment
+1,House,Original indoor chest,0x0300309E,Master
+2,House,Bedrooms safe,0x030080F0,armor.jewelry / misc.gems / misc.curios
+3,House,Bedrooms tall wardrobe,0x030080E6,armor.clothing
+4,House,Storage room chest,0x0300C049,misc.hides_pelts
+5,House,Storage room chest (by the display table),0x0300C07D,misc.animal_parts
+6,House,Storage room chest (by the table),0x0300C07C,misc.tools
+7,House,Storage room chest (by the display shelf),0x0300C087,misc.dwemer
+8,House,Trophy room chest,0x03009889,misc.animal_parts / misc.hides_pelts
+9,House,Kitchen cupboard,0x0300D8AD,alchemy.food
+10,House,Main hall chest (east),0x03005134,misc.tools
+11,House,Main hall safe (back room),0x03005129,misc.gems / misc.curios / armor.jewelry
+12,House,Main hall display wardrobe (back room),0x030051D4,misc.dwemer
+13,House,"Main hall display wardrobe (back room, 2)",0x030051D5,misc.hides_pelts / misc.animal_parts
+14,House,Main hall cupboard (back room),0x030051B4,alchemy.food
+15,House,Main hall upstairs low wardrobe,0x03005173,keys
+16,House,Main hall upstairs wardrobe,0x03005177,armor.clothing
+17,House,Main hall upstairs cupboard,0x03005108,misc.clutter
+18,House,Enchanter's tower chest,0x0300B598,soulgems.*
+19,House,Enchanter's tower display table,0x0300B594,weapons.staves
+20,House,Enchanter's tower cupboard,0x0300B587,scrolls
+21,House,Enchanter's tower chest (by the cupboard),0x0300B585,books.spelltomes
+22,House,Alchemy laboratory chest,0x0300C65E,alchemy.ingredients
+23,House,Alchemy laboratory cupboard,0x0300C6A6,alchemy.potions
+24,House,Alchemy laboratory display wardrobe,0x0300C6AA,alchemy.poisons
+25,House,Armory chest,0x0300C5EC,weapons.swords / weapons.waraxes / weapons.maces / weapons.daggers
+26,House,Armory display table,0x0300C57F,armor.shields
+27,House,Armory cupboard,0x0300C588,weapons.bows / weapons.crossbows
+28,House,Armory dresser,0x0300C5BE,armor.heavy
+29,House,Armory chest (by the cupboard),0x0300C583,weapons.greatswords / weapons.axes / weapons.warhammers
+30,House,Armory display cupboard,0x0300C586,ammo.*
+31,House,Armory dresser (second),0x0300C5BF,armor.light
+32,House,Library chest,0x0300AEBE,books.skill / books.notes / books.other
+33,House,Bedrooms chest,0x030080ED,soulgems.*
+34,House,Bedrooms small wardrobe,0x030080E3,armor.light
+35,House,Bedrooms display wardrobe,0x030080E4,armor.heavy
+36,House,Bedrooms small wardrobe (second),0x03008148,armor.shields
+37,House,Bedrooms long chest,0x030080DB,scrolls
+38,House,Bedrooms chest (by the first bed),0x0300815D,books.spelltomes
+39,House,Bedrooms chest (by the second bed),0x0300815E,weapons.staves
+40,House,Greenhouse cupboard,0x0300CCF4,alchemy.ingredients
+41,House,Greenhouse cupboard (second),0x0300CCF5,soulgems.* / scrolls / books.spelltomes / weapons.staves
+42,House,Storage room display dresser,0x0300C03E,alchemy.poisons
+43,House,Storage room cupboard,0x0300C03D,alchemy.ingredients
+44,House,Storage room cupboard (second),0x0300C03C,alchemy.potions
+45,House,Trophy room cupboard,0x03009892,alchemy.ingredients
+46,House,Trophy room cupboard (second),0x03009891,alchemy.potions
+47,House,Trophy room cupboard (third),0x03009899,alchemy.poisons
+48,House,Kitchen cupboard (second),0x0300D8A2,alchemy.ingredients
+49,Cellar,Cellar master chest,0x0300BE8F,Master
+50,Cellar,Cellar chest (by the tanning rack),0x0300BE89,misc.hides_pelts / misc.animal_parts
+51,Cellar,Cellar display table (by the workbench),0x0300E265,armor.heavy / armor.light / armor.shields
+52,Cellar,Cellar end table (by the forge),0x0300BE66,misc.ores_ingots
+53,Cellar,Cellar chest (by the forge),0x0300BE85,weapons.*
+54,Cellar,Cellar end table (by the carpenter's workbench),0x0300E264,misc.building_materials / misc.tools
+55,Cellar,Cellar safe bank (by the smelter),0x0300BE9A,misc.gems / misc.curios / armor.jewelry
+56,Cellar,Cellar safe bank (by the tanning rack),0x0300BE95,misc.dwemer
+57,Grounds,Grounds chest,0x03003068,misc.building_materials

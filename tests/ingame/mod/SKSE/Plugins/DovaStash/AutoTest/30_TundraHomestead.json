@@ -28,6 +28,8 @@
         {"check": "count", "in": "ccEEJSSE001-Hstead.esm|0x00000FBA", "item": "Skyrim.esm|0x00012EB7", "from": "tundra", "eq": 2},
         {"check": "count", "in": "master", "item": "Skyrim.esm|0x000319E3", "from": "tundra", "eq": 2},
         {"check": "conserved", "snapshot": "tundra"},
+        {"do": "snapshot", "name": "stocked"},
+        {"check": "count", "in": "CCEEJSSE001-HSTEAD.ESM|0x0000098F", "item": "SKYRIM.ESM|0x000319E3", "from": "stocked", "eq": 0, "why": "The same stocked chest and item must resolve across different plugin capitalizations."},
         {"do": "op", "op": "SortAll"},
         {"do": "op", "op": "SortAll"},
         {"check": "notify", "since": "action", "contains": "Dova Stash: everything is already in place"},

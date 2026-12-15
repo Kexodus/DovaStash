@@ -71,6 +71,11 @@ whatever `build/editor` holds. The zip ships no `DovaStash.ini`: the plugin crea
 on the first start, so an update never overwrites the player's settings. The stage is made fresh each time, so
 nothing a test session wrote gets in.
 
+After deploying the plugin and six Lakeview console batches, run `python -I tools/package_lakeview.py`
+to refresh `build/Lakeview-Test-Kit.zip` and its embedded `DovaStash-Lakeview-Recovery.zip`.
+The kit includes the [test guide](LAKEVIEW-TEST.md) and checklist. Packaging stops if the deployed
+DLL, UI scripts, stylesheet or console batches differ from the local copies.
+
 At runtime the log is written to `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log`
 (on VR the folder is `Skyrim VR`; on GOG it is `Skyrim Special Edition GOG`). On a good load it contains
 `Dova Stash loaded`.

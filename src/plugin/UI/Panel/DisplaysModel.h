@@ -105,6 +105,9 @@ namespace dova::ui::panel
 			std::string   where;  // Have: "on you" or the container's name
 		};
 		std::vector<Piece>               pieces;
+		// Other named targets (e.g. a plaque's item). Search can show where they are without counting
+		// them as learned pieces for Put back, including on a plaque with a mix of learned and free slots.
+		std::vector<Piece>               targets;
 		std::string                      takesText;  // one line: categories, set, made for
 		std::string                      holdsText;  // "Ebony Cuirass, Ebony Boots", "full", "empty"
 		std::vector<std::string>         holdsNames; // every held name (a title can hold a comma), for the Prisma list
@@ -127,6 +130,8 @@ namespace dova::ui::panel
 		// Which displays fill (DESIGN §8.4): the home's own choice (nullopt: the settings'), and the settings' one.
 		std::optional<core::DisplayFill> homeFill;
 		core::DisplayFill                globalFill{ core::DisplayFill::All };
+		std::optional<core::DisplayFill> homeManualFill;
+		core::DisplayFill                globalManualFill{ core::DisplayFill::Off };
 
 		std::vector<DisplayRow>                                 rows;
 		std::vector<DisplayKindInfo>                            kinds;    // kinds present, in enum order

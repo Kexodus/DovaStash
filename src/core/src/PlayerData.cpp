@@ -196,6 +196,33 @@ namespace dova::core
 		return a_state.primary ? MigrationStep::CopyOverPrimary : MigrationStep::Copy;
 	}
 
+	std::optional<ContainerHistory> ParseContainerHistory(std::string_view a_text)
+	{
+		const auto doc = nlohmann::json::parse(a_text, nullptr, false);
+		if (!doc.is_object() || !doc.contains("containers") || !doc["containers"].is_object()) {
+			return std::nullopt;
+		}
+		ContainerHistory result;
+		for (const auto& [key, value] : doc["containers"].items()) {
+			const auto ref = FormRef::Parse(key);
+			const auto cell = value.is_string() ? FormRef::Parse(value.get_ref<const std::string&>()) : std::nullopt;
+			if (!ref || !cell || !result.emplace(*ref, *cell).second) {
+				return std::nullopt;  // never overwrite unreadable data
+			}
+		}
+		return result;
+	}
+
+	std::string SerializeContainerHistory(const ContainerHistory& a_history)
+	{
+		nlohmann::json doc;
+		auto& containers = doc["containers"] = nlohmann::json::object();
+		for (const auto& [ref, cell] : a_history) {
+			containers[ref.ToString()] = cell.ToString();
+		}
+		return doc.dump(1, '\t') + "\n";
+	}
+
 	MigrationRecord ParseMigrationRecord(std::string_view a_text)
 	{
 		MigrationRecord record;

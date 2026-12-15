@@ -30,7 +30,10 @@
 	--font-scale: 1;
 	--r: 0.1875rem;
 	--inset: 1.5rem;
-	--control: 2.25rem;  /* a list row's height, and every button's (the button set, Controls below) */
+	/* Keep the hit areas usable even at 85% on a 720p screen. Text and artwork still scale. */
+	--control: max(24px, 2.25rem);
+	--chip-control: max(24px, calc(2rem + 2px));
+	--tab-height: max(26px, 2.5rem);  /* a control plus the underline */
 	--pad: 0.75rem;      /* a row's and a button's inline padding */
 	--gap: 0.5rem;       /* between buttons side by side, and between a button's icon and word */
 	--key-pad: 1rem;     /* a keyed button's left padding: its number key's corner */
@@ -68,6 +71,9 @@ input::placeholder { color: var(--muted); }
 .card-win > .card > .card-foot { padding-block: 0.5rem 0.75rem; }
 .card-win > .card > .card-foot.nav-only { padding-top: 0; }
 .card-win > .card > .card-body > .note, .card-win > .card > .card-body > .reason { width: 0; min-width: 100%; }
+/* At the 18rem minimum give the number in “Mannequin 3” room beside the name. */
+.card-win .title-row { gap: clamp(0.625rem, calc(var(--w, 20rem) - 17.375rem), 1rem); }
+.card-win .title-row > .brand { height: clamp(2rem, calc(var(--w, 20rem) - 16rem), 2.25rem); }
 .card-win > .card > .card-head .title { max-width: 18rem; }  /* a long name wraps rather than widen the card to its most */
 .card-head { padding: var(--inset) var(--inset) 1.25rem; flex: none; }
 .card-body { padding: 0 var(--inset) var(--inset); min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 1rem; }
@@ -82,7 +88,7 @@ input::placeholder { color: var(--muted); }
 .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .meta { color: var(--muted); font-size: calc(1rem * var(--font-scale)); max-width: 45%; text-align: right; overflow-wrap: break-word; }
 /* Edited in place: the title keeps its keyline, a hairline under it says it takes typing. */
-.title-edit { width: 100%; height: auto; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 0.25rem;
+.title-edit { width: 100%; height: auto; min-height: 24px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 0.25rem;
 	font-size: calc(1.75rem * var(--font-scale)); line-height: 1.2; font-weight: 500; color: var(--accent); outline: none; }
 .title-edit:focus { border-bottom-color: var(--accent); }
 
@@ -135,6 +141,8 @@ body.pad .restock-gap > .on-pad { display: inline; }
 .verb-list { display: flex; flex-direction: column; margin-inline: calc(-1 * var(--pad)); }
 .verb-list > .btn[data-key] { margin-left: calc(var(--pad) - var(--key-pad)); }
 .verb-list > .btn > .num:last-child { margin-left: auto; }
+.recovery-notice { color: var(--warn); }
+.recovery-notice > .num { flex: none; max-width: 60%; text-align: right; }
 /* Every keyed verb stacked in a card's body lines up so (Setup, Part of, Area), and the hotkey card's foot line hangs
    its keys the same way. */
 .card-body > .btn[data-key], .setup-template > .btn[data-key], .setup-ways > .btn[data-key] {
@@ -170,17 +178,17 @@ body.pad .card .card-foot > .foot-verbs.verb-list > .btn[data-key],
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .chip {
-	display: inline-flex; align-items: center; gap: 0.375rem; min-height: calc(2rem + 2px); padding: 0 0.75rem; font-size: calc(1rem * var(--font-scale));
+	display: inline-flex; align-items: center; gap: 0.375rem; min-height: var(--chip-control); padding: 0 0.75rem; font-size: calc(1rem * var(--font-scale));
 	background: var(--bg2); border: 1px solid var(--line); border-radius: 1rem; cursor: pointer; overflow-wrap: anywhere;
 }
 .chip.static, .chip.removable { cursor: default; }
 .chip.removable { padding-right: 0; }
-.chip > button.x { display: inline-flex; align-items: center; align-self: stretch; min-width: calc(2rem + 2px); justify-content: center; padding: 0 0.5rem 0 0.25rem; background: none; border: 0;
+.chip > button.x { display: inline-flex; align-items: center; align-self: stretch; min-width: var(--chip-control); justify-content: center; padding: 0 0.5rem 0 0.25rem; background: none; border: 0;
 	border-radius: 0 1rem 1rem 0; color: var(--muted); font: inherit; cursor: pointer; }
 .chip > button.x:hover, .chip > button.x:focus { color: var(--err); background: var(--bg3); outline: none; }
 body:not(.mouse) .chip > button:focus { outline: 1px solid var(--accent); outline-offset: -3px; }
 /* A chip row's add trigger: an icon as tall as a chip and as round as its ends. */
-.btn.category-trigger { width: calc(2rem + 2px); height: calc(2rem + 2px); padding: 0; justify-content: center; border-radius: 1rem; color: var(--muted); }
+.btn.category-trigger { width: var(--chip-control); height: var(--chip-control); padding: 0; justify-content: center; border-radius: 1rem; color: var(--muted); }
 .btn.category-trigger:hover, body:not(.mouse) .btn.category-trigger:focus { color: var(--text); }
 /* An icon button (IconBtn): the icon alone, square, a row high; `.on` a switch that is on. */
 .btn.icon { width: var(--control); padding: 0; justify-content: center; border-radius: var(--r); }
@@ -314,8 +322,13 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 	background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); display: flex; flex-direction: column; }
 .manager-head { display: flex; align-items: center; gap: 0.5rem; min-height: 4rem; padding: 0.75rem var(--inset); flex: none; }
 .manager-head > .title { flex: 1; font-size: calc(1.5rem * var(--font-scale)); }  /* the home names the frame; the selected thing leads */
-.tabs { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0 calc(var(--inset) - 0.75rem); border-bottom: 1px solid var(--line); }
-.tab { height: 2.5rem; padding: 0 0.75rem; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
+/* As the window narrows, tighten the row before abbreviating any tab. The same space stays reserved for search
+   whether open or closed. --tight runs from 0 at 54rem to 1rem near the manager's 44rem minimum. */
+.tabs { --tight: clamp(0rem, calc((54rem - min(var(--w, 96vw), 100vw)) / 9), 1rem);
+	display: flex; align-items: center; gap: max(0.25rem, calc(0.5rem - 0.125 * var(--tight) - (var(--control) - 2.25rem))); padding: 0 calc(var(--inset) - 0.75rem);
+	font-size: calc((1.125rem - 0.125 * var(--tight)) * var(--font-scale)); border-bottom: 1px solid var(--line); }
+.tab { height: var(--tab-height); padding: 0 calc(0.75rem - 0.5 * var(--tight)); background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
+.tabs > .tab:first-child { padding-left: 0.75rem; }
 .tab:hover, .tab:focus { color: var(--text); outline: none; background: var(--bg2); }
 .tab.on { color: var(--accent); border-bottom-color: var(--accent); }
 .tab:focus { outline: none; background: var(--bg2); color: var(--text); }
@@ -339,6 +352,17 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .pill { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0 0.5rem; height: 1.875rem; border: 1px solid var(--line);
 	border-radius: var(--r); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill .icon-slot, .pill .dot { flex: none; }
+.pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Browsing previews two lines. Searching shows every matching piece and its whole name. */
+.item .pills.matches { display: grid; grid-template-columns: minmax(0, max-content); max-height: none; }
+.pills.matches .pill { height: auto; min-height: 1.875rem; white-space: normal; }
+.pills.matches .pill-name, .case-matches .pill-name { overflow-wrap: anywhere; white-space: normal; }
+.pills.matches .pill .row-status { margin-left: auto; }
+.item .pills.case-matches { flex-direction: column; max-height: none; }
+.case-matches .slot-item, .case-matches .slot-list { display: flex; align-items: center; gap: 0.375rem; }
+.case-matches .slot-item { overflow-wrap: anywhere; }
+.case-matches .slot-list { flex-wrap: wrap; margin-top: 0.25rem; }
+.case-matches .pill { color: var(--muted); }
 .item .sub.warn { color: var(--warn); }
 .item .sub { color: var(--muted); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .detail { flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: var(--inset); }
@@ -349,6 +373,8 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .card-body > .dropdown > .dropdown-trigger { width: auto; max-width: 100%; }
 .card-body > .dropdown > .dropdown-trigger > .chevron { margin-left: 0.25rem; }
 .detail .card-head { padding-bottom: 1rem; }
+/* While a search landing is marked, keep the subject visible even in a short manager. */
+.detail .piece-landing > .card-head, .detail .suggesting > .card-head { position: sticky; top: -1.25rem; padding-top: 0.625rem; margin-top: -0.625rem; z-index: 1; background: var(--bg1); }
 .detail .card-body { padding-bottom: 1rem; overflow: visible; }
 .list { display: flex; flex-direction: column; }
 .list-row { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; border-bottom: 1px solid var(--bg3); }
@@ -358,6 +384,7 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .field { height: var(--control); padding: 0 0.75rem; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); outline: none; }
 .field:focus { border-color: var(--accent); }
 .empty { color: var(--muted); padding: 2rem 0; }
+.detail > .empty { padding-top: 0; }  /* The pane already provides the inset. */
 
 @media (max-aspect-ratio: 3/2) {
 	.win.card-win { right: 3vw; }
@@ -532,7 +559,6 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .detail > .btn:not([data-key]):not(.disclosure),
 .keep > .btn:not([data-key]):not(.disclosure),
 .settings > .btn:not([data-key]):not(.disclosure),
-.rail-empty > .btn { margin-left: -0.75rem; }
 .btn.nav,
 .line > .btn:last-child:not([data-key]),
 .line > .confirm-row:last-child > .btn:last-child,
@@ -552,6 +578,7 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .learned-head { margin-bottom: 0.75rem; }
 /* Learned: the destination and its warning share one column, so a warning never moves a destination. */
 .learned-list > .list-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) max-content; }
+.learned-list > .list-row > .inline-ask { grid-column: 1 / -1; }
 .learned-list .dest { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; line-height: 1.25; overflow-wrap: break-word; }
 .held-list { display: flex; flex-direction: column; }
 .held-list > .held { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; border-bottom: 1px solid var(--bg3); overflow-wrap: break-word; }
@@ -567,10 +594,17 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 .pieces > .line .label { width: auto; }
 .piece-list > .piece > .piece-where { flex: none; max-width: 45%; text-align: right; color: var(--muted); font-size: calc(1rem * var(--font-scale)); overflow-wrap: break-word; }
 .piece-list > .piece.have > .piece-where { color: var(--text); }
-.piece-list > .piece.missing > .grow { color: var(--muted); }
+.piece-list > .piece.missing:not(.landed) > .grow { color: var(--muted); }
+.piece-list > .piece.landed > .grow { color: var(--text); }
+.btn.piece-summary { height: auto; min-height: var(--control); white-space: normal; padding-block: 0.25rem; }
+.piece-summary > .grow { flex: 1 0 auto; }
+.piece-summary > .num { min-width: 0; text-align: right; }
 /* Learned (placed by hand) beside an Auto-fill switch that is off: one word, in the accent. Fill switches say who fills. */
-.learned-mark { color: var(--accent); font-size: calc(1rem * var(--font-scale)); margin-right: 0.75rem; }
-.fill-state { font-size: calc(1rem * var(--font-scale)); margin-right: 0.75rem; white-space: nowrap; }
+.learned-mark { color: var(--muted); font-size: calc(1rem * var(--font-scale)); margin-right: 0.75rem; }
+.fill-rule { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; max-width: 40rem; }
+.fill-rule > .btn.disclosure.setting { flex: 1 1 14.5rem; gap: 0.75rem; }
+.fill-rule > .fill-timing { flex: 0 0 15rem; margin-left: auto; }
+.fill-state { display: block; padding-left: 0.75rem; font-size: calc(1rem * var(--font-scale)); line-height: var(--control); }
 /* The outfit picker: a saved outfit renamed (or a new one named) where its row stands, the name at the row's own size,
    Delete, Save and Cancel as icons after it. */
 .outfit-picker .opt.outfit-edit { cursor: default; gap: 0.25rem; }
@@ -607,11 +641,11 @@ body.pad .hover-tip { display: none; }
    UI's) and then draws a horizontal scrollbar under it, so the list clips on x and a row's words ellipsize instead. */
 .dropdown-list { position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; min-width: 100%; max-height: 50vh; overflow-y: auto; overflow-x: hidden;
 	display: flex; flex-direction: column; padding: 0.25rem; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--r); }
-.dropdown-list button { display: flex; flex: none; align-items: center; gap: 0.75rem; min-width: 0; min-height: var(--control); padding: 0 0.625rem; font: inherit; font-size: calc(1rem * var(--font-scale));
+.dropdown-list > button { display: flex; flex: none; align-items: center; gap: 0.75rem; min-width: 0; min-height: var(--control); padding: 0 0.625rem; font: inherit; font-size: calc(1rem * var(--font-scale));
 	color: var(--text); text-align: left; white-space: nowrap; background: transparent; border: 0; border-radius: var(--r); cursor: pointer; }
-.dropdown-list button > .grow { overflow: hidden; text-overflow: ellipsis; }
-.dropdown-list button:hover, .dropdown-list button:focus { background: var(--bg3); outline: none; }
-.dropdown-list button.on { color: var(--accent); }
+.dropdown-list > button > .grow { overflow: hidden; text-overflow: ellipsis; }
+.dropdown-list > button:hover, .dropdown-list > button:focus { background: var(--bg3); outline: none; }
+.dropdown-list > button.on { color: var(--accent); }
 .line.setting > .dropdown { flex: 0 0 15rem; }
 .line.setting > .dropdown .dropdown-list { left: auto; right: 0; }
 .group.fold-group { width: 100%; background: transparent; border: 0; text-align: left; gap: 0.5rem; align-items: center; cursor: pointer; font: inherit; font-size: calc(1rem * var(--font-scale)); color: var(--muted); }
@@ -643,7 +677,7 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 .displays-tab { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .rail-head { display: flex; align-items: center; gap: var(--gap); padding: var(--inset) calc(var(--inset) - 0.5rem) 0; flex: none; }
 /* Displays to fill: a dropdown at row height, "Fill" and what it fills (All, the gem and Uniques only, the kinds' icons,
-   None); its checklist opens under it, over the rail, in the Kind filter's look (a box, an icon, a name). */
+   None). The menu uses the same switches and timing choices as Settings › Displays. */
 .fill-menu { position: relative; flex: 0 1 auto; min-width: 0; }
 .dropdown-trigger.fill-trigger { width: auto; max-width: 100%; gap: var(--gap); }
 .fill-trigger > .fill-now { display: inline-flex; align-items: center; gap: 0.125rem; white-space: nowrap; }
@@ -651,14 +685,23 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 .fill-trigger > .fill-now > .fill-kind { display: inline-flex; }  /* each kind's icon names itself on hover */
 .fill-trigger > .fill-now > .kind-tile + span { margin-left: 0.125rem; }
 .fill-trigger > .chevron { margin-left: 0.25rem; }
-.dropdown-list.fill-list { min-width: max(100%, 17rem); }
-.fill-list > .fill-options { display: flex; flex-direction: column; }
-.fill-list .box { width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: 2px; flex: none; position: relative; }
-.fill-list .box.on { background: var(--accent); border-color: var(--accent); }
-.fill-list .box-slot { width: 1rem; flex: none; }
+/* Keep the list scrollable inside even a 27rem tall manager. Its head, tabs and Fill row take about 11rem. */
+.dropdown-list.fill-list { overflow-anchor: none; min-width: min(33rem, 96vw); max-height: min(50vh, 26rem, calc(var(--h, 42rem) - 11rem), calc(var(--maxh, 100vh) - 11rem)); }
+.fill-list > .ask-row.inline-ask { flex: none; padding: 0.5rem 0.625rem; }
+/* The hairline marks local choices that differ. The reset question lists their replacements. */
+.fill-rule.fill-local { position: relative; }
+.fill-rule.fill-local::before { content: ""; position: absolute; left: -0.5rem; top: 0.375rem; bottom: 0.375rem; width: 2px; background: var(--accent); }
+.fill-list .ask-text { width: 100%; font-size: calc(1rem * var(--font-scale)); }
+.fill-changes { display: block; margin-top: 0.375rem; }
+.fill-change { display: flex; justify-content: space-between; gap: 0.5rem; line-height: 1.375; }
+.fill-change > :last-child { color: var(--text); text-align: right; }
+.fill-list > .fill-options { display: flex; flex: none; flex-direction: column; gap: 0.25rem; padding-inline: 0.625rem; }
+.fill-options .fill-rule:nth-last-child(-n+2):nth-child(n+3) .dropdown-list { top: auto; bottom: calc(100% + 0.25rem); }
+/* In a home with only one or two types, let the menu grow to fit the timing choices. */
+.fill-options .fill-rule:nth-last-child(-n+2):nth-child(-n+2) .dropdown-list { position: static; margin-top: 0.25rem; }
 .fill-list .list-rule { height: 1px; margin: 0.25rem -0.25rem; background: var(--line); flex: none; }
-/* A ticked box carries its tick, not only the accent fill (the fill list, the filters, the picker's options). */
-.fill-list .box.on::after, .filter-list .box.on::after, .opt .box.on::after { content: ""; position: absolute; left: 0.3rem; top: 0.1rem;
+/* A ticked box carries its tick, not only the accent fill (the filters, the picker's options). */
+.filter-list .box.on::after, .opt .box.on::after { content: ""; position: absolute; left: 0.3rem; top: 0.1rem;
 	width: 0.25rem; height: 0.5rem; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 /* A display's state mark (displayState): the used ones in the accent, Can't fill in the warning colour, the rest muted. */
 .ui-icon.mark-full, .ui-icon.mark-partial, .ui-icon.mark-empty, .ui-icon.mark-learned { color: var(--accent); }
@@ -674,8 +717,7 @@ body.pad .card-win .card-foot.has-nav > .foot-verbs > .btn[data-key] { padding-l
 /* The best template's button carries its credit. */
 .btn.credited { align-items: flex-start; }
 .btn.primary .sub-line { color: var(--muted); font-weight: 400; font-size: calc(1rem * var(--font-scale)); }
-.rail-empty { padding: 0 var(--inset); }
-.rail-empty .empty { padding: 1rem 0 0.5rem; }
+.rail-empty { padding: var(--inset); display: flex; flex-wrap: wrap; align-self: flex-start; align-items: center; gap: var(--gap); color: var(--muted); }
 
 /* ---- Round 3: hierarchy, keylines, focus for keys only ------------------------------------------------------ */
 
@@ -759,7 +801,7 @@ body:not(.mouse) .tab:focus { outline: 1px solid var(--accent); outline-offset: 
 .tree-row > .opt.fold-opt { padding-left: 0; }
 .opt.fold-opt > .twist { margin-right: -0.25rem; background: transparent; outline: none; }
 .chip.split { padding: 0; gap: 0; cursor: default; overflow: hidden; }
-.chip.split > button { display: inline-flex; align-items: center; gap: 0.375rem; min-height: calc(2rem + 2px); align-self: stretch; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.chip.split > button { display: inline-flex; align-items: center; gap: 0.375rem; min-height: var(--chip-control); align-self: stretch; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .chip.split > .chip-open { padding: 0 0.5rem 0 0.75rem; }
 .chip.split > .chip-open { border-radius: 1rem 0 0 1rem; }
 .chip.split > .chip-open:hover, .chip.split > .chip-open:focus { background: var(--bg3); }
@@ -819,7 +861,7 @@ body:not(.mouse):not(.pad) .tree-row:focus-within > button.twist[aria-expanded="
 .card-win .card-foot.has-nav > .btn.nav { font-size: inherit; }
 .setup-ways { display: flex; flex-direction: column; gap: 0.25rem; }
 .setup-ways > .btn { width: 100%; justify-content: flex-start; text-align: left; min-height: var(--control); }
-.chip > button.x { min-inline-size: calc(2rem + 2px); min-block-size: calc(2rem + 2px); justify-content: center; padding-inline: 0 0.125rem; }
+.chip > button.x { min-inline-size: var(--chip-control); min-block-size: var(--chip-control); justify-content: center; padding-inline: 0 0.125rem; }
 .chips-none { color: var(--text); }
 .home-detail > .fold, .home-detail > .home-head, .home-detail > .reason { max-width: 40rem; }
 .detail > .list { max-width: 40rem; }  /* the Learned list ends on the detail's keyline, Forget beside its name */
@@ -937,22 +979,25 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 /* What the manager's search doesn't find dims, still usable; what it finds is marked in the accent, underlined. */
 .gs-dim { opacity: 0.4; transition: opacity 120ms var(--ease); }
 .gs-dim:hover, .gs-dim:focus, .gs-dim:focus-within { opacity: 0.75; }
+.tab.gs-dim { opacity: 0.85; }
+.tab.gs-dim:hover, .tab.gs-dim:focus, .tab.on.gs-dim { opacity: 1; }
+.filter-list > button:disabled { opacity: 0.55; background: transparent; cursor: default; }
 mark.hit { background: transparent; color: var(--accent); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.2em; }
 /* A tab's count of its matches stands just past its name, out of the row's flow: a count coming, changing or going as
    the query is typed or cleared never widens a tab, so no tab, the bar or the X moves while the bar is used (the user,
    2026-12-11: "the search bar moving around in the main menu when being used"). The last tab keeps the room for one
    before the bar. */
-.tabs > .tab { position: relative; }
-.tab-name { display: block; }
-.tab-count { position: absolute; left: calc(100% - 0.375rem); top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap;
-	pointer-events: none; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
+.tabs > .tab { position: relative; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.tab-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+.tab-count { position: absolute; left: calc(100% - 0.375rem + 0.125 * var(--tight)); top: 0; bottom: calc(1.5 * var(--tight)); display: flex; align-items: center; white-space: nowrap;
+	pointer-events: none; color: var(--muted); font-size: calc((0.875rem - 0.125 * var(--tight)) * var(--font-scale)); }
 .tab.on > .tab-count { color: var(--text); }
-.tabs.searching > .tab:last-of-type { margin-right: 1rem; }
-/* The search icon ends the tab row (or the head, outside a home); open, the field takes the row's free room. */
-.tabs > .tab-search, .manager-head > .tab-search { align-self: center; flex: none; }
-.tabs.searching { overflow: visible; align-items: center; }
-.tabs.searching > .tab { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
-.gs-field { position: relative; flex: 1 1 14rem; min-width: 12rem; max-width: 26rem; margin-left: auto; }
+.tabs > .tab:last-of-type { margin-right: calc(1rem - var(--tight)); }
+/* Keep the idle magnifier at the input's inset, in the same 2.5rem row, including in the Settings header. */
+.gs-field > .tab-search { display: flex; width: 2.75rem; height: var(--tab-height); }
+.gs-field > .tab-search > .ui-icon { stroke-width: 1.5; }
+/* At the 24px control floor spend the gaps first, so tab names and the placeholder still fit at Size 85. */
+.gs-field { --filter-gap: max(0rem, calc(2.375rem - var(--control))); position: relative; flex: 1 1 14rem; min-width: 12rem; max-width: 26rem; margin-left: auto; }
 .manager-head > .gs-field { max-width: 22rem; }
 /* Open, the bar grows from its icon and reads as part of the tab row (the user, 2026-12-10: the boxed field with its ×
    cell looked bolted on): no box and no cells, the row's height and its line; the accent line under it while it has the
@@ -960,30 +1005,33 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
    pointed at, each a row-high square. */
 /* Its least width holds the most icons it shows on any tab (--slots), not the ones it shows now, so it keeps one size
    on every tab and in either scope. */
-.tabs > .gs-field { align-self: stretch; min-width: min(calc(var(--slots, var(--filters, 1)) * (var(--control) + 0.125rem) + 9rem), 62%); }
-/* A narrow window gives the open bar its room: the tabs shrink to their first letters (each keeps its mnemonic); the
-   name clips, not the tab, so its count still shows. */
-.tabs.searching > .tab > .tab-name { overflow: hidden; text-overflow: ellipsis; }
-.gs-field .search { height: 2.5rem; background: transparent; border-bottom: 2px solid transparent; transition: background-color 120ms var(--ease), border-color 120ms var(--ease); }
+.tabs > .gs-field { margin-left: 0; align-self: stretch; min-width: min(calc(var(--slots) * (var(--control) + var(--filter-gap)) + 9rem), 62%); }
+.gs-field .search { height: var(--tab-height); background: transparent; border-bottom: 2px solid transparent; transition: background-color 120ms var(--ease), border-color 120ms var(--ease); }
 .gs-field .search:hover { background: var(--bg2); }
 .gs-field .search:focus { outline: none; background: var(--bg2); border-bottom-color: var(--accent); }
 .manager-head > .gs-field .search { border-bottom-color: var(--line); }
 .manager-head > .gs-field .search:focus { border-bottom-color: var(--accent); }
 .gs-field .search::placeholder { color: var(--muted); opacity: 1; }
-.gs-field .search-box input { padding-right: calc(var(--filters, 1) * (var(--control) + 0.125rem) + 0.5rem); }
-.gs-field .search-filters { right: 0.25rem; top: 0; bottom: 2px; align-items: center; gap: 0.125rem; }
+.gs-field .search-box input { padding-right: calc(var(--filters, 1) * (var(--control) + var(--filter-gap)) + 0.5rem); }
+.gs-field .search-filters { right: 0.25rem; top: 0; bottom: 2px; align-items: center; gap: var(--filter-gap); }
 .gs-field .search-filter { width: var(--control); height: var(--control); border-left: 0; border-radius: var(--r); }
 .gs-field .search-filter > .ui-icon { width: 1.125rem; height: 1.125rem; }
-.gs-field .gs-ghost { right: calc(var(--filters, 1) * (var(--control) + 0.125rem) + 0.5rem); }
-.gs-list .gs-wide { border-top: 1px solid var(--line); }
+.gs-field .gs-ghost { right: calc(var(--filters, 1) * (var(--control) + var(--filter-gap)) + 0.5rem); }
+@media (max-height: 800px) {
+	.gs-field .search-filter[aria-haspopup="listbox"] > .ui-icon { width: max(16px, 1.25rem); height: max(16px, 1.25rem); stroke-width: 2.25; }
+}
+.gs-list .gs-more, .gs-list .gs-wide { border-top: 1px solid var(--line); }
 /* The bar ends at the window's edge: its suggestions open leftward from there, never past it. */
-.gs-field > .gs-list { left: auto; right: 0; max-width: calc(100vw - 2rem); }
+.gs-field > .gs-list { overflow-anchor: none; left: auto; right: 0; max-width: calc(100vw - 2rem); }
 /* Google's completion: the rest of the best name after the caret, in the muted grey; the typed part keeps its place unseen. */
 .gs-ghost { position: absolute; left: calc(2.5rem + 1px); right: calc(var(--control) + 0.5rem); top: 0; bottom: 0; display: flex; align-items: center;
 	white-space: pre; overflow: hidden; color: var(--muted); pointer-events: none; font: inherit; }
 .gs-typed { visibility: hidden; }
 .gs-field .gs-ghost { left: 2.5rem; }
 .gs-list { min-width: max(100%, 22rem); }
+/* The pointer can stay over a different suggestion as the keyboard highlight moves. */
+.gs-list > button:hover:not(.on) { background: var(--bg2); }
+.gs-list > button.on { background: var(--bg3); box-shadow: inset 2px 0 var(--accent); }
 .gs-list button > .grow { color: var(--text); }
 .gs-list .typed { color: var(--muted); }
 .gs-list .where { flex: none; font-size: calc(0.875rem * var(--font-scale)); }
@@ -993,6 +1041,9 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
 .via > .via-item { flex: 0 1 auto; }
 .via > .via-more.num { flex: none; margin-left: 0; color: var(--muted); }
 .via > .via-at { flex: 0 1000 auto; color: var(--muted); }
+/* Identical items on numbered displays must keep their destinations distinguishable. */
+.gs-list .via { flex-wrap: wrap; row-gap: 0; }
+.gs-list .via > .via-item, .gs-list .via > .via-at { white-space: normal; overflow-wrap: anywhere; }
 
 /* The spotlight: one field near the top third, the matches under it as they come; no frame but a thin line. */
 .win.spotlight-win { left: 50%; top: 22vh; transform: translateX(-50%); width: min(40rem, 92vw); }
@@ -1019,7 +1070,7 @@ mark.hit { background: transparent; color: var(--accent); text-decoration: under
 .spot-sub { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
 .spot-value { flex: none; margin-left: auto; color: var(--muted); font-size: calc(0.875rem * var(--font-scale)); }
 .spot-empty { padding: 0.5rem 0.625rem; color: var(--muted); }
-.spot-row.spot-open { border-top: 1px solid var(--line); border-radius: 0; min-height: 2.5rem; padding-inline: 0.875rem; }
+.spot-row.spot-open { border-top: 1px solid var(--line); border-radius: 0; min-height: max(24px, 2.5rem); padding-inline: 0.875rem; }
 /* The chosen row's keys (§4.5): Enter and what it does, the hotkey + Enter where it goes elsewhere, in the player's own
    button art (a gamepad's A and button + A while one is in use); then a display's state mark, as on the Displays rail, at
    the row's right edge. The first of value, keys and mark takes the row's spare room. */
@@ -1054,6 +1105,25 @@ body.pad .spot-hint > .chord-pad { display: inline-flex; }
 .flag-reason.under-search { padding-inline: 0.75rem; }
 .flag-reason.in-foot { flex: 0 1 auto; min-width: 0; padding: 0 0.5rem; }
 .filter-rows > .flag-reason { grid-column: 3 / -1; margin-left: 0.25rem; padding-top: 0; }
+/* At the minimum card width each condition gets two lines. Preview and Back share a line below the name. */
+.filter-foot > .btn.icon { flex: none; }
+.filter-builder.compact .builder-head { position: relative; padding-bottom: var(--control); }
+.filter-builder.compact .builder-head input { padding-right: 0.5rem; }
+.filter-builder.compact .builder-head .filter-count { top: 100%; left: 0.375rem; right: auto; transform: none; line-height: var(--control); }
+.filter-builder.compact .builder-head .btn.back { position: absolute; bottom: 0; right: 0; }
+.filter-builder.compact .filter-rows { padding-bottom: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control); }
+.filter-builder.compact .filter-op, .filter-builder.compact .filter-match { grid-column: 2 / -1; }
+.filter-builder.compact .filter-value { grid-column: 1 / -2; margin-left: 0; }
+.filter-builder.compact .filter-foot, .filter-builder.compact .flag-reason { grid-column: 1 / -1; margin-left: 0; }
+.filter-builder.compact .filter-rows .dropdown-trigger { gap: 0.25rem; padding: 0 0.25rem; height: auto; min-height: var(--control); }
+.filter-builder.compact .filter-rows .dropdown-trigger > .grow { white-space: normal; overflow-wrap: anywhere; }
+.filter-rows .dropdown-trigger { min-width: 24px; }
+.filter-builder.compact .filter-field .dropdown-list, .filter-builder.compact .filter-op .dropdown-list { min-width: 12rem; }
+.filter-builder.compact .filter-op .dropdown-list { left: auto; right: 0; }
+.filter-builder.compact .filter-match .dropdown-list { left: auto; right: 0; }
+.filter-builder.compact .category-value .dropdown-list { left: 0; right: auto; min-width: 100%; width: calc(100% + var(--control)); }
+.filter-builder.compact .dropdown-list { padding-block: 0.125rem; }
+.filter-builder.compact .dropdown-list > button { white-space: normal; overflow-wrap: anywhere; gap: 0.375rem; }
 
 /* A chip's pencil: on hover or focus; its room is always kept, so the chip's width never moves. Same size as the ×. */
 
@@ -1062,7 +1132,7 @@ body.pad .spot-hint > .chord-pad { display: inline-flex; }
 .category-value > .dropdown-list { max-height: 20rem; overflow-y: auto; }
 
 /* The builder's backtest: the count unfolds it under the name; muted lines stay where they are (why in the tooltip). */
-button.filter-count { display: inline-flex; align-items: center; gap: 0.25rem; background: none; border: 0; padding: 0 0.25rem; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r); }
+button.filter-count { min-height: 24px; display: inline-flex; align-items: center; gap: 0.25rem; background: none; border: 0; padding: 0 0.25rem; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r); }
 button.filter-count:hover, body:not(.mouse) button.filter-count:focus { color: var(--text); background: var(--bg3); outline: none; }
 .filter-preview { max-height: calc(8 * 2rem + 0.5rem); overflow-y: auto; padding: 0.25rem 0.25rem 0.25rem 0.375rem; border-bottom: 1px solid var(--line); animation: reveal 180ms var(--ease); }
 .filter-preview-line { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; padding: 0 0.5rem; border-radius: var(--r); }

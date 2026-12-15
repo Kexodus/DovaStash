@@ -57,6 +57,11 @@ namespace dova::sort
 	// never quest items or unplayable tokens. What Remove from setup's Empty to master would send (the page shows it).
 	[[nodiscard]] std::int32_t MovableCount(RE::TESObjectREFR* a_container);
 
+	// Recovery is restricted to disabled setup containers in the current area. Rebuild the preview
+	// at confirmation, then move the eligible stacks to the player without changing the layout.
+	[[nodiscard]] std::int32_t RecoverableCount(const home::Home& a_home, const core::FormRef& a_container);
+	[[nodiscard]] Result RecoverContents(const home::Home& a_home, const core::FormRef& a_container, std::int32_t a_confirmed);
+
 	// Remove from setup's Empty to master: every stack MovableCount counts goes from `a_container` to the home's master
 	// through ItemMover (each stack re-validated first; worn, favorited or quest ones stay where they are, and count
 	// mismatches are logged). `failed` when it could not run (the master or the container out of reach, the player

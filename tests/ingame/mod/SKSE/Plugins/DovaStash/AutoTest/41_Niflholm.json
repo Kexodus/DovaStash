@@ -698,6 +698,8 @@
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
         {"check": "log", "regex": "Displays in .*: "},
+        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Niflholm.esp|0x001B9D07"}},
+        {"check": "log", "regex": "Display: .* on .*001B9D07", "absent": true},
         {"check": "log", "regex": "Display: .* on .*\\) in Niflholm Mage Hall$", "absent": true},
         {"check": "conserved", "snapshot": "displays"},
         {"check": "noErrors"}

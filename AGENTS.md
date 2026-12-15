@@ -52,10 +52,25 @@ Each workflow preset runs the matching configure/build/test presets in order; th
 (`cmake --preset plugin && cmake --build --preset plugin-release`). Details: `docs/BUILDING.md`.
 
 `VCPKG_ROOT=E:\vcpkg`. Toolchain: VS 2022 Build Tools (MSVC v143), generator "Visual Studio 17 2022".
-The plugin build copies `DovaStash.dll`/`.pdb` + `dist/Data` into the MO2 mod folder
-`E:\modding\Kexodus Skyrim\mods\Dova Stash\` (override with `-DDOVASTASH_DEPLOY_DIR=`). A linked git
-worktree builds without deploying (`DOVASTASH_DEPLOY` defaults to `OFF` there): only the main checkout
-deploys, and a worktree's DLL is tested with `tools/autotest/run.ps1 -Dll <dll>`.
+
+### Required deployment to Kexodus Skyrim
+
+**Always deploy every successful Dova Stash build and every deployable addition or change in place
+over the existing MO2 mod at `E:\modding\Kexodus Skyrim\mods\Dova Stash\`.** This standing user
+instruction applies to the main checkout and linked worktrees. The coordinating agent handles
+deployment for subagents. A build folder, release zip or AutoTest override alone is incomplete.
+
+- Configure the plugin and editor with `-DDOVASTASH_DEPLOY=ON` and verify `DOVASTASH_DEPLOY_DIR`
+  points to that folder. Fresh linked worktrees default to OFF. Worktree tests can use
+  `tools/autotest/run.ps1 -Dll <dll>`. Complete deployment even when the test instructions disable it.
+- Deploy the matching DLL, PDB and runtime files together. For changes without a relink use
+  `cmake --build --preset plugin-release --target DovaStash_deploy` or the editor's
+  `cmake --build --preset editor-release --target DovaStashEditor_deploy`. Copy standalone additions
+  to their matching mod paths, including console batches under `root/` for Root Builder.
+- Preserve player INIs, layouts, saves and unrelated mod files. Check the installed files against the
+  intended build and confirm the active profile loads them. A locked DLL can produce only a warning.
+  Report any deployment blocker explicitly and never claim the change is ready until verified.
+
 Test game: Skyrim AE 1.6.1170 via MO2 (SKSE, Address Library, Prisma UI, QuickLoot IE, KID installed).
 
 ## T3 Code
@@ -71,8 +86,8 @@ terminal at the project root (PowerShell on Windows), so each is one command wit
 | Action (`id`) | Command | Notes |
 |---|---|---|
 | Core tests (`core-tests`) | `cmake --workflow --preset core-tests` | |
-| Build plugin (Release) (`build-plugin`) | `cmake --workflow --preset plugin` | Deploys from the main checkout, not from a worktree |
-| Build + test editor (`build-editor`) | `cmake --workflow --preset editor` | Same deploy rule (`Tools/DovaStashEditor.exe`) |
+| Build plugin (Release) (`build-plugin`) | `cmake --workflow --preset plugin` | Verify deployment in the existing Dova Stash mod |
+| Build + test editor (`build-editor`) | `cmake --workflow --preset editor` | Same deployment rule for the editor under `Tools/` |
 | Data check (`data-check`) | `python -I tools/esm_dump.py --profile "Dova Stash AutoTest" check dist/Data/SKSE/Plugins/DovaStash` | Shipped categories and templates against the game data; no game needed |
 | In-game tests (deployed DLL) (`ingame-tests`) | `pwsh -NoProfile -File tools/autotest/run.ps1 -WaitMinutes 30` | All plans, about 40 min, on the DLL in the MO2 mod folder |
 | In-game tests (UI profile) (`ingame-tests-ui`) | the same with `-ProfileName "Dova Stash AutoTest - ui" -AllowNotRun` | The release check on the player's UI stack |
@@ -85,13 +100,12 @@ terminal at the project root (PowerShell on Windows), so each is one command wit
   shared, and a plugin build is about 4 GB. Threads in one checkout share its branch, and T3 Code blocks a branch
   switch while one of them runs ([threads](https://t3.codes/docs/thread-sidebar)). Run builds and in-game runs
   one at a time across threads and subagents; `run.ps1` holds a lock and `-WaitMinutes` waits for it.
-- **A worktree thread** (New worktree) suits work that needs no deploy: core logic with unit tests, the editor,
-  docs, the press kit. It gets the submodules (`worktreeSubmodules: "recursive"`; CommonLibSSE-NG needs its
+- **A worktree thread** (New worktree) follows the same deployment rule as the main checkout.
+  It gets the submodules (`worktreeSubmodules: "recursive"`; CommonLibSSE-NG needs its
   nested `openvr`; if the checkout failed, `git submodule update --init --recursive`, never a shallow command)
   but no `build/` and no gitignored files, so the first preset run configures from scratch (about 4 min for
-  the plugin). Its builds don't deploy; test its DLL with
-  `run.ps1 -Dll build\plugin\src\plugin\Release\DovaStash.dll`, which leaves the mod folder alone. `Clean build
-  output` runs on settle only in worktrees ([`runOnSettle`](https://t3.codes/docs/t3-json#project-actions-scripts))
+  the plugin). `Clean build output` runs on settle only in worktrees
+  ([`runOnSettle`](https://t3.codes/docs/t3-json#project-actions-scripts))
   and removes only the four preset build dirs: `build/autotest` and `build/release` stay.
 - **Subagents** ([docs](https://t3.codes/docs/subagents)): a provider-native subagent when the child uses the
   thread's own provider and model, `delegate_task` for another provider or model or for a worktree of its own.

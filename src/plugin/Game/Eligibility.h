@@ -47,7 +47,9 @@ namespace dova::game
 	// (LocTypePlayerHouse), which CheckCell accepts by design (DESIGN §9): there it is only a warning.
 	// Containers with attached Papyrus scripts are accepted with a warning and `scripted` set. A container another
 	// mod sorts itself (SelfSorting `containers`, DESIGN §9.1) is rejected.
-	[[nodiscard]] Verdict CheckContainer(RE::TESObjectREFR* a_ref, RE::TESObjectCELL* a_homeCell);
+	// Recovery is a one-way withdrawal from disabled furniture. It still requires all the other checks.
+	enum class ContainerUse { Storage, Recovery };
+	[[nodiscard]] Verdict CheckContainer(RE::TESObjectREFR* a_ref, RE::TESObjectCELL* a_homeCell, ContainerUse a_use = ContainerUse::Storage);
 
 	// Names of the Papyrus scripts bound to `a_ref` (scripts on the base form are bound per reference,
 	// so they are included). Reads the VM's attached-script table under its lock; no side effects.

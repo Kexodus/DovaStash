@@ -113,6 +113,17 @@
           "ge": 3
         },
         {
+          "do": "snapshot",
+          "name": "stocked-cellar"
+        },
+        {
+          "check": "count",
+          "in": "CCEEJSSE001-HSTEAD.ESM|0x00000F85",
+          "item": "SKYRIM.ESM|0x0003EADD",
+          "from": "stocked-cellar",
+          "eq": 0
+        },
+        {
           "check": "count",
           "item": "Skyrim.esm|0x0003EADD",
           "eq": 0

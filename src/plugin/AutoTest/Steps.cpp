@@ -20,8 +20,12 @@
 #include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/PanelModel.h"
 #include "UI/Prisma/PrismaHost.h"
+#include "UI/Prisma/PrismaJson.h"
 
-#include <fstream>
+#include <Windows.h>
+
+#include <dova/core/TextFile.h>
+
 #include <regex>
 #include <sstream>
 
@@ -288,6 +292,26 @@ namespace dova::autotest
 			return zones;
 		}
 
+		// The copy a player can activate on a particular rack. Missing trigger 3D leaves the check undecided.
+		RE::TESObjectREFR* FindRackItem(const game::FoundDisplay& a_rack, RE::TESObjectCELL* a_cell, RE::TESBoundObject* a_item, bool& a_judged)
+		{
+			const auto zones = RackZones({ a_rack });
+			a_judged = a_cell && a_item && !zones.empty();
+			if (!a_judged) {
+				return nullptr;
+			}
+			const auto& [center, radius] = zones.front();
+			RE::TESObjectREFR* held = nullptr;
+			a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+				if (IsLooseItem(a_ref) && a_ref->GetBaseObject() == a_item && a_ref->GetPosition().GetDistance(center) <= radius) {
+					held = a_ref;
+					return RE::BSContainer::ForEachResult::kStop;
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			return held;
+		}
+
 		// The player, every container of the player's cell, what its displays hold (a mannequin's worn armor;
 		// a rack's weapon lies in the world: every weapon and shield within a rack's trigger bounds, as "world";
 		// an item plaque made for one item that shows it (its script's placed flag): that item, which the script
@@ -333,13 +357,21 @@ namespace dova::autotest
 			if (auto* home = CurrentHome(); home && home->layout) {
 				auto add = [&](const core::FormRef& a_ref) {
 					auto* object = game::LookupRef(a_ref);
-					if (object && !seen.contains(object) && game::IsContainerRef(object) && !object->IsDisabled()) {
+					// An unbuilt or temporarily disabled layout container can still hold stock. Read its
+					// actual baseline, including when the test enables it between snapshot and count.
+					if (object && !seen.contains(object) && game::IsContainerRef(object) && !object->IsDeleted() &&
+						!(object->IsDisabled() && game::IsUndeletedRef(object))) {
 						Collect(snap, a_ref.ToString(), object);
 						seen.insert(object);
 					}
 				};
 				if (home->layout->master) {
 					add(*home->layout->master);
+				}
+				for (const auto& area : home->layout->cells) {
+					if (area.master) {
+						add(*area.master);
+					}
 				}
 				for (const auto& c : home->layout->containers) {
 					add(c.ref);
@@ -348,9 +380,9 @@ namespace dova::autotest
 			return snap;
 		}
 
-		std::map<std::string, std::int32_t> Totals(const Snapshot& a_snap)
+		Snapshot::Counts Totals(const Snapshot& a_snap)
 		{
-			std::map<std::string, std::int32_t> out;
+			Snapshot::Counts out;
 			for (const auto& [holder, counts] : a_snap.holders) {
 				for (const auto& [item, n] : counts) {
 					out[item] += n;
@@ -404,13 +436,18 @@ namespace dova::autotest
 
 		std::optional<Json> ReadJson(const std::filesystem::path& a_path, std::string& a_error)
 		{
-			std::ifstream in(a_path, std::ios::binary);
-			if (!in) {
-				a_error = "file not found";
+			const auto text = core::ReadTextFile(a_path, &a_error);
+			if (!text) {
+				// JsonCheck accepts this sentinel for "absent" only. A locked or unreadable
+				// file is a failed check, not evidence of successful removal.
+				std::error_code ec;
+				if (!std::filesystem::exists(a_path, ec) && !ec) {
+					a_error = "file not found";
+				}
 				return std::nullopt;
 			}
 			try {
-				return Json::parse(in);
+				return Json::parse(*text);
 			} catch (const std::exception& e) {
 				a_error = std::format("not JSON: {}", e.what());
 				return std::nullopt;
@@ -539,6 +576,22 @@ namespace dova::autotest
 			return wait;
 		}
 
+		std::optional<Wait> CheckLayout(const Json& a_step, Context& a_ctx, const core::FormRef& a_cell, std::function<CheckRecord()> a_read)
+		{
+			// An explicit fixture lock is testing the old primary. Otherwise let the game's
+			// scheduled retries finish before inspecting the file, even for absence checks.
+			const auto within = a_step.value("within", 7.0);
+			if (!a_ctx.layoutLocks.empty() || !home::Store::Get().LayoutBusy(a_cell) || within <= 0.0) {
+				return Check(a_step, a_ctx, std::move(a_read));
+			}
+			return Check(Json{ { "within", within } }, a_ctx, [cell = a_cell, read = std::move(a_read)]() {
+				if (home::Store::Get().LayoutPending(cell)) {
+					return CheckRecord{ false, "read saved layout " + cell.ToString(), "primary write still pending" };
+				}
+				return read();
+			});
+		}
+
 		std::uint64_t SinceMark(const Json& a_step, const Context& a_ctx, std::string_view a_default = "test")
 		{
 			const auto since = a_step.value("since", std::string(a_default));
@@ -625,25 +678,25 @@ namespace dova::autotest
 					auto n = static_cast<std::int64_t>(CountIn(holder, item, filter));
 					if (const auto from = s.find("from"); from != s.end()) {
 						// A change since a snapshot: what was there before (a home's own clutter) does not count.
-						const auto snap = c.snapshots.find(from->get<std::string>());
-						const auto key = HolderName(s.value("in", Json("player")));
+						const auto name = from->get<std::string>();
+						r.what += std::format(" (change since {})", name);
+						const auto snap = c.snapshots.find(name);
+						if (snap == c.snapshots.end()) {
+							r.detail = "no such snapshot";
+							return r;
+						}
+						const auto holderRef = game::ToFormRef(holder);
+						const auto holderKey = holder == game::Player() ? "player"s : holderRef ? holderRef->ToString() : game::Describe(holder);
+						const auto& holders = snap->second.holders;
+						const auto  h = holders.find(holderKey);
+						if (h == holders.end()) {
+							r.detail = std::format("holder {} was not captured in the snapshot", holderKey);
+							return r;
+						}
 						const auto itemRef = game::ToFormRef(item);
-						auto       holderKey = key;
-						if (core::IEquals(key, "master")) {
-							auto* home = CurrentHome();
-							holderKey = home && home->layout && home->layout->master ? home->layout->master->ToString() : key;
-						} else if (const auto ref = core::FormRef::Parse(key)) {
-							holderKey = ref->ToString();
+						if (const auto i = h->second.find(itemRef ? itemRef->ToString() : game::Describe(item)); i != h->second.end()) {
+							n -= i->second;
 						}
-						if (snap != c.snapshots.end() && itemRef) {
-							const auto& holders = snap->second.holders;
-							const auto  h = holders.find(holderKey);
-							if (h != holders.end()) {
-								const auto i = h->second.find(itemRef->ToString());
-								n -= i != h->second.end() ? i->second : 0;
-							}
-						}
-						r.what += std::format(" (change since {})", from->get<std::string>());
 					}
 					const auto failure = Compare(n, s);
 					r.ok = !failure;
@@ -711,7 +764,7 @@ namespace dova::autotest
 			if (a_kind == "layout") {
 				// "display": a display's ref; "pointer" is then inside its entry ("/learned"), wherever it is in "displays".
 				const auto cell = s.contains("cell") ? Ref(s["cell"]).value_or(c.home) : c.home;
-				return Check(s, c, [s, cell]() {
+				return CheckLayout(s, c, cell, [s, cell]() {
 					std::string error;
 					const auto  doc = ReadJson(LayoutFile(cell), error);
 					Json        step = s;  // its pointer made relative to "display"'s entry
@@ -744,6 +797,22 @@ namespace dova::autotest
 					return JsonCheck(std::format("template {} {}{}", name, s.value("pointer", ""s), s.contains("eq") ? " == " + s["eq"].dump() : ""), doc, error, s);
 				});
 			}
+			if (a_kind == "settingsFile") {
+				// Inspect MO2's winning file, not the already-applied in-memory values.
+				return Check(s, c, [s]() {
+					std::string error;
+					const auto bytes = core::ReadTextFile(std::filesystem::path{ Settings::kPath }, &error);
+					if (!bytes) {
+						return CheckRecord{ false, "read settings INI", error };
+					}
+					for (const auto& expected : s.at("contains")) {
+						if (!bytes->contains(Text(expected))) {
+							return CheckRecord{ false, "settings INI", "missing " + Text(expected) };
+						}
+					}
+					return CheckRecord{ true, "settings INI has the saved values, comment and unknown key", {} };
+				});
+			}
 			if (a_kind == "playerFile") {
 				// A file of the run's player data folder (DESIGN §6.6; the test run's, never the player's): "name" relative to
 				// it ("Outfits.json", "Filters.json", "Settings.json", "Migration.json"), with the layout check's pointer and
@@ -766,16 +835,21 @@ namespace dova::autotest
 			}
 			if (a_kind == "layoutFile") {
 				const auto cell = s.contains("cell") ? Ref(s["cell"]).value_or(c.home) : c.home;
-				return Check(s, c, [s, cell]() {
+				return CheckLayout(s, c, cell, [s, cell]() {
 					std::error_code ec;
 					const bool      exists = std::filesystem::exists(LayoutFile(cell), ec);
+					if (ec) {
+						return CheckRecord{ false, "inspect layout file", ec.message() };
+					}
 					const bool      want = s.value("exists", true);
 					std::string     content;
 					if (exists && s.contains("text")) {
-						std::ifstream     in(LayoutFile(cell), std::ios::binary);
-						std::stringstream buffer;
-						buffer << in.rdbuf();
-						content = buffer.str();
+						std::string error;
+						const auto text = core::ReadTextFile(LayoutFile(cell), &error);
+						if (!text) {
+							return CheckRecord{ false, "read layout file", error };
+						}
+						content = *text;
 					}
 					const bool textOk = !s.contains("text") || content == s["text"].get<std::string>();
 					return CheckRecord{ exists == want && textOk, std::format("layout file {}{}", want ? "exists" : "absent", s.contains("text") ? " with its text unchanged" : ""),
@@ -918,6 +992,34 @@ namespace dova::autotest
 						r.detail = "no snapshot";
 						return r;
 					}
+					if (s.contains("buyBackItems")) {
+						// The Home card must receive the offer even after the last sell chest is unmarked.
+						const auto doc = ui::prisma::HomeJson(*snap);
+						const auto items = doc.value(Json::json_pointer("/sell/buyBack/items"), 0);
+						r.what = std::format("panel buy back {} items", s.at("buyBackItems").dump());
+						r.ok = items == s.at("buyBackItems");
+						r.detail = std::format("{} items offered", items);
+						return r;
+					}
+					if (s.contains("container")) {
+						// Assert the payload the manager actually receives, including omitted false flags.
+						const auto ref = Ref(s["container"]);
+						const auto doc = ui::prisma::HomeJson(*snap);
+						r.what = std::format("panel container {}", ref ? ref->ToString() : "?");
+						for (const auto& row : doc.at("containers")) {
+							if (!ref || Ref(row.at("ref")) != ref) {
+								continue;
+							}
+							r.ok = row.at("available") == s.at("available") &&
+							       row.value("wasAvailable", false) == s.value("wasAvailable", false) &&
+							       (!s.contains("recoverable") || row.value("recoverable", 0) == s.at("recoverable")) &&
+							       (!s.contains("reason") || row.value("reason", ""s) == s["reason"].get<std::string>());
+							r.detail = row.dump();
+							return r;
+						}
+						r.detail = "container missing from manager";
+						return r;
+					}
 					if (s.contains("template")) {
 						const auto source = s["template"].get<std::string>();
 						r.what = std::format("panel template {}", source);
@@ -1043,22 +1145,11 @@ namespace dova::autotest
 						if (!found) {
 							detail = !object ? "display not found" : "not a display Dova Stash knows";
 						} else if (found->kind == core::DisplayKind::Rack) {
-							auto* trigger = RE::TESForm::LookupByID<RE::TESObjectREFR>(found->trigger);
-							auto* root = trigger ? trigger->Get3D() : nullptr;
-							auto* cell = object->GetParentCell();
-							if (!root || !cell) {
+							bool       known = false;
+							const bool here = FindRackItem(*found, object->GetParentCell(), item, known) != nullptr;
+							if (!known) {
 								detail = "the rack's trigger has no 3D";
 							} else {
-								const auto  center = root->worldBound.radius > 1.0f ? root->worldBound.center : root->world.translate;
-								const float radius = std::clamp(root->worldBound.radius, 48.0f, 160.0f);
-								bool        here = false;
-								cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
-									if (a_ref && a_ref->GetBaseObject() == item && !a_ref->IsDisabled() && a_ref->GetPosition().GetDistance(center) <= radius) {
-										here = true;
-										return RE::BSContainer::ForEachResult::kStop;
-									}
-									return RE::BSContainer::ForEachResult::kContinue;
-								});
 								holds = holds || here;
 								judged = true;
 								detail = std::format("rack {}", here ? "holds it" : "does not hold it");
@@ -1092,7 +1183,7 @@ namespace dova::autotest
 						r.detail = "no such snapshot";
 						return r;
 					}
-					std::set<std::string> ignore;
+					std::set<std::string, Snapshot::Less> ignore;
 					for (const auto& e : s.value("ignore", Json::array())) {
 						if (const auto ref = Ref(e)) {
 							ignore.insert(ref->ToString());
@@ -1100,7 +1191,7 @@ namespace dova::autotest
 					}
 					const auto before = Totals(it->second);
 					const auto after = Totals(TakeSnapshot());
-					std::set<std::string> items;
+					std::set<std::string, Snapshot::Less> items;
 					for (const auto& [k, v] : before) {
 						items.insert(k);
 					}
@@ -1234,6 +1325,9 @@ namespace dova::autotest
 					if (!failure && s.contains("minGold") && q.gold < s["minGold"].get<std::int64_t>()) {
 						failure = std::format("gold {} < {}", q.gold, s["minGold"].get<std::int64_t>());
 					}
+					if (!failure && s.contains("gold") && q.gold != s["gold"].get<std::int64_t>()) {
+						failure = std::format("gold {} != {}", q.gold, s["gold"].get<std::int64_t>());
+					}
 					if (!failure && s.contains("stays") && q.stays.find(s["stays"].get<std::string>()) == std::string::npos) {
 						failure = std::format("stays \"{}\" lacks \"{}\"", q.stays, s["stays"].get<std::string>());
 					}
@@ -1280,6 +1374,39 @@ namespace dova::autotest
 		{
 			a_ctx.Record(false, std::move(a_what), std::move(a_detail));
 			a_ctx.abortTest = true;
+		}
+
+		// A sync client can hold a freshly saved setup longer than the normal layout save retries.
+		// A fixture must land before the next step runs. Retry across ticks without blocking the game
+		// or changing the player's save policy. Only already validated AutoTest paths reach this helper.
+		std::optional<Wait> WriteFixture(Context& a_ctx, const std::string& a_kind, const std::filesystem::path& a_path, std::string a_text)
+		{
+			auto error = std::make_shared<std::string>();
+			const auto pathText = home::Store::PathText(a_path);
+			Wait wait;
+			wait.what = a_kind + " " + pathText;
+			wait.deadline = Clock::now() + 5s;
+			wait.done = [a_path, text = std::move(a_text), error, next = Clock::now()]() mutable {
+				if (Clock::now() < next) {
+					return false;
+				}
+				const auto result = core::TryWriteTextFileAtomic(a_path, text, error.get());
+				next = Clock::now() + 200ms;
+				return result != core::AtomicWriteResult::Busy;
+			};
+			wait.finish = [&a_ctx, a_kind, pathText, error](bool a_timedOut) {
+				if (a_timedOut || !error->empty()) {
+					AbortTest(a_ctx, a_kind, std::format("could not write {}: {}", pathText, *error));
+				} else {
+					logger::info("AutoTest: {} {}", a_kind, pathText);
+				}
+			};
+			if (wait.done()) {
+				wait.finish(false);
+				return std::nullopt;
+			}
+			logger::debug("AutoTest: retrying {} for up to 5 s: {}", wait.what, *error);
+			return wait;
 		}
 
 		Wait WaitFor(std::string a_what, double a_seconds, std::function<bool()> a_done, Context& a_ctx, bool a_abortOnTimeout = true,
@@ -1330,6 +1457,8 @@ namespace dova::autotest
 				a_v.sorting.learnUndoSeconds = i();
 			} else if (a_key == "iAutoFillDisplays") {
 				a_v.sorting.fillDisplays = i();
+			} else if (a_key == "iManualFillDisplays") {
+				a_v.sorting.manualFill = i();
 			} else if (a_key == "iFillDisplayKinds") {  // older plans: kind bits, 32 = uniques only (migrated as the INI is)
 				a_v.sorting.fillDisplays = static_cast<std::int32_t>(core::DisplayFillFromKinds(i()));
 			} else if (a_key == "iFillDisplays") {  // older plans: 0 off, 1 uniques only, 2 all
@@ -1369,6 +1498,40 @@ namespace dova::autotest
 			} else {
 				logger::warn("AutoTest: unknown setting {}", a_key);
 			}
+		}
+
+		class CraftingCallbacks final : public RE::FxDelegateHandler::CallbackProcessor
+		{
+		public:
+			void Process(const RE::GString& a_name, RE::FxDelegateHandler::CallbackFn* a_fn) override { fns.emplace(a_name.c_str(), a_fn); }
+			std::map<std::string, RE::FxDelegateHandler::CallbackFn*> fns;
+		};
+
+		// kHide removes the menu without asking the player to leave the furniture. That can leave a
+		// cooking pot occupied until the next cell change reopens it. Use the same exit as the UI.
+		void LeaveStation()
+		{
+			SKSE::GetTaskInterface()->AddUITask([]() {
+				auto* ui = RE::UI::GetSingleton();
+				if (!ui || !ui->IsMenuOpen(RE::CraftingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) {
+					return;
+				}
+				const auto menu = ui->GetMenu<RE::CraftingMenu>();
+				auto* sub = menu ? menu->GetCraftingSubMenu() : nullptr;
+				if (!sub) {
+					return;
+				}
+				CraftingCallbacks callbacks;
+				sub->Accept(&callbacks);
+				if (const auto close = callbacks.fns.find("CloseMenu"); close != callbacks.fns.end() && close->second) {
+					logger::info("AutoTest: leaving station through CloseMenu");
+					const RE::FxDelegateArgs args(RE::GFxValue{}, sub, sub->view.get(), nullptr, 0);
+					close->second(args);
+				} else {
+					logger::info("AutoTest: leaving station through QuitMenu");
+					RE::CraftingMenu::QuitMenu();
+				}
+			});
 		}
 
 		// A furniture reference of the player's cell: `ref`, or the first with keyword `keyword`.
@@ -1652,23 +1815,63 @@ namespace dova::autotest
 				return wait;
 			}
 			if (a_kind == "console") {
-				Console(s.value("cmd", ""s));
+				RE::TESObjectREFR* target = nullptr;
+				if (s.contains("ref")) {
+					const auto ref = refArg();
+					if (!ref) {
+						return std::nullopt;
+					}
+					target = game::LookupRef(*ref);
+					if (!target) {
+						AbortTest(c, a_kind, ref->ToString() + " not found");
+						return std::nullopt;
+					}
+				}
+				Console(s.value("cmd", ""s), target);
 				return std::nullopt;
 			}
+			const auto saveName = [&]() {
+				const auto name = s.value("name", "DovaStashAutoTest"s);
+				if (s.value("character", false)) {
+					// The game's save picker gets its character ID from the filename. A plain console save
+					// would load into character 0 even after the test gave the player an ID.
+					if (auto* manager = RE::BGSSaveLoadManager::GetSingleton()) {
+						return std::format("Save1_{:08X}_0_507269736F6E6572_{}_000001_20261213000000_1_1", manager->currentCharacterID, name);
+					}
+				}
+				return name;
+			};
 			if (a_kind == "saveGame") {
 				// A save of the test profile's own (SaveFile), for "loadGame": waits until the file is there and stops
 				// growing. The last run's file of that name goes first.
-				const auto name = s.value("name", "DovaStashAutoTest"s);
+				const auto label = s.value("name", "DovaStashAutoTest"s);
+				if (!label.starts_with("DovaStashAutoTest") || label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos) {
+					AbortTest(c, a_kind, "expected a DovaStashAutoTest save name");
+					return std::nullopt;
+				}
+				// A game started with coc skips character creation. Reuse one test ID so subsequent runs
+				// overwrite the same named save in the test profile instead of accumulating a file per run.
+				if (auto* manager = RE::BGSSaveLoadManager::GetSingleton(); manager && s.value("character", false)) {
+					if (!manager->currentCharacterID || manager->currentCharacterID == 0xFFFFFFFF) {
+						manager->currentCharacterID = 0xD07A0001;
+					}
+				}
+				const auto name = saveName();
 				const auto file = SaveFile(name);
+				c.planSaves.erase(name);
 				std::error_code ec;
 				std::filesystem::remove(file, ec);
+				if (ec) {
+					AbortTest(c, a_kind, std::format("could not remove the previous test save {}: {}", name, ec.message()));
+					return std::nullopt;
+				}
 				Console("save " + name);
 				auto last = std::make_shared<std::pair<std::uintmax_t, std::optional<Clock::time_point>>>();
 				return WaitFor(std::format("save {} written", name), s.value("timeout", 60.0), [file, last]() {
 					std::error_code e;
 					const auto      size = std::filesystem::exists(file, e) ? std::filesystem::file_size(file, e) : 0;
-					if (size == 0 || size != last->first) {
-						*last = { size, std::nullopt };
+					if (e || size == 0 || size != last->first) {
+						*last = { e ? 0 : size, std::nullopt };
 						return false;
 					}
 					if (!last->second) {
@@ -1676,36 +1879,52 @@ namespace dova::autotest
 					}
 					return Clock::now() - *last->second > 2s;
 				},
-					c);
+					c, true, [&c, name]() { c.planSaves.insert(name); });
 			}
 			if (a_kind == "loadGame") {
-				// Loads a save "saveGame" made; done once the loading screen has come and gone and the player has stood
-				// in a loaded cell for 3 s. The run's state lives in the DLL, so the plan goes on in the loaded game.
-				const auto name = s.value("name", "DovaStashAutoTest"s);
+				// A quick load can run entirely between two harness ticks. Wait for the successful SKSE load
+				// message, then for the player to stand in a loaded cell for 3 s with the loading screen closed.
+				const auto name = saveName();
 				std::error_code ec;
-				if (!std::filesystem::exists(SaveFile(name), ec)) {
-					AbortTest(c, a_kind, std::format("no save {} ({})", name, SaveFile(name).string()));
+				if (!c.planSaves.contains(name) || !std::filesystem::is_regular_file(SaveFile(name), ec)) {
+					AbortTest(c, a_kind, std::format("no completed save {} from this plan", name));
 					return std::nullopt;
 				}
+				const auto since = logcap::Mark();
 				Console("load " + name);
-				auto seen = std::make_shared<bool>(false);
 				auto settled = std::make_shared<std::optional<Clock::time_point>>();
-				return WaitFor(std::format("load {}", name), s.value("timeout", 120.0), [seen, settled]() {
-					auto* ui = RE::UI::GetSingleton();
-					if (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
-						*seen = true;
+				auto wait = WaitFor(std::format("load {}", name), s.value("timeout", 120.0), [since, settled, name, retryAt = Clock::now() + 15s, retried = false]() mutable {
+					if (!InCell(std::nullopt)) {
 						settled->reset();
 						return false;
 					}
-					if (!*seen || !InCell(std::nullopt)) {
-						return false;
-					}
 					if (!*settled) {
+						const auto events = logcap::Since(since);
+						if (std::ranges::none_of(events, [](const auto& line) { return line.text == "kPostLoadGame (success: true)"; })) {
+							// A console load can return without the game ever starting a load. Only retry an
+							// idle, unanswered request for this plan's save. Never interrupt a slow load.
+							if (!retried && Clock::now() >= retryAt && MessageBoxText().empty() &&
+								std::ranges::none_of(events, [](const auto& line) { return line.text == "kPreLoadGame" || line.text.starts_with("kPostLoadGame"); })) {
+								retried = true;
+								std::error_code error;
+								if (std::filesystem::is_regular_file(SaveFile(name), error)) {
+									logger::info("AutoTest: no load started for {}, retrying once", name);
+									Console("load " + name);
+								}
+							}
+							return false;
+						}
 						*settled = Clock::now();
 					}
 					return Clock::now() - **settled > 3s;
 				},
 					c);
+				wait.finish = [&c, finish = std::move(wait.finish)](bool timedOut) {
+					finish(timedOut);
+					// A stalled reload can leave later cells attached without their references.
+					c.loadFailed = timedOut;
+				};
+				return wait;
 			}
 			if (a_kind == "additem") {
 				auto*      item = Item(s);
@@ -1983,7 +2202,7 @@ namespace dova::autotest
 				return std::nullopt;
 			}
 			if (a_kind == "sellConfirmed") {
-				// What "Yes" in the "Sell N items for G gold?" box does, with the numbers that box showed (the last quote).
+				// The last quote is the one the player approved, including the contents behind the summary.
 				const auto cell = cellId();
 				if (!cell || !c.quote) {
 					if (!c.quote) {
@@ -1991,7 +2210,7 @@ namespace dova::autotest
 					}
 					return std::nullopt;
 				}
-				Controller::Get().SellConfirmed(*cell, c.quoteChest, c.quote->items, c.quote->gold);
+				Controller::Get().SellConfirmed(*cell, c.quoteChest, *c.quote);
 				return std::nullopt;
 			}
 			if (a_kind == "buyBack") {
@@ -2142,8 +2361,18 @@ namespace dova::autotest
 					AbortTest(c, a_kind, "ref not found");
 					return std::nullopt;
 				}
+				// On a full weapon plaque the player activates the placed copy. Its runtime ID changes on every fill.
+				if (s.contains("rackItem")) {
+					const auto rack = game::InspectDisplay(object);
+					bool       known = false;
+					object = rack ? FindRackItem(*rack, object->GetParentCell(), Item(s, "rackItem"), known) : nullptr;
+					if (!object) {
+						AbortTest(c, a_kind, "item not found on rack");
+						return std::nullopt;
+					}
+				}
 				logger::info("AutoTest: activating {}", Name(object));
-				object->ActivateRef(player, 0, nullptr, 0, false);
+				object->ActivateRef(player, 0, nullptr, 1, false);  // pick up one copy when activating a placed item
 				return std::nullopt;
 			}
 			if (a_kind == "displayCategories") {
@@ -2372,6 +2601,61 @@ namespace dova::autotest
 					Controller::Get().OnContainerMenuClosed();
 					return std::nullopt;
 				}
+				if (name == RE::CraftingMenu::MENU_NAME) {
+					LeaveStation();
+					return WaitFor("crafting menu closed and player standing", 15.0,
+						[name, retry = Clock::now() + 3s, standing = std::optional<Clock::time_point>{}, answered = false]() mutable {
+							const auto now = Clock::now();
+							auto* ui = RE::UI::GetSingleton();
+							auto* p = game::Player();
+							if (!ui || !p) {
+								standing.reset();
+								return false;
+							}
+							// Alchemy asks before leaving. Only answer a station's exact exit question while
+							// closing the crafting menu, never a craft, item or other pending decision.
+							if (ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) {
+								standing.reset();
+								retry = now + 3s;
+								if (!answered && ui->IsMenuOpen(name)) {
+									const auto question = MessageBoxText();
+									if (question == "Quit alchemy?" || question == "Quit enchanting?" || question == "Quit smithing?") {
+										answered = PressMessageBoxButton(0);
+										if (answered) {
+											logger::info("AutoTest: confirmed station exit: {}", question);
+										}
+									}
+								}
+								return false;
+							}
+							answered = false;
+							if (ui->IsMenuOpen(name)) {
+								standing.reset();
+								if (now >= retry) {
+									LeaveStation();
+									retry = now + 3s;
+								}
+								return false;
+							}
+							const auto state = p->AsActorState()->GetSitSleepState();
+							const auto seat = p->GetOccupiedFurniture().get();
+							if (state != RE::SIT_SLEEP_STATE::kNormal || seat) {
+								standing.reset();
+								if (now >= retry) {
+									logger::info("AutoTest: waiting to leave station (sit state {}, occupied {})", static_cast<unsigned>(state), !!seat);
+									if (state == RE::SIT_SLEEP_STATE::kIsSitting) {
+										p->InitiateGetUpPackage();
+									}
+									retry = now + 3s;
+								}
+								return false;
+							}
+							if (!standing) {
+								standing = now;
+							}
+							return now - *standing >= 750ms;
+						}, c);
+				}
 				if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
 					queue->AddMessage(name, RE::UI_MESSAGE_TYPE::kHide, nullptr);
 				}
@@ -2477,138 +2761,110 @@ namespace dova::autotest
 					return std::nullopt;
 				}
 				logger::info("AutoTest: sitting down at {}", Name(station));
-				player->MoveTo(station);
 				const auto menu = s.value("menu", std::string(RE::CraftingMenu::MENU_NAME));
-				const auto timeout = s.value("timeout", 20.0);
-				// "skipIfClosed": a station that was off in this save until the plan's own `enable` turned it on (a wing the
-				// save never built) and still opens no menu after every fallback is skipped with the reason, not failed. A
-				// station that was already there fails: then the menu should have opened.
-				const bool skipIfClosed = s.value("skipIfClosed", false) && c.planEnabled.contains(station->GetFormID());
-				auto       opened = std::make_shared<std::optional<Clock::time_point>>();
-				auto       menuUp = [menu, opened]() {
-                    auto* ui = RE::UI::GetSingleton();
-                    if (!ui || !ui->IsMenuOpen(menu)) {
-                        return false;
-                    }
-                    if (!*opened) {
-                        *opened = Clock::now();
-                    }
-                    return Clock::now() - **opened > 1s;
-				};
-				// Right after a MoveTo (or a coc a moment ago) the player has no 3D yet and the furniture does not seat
-				// them: the activation is accepted (the crafting hook fires) but no menu opens. Settle first. A station
-				// the plan has just enabled (a Hearthfire wing) needs its own 3D too.
 				const auto stationId = station->GetFormID();
-				const auto until = Clock::now() + 1500ms;
-				return WaitFor("settled at the station", 10.0, [until, stationId]() {
+				const bool skipIfClosed = s.value("skipIfClosed", false) && c.planEnabled.contains(stationId);
+				const auto attempts = std::make_shared<unsigned>(0);
+				// MoveTo(furniture) seats the player on its own, sometimes without a furniture event. Moving
+				// them there again can cancel an opening menu. Approach beside the loaded station instead,
+				// then only activate from a settled stand. Never interrupt an animation to force a retry.
+				auto sit = [stationId, menu, attempts, approached = false, nextTry = Clock::now(),
+				               opened = std::optional<Clock::time_point>{}, seated = std::optional<Clock::time_point>{}]() mutable {
+					const auto now = Clock::now();
+					auto* ui = RE::UI::GetSingleton();
 					auto* p = game::Player();
 					auto* st = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
-					return Clock::now() >= until && p && p->Is3DLoaded() && st && !st->IsDisabled() && st->Is3DLoaded();
-				},
-					c, false, [&c, menu, menuUp, stationId, timeout, skipIfClosed]() {
-						auto* p = game::Player();
-						auto* st = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
-						if (!p || !st) {
+					if (!ui || !p || !st || !p->Is3DLoaded() || !st->Is3DLoaded() || st->IsDisabled()) {
+						opened.reset();
+						return false;
+					}
+					if (p->IsDead() || p->IsInCombat() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) {
+						return false;
+					}
+					const auto state = p->AsActorState()->GetSitSleepState();
+					const auto seat = p->GetOccupiedFurniture().get();
+					if (ui->IsMenuOpen(menu)) {
+						seated.reset();
+						nextTry = now + 6s;
+						if (!seat || seat.get() != st || state == RE::SIT_SLEEP_STATE::kWantToStand) {
+							opened.reset();
+							return false;
+						}
+						if (!opened) {
+							opened = now;
+						}
+						// A transient opening while the actor gets up lasted 1.4 s at the grounds smelter.
+						return now - *opened >= 2s;
+					}
+					opened.reset();
+					if (state != RE::SIT_SLEEP_STATE::kNormal || seat) {
+						nextTry = now + 1500ms;
+						if (state != RE::SIT_SLEEP_STATE::kIsSitting || !seat || seat.get() != st) {
+							seated.reset();
+						} else if (!seated) {
+							seated = now;
+						} else if (now - *seated >= 12s) {
+							logger::info("AutoTest: seated at {} for 12 s without {}, requesting a stand", Name(st), menu);
+							p->InitiateGetUpPackage();
+							seated.reset();
+						}
+						return false;
+					}
+					seated.reset();
+					if (now < nextTry) {
+						return false;
+					}
+					if (!approached || p->GetPosition().z < st->GetPosition().z - 192.0F) {
+						// SetPosition is a local move only. The plan enters the station's cell first.
+						if (p->GetParentCell() != st->GetParentCell() &&
+							(!st->GetWorldspace() || p->GetWorldspace() != st->GetWorldspace())) {
+							return false;
+						}
+						auto towardPlayer = p->GetPosition() - st->GetPosition();
+						towardPlayer.z = 0.0F;
+						if (towardPlayer.Unitize() < 1.0F) {
+							towardPlayer = RE::NiPoint3{ 0.0F, -1.0F, 0.0F };
+						}
+						auto approach = st->GetPosition() + towardPlayer * 72.0F;
+						// A smelter's origin can be below the sloping ground beside it. Start
+						// above that ground and allow the player to settle before activation.
+						if (auto* cell = p->GetParentCell(); cell && cell->IsExteriorCell()) {
+							float ground = 0.0F;
+							auto* world = RE::TES::GetSingleton();
+							if (world && world->GetLandHeight(approach, ground)) {
+								approach.z = std::max(approach.z, ground) + 16.0F;
+							}
+						}
+						p->SetPosition(approach, true);
+						approached = true;
+						nextTry = now + 1500ms;
+						return false;
+					}
+					nextTry = now + 6s;
+					++*attempts;
+					logger::info("AutoTest: activating {} from standing (attempt {}, distance {:.0f}, dead {}, combat {})",
+						Name(st), *attempts, p->GetPosition().GetDistance(st->GetPosition()), p->IsDead(), p->IsInCombat());
+					if (*attempts == 1) {
+						st->ActivateRef(p, 0, nullptr, 0, false);
+					} else {
+						Console("activate player", st);
+					}
+					return false;
+				};
+				auto wait = WaitFor(std::format("{} open", menu), s.value("timeout", 20.0) + 32.0, std::move(sit), c);
+				if (skipIfClosed) {
+					wait.finish = [&c, menu, stationId, attempts, finish = std::move(wait.finish)](bool a_timedOut) {
+						if (!a_timedOut || !*attempts) {
+							finish(a_timedOut);
 							return;
 						}
-						// The MoveTo can seat the player by itself (the menu opens while settling): activating the station then
-						// gets them up and closes the menu that is opening, which twice preceded a silent game exit (Windstad's
-						// grounds smelter, TESTING §9.5). Then only wait for it. Seated with no menu (a seat the MoveTo left,
-						// with no furniture event): activating it now is what opens the menu (waiting did not, run 20261028-044030).
-						auto*      ui = RE::UI::GetSingleton();
-						if (ui && ui->IsMenuOpen(menu)) {
-							logger::info("AutoTest: {} already open at {}; not activating it again", menu, Name(st));
-						} else {
-							st->ActivateRef(p, 0, nullptr, 0, false);
-						}
-						auto wait = WaitFor(std::format("{} open", menu), timeout, menuUp, c);
-						wait.deadline = Clock::now() + 6s;
-						// Activating the station from the plugin may not seat the player: then the console does it.
-						wait.finish = [&c, menuUp, menu, stationId, timeout, skipIfClosed](bool a_timedOut) {
-							if (!a_timedOut) {
-								return;
-							}
-							logger::info("AutoTest: the station did not open {} (open menus: {}); activating it with the console", menu, OpenMenus());
-							Console("activate player", RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId));
-							auto again = WaitFor(std::format("{} open", menu), timeout, menuUp, c);
-							again.deadline = Clock::now() + 6s;
-							// Still nothing (the station's 3D came late): stand at it again and activate once more.
-							again.finish = [&c, menuUp, menu, stationId, timeout, skipIfClosed](bool a_timedOut2) {
-								if (!a_timedOut2) {
-									return;
-								}
-								auto* p = game::Player();
-								auto* st = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
-								logger::info("AutoTest: the station still did not open {} (open menus: {}); moving to it, then activating again", menu, OpenMenus());
-								if (p && st) {
-									p->MoveTo(st);
-								}
-								// Then keep at it until the menu opens: 6 s after the last activation (or the last moment the
-								// menu was up: it can open and close again while the player sits down), activate the station
-								// again. Seated at it, the menu is on its way: activate again only after 10 s seated. Never
-								// move the player here: a MoveTo unseats them and closes a menu that is opening. A timeout
-								// now means the station really opens nothing.
-								// The first activation 2 s after the MoveTo (not with it: the MoveTo's late "got up" can close the
-								// menu that activation opens).
-								auto lastTry = std::make_shared<Clock::time_point>(Clock::now() - 4s);
-								auto seatedSince = std::make_shared<std::optional<Clock::time_point>>();
-								auto retry = [menuUp, menu, stationId, lastTry, seatedSince]() {
-									if (menuUp()) {
-										return true;
-									}
-									auto* ui = RE::UI::GetSingleton();
-									if (ui && ui->IsMenuOpen(menu)) {
-										*lastTry = Clock::now();
-										return false;
-									}
-									auto* p = game::Player();
-									auto* st = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
-									if (!p || !st) {
-										return false;
-									}
-									const auto seat = p->GetOccupiedFurniture().get();
-									const bool seated = seat && seat.get() == st;
-									if (!seated) {
-										seatedSince->reset();
-									} else if (!*seatedSince) {
-										*seatedSince = Clock::now();
-										logger::info("AutoTest: seated at {}, waiting for {}", Name(st), menu);
-									}
-									if (Clock::now() - *lastTry < 6s || (seated && Clock::now() - **seatedSince < 10s)) {
-										return false;
-									}
-									*lastTry = Clock::now();
-									seatedSince->reset();
-									logger::info("AutoTest: {} still not open (open menus: {}{}); activating {} again", menu, OpenMenus(), seated ? ", seated" : "", Name(st));
-									if (seated) {
-										// Seated 10 s with no menu (and none opening: checked above): a seat the station never answered
-										// (a MoveTo can leave one, with no furniture event). Activating it again does nothing there;
-										// standing the player at it does. Activate on the next try, 6 s on: right after the MoveTo, its
-										// late "got up" closed the menu the activation had just opened (run 20261028-044838).
-										p->MoveTo(st);
-										return false;
-									}
-									Console("activate player", st);
-									return false;
-								};
-								auto last = WaitFor(std::format("{} open", menu), timeout + 20.0, retry, c);
-								if (skipIfClosed) {
-									last.finish = [&c, menu, stationId, timeout](bool a_timedOut3) {
-										if (!a_timedOut3) {
-											return;
-										}
-										auto* station = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
-										c.skipReason = std::format("the station opened no menu: {} opened no {} after three activations ({} s each; open menus: {})",
-											station ? Name(station) : "?"s, menu, timeout, OpenMenus());
-										c.abortTest = true;
-									};
-								}
-								c.next = std::move(last);
-							};
-							c.next = std::move(again);
-						};
-						c.next = std::move(wait);
-					});
+						auto* st = RE::TESForm::LookupByID<RE::TESObjectREFR>(stationId);
+						c.skipReason = std::format("the station opened no menu: {} opened no {} after {} activation(s) (open menus: {})",
+							st ? Name(st) : "?"s, menu, *attempts, OpenMenus());
+						c.abortTest = true;
+					};
+				}
+				return wait;
 			}
 			if (a_kind == "consume") {
 				// What a crafting menu does with a material (kRemove, no target): through PlayerCharacter::RemoveItem,
@@ -2655,12 +2911,6 @@ namespace dova::autotest
 				};
 				auto outcome = std::make_shared<Outcome>();
 				SKSE::GetTaskInterface()->AddUITask([uses, product, outcome]() {
-					class Callbacks final : public RE::FxDelegateHandler::CallbackProcessor
-					{
-					public:
-						void Process(const RE::GString& a_name, RE::FxDelegateHandler::CallbackFn* a_fn) override { fns.emplace(a_name.c_str(), a_fn); }
-						std::map<std::string, RE::FxDelegateHandler::CallbackFn*> fns;
-					};
 					auto finish = [&](std::string a_detail) {
 						outcome->detail = std::move(a_detail);
 						outcome->done = true;
@@ -2712,7 +2962,7 @@ namespace dova::autotest
 					if (!pick) {
 						return finish(outcome->listed ? "no listed recipe with enough materials" : std::format("no listed recipe uses {}", Name(uses)));
 					}
-					Callbacks callbacks;
+					CraftingCallbacks callbacks;
 					recipes->Accept(&callbacks);
 					std::string names;
 					for (const auto& [name, fn] : callbacks.fns) {
@@ -2768,6 +3018,10 @@ namespace dova::autotest
 						}
 						auto pressed = std::make_shared<std::atomic<bool>>(false);
 						SKSE::GetTaskInterface()->AddUITask([text, pressed]() {
+							// The original dialog can have closed or been replaced before the UI task runs.
+							if (text != "Do you want to create this item?" || MessageBoxText() != text) {
+								return;
+							}
 							logger::info("AutoTest:   answering \"{}\" with Yes on the UI thread ({})", text, ThreadId());
 							PressMessageBoxButton(0);
 							*pressed = true;
@@ -2781,6 +3035,27 @@ namespace dova::autotest
 					};
 					c.next = std::move(confirm);
 				});
+			}
+			if (a_kind == "lockLayout" || a_kind == "lockFilters") {
+				// Reproduce a sync client that allows reads but prevents atomic replacement. Only the
+				// redirected test setup, its fallback or the test filters can be locked.
+				auto path = a_kind == "lockFilters" ? home::Store::PlayerFile(core::kFiltersFileName) : LayoutFile(c.home);
+				if (a_kind == "lockLayout" && s.value("legacy", false)) {
+					path = home::Store::LegacyDir() / "Layouts" / path.filename();
+				}
+				const auto handle = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+					nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+				if (handle == INVALID_HANDLE_VALUE) {
+					const auto error = ::GetLastError();
+					AbortTest(c, a_kind, std::format("could not lock {} ({})", home::Store::PathText(path), error));
+				} else {
+					c.layoutLocks.emplace_back(handle, [](void* h) { ::CloseHandle(h); });
+				}
+				return std::nullopt;
+			}
+			if (a_kind == "unlockLayouts" || a_kind == "unlockFilters") {
+				c.layoutLocks.clear();
+				return std::nullopt;
 			}
 			if (a_kind == "writeLayout" || a_kind == "deleteLayout" || a_kind == "writeBackup" || a_kind == "deleteBackup") {
 				// The plan's own home (refused at startup when a layout of the player's existed), or with "cell" another
@@ -2809,13 +3084,11 @@ namespace dova::autotest
 					AbortTest(c, a_kind, "no path");
 					return std::nullopt;
 				}
-				std::error_code ec;
-				if (a_kind.starts_with("delete")) {
-					std::filesystem::remove(*path, ec);
-				} else {
-					std::ofstream out(*path, std::ios::binary | std::ios::trunc);
-					out << s.value("text", ""s);
+				if (!a_kind.starts_with("delete")) {
+					return WriteFixture(c, a_kind, *path, s.value("text", ""s));
 				}
+				std::error_code ec;
+				std::filesystem::remove(*path, ec);
 				logger::info("AutoTest: {} {}", a_kind, home::Store::PathText(*path));
 				return std::nullopt;
 			}
@@ -2825,23 +3098,17 @@ namespace dova::autotest
 				std::string text = s.value("text", ""s);
 				if (s.value("from", ""s) == "history") {
 					const auto newest = BackupFile(c.home);
-					std::ifstream in(newest.value_or(std::filesystem::path{}), std::ios::binary);
-					if (!newest || !in) {
-						AbortTest(c, a_kind, "the layout has no history to copy");
+					std::string error;
+					const auto history = newest ? core::ReadTextFile(*newest, &error) : std::nullopt;
+					if (!history) {
+						AbortTest(c, a_kind, newest ? error : "the layout has no history to copy");
 						return std::nullopt;
 					}
-					std::stringstream buffer;
-					buffer << in.rdbuf();
-					text = buffer.str();
+					text = *history;
 				}
 				const auto name = core::LayoutFileName(c.home);
 				const auto path = home::Store::LegacyDir() / "Layouts" / std::filesystem::path(std::u8string(name.begin(), name.end()));
-				std::error_code ec;
-				std::filesystem::create_directories(path.parent_path(), ec);
-				std::ofstream out(path, std::ios::binary | std::ios::trunc);
-				out << text;
-				logger::info("AutoTest: writeLegacy {}", home::Store::PathText(path));
-				return std::nullopt;
+				return WriteFixture(c, a_kind, path, std::move(text));
 			}
 			if (a_kind == "migrate") {
 				// What a game start does first: bring the legacy files over (Store::MigrateLegacy). Re-enter to see it.
@@ -2863,15 +3130,12 @@ namespace dova::autotest
 					AbortTest(c, a_kind, std::format("\"path\" is not a relative path: {}", Text(s.value("path", Json()))));
 					return std::nullopt;
 				}
-				std::error_code ec;
-				if (s.value("delete", false)) {
-					std::filesystem::remove(*path, ec);
-				} else {
-					std::filesystem::create_directories(path->parent_path(), ec);
-					std::ofstream out(*path, std::ios::binary | std::ios::trunc);
-					out << s.value("text", ""s);
+				if (!s.value("delete", false)) {
+					return WriteFixture(c, a_kind, *path, s.value("text", ""s));
 				}
-				logger::info("AutoTest: writePlayerFile {} {}", s.value("delete", false) ? "deleted" : "wrote", home::Store::PathText(*path));
+				std::error_code ec;
+				std::filesystem::remove(*path, ec);
+				logger::info("AutoTest: writePlayerFile deleted {}", home::Store::PathText(*path));
 				return std::nullopt;
 			}
 			if (a_kind == "key") {
@@ -2922,8 +3186,16 @@ namespace dova::autotest
 		return "(text not found)";
 	}
 
+	bool IsLoadConfirmation(std::string_view a_text)
+	{
+		return a_text.find("Do you wish to continue loading this save?") != std::string_view::npos;
+	}
+
 	bool PressMessageBoxButton(std::int32_t a_index)
 	{
+		if (IsLoadConfirmation(MessageBoxText())) {
+			return false;
+		}
 		auto*      ui = RE::UI::GetSingleton();
 		const auto menu = ui && ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) ? ui->GetMenu(RE::MessageBoxMenu::MENU_NAME) : nullptr;
 		if (!menu || !menu->fxDelegate || !menu->uiMovie) {

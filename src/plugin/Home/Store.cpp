@@ -1,5 +1,8 @@
 #include "Home/Store.h"
 
+#include <dova/core/TextFile.h>
+
+#include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Log.h"
 #include "Settings.h"
@@ -7,8 +10,6 @@
 #include <cctype>
 #include <charconv>
 #include <ctime>
-#include <fstream>
-#include <sstream>
 #include <thread>
 
 namespace dova::home
@@ -194,14 +195,30 @@ namespace dova::home
 	{
 		core::Diagnostics diags;
 		try {
+			// A temporary I/O failure must not replace a working catalog with an empty one. A removed
+			// directory or a malformed template is still reflected on the next scan as before.
+			auto load = [&](const std::filesystem::path& a_dir, core::Diagnostics& a_diags, std::string_view a_prefix) {
+				bool failed = false;
+				auto entries = core::LoadTemplateDirectory(a_dir, a_diags, a_prefix, &failed);
+				if (failed && entries.empty()) {
+					for (const auto& previous : _templates) {
+						if (!PlayerDataOutsideData() || core::IsUserTemplate(previous.source) == (a_prefix == core::kUserTemplatePrefix)) {
+							entries.push_back(previous);
+						}
+					}
+					logger::warn("Templates: could not rescan {}, retaining {} previous entries", PathText(a_dir), entries.size());
+				}
+				return entries;
+			};
+			std::vector<core::TemplateCandidate> templates;
 			if (!PlayerDataOutsideData()) {
-				_templates = core::LoadTemplateDirectory(Root() / "Templates", diags);
+				templates = load(Root() / "Templates", diags, "Templates/");
 			} else {
 				// The shipped and community templates under Data, without Data's Templates/User/ (legacy: brought over to the
 				// player data folder by MigrateLegacy, and a file the player removed there must not come back from here)...
 				core::Diagnostics dataDiags;
-				_templates = core::LoadTemplateDirectory(Root() / "Templates", dataDiags);
-				std::erase_if(_templates, [](const core::TemplateCandidate& a_t) { return core::IsUserTemplate(a_t.source); });
+				templates = load(Root() / "Templates", dataDiags, "Templates/");
+				std::erase_if(templates, [](const core::TemplateCandidate& a_t) { return core::IsUserTemplate(a_t.source); });
 				for (const auto& d : dataDiags.Items()) {
 					if (!core::IsUserTemplate(d.source)) {
 						d.severity == core::Diagnostic::Severity::Error ? diags.Error(d.source, d.message) : diags.Warn(d.source, d.message);
@@ -209,25 +226,25 @@ namespace dova::home
 				}
 				// ...and the player's own, under the same sources ("Templates/User/<name>.json"), so a layout's basedOn and
 				// hiddenTemplates name them as before.
-				auto user = core::LoadTemplateDirectory(PlayerFile("Templates/User"), diags, core::kUserTemplatePrefix);
-				_templates.insert(_templates.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
-				std::ranges::sort(_templates, [](const auto& a_lhs, const auto& a_rhs) { return core::ICompare(a_lhs.source, a_rhs.source) < 0; });
+				auto user = load(PlayerFile("Templates/User"), diags, core::kUserTemplatePrefix);
+				templates.insert(templates.end(), std::make_move_iterator(user.begin()), std::make_move_iterator(user.end()));
+				std::ranges::sort(templates, [](const auto& a_lhs, const auto& a_rhs) { return core::ICompare(a_lhs.source, a_rhs.source) < 0; });
 			}
 			if (_testTemplates) {
 				constexpr auto kTestDir = "templates/autotest/"sv;
-				std::erase_if(_templates, [&](const core::TemplateCandidate& a_t) {
+				std::erase_if(templates, [&](const core::TemplateCandidate& a_t) {
 					std::string source = a_t.source;
 					std::ranges::transform(source, source.begin(), [](unsigned char a_c) { return static_cast<char>(std::tolower(a_c)); });
 					return source.starts_with(kTestDir) && std::ranges::find(*_testTemplates, source.substr(kTestDir.size())) == _testTemplates->end();
 				});
 			}
 			// LoadTemplateDirectory already ran ValidateTemplate; only the category check is left.
-			for (const auto& t : _templates) {
+			for (const auto& t : templates) {
 				core::ValidateLayoutCategories(t.layout, _categories, t.source, diags);
 			}
+			_templates = std::move(templates);
 		} catch (const std::exception& e) {
 			logger::error("Templates: failed to load: {}", e.what());
-			_templates.clear();
 		}
 		LogDiagnostics(diags, "Templates");
 		logger::info("Templates: {} loaded ({} errors, {} warnings)", _templates.size(), diags.ErrorCount(), diags.WarningCount());
@@ -239,13 +256,16 @@ namespace dova::home
 		const auto      path = PlayerFile("Settings.json");
 		nlohmann::json  doc = nlohmann::json::object();
 		std::error_code ec;
+		std::string     error;
 		if (std::filesystem::exists(path, ec)) {
 			// Never overwrite a file we cannot read: the player may have other settings in it.
 			try {
-				std::ifstream     in(path, std::ios::binary);
-				std::stringstream buffer;
-				buffer << in.rdbuf();
-				doc = nlohmann::json::parse(buffer.str(), nullptr, true, true);
+				const auto text = core::ReadTextFile(path, &error);
+				if (!text) {
+					logger::error("Keep defaults: cannot read {}: {}", PathText(path), error);
+					return false;
+				}
+				doc = nlohmann::json::parse(*text, nullptr, true, true);
 			} catch (const std::exception& e) {
 				logger::error("Keep defaults: not saved, {} cannot be read ({}). Fix or delete it first.", PathText(path), e.what());
 				return false;
@@ -254,23 +274,18 @@ namespace dova::home
 				logger::error("Keep defaults: not saved, {} is not a JSON object. Fix or delete it first.", PathText(path));
 				return false;
 			}
+		} else if (ec) {
+			logger::error("Keep defaults: cannot inspect {}: {}", PathText(path), ec.message());
+			return false;
 		}
 		doc["keep"] = core::KeepConfigToJson(a_keep);
 		// Write a temporary file, then replace: a crash mid-write never leaves a half-written file.
 		// (JSON comments in an existing file are not kept: nlohmann::json does not preserve them.)
 		try {
-			std::filesystem::create_directories(path.parent_path(), ec);
-			auto temp = path;
-			temp += ".tmp";
-			{
-				std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-				out << doc.dump(2) << '\n';
-				if (!out) {
-					logger::error("Keep defaults: could not write {}", PathText(temp));
-					return false;
-				}
+			if (!core::WriteTextFileAtomic(path, doc.dump(2) + '\n', &error)) {
+				logger::error("Keep defaults: could not write {}: {}", PathText(path), error);
+				return false;
 			}
-			std::filesystem::rename(temp, path);
 		} catch (const std::exception& e) {
 			logger::error("Keep defaults: could not write {}: {}", PathText(path), e.what());
 			return false;
@@ -295,10 +310,14 @@ namespace dova::home
 		}
 
 		try {
-			std::ifstream     in(path, std::ios::binary);
-			std::stringstream buffer;
-			buffer << in.rdbuf();
-			const auto doc = nlohmann::json::parse(buffer.str(), nullptr, true, true);  // allow comments
+			std::string error;
+			const auto text = core::ReadTextFile(path, &error);
+			if (!text) {
+				_settingsDiags.Error("Settings.json", error);
+				logger::error("Keep defaults: cannot read {}: {}", PathText(path), error);
+				return;
+			}
+			const auto doc = nlohmann::json::parse(*text, nullptr, true, true);  // allow comments
 			if (!doc.is_object() || !doc.contains("keep")) {
 				logger::info("Keep defaults: built-in ({} has no \"keep\" object)", PathText(path));
 				return;
@@ -344,6 +363,9 @@ namespace dova::home
 	std::optional<core::Layout> Store::LoadPlayerLayout(const core::FormRef& a_cell, bool& a_broken) const
 	{
 		a_broken = false;
+		if (const auto it = _pendingLayouts.find(a_cell); it != _pendingLayouts.end()) {
+			return it->second.layout;
+		}
 		const auto      path = LayoutPath(a_cell);
 		std::error_code ec;
 		const bool      exists = std::filesystem::exists(path, ec);
@@ -386,7 +408,28 @@ namespace dova::home
 		return layout;
 	}
 
-	bool Store::SavePlayerLayout(const core::FormRef& a_cell, const core::Layout& a_layout) const
+	Store::LayoutSave Store::LayoutStatus(const core::FormRef& a_cell) const
+	{
+		const auto it = _pendingLayouts.find(a_cell);
+		return it == _pendingLayouts.end() ? LayoutSave::Saved : it->second.status;
+	}
+
+	bool Store::LayoutBusy(const core::FormRef& a_cell) const
+	{
+		const auto it = _pendingLayouts.find(a_cell);
+		return it != _pendingLayouts.end() && it->second.busy;
+	}
+
+	std::vector<core::FormRef> Store::PendingLayoutCells() const
+	{
+		std::vector<core::FormRef> cells;
+		for (const auto& [cell, layout] : _pendingLayouts) {
+			cells.push_back(cell);
+		}
+		return cells;
+	}
+
+	Store::LayoutSave Store::SavePlayerLayout(const core::FormRef& a_cell, const core::Layout& a_layout) const
 	{
 		const auto path = LayoutPath(a_cell);
 		// The session's first write keeps what the last session left in the history (skipped when the newest entry says
@@ -396,33 +439,65 @@ namespace dova::home
 		}
 		auto copy = a_layout;
 		copy.cell = a_cell;
-		bool ok = false;
+		// The indexes must agree with LoadPlayerLayout even while the file is locked.
+		IndexHomeCells(a_cell, &copy);
+		IndexFilterUses(a_cell, &copy);
+		// A busy file must not sleep the game thread. Save the same bytes to the fallback and let
+		// Controller schedule later attempts. Report the outcome only once we know what survived.
+		using Result = core::AtomicWriteResult;
+		const auto previous = LayoutStatus(a_cell);
+		const auto fallback = LegacyDir() / "Layouts" / LayoutFile(a_cell);
+		auto primary = Result::Failed;
+		auto recovery = Result::Failed;
+		std::string error;
+		std::string recoveryError = "no separate recovery folder";
 		try {
-			ok = core::SaveLayoutFile(path, copy);
+			const auto text = core::SerializeLayout(copy);
+			if (previous != LayoutSave::Saved) {
+				// Pending layouts bypass the disk reader on re-entry. Check the target again in case
+				// it became unreadable or malformed while another process held the file.
+				std::error_code ec;
+				if (std::filesystem::exists(path, ec)) {
+					core::Diagnostics diags;
+					const auto current = core::ReadTextFile(path, &error);
+					if (!current) {
+						primary = Result::Busy;  // an exclusive lock can also deny reads
+					} else if (!core::ParseLayoutText(*current, core::LayoutFileName(a_cell), diags)) {
+						error = "existing setup is broken, left untouched";
+					}
+				} else if (ec) {
+					error = ec.message();
+				}
+			}
+			if (error.empty()) {
+				primary = core::TryWriteTextFileAtomic(path, text, &error);
+			}
+			if (primary != Result::Saved && PlayerDataOutsideData()) {
+				// A retry of the same change must not rewrite, or downgrade, an intact recovery copy.
+				recovery = previous == LayoutSave::RecoveryCopy && core::ReadTextFile(fallback) == text ?
+				               Result::Saved : core::TryWriteTextFileAtomic(fallback, text, &recoveryError);
+			}
 		} catch (const std::exception& e) {
-			logger::error("Saving {} failed: {}", PathText(path), e.what());
+			(error.empty() ? error : recoveryError) = e.what();
 		}
-		if (ok) {
+		if (primary == Result::Saved) {
+			_pendingLayouts.erase(a_cell);
 			logger::info("Saved layout {}", PathText(path));
-			IndexHomeCells(a_cell, &a_layout);
-			IndexFilterUses(a_cell, &a_layout);
-			return true;
+			return LayoutSave::Saved;
 		}
-		logger::error("Saving {} failed; the setup stays unsaved in the game and the next change tries again", PathText(path));
-		// Somewhere durable meanwhile: the legacy folder under Data. The next game start brings it back over, as it is
-		// newer than anything in the player data folder (core::DecideMigration).
-		if (PlayerDataOutsideData()) {
-			const auto fallback = LegacyDir() / "Layouts" / LayoutFile(a_cell);
-			bool       saved = false;
-			try {
-				saved = core::SaveLayoutFile(fallback, copy);
-			} catch (const std::exception&) {
-			}
-			if (saved) {
-				logger::warn("Saved {} under Data instead ({}); it is brought back at the next game start", core::LayoutFileName(a_cell), PathText(fallback));
-			}
+		// The home can be evicted before the next successful save. Keep only the most recent edits.
+		const auto result = recovery == Result::Saved ? LayoutSave::RecoveryCopy : LayoutSave::MemoryOnly;
+		const bool busy = primary == Result::Busy || recovery == Result::Busy;
+		_pendingLayouts.insert_or_assign(a_cell, PendingLayout{ std::move(copy), result, busy });
+		if (result == previous && busy) {
+			logger::debug("Saving {} still pending: {}", PathText(path), error);
+		} else if (result == LayoutSave::RecoveryCopy) {
+			logger::warn("Saving {} deferred ({}); recovery copy saved to {}", PathText(path), error, PathText(fallback));
+		} else {
+			logger::error("Saving {} failed ({}); recovery copy {} failed ({}); latest setup held in memory only",
+				PathText(path), error, PathText(fallback), recoveryError);
 		}
-		return false;
+		return result;
 	}
 
 	namespace
@@ -458,16 +533,7 @@ namespace dova::home
 
 		std::optional<std::string> ReadBytes(const std::filesystem::path& a_path)
 		{
-			std::ifstream in(a_path, std::ios::binary);
-			if (!in) {
-				return std::nullopt;
-			}
-			std::ostringstream buffer;
-			buffer << in.rdbuf();
-			if (in.bad()) {
-				return std::nullopt;
-			}
-			return std::move(buffer).str();
+			return core::ReadTextFile(a_path);
 		}
 
 		// "<file>.<stamp>.bak" next to the file, made unique if an entry was already made in that second.
@@ -553,6 +619,62 @@ namespace dova::home
 		}
 	}
 
+	bool Store::WriteCollection(const std::filesystem::path& a_path, const std::string& a_text)
+	{
+		using Result = core::AtomicWriteResult;
+		const auto previous = core::ReadTextFile(a_path);
+		std::string error;
+		const auto result = core::TryWriteTextFileAtomic(a_path, a_text, &error);
+		auto& revision = _collectionRevision[a_path];
+		if (result == Result::Saved) {
+			++revision;
+			return true;
+		}
+		if (result != Result::Busy || !previous) {
+			logger::error("Could not write {}: {}", PathText(a_path), error);
+			return false;
+		}
+
+		// A reader can temporarily deny rename. Publish a complete, recoverable history entry
+		// before allowing the filter/outfit change to take effect, then promote it on a later tick.
+		const auto copy = NewHistoryPath(a_path, Timestamp());
+		std::string recoveryError;
+		if (copy.empty() || core::TryWriteTextFileAtomic(copy, a_text, &recoveryError) != Result::Saved) {
+			logger::error("Could not write {}: {}. Recovery failed: {}", PathText(a_path), error, recoveryError);
+			return false;
+		}
+		const auto name = PathText(a_path.filename());
+		logger::warn("Saving {} deferred ({}), recovery copy saved to {}", name, error, PathText(copy));
+		Controller::Get().Notify(std::format("Dova Stash: {} saved to a recovery copy. Will retry.", name), true);
+		Controller::SchedulePlayerFileRetry([this, path = a_path, version = ++revision, copy, previous, text = a_text, name](bool last) {
+			if (_collectionRevision[path] != version) {
+				PruneHistory(path, kMaxBackups);
+				return true;  // another save or restore has superseded this one
+			}
+			// A delayed action must never overwrite an edit made outside the game or promote
+			// a history entry that was changed in the meantime.
+			const auto current = core::ReadTextFile(path);
+			const auto staged = core::ReadTextFile(copy);
+			if (current == previous && staged == text) {
+				std::error_code ec;
+				std::filesystem::rename(copy, path, ec);
+				if (!ec) {
+					logger::info("{} saved on retry", name);
+					Controller::Get().Notify(std::format("Dova Stash: {} saved on retry", name));
+					return true;
+				}
+			}
+			if (!last && (!current || current == previous) && (!staged || staged == text)) {
+				return false;
+			}
+			PruneHistory(path, kMaxBackups);
+			logger::warn("Could not promote {} to {}. Left both files untouched", PathText(copy), PathText(path));
+			Controller::Get().Notify(std::format("Dova Stash: {} still unsaved. Check {}.", name, PathText(copy.filename())), true);
+			return true;
+		});
+		return true;
+	}
+
 	bool Store::KeepInHistory(const std::filesystem::path& a_file, bool a_remove, std::string_view a_context)
 	{
 		std::error_code ec;
@@ -566,12 +688,12 @@ namespace dova::home
 
 	bool Store::BackupPlayerLayout(const core::FormRef& a_cell) const
 	{
-		return KeepInHistory(LayoutPath(a_cell), false, "Backup");
+		return !LayoutPending(a_cell) && KeepInHistory(LayoutPath(a_cell), false, "Backup");
 	}
 
 	bool Store::BackupAndRemovePlayerLayout(const core::FormRef& a_cell) const
 	{
-		const bool ok = KeepInHistory(LayoutPath(a_cell), true, "Reset");
+		const bool ok = !LayoutPending(a_cell) && KeepInHistory(LayoutPath(a_cell), true, "Reset");
 		if (ok) {
 			IndexHomeCells(a_cell, nullptr);  // its extra cells belong to no home any more
 			IndexFilterUses(a_cell, nullptr);  // a reset home uses no filter
@@ -678,18 +800,12 @@ namespace dova::home
 
 		bool WriteTextAtomic(const std::filesystem::path& a_path, std::string_view a_text)
 		{
-			std::error_code ec;
-			std::filesystem::create_directories(a_path.parent_path(), ec);
-			auto temp = a_path;
-			temp += ".tmp";
-			{
-				std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-				out.write(a_text.data(), static_cast<std::streamsize>(a_text.size()));
-				if (!out.flush()) {
-					return false;
-				}
+			std::string error;
+			if (!core::WriteTextFileAtomic(a_path, a_text, &error)) {
+				logger::error("Could not write {}: {}", Store::PathText(a_path), error);
+				return false;
 			}
-			return ReplaceFile(temp, a_path);
+			return true;
 		}
 
 		// A copy that keeps the source's write time (CopyFile does), written as a temp file and renamed.
@@ -766,6 +882,31 @@ namespace dova::home
 	{
 		auto path = PlayerDir() / std::filesystem::path(std::u8string(a_relative.begin(), a_relative.end()));
 		return path.make_preferred();
+	}
+
+	std::optional<core::ContainerHistory> Store::LoadContainerHistory(std::uint32_t a_character)
+	{
+		const auto path = PlayerFile(std::format("Availability/{:08X}.json", a_character));
+		std::error_code ec;
+		if (!std::filesystem::exists(path, ec) && !ec) {
+			return core::ContainerHistory{};
+		}
+		auto record = core::ParseContainerHistory(ReadBytes(path).value_or(""s));
+		if (!record) {
+			logger::warn("Availability: cannot read {}, leaving it untouched", Utf8(path));
+		}
+		return record;
+	}
+
+	bool Store::SaveContainerHistory(std::uint32_t a_character, const core::ContainerHistory& a_history)
+	{
+		const auto path = PlayerFile(std::format("Availability/{:08X}.json", a_character));
+		if (!WriteTextAtomic(path, core::SerializeContainerHistory(a_history))) {
+			logger::warn("Availability: could not write {}", Utf8(path));
+			return false;
+		}
+		logger::debug("Availability: saved {} container(s) in {}", a_history.size(), Utf8(path));
+		return true;
 	}
 
 	std::vector<Store::HomeBackup> Store::History(const std::filesystem::path& a_file)

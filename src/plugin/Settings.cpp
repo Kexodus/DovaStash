@@ -7,11 +7,32 @@
 #include <dova/core/CraftingStorage.h>
 #include <dova/core/MenuSize.h>
 #include <dova/core/QuickKeys.h>
+#include <dova/core/TextFile.h>
 
 namespace dova
 {
 	namespace
 	{
+		// SimpleIni's file API uses the process-wide CRT stream pool. Keep parsing in memory
+		// and use the same checked OS-handle I/O as layouts, including during long sessions.
+		bool ReadIni(CSimpleIniA& a_ini, const std::filesystem::path& a_path, std::string& a_error)
+		{
+			a_ini.SetUnicode();
+			const auto bytes = core::ReadTextFile(a_path, &a_error);
+			if (!bytes) {
+				return false;
+			}
+			if (bytes->contains('\0')) {
+				a_error = "unexpected NUL in UTF-8 settings";
+				return false;
+			}
+			if (const auto rc = a_ini.LoadData(*bytes); rc < 0) {
+				a_error = std::format("SimpleIni parse error {}", static_cast<int>(rc));
+				return false;
+			}
+			return true;
+		}
+
 		std::int32_t GetInt(const CSimpleIniA& a_ini, const char* a_section, const char* a_key, std::int32_t a_default)
 		{
 			return static_cast<std::int32_t>(a_ini.GetLongValue(a_section, a_key, a_default));
@@ -77,6 +98,7 @@ namespace dova
 				DOVA_INT("Sorting", "iSuggestCategoryAfter", sorting.suggestCategoryAfter),
 				DOVA_INT("Sorting", "iLearnUndoSeconds", sorting.learnUndoSeconds),
 				DOVA_INT("Sorting", "iAutoFillDisplays", sorting.fillDisplays),
+				DOVA_INT("Sorting", "iManualFillDisplays", sorting.manualFill),
 				DOVA_BOOL("Sorting", "bRestockAfterDeposit", sorting.restockAfterDeposit),
 				DOVA_BOOL("Sorting", "bRestockOnLeave", sorting.restockOnLeave),
 				DOVA_INT("Sorting", "iCraftingSupply", sorting.craftingSupply),
@@ -205,6 +227,10 @@ namespace dova
 			logger::warn("Settings: iAutoFillDisplays={} is not 0-{}, using default {}", v.sorting.fillDisplays, core::kDisplayFillMask, def.sorting.fillDisplays);
 			v.sorting.fillDisplays = def.sorting.fillDisplays;
 		}
+		if (v.sorting.manualFill < 0 || v.sorting.manualFill > core::kDisplayFillMask) {
+			logger::warn("Settings: iManualFillDisplays={} is not 0-{}, using default {}", v.sorting.manualFill, core::kDisplayFillMask, def.sorting.manualFill);
+			v.sorting.manualFill = def.sorting.manualFill;
+		}
 		if (v.sorting.craftingSupply < 0 || v.sorting.craftingSupply > 3) {
 			logger::warn("Settings: iCraftingSupply={} is not 0-3, using default {}", v.sorting.craftingSupply, def.sorting.craftingSupply);
 			v.sorting.craftingSupply = def.sorting.craftingSupply;
@@ -266,10 +292,10 @@ namespace dova
 		}
 
 		CSimpleIniA ini;
-		ini.SetUnicode();
-		const auto rc = ini.LoadFile(path.string().c_str());
-		if (rc < 0) {
-			logger::info("Settings: {} not found or unreadable (code {}), using defaults", kPath, static_cast<int>(rc));
+		std::string error;
+		if (!ReadIni(ini, path, error)) {
+			logger::info("Settings: {} not found or unreadable ({}), using defaults", kPath, error);
+			ini.Reset();
 		}
 
 		const Values def{};
@@ -330,8 +356,17 @@ namespace dova
 		const std::filesystem::path path{ kPath };
 		const auto                  current = *_v.load();
 		CSimpleIniA                 ini;
-		ini.SetUnicode();
-		ini.LoadFile(path.string().c_str());  // keeps the file's comments and any keys we don't know
+		std::string                 error;
+		// Read the actual file before merging. A failed read must not erase another mod's
+		// keys or the player's comments. Only a genuinely missing file may start empty.
+		if (!ReadIni(ini, path, error)) {
+			std::error_code ec;
+			if (std::filesystem::exists(path, ec) || ec) {
+				logger::error("Settings: cannot safely update {} ({})", kPath, error);
+				return false;
+			}
+			ini.Reset();
+		}
 		if (!ini.GetValue("UI", "iMenuSize")) {  // replaces iMenuScale in an older INI: its comment goes with it
 			ini.SetValue("UI", "iMenuSize", Str(current.ui.scale).c_str(),
 				"; Size of the Prisma UI menus in percent (85-190). 100 matches SkyUI's menus and follows the screen height.");
@@ -342,10 +377,14 @@ namespace dova
 		}
 		if (!ini.GetValue("Sorting", "iAutoFillDisplays")) {  // replaces iFillDisplayKinds in an older INI: its comment goes with it
 			ini.SetValue("Sorting", "iAutoFillDisplays", Str(current.sorting.fillDisplays).c_str(),
-				"; Which displays Deposit and Sort all fill (add the numbers): 1 weapon racks, 2 mannequins, 4 item plaques,\n"
+				"; Enabled displays (add the numbers): 1 weapon racks, 2 mannequins, 4 item plaques,\n"
 				"; 8 display cases, 16 bookshelves, 32 uniques (plaques and cases made for one item: masks, claws, Elder Scrolls,\n"
 				"; filled in every home, set up or not). 63 = all, 0 = none. Left out: you dress those yourself. A display you\n"
 				"; dress by hand is learned and left as you placed it.");
+		}
+		if (!ini.GetValue("Sorting", "iManualFillDisplays")) {
+			ini.SetValue("Sorting", "iManualFillDisplays", Str(current.sorting.manualFill).c_str(),
+				"; Among enabled types, these wait for Fill now. Same numbers as iAutoFillDisplays. 0 = all enabled types auto-fill.");
 		}
 		if (!ini.GetValue("UI", "bPauseGame")) {  // new key in an older INI: with its comment
 			ini.SetValue("UI", "bPauseGame", Str(current.ui.pauseGame).c_str(),
@@ -362,9 +401,13 @@ namespace dova
 		ini.Delete("UI", "iMode");                 // menu style: Prisma UI is the only one now (ignored by Load)
 		ini.Delete("UI", "bCenterMenus");          // UIExtensions' naming box, retired with the lists
 		ini.Delete("Integrations", "iPromptIcons");  // the prompt's icon-font glyphs, retired: plain text only (ignored by Load)
-		const auto rc = ini.SaveFile(path.string().c_str());
-		if (rc < 0) {
-			logger::error("Settings: could not write {} (code {})", kPath, static_cast<int>(rc));
+		std::string bytes;
+		if (const auto rc = ini.Save(bytes, true); rc < 0) {  // keep SaveFile's UTF-8 BOM
+			logger::error("Settings: could not encode {} (code {})", kPath, static_cast<int>(rc));
+			return false;
+		}
+		if (!core::WriteTextFileAtomic(path, bytes, &error)) {
+			logger::error("Settings: could not write {} ({})", kPath, error);
 			return false;
 		}
 		KeepCopy();

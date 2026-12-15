@@ -229,6 +229,47 @@ TEST_CASE("Sell chest: the plan", "[sell]")
 	}
 }
 
+TEST_CASE("Sell confirmation compares plain copies by chest, form, quantity and unit price", "[sell]")
+{
+	const auto tankard = Sk(0x319E3);
+	const auto goblet = Sk(0x98620);
+	const auto sale = [](const FormRef& a_chest, std::vector<sell::Line> a_lines) {
+		sell::SaleContents result;
+		sell::Plan         plan;
+		plan.lines = std::move(a_lines);
+		result.Add(a_chest, plan);
+		return result;
+	};
+	const sell::Line cup{ 0, 1, tankard, "Tankard", 1, 1 };
+	const sell::Line glass{ 1, 2, goblet, "Goblet", 1, 1 };
+	const auto       approved = sale(kSellChest, { cup });
+	CHECK(approved != sale(kSellChest, { glass }));
+	CHECK(approved != sale(kChest, { cup }));
+
+	// Same count and total, but different quantities per form or different prices for those forms.
+	CHECK(sale(kSellChest, { cup, cup, glass }) != sale(kSellChest, { cup, glass, glass }));
+	auto dearCup = cup;
+	auto dearGlass = glass;
+	dearCup.unitPrice = dearGlass.unitPrice = 2;
+	CHECK(sale(kSellChest, { dearCup, glass }) != sale(kSellChest, { cup, dearGlass }));
+
+	// A fresh snapshot can regroup plain copies and change the order of both chests and stacks.
+	sell::Plan one;
+	one.lines = { cup };
+	auto combined = sale(kSellChest, { cup, glass, cup });
+	combined.Add(kChest, one);
+	sell::Plan regrouped;
+	regrouped.lines = { glass, { 4, 9, tankard, "Tankard", 2, 1 } };
+	auto same = sale(kChest, { cup });
+	same.Add({ "skyrim.esm", kSellChest.localId }, regrouped);
+	CHECK(combined == same);
+	auto moved = sale(kSellChest, { cup, cup, cup });
+	sell::Plan other;
+	other.lines = { glass };
+	moved.Add(kChest, other);
+	CHECK(combined != moved);
+}
+
 TEST_CASE("Timed selling: only what has been there the whole period", "[sell]")
 {
 	const auto a = Sk(0x300);

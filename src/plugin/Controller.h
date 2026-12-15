@@ -14,6 +14,11 @@
 
 namespace dova
 {
+	namespace sort::selling
+	{
+		struct Quote;
+	}
+
 	class Controller
 	{
 	public:
@@ -50,6 +55,11 @@ namespace dova
 		// `a_byHand`: the player took it through a loot menu (QuickLoot IE), which is never a script.
 		void OnItemReturned(RE::FormID a_container, RE::FormID a_baseObject, bool a_byHand = false);
 		void OnSaveGame();
+		// Coalesce busy layout writes per home. The delayed task captures no setup data.
+		void ScheduleLayoutRetry(const core::FormRef& a_cell, std::size_t a_attempt = 0);
+		bool ConfirmSavedEdits(const core::FormRef& a_cell, const core::Layout& a_layout, bool a_retry);
+		// Player-wide files outlive the current game. The callback returns true when finished.
+		static void SchedulePlayerFileRetry(std::function<bool(bool)> a_retry, std::size_t a_attempt = 0);
 		// kPreLoadGame / kNewGame (messaging thread, like OnSaveGame): forget everything that belongs
 		// to the save being left — the open container, learn/undo/suggestion state and arrivals waiting
 		// to be sorted. Pending Later callbacks are invalidated by bumping their serials, so a sort or
@@ -82,7 +92,7 @@ namespace dova
 		// once nothing uses it (HomeRegistry::FilterUses: every home, the global keep rules), and refuses otherwise;
 		// RemoveFilterUse takes it off one container or display of this home and nothing else (the builder's Remove from
 		// here); RestoreFilters brings back the copy of Filters.json outside Data. The HUD says what went wrong.
-		void SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec);
+		void SaveFilter(RE::FormID a_cellId, const std::optional<core::FormRef>& a_container, core::FilterSpec a_spec, bool a_enableStorage);
 		void DeleteFilter(RE::FormID a_cellId, const std::string& a_id);
 		void RemoveFilterUse(RE::FormID a_cellId, const core::FormRef& a_ref, const std::string& a_id);
 		void RestoreFilters();
@@ -96,9 +106,8 @@ namespace dova
 		// `a_look`-th of them, so asking again after it steps to the next) and asks again when it closes, with the
 		// total worked out anew. [Selling] bConfirmSell off: sells at once. Waits for an open container menu to close.
 		void SellNow(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::function<void()> a_onNo = {}, std::size_t a_look = 0);
-		// Sells, if the sale is still the one the player confirmed (`a_items`, `a_gold`). The panel calls it after
-		// its own confirmation.
-		void SellConfirmed(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, std::int32_t a_items, std::int64_t a_gold);
+		// Keep the whole approved quote until the container menu closes and the fresh sale can be compared.
+		void SellConfirmed(RE::FormID a_cellId, std::optional<core::FormRef> a_chest, sort::selling::Quote a_quote);
 		// The last sale of the session, bought back for the same gold (asks first; BuyBackConfirmed does it; No runs
 		// `a_onNo`, as for SellNow).
 		void BuyBack(RE::FormID a_cellId, std::function<void()> a_onNo = {});
@@ -112,6 +121,7 @@ namespace dova
 		// then, only once the move has run, removes it as RemoveContainer does. When the move can't run (the master or
 		// the container out of reach) nothing moves and nothing is removed. One notice with the result.
 		void RemoveContainerToMaster(RE::FormID a_cellId, const core::FormRef& a_container);
+		void RecoverContents(RE::FormID a_cellId, const core::FormRef& a_container, std::int32_t a_confirmed);
 		// Displays (DESIGN §8.4): only the ones the layout uses are filled, by Deposit and Sort all (or Fill
 		// now). Turning one off keeps it in the layout as ignored (nothing is taken down).
 		void SetDisplayUsed(RE::FormID a_cellId, const core::FormRef& a_display, bool a_used);
@@ -123,7 +133,8 @@ namespace dova
 		// the newly chosen set / category / custom outfit), stash all worn armor, remember the currently worn
 		// outfit as a Custom outfit (`items` + `only`), switch back to Auto/Category, or open its inventory to
 		// dress by hand (auto-learned on close when bLearn is on).
-		void RedressMannequin(RE::FormID a_cellId, const core::FormRef& a_mannequin);
+		// Only the Redress command passes true. Mode and outfit edits follow the home's timing.
+		void RedressMannequin(RE::FormID a_cellId, const core::FormRef& a_mannequin, bool a_asked = false);
 		void StashMannequinArmor(RE::FormID a_cellId, const core::FormRef& a_mannequin);
 		void RememberMannequinOutfit(RE::FormID a_cellId, const core::FormRef& a_mannequin, bool a_fromHandClose = false);
 		void ClearMannequinMode(RE::FormID a_cellId, const core::FormRef& a_mannequin);
@@ -141,11 +152,10 @@ namespace dova
 		// SetDisplayUsed does, with one save and one line. Ones the layout lists (used, or turned off) stay as
 		// they are; a case the layout uses for storage is skipped. Nothing is moved.
 		void UseDisplays(RE::FormID a_cellId, const std::vector<core::FormRef>& a_displays);
-		// Which displays this home fills (its setup's `fillDisplays`, over [Sorting] iFillDisplays); nullopt = as the
-		// settings say. Nothing is moved or taken down.
-		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill);
+		// Enabled types and which ones wait for Fill now. Reset both to follow Settings.
+		void SetFillDisplays(RE::FormID a_cellId, std::optional<core::DisplayFill> a_fill, std::optional<core::DisplayFill> a_manual = std::nullopt);
 		// The player changed a display by hand (display::watch, or a display's container menu closing; DESIGN §8.4,
-		// Learned displays): it learns what it holds now (core::LearnDisplay; a shield plaque every slot), so Dova Stash
+		// Learned displays): it learns what it holds now (core::LearnDisplay; a shield plaque's occupied slots), so Dova Stash
 		// leaves it as placed. Nothing when learning is off, the home has no setup, the display is used for storage, or it
 		// learned exactly that already. One notice, with the hotkey's undo for iLearnUndoSeconds.
 		void LearnDisplayByHand(RE::FormID a_cellId, const game::FoundDisplay& a_display);
@@ -253,10 +263,10 @@ namespace dova
 		// every 100 ms for up to ~5 s.
 		void RunWhenContainerMenuClosed(std::function<void()> a_fn, int a_retries = 50);
 		// Browse: a ContainerMenu that just closed has settled (none open, nothing pauses the game, activation
-		// controls on, 500 ms since the close). An activation before that is dropped by the game.
+		// controls on, 500 ms since the close or a second for the same animated container).
 		// `a_open` replaces the first activation (Dress by hand opens the mannequin the way its script does).
 		void               ActivateWatched(RE::TESObjectREFR* a_ref, RE::PlayerCharacter* a_player, std::function<bool(RE::TESObjectREFR*)> a_open = {});
-		[[nodiscard]] bool BrowseSettled() const;
+		[[nodiscard]] bool BrowseSettled(bool a_reopen) const;
 		// What may keep an activation from opening a menu, for the log ("paused no, activate controls on, ...").
 		[[nodiscard]] std::string ActivationState() const;
 
@@ -296,6 +306,16 @@ namespace dova
 
 		// Saves the layout and lets UI surfaces that show it (QuickLoot info bar) refresh.
 		bool SaveLayout(home::Home& a_home);
+		// Keep one outstanding edit per target and setting. Re-evaluate its message against the
+		// saved layout, returning empty when a later change superseded it. Never capture game pointers.
+		struct EditNotice
+		{
+			ui::Notice icon;
+			std::function<std::string(const core::Layout&)> message;
+		};
+		enum class EditKind { Binding, Display, FillSettings, DisplayBatch, Sell, Categories };
+		std::map<core::FormRef, std::map<std::pair<core::FormRef, EditKind>, EditNotice>> _editNotices;
+		void SaveEdit(home::Home& a_home, const core::FormRef& a_target, EditNotice a_notice, EditKind a_kind = EditKind::Binding);
 		// Scans the templates again, re-resolves the current home and tells the UIs (after an export).
 		void ReloadTemplates();
 		// Without Prisma UI every menu is out of reach: says so on the HUD (kNeedsPrismaUI) and returns true.
@@ -304,6 +324,7 @@ namespace dova
 		// Bumped by OnPreLoadGame: a RunWhenContainerMenuClosed retry chain started in the save being left
 		// (Distribute on master close, Browse, Fill now) stops instead of running in the next one.
 		std::uint64_t _loadSerial{ 0 };
+		std::set<core::FormRef> _layoutRetries;
 		// The cell OnCellMaybeChanged last handled while it was attached, and when (steady clock): the other
 		// triggers of the same change skip it (an unattached interior is handled again when it has loaded).
 		RE::FormID                            _cellHandled{ 0 };
@@ -326,6 +347,8 @@ namespace dova
 		std::atomic<std::uint64_t> _containerOpens{ 0 };  // ContainerMenus opened so far (Browse: did its activation open one?)
 		// When the last ContainerMenu closed (steady clock ticks): Browse waits for that close to settle.
 		std::atomic<std::int64_t> _containerClosedAt{ 0 };
+		RE::FormID _lastClosedContainer{ 0 };
+		float      _closedGameHour{ 0.0f };
 		std::uint64_t _arrivalSerial{ 0 };
 		RE::FormID    _arrivalDeferredCell{ 0 };  // arrivals waiting for a paused master menu to close
 		core::FormRef _arrivalDeferredSource;      // ... and the master (or area master) they arrived in

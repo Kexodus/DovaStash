@@ -933,7 +933,9 @@ namespace dova::display
 		// keep their own items reserved, and fill only to be put back (core::DisplayRoleOf).
 		// Explicit mannequin actions (`a_force`) always run regardless of global/home fill mode.
 		const auto& layout = *a_home.layout;
-		const auto  mode = a_force ? core::DisplayFill::All : layout.FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const auto  sorting = Settings::GetSingleton().GetSorting();
+		const auto  mode = a_force ? core::DisplayFill::All : layout.FillDisplays(sorting.FillMode());
+		const auto  manual = layout.manualFill.value_or(sorting.ManualFill());
 		const bool  uniques = core::DisplayFillHas(mode, core::DisplayFill::Uniques);
 		const bool  waiting = std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) { return b.IsLearned() && b.putBack && !b.ignored; });
 		if (mode == core::DisplayFill::Off && !waiting && a_only.empty()) {
@@ -998,7 +1000,7 @@ namespace dova::display
 			const auto* own = ref ? layout.FindDisplay(*ref) : nullptr;
 			const auto* entry = own ? own : ref ? bindingOf(d, *ref) : nullptr;
 			const core::DisplayUse use{ entry != nullptr, entry && entry->ignored, own && own->IsLearned(), own && own->putBack };
-			return core::DisplayRoleOf(mode, game::FillKindOf(d), d.unique, use, !a_only.empty() && planned(d));
+			return core::DisplayRoleOf(mode, game::FillKindOf(d), d.unique, use, !a_only.empty() && planned(d), manual);
 		};
 		std::erase_if(found, [&](const game::FoundDisplay& d) {
 			const auto role = roleOf(d);

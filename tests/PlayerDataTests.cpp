@@ -7,6 +7,21 @@
 
 using namespace dova::core;
 
+TEST_CASE("Container history remembers the placed reference and its area across load orders", "[playerdata][containers]")
+{
+	const FormRef safe{ "HearthFires.esm", 0x80F0 };
+	const FormRef hall{ "HearthFires.esm", 0x2FEC };
+	const auto history = ParseContainerHistory(SerializeContainerHistory({ { safe, hall } }));
+	REQUIRE(history);
+	CHECK(history->at(FormRef{ "hearthfires.esm", 0x80F0 }) == hall);
+	CHECK_FALSE(history->contains(FormRef{ "Other.esp", 0x80F0 }));
+	CHECK_FALSE(history->contains(FormRef{ "HearthFires.esm", 0x5129 }));
+	CHECK(ParseContainerHistory(SerializeContainerHistory({}))->empty());
+	CHECK_FALSE(ParseContainerHistory("{"));
+	CHECK_FALSE(ParseContainerHistory(R"({"containers":{"HearthFires.esm|0x80F0":null}})"));
+	CHECK_FALSE(ParseContainerHistory(R"({"containers":{"bad":"HearthFires.esm|0x2FEC"}})"));
+}
+
 TEST_CASE("PlayerData: the folder is the log folder's DovaStash, else the legacy Data folder", "[playerdata]")
 {
 	const std::filesystem::path legacy = "Data/SKSE/Plugins/DovaStash";

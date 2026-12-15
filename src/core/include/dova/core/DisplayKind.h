@@ -134,7 +134,8 @@ namespace dova::core
 	//   when it waits to be put back (`putBack`) or the player asks for it (`a_asked`: Put back on its card), then Fill
 	//   (with nothing but its learned items, LearnedTakes).
 	// - Not in use (DisplayInUse): Leave.
-	// - In use: Fill when its switch is on (DisplayFillTakes), else Leave. `a_asked` (Fill now) does not change that: the
-	//   card says why instead.
-	[[nodiscard]] DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked = false) noexcept;
+	// - Enabled and in use: Fill unless the kind is set to Fill now only. Those displays still reserve their
+	//   specific items during a sort. Asking never bypasses a disabled kind.
+	[[nodiscard]] DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use,
+		bool a_asked = false, DisplayFill a_manual = DisplayFill::Off) noexcept;
 }

@@ -77,6 +77,7 @@ namespace
 			dova::autotest::OnDataLoaded();  // a test run only (AutoTest/AutoTest.h); else nothing
 			break;
 		case SKSE::MessagingInterface::kPreLoadGame:
+			logger::info("kPreLoadGame");
 			dova::ui::prisma::Host::Get().Close();
 			dova::sort::crafting::Reset("loading a game");
 			dova::sort::selling::Reset("loading a game");

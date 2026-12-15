@@ -1,5 +1,6 @@
 #include "Home/HomeRegistry.h"
 
+#include "Controller.h"
 #include "Game/Eligibility.h"
 #include "Game/FormUtil.h"
 #include "Game/ItemAdapter.h"
@@ -7,6 +8,7 @@
 #include "Home/TemplateDisplays.h"
 #include "Hooks/RefNames.h"
 #include "Log.h"
+#include "Sort/DisplayWatch.h"
 
 #include <list>
 
@@ -14,6 +16,71 @@ namespace dova::home
 {
 	namespace
 	{
+		// Keep the latest area operation until the primary write actually succeeds. A rename or
+		// removal made while a retry is pending supersedes the previous notice for that area.
+		struct AreaEdit
+		{
+			ui::Notice  action;
+			std::string name;
+		};
+		std::map<core::FormRef, std::map<core::FormRef, AreaEdit>> pendingAreaEdits;  // main thread
+
+		bool ConfirmAreaEdits(const core::FormRef& a_cell, const core::Layout& a_layout, std::string_view a_homeName)
+		{
+			const auto edits = pendingAreaEdits.extract(a_cell);
+			if (edits.empty()) {
+				return false;
+			}
+			bool confirmed = false;
+			for (const auto& [cell, edit] : edits.mapped()) {
+				const auto area = std::ranges::find(a_layout.cells, cell, &core::HomeCell::cell);
+				if ((area == a_layout.cells.end()) != (edit.action == ui::Notice::Remove)) {
+					continue;  // only confirm membership that made it into the saved setup
+				}
+				std::string message;
+				if (edit.action == ui::Notice::Add) {
+					const auto& label = area->label;
+					logger::info("Add area: {} ({}{}) is now part of {} ({})", edit.name, cell.ToString(),
+						label.empty() ? ""s : std::format(", named \"{}\"", label), a_homeName, a_cell.ToString());
+					message = std::format("Dova Stash: {} is now part of {}", label.empty() ? "this area"s : label, a_homeName);
+				} else if (edit.action == ui::Notice::Rename) {
+					logger::info("Rename area: {} of {} is now \"{}\"", cell.ToString(), a_homeName, edit.name);
+					message = std::format("Dova Stash: area renamed to \"{}\"", edit.name);
+				} else {
+					logger::info("Remove area: {} is no longer part of {}", cell.ToString(), a_homeName);
+					message = std::format("Dova Stash: {} is no longer part of {}", edit.name, a_homeName);
+				}
+				Controller::Get().Notify(edit.action, message);
+				confirmed = true;
+			}
+			return confirmed;
+		}
+
+		// All layout saves pass here, including deferred learning and edits made from an adjacent area.
+		bool SaveSetup(const core::FormRef& a_cell, const core::Layout& a_layout, std::string_view a_name)
+		{
+			auto&      store = Store::Get();
+			const auto previous = store.LayoutStatus(a_cell);
+			const auto result = store.SavePlayerLayout(a_cell, a_layout);
+			if (result == Store::LayoutSave::Saved) {
+				const bool confirmed = Controller::Get().ConfirmSavedEdits(a_cell, a_layout, previous != result);
+				if (!ConfirmAreaEdits(a_cell, a_layout, a_name) && !confirmed && previous != result) {
+					Controller::Get().Notify(std::format("Dova Stash: {} setup saved on retry", a_name));
+				}
+				return true;
+			}
+			if (store.LayoutBusy(a_cell)) {
+				Controller::Get().ScheduleLayoutRetry(a_cell);
+			}
+			if (previous != result) {
+				const bool memoryOnly = result == Store::LayoutSave::MemoryOnly;
+				const auto where = memoryOnly ? "in memory" : "in a recovery copy";
+				Controller::Get().Notify(ui::Notice::Warn, std::format("Dova Stash: {} setup only {}. Will retry saving.", a_name, where),
+					memoryOnly ? ui::Outcome::Failed : ui::Outcome::Nothing);
+			}
+			return false;
+		}
+
 		// Whole-home templates (DESIGN §6.7): a cell the home's layout lists whose own setup is only what a template
 		// made by itself (auto-enable on the first visit: Lakeview Manor Cellar; core::AbsorbableCells) joins the
 		// home. Its file moves to its history, the Reset path (DESIGN §6.6). Anything of the player's in it, or a file
@@ -158,6 +225,94 @@ namespace dova::home
 		return registry;
 	}
 
+	void HomeRegistry::LoadContainerHistory()
+	{
+		if (_historyCharacter) {
+			return;
+		}
+		const auto* manager = RE::BGSSaveLoadManager::GetSingleton();
+		const auto id = manager ? manager->currentCharacterID : 0;
+		if (!id || id == 0xFFFFFFFF) {
+			return;  // no character yet: keep observations in memory only
+		}
+		_historyCharacter = id;
+		auto saved = Store::LoadContainerHistory(id);
+		_historyWritable = saved.has_value();
+		if (saved) {
+			logger::debug("Availability: read {} container(s) for character {:08X}", saved->size(), id);
+			_containerHistory.merge(*saved);  // observations before the first save take precedence
+		}
+	}
+
+	void HomeRegistry::RememberContainer(const Home& a_home, const core::FormRef& a_ref, RE::TESObjectREFR* a_object)
+	{
+		const auto* area = AreaOf(a_home, a_object);
+		if (!area) {
+			return;
+		}
+		LoadContainerHistory();
+		const auto [it, added] = _containerHistory.try_emplace(a_ref, area->cell);
+		if (added || it->second != area->cell) {
+			it->second = area->cell;
+			_historyDirty = true;
+			logger::debug("Availability: {} seen in {}", a_ref.ToString(), area->cell.ToString());
+		}
+	}
+
+	bool HomeRegistry::WasAvailable(const Home& a_home, const core::FormRef& a_ref, bool a_missing)
+	{
+		LoadContainerHistory();
+		const auto it = _containerHistory.find(a_ref);
+		if (it == _containerHistory.end()) {
+			return false;
+		}
+		if (!a_missing || !game::FormIdOf(a_ref)) {
+			return true;
+		}
+		// A non-persistent chest in another area normally disappears from memory on leaving it.
+		auto* cell = game::Player() ? game::Player()->GetParentCell() : nullptr;
+		return it->second == a_home.here && cell && cell->GetFormID() == a_home.cellId && cell->IsAttached();
+	}
+
+	RE::TESObjectREFR* HomeRegistry::RecoverySource(const Home& a_home, const core::FormRef& a_ref)
+	{
+		if (!a_home.layout || a_home.layoutBroken) {
+			return nullptr;
+		}
+		const auto* binding = a_home.layout->FindContainer(a_ref);
+		if ((!binding && !a_home.layout->IsAnyMaster(a_ref)) || (binding && binding->ignored)) {
+			return nullptr;
+		}
+		// Never inspect an unloaded area's inventory. Recheck the actual reference, even if the
+		// manager recently offered recovery: a room swap may have finished while the page was open.
+		auto* player = game::Player();
+		auto* cell = player ? player->GetParentCell() : nullptr;
+		if (!cell || !cell->IsAttached() || cell->GetFormID() != a_home.cellId || !game::CheckCell(cell).ok) {
+			return nullptr;
+		}
+		LoadContainerHistory();
+		const auto seen = _containerHistory.find(a_ref);
+		if (seen == _containerHistory.end() || seen->second != a_home.here) {
+			return nullptr;
+		}
+		auto* source = game::LookupRef(a_ref);
+		return game::CheckContainer(source, cell, game::ContainerUse::Recovery).ok ? source : nullptr;
+	}
+
+	void HomeRegistry::SaveContainerHistory()
+	{
+		if (!_historyDirty || _forgetVisits) {
+			return;
+		}
+		LoadContainerHistory();
+		if (!_historyCharacter) {
+			logger::debug("Availability: no character ID at save, keeping history in memory");
+		}
+		if (_historyCharacter && _historyWritable && Store::SaveContainerHistory(_historyCharacter, _containerHistory)) {
+			_historyDirty = false;
+		}
+	}
+
 	Home* HomeRegistry::Current(std::string* a_reason)
 	{
 		auto* player = game::Player();
@@ -172,6 +327,10 @@ namespace dova::home
 		if (_forgetVisits.exchange(false)) {
 			_cameFrom.reset();
 			_departed.reset();
+			_containerHistory.clear();
+			_historyCharacter = 0;
+			_historyDirty = false;
+			_historyWritable = true;
 		}
 		const bool moved = !_home || _home->cellId != cell->GetFormID();
 		if (moved || _stale) {
@@ -354,7 +513,11 @@ namespace dova::home
 		home.backup = Store::Get().LatestHomeBackup(home.cell);
 		Resolve(home);
 		_home = std::move(home);
-		Publish();
+		if (Store::Get().LayoutPending(_home->cell)) {
+			Save(*_home);  // retry the latest setup on re-entry, even without another edit
+		} else {
+			Publish();
+		}
 
 		const auto& h = *_home;
 		if (h.extra) {
@@ -414,23 +577,45 @@ namespace dova::home
 		}
 		// The cell being edited decides the file, never what the layout itself claims.
 		a_home.layout->cell = a_home.cell;
-		const bool ok = Store::Get().SavePlayerLayout(a_home.cell, *a_home.layout);
-		if (ok) {
-			a_home.dirty = false;
-			// The home's cells changed (a template, a restored setup, an area added or removed): the areas follow,
-			// and if the player's cell is no longer one of them, the next Current() loads it on its own.
-			if (RebuildAreasIfChanged(a_home) && a_home.extra && !a_home.HereArea()) {
-				_stale = true;
-			}
+		const bool ok = SaveSetup(a_home.cell, *a_home.layout, a_home.DisplayName());
+		a_home.dirty = !ok;
+		// Cell membership follows the live layout, including edits waiting for a retry.
+		if (RebuildAreasIfChanged(a_home) && a_home.extra && !a_home.HereArea()) {
+			_stale = true;
 		}
 		Publish();  // in-memory edits are what the display shows, saved or not
 		return ok;
 	}
 
-	void HomeRegistry::Flush()
+	void HomeRegistry::Flush(bool a_all)
 	{
 		if (_home && _home->dirty) {
 			Save(*_home);
+		}
+		if (a_all) {
+			// A player can leave while both locations are locked and save the game somewhere else.
+			// Copy the keys first: a successful retry erases that entry.
+			for (const auto& cell : Store::Get().PendingLayoutCells()) {
+				if (!_home || cell != _home->cell) {
+					RetryPendingLayout(cell);
+				}
+			}
+		}
+	}
+
+	void HomeRegistry::RetryPendingLayout(const core::FormRef& a_cell)
+	{
+		auto& store = Store::Get();
+		if (!store.LayoutPending(a_cell)) {
+			return;  // saved or reset while the task was waiting
+		}
+		if (_home && _home->cell == a_cell) {
+			Save(*_home);  // learned destinations may have changed since the failed write
+			return;
+		}
+		bool broken = false;
+		if (const auto layout = store.LoadPlayerLayout(a_cell, broken)) {
+			SaveSetup(a_cell, *layout, HomeNameOf(a_cell));
 		}
 	}
 
@@ -444,6 +629,7 @@ namespace dova::home
 			layout.cell = a_home.cell;
 			a_home.layout = std::move(layout);
 			Resolve(a_home);
+			display::watch::OnCell("setup");  // the arrival read may have run before the first manual setup
 		}
 		return *a_home.layout;
 	}
@@ -490,8 +676,8 @@ namespace dova::home
 		}
 		// What is there now is kept: unsaved changes are written, then the file goes to its history (DESIGN §6.6), so
 		// Saved setups can bring it back.
-		if (a_home.layout && a_home.dirty) {
-			Save(a_home);
+		if (a_home.layout && a_home.dirty && !Save(a_home)) {
+			return false;
 		}
 		if (!Store::Get().BackupPlayerLayout(a_home.cell)) {
 			logger::error("Not applying template {} to {}: the current layout could not be backed up", a_template.source, a_home.name);
@@ -534,13 +720,18 @@ namespace dova::home
 		layout.cell = a_home.cell;
 		a_home.layout = std::move(layout);
 		Resolve(a_home);
+		display::watch::OnCell("setup");  // includes a whole-home template applied from an extra cell
 		logger::info("Applied template {} v{} to {} (player data merged)", source, version, a_home.name);
 		logger::debug("{}: template switched from {} to {}", a_home.name, before, core::MakeBasedOn(source, version));
+		if (!Save(a_home) && Store::Get().LayoutStatus(a_home.cell) != Store::LayoutSave::RecoveryCopy) {
+			return false;  // do not remove another cell's setup until this one is durable
+		}
 		if (TakeInUntouchedCells(a_home) > 0) {
 			BuildAreas(a_home);  // the cells taken in are areas now, even when the layout lists the same cells as before
 			LogAreas(a_home);
+			Publish();
 		}
-		return Save(a_home);
+		return true;
 	}
 
 	std::vector<core::FilterUse> HomeRegistry::FilterUses() const
@@ -611,6 +802,9 @@ namespace dova::home
 		BuildAreas(main);
 		logger::info("Template {}: set up {} ({}) from {}", whole.source, main.name, main.cell.ToString(), _home ? _home->name : "here"s);
 		if (!ApplyTemplate(main, whole)) {
+			if (Store::Get().LayoutPending(main.cell)) {
+				_stale = true;
+			}
 			return false;
 		}
 		_stale = true;  // the next Current() loads this cell as an area of that home
@@ -641,10 +835,14 @@ namespace dova::home
 
 	bool HomeRegistry::Reset(Home& a_home)
 	{
+		if (a_home.layout && a_home.dirty && !Save(a_home)) {
+			return false;
+		}
 		if (!Store::Get().BackupAndRemovePlayerLayout(a_home.cell)) {
 			return false;
 		}
 		a_home.layout.reset();
+		display::watch::OnCell("reset");
 		a_home.layoutBroken = false;
 		a_home.dirty = false;
 		// The setup is the newest entry of its history now (Restore last setup); nothing brings it back on its own.
@@ -667,8 +865,8 @@ namespace dova::home
 			return RestoreResult::Broken;
 		}
 		// What is there now is kept: unsaved changes are written, then the file is copied to a .bak.
-		if (a_home.layout && a_home.dirty && !a_home.layoutBroken) {
-			Save(a_home);
+		if (a_home.layout && a_home.dirty && !a_home.layoutBroken && !Save(a_home)) {
+			return RestoreResult::Failed;
 		}
 		if (!Store::Get().BackupPlayerLayout(a_home.cell)) {
 			logger::error("Not restoring {}: the current layout file could not be backed up", a_home.name);
@@ -676,6 +874,7 @@ namespace dova::home
 		}
 		const auto before = a_home.layout.has_value() ? "replacing its layout"s : a_home.layoutBroken ? "replacing its broken layout file"s : "it had no layout"s;
 		a_home.layout = std::move(restored);
+		display::watch::OnCell("restore");
 		a_home.layoutBroken = false;
 		a_home.dirty = true;  // until saved
 		Resolve(a_home);
@@ -723,14 +922,10 @@ namespace dova::home
 		}
 		core::SetHomeCellLabel(layout->cells, offer->cell, a_label);  // the entry is there now
 		layout->cell = offer->home;
-		if (!Store::Get().SavePlayerLayout(offer->home, *layout)) {
-			return false;
-		}
-		const auto& label = std::ranges::find(layout->cells, offer->cell, &core::HomeCell::cell)->label;
-		logger::info("Add area: {} ({}{}) is now part of {} ({})", _home ? _home->name : ""s, offer->cell.ToString(),
-			label.empty() ? ""s : std::format(", named \"{}\"", label), offer->homeName, offer->home.ToString());
-		_stale = true;  // the next Current() loads this cell as part of that home
-		return true;
+		_stale = true;  // the next Current() uses the new membership, including a pending write
+		display::watch::OnCell("add area");
+		pendingAreaEdits[offer->home][offer->cell] = { ui::Notice::Add, _home ? _home->name : ""s };
+		return SaveSetup(offer->home, *layout, offer->homeName);
 	}
 
 	bool HomeRegistry::RenameArea(Home& a_home, const core::FormRef& a_cell, std::string_view a_label)
@@ -741,8 +936,7 @@ namespace dova::home
 		if (!core::SetHomeCellLabel(a_home.layout->cells, a_cell, a_label)) {
 			return false;
 		}
-		const auto& label = std::ranges::find(a_home.layout->cells, a_cell, &core::HomeCell::cell)->label;
-		logger::info("Rename area: {} of {} is {}", a_cell.ToString(), a_home.name, label.empty() ? "named after its cell again"s : std::format("now \"{}\"", label));
+		pendingAreaEdits[a_home.cell][a_cell] = { ui::Notice::Rename, ListedCellName(a_home, a_cell) };
 		const bool saved = Save(a_home);
 		BuildAreas(a_home);  // the same cells, new names (Save only rebuilds when the cells change)
 		Publish();
@@ -754,11 +948,12 @@ namespace dova::home
 		if (!a_home.layout || a_home.layoutBroken || a_cell == a_home.cell) {
 			return false;
 		}
+		const auto name = ListedCellName(a_home, a_cell);
 		const auto removed = std::erase_if(a_home.layout->cells, [&](const core::HomeCell& c) { return c.cell == a_cell; });
 		if (removed == 0) {
 			return false;
 		}
-		logger::info("Remove area: {} is no longer part of {}", a_cell.ToString(), a_home.name);
+		pendingAreaEdits[a_home.cell][a_cell] = { ui::Notice::Remove, name };
 		return Save(a_home);  // rebuilds the areas; the player's cell, if it was that one, is on its own again
 	}
 }

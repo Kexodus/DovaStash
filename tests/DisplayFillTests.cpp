@@ -212,6 +212,42 @@ TEST_CASE("A display is unique when its own properties name specific items", "[d
 	CHECK(IsUniqueDisplay(DisplayKind::Case, many));
 }
 
+TEST_CASE("Enabled kinds can wait for Fill now independently", "[displays][fill]")
+{
+	const DisplayUse listed{ true };
+	for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
+		const auto one = DisplayFillOf(kind);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, false, listed, false, one) == DisplayRole::Reserve);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, false, listed, true, one) == DisplayRole::Fill);
+		CHECK(DisplayRoleOf(DisplayFill::Off, kind, false, listed, true, one) == DisplayRole::Leave);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, false, listed, false, DisplayFill::Uniques) == DisplayRole::Fill);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, false, { true, true }, true, one) == DisplayRole::Leave);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, false, { true, false, true }, false, one) == DisplayRole::Reserve);
+	}
+	for (const auto kind : { DisplayKind::Item, DisplayKind::Case }) {
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, true, {}, false, DisplayFill::Uniques) == DisplayRole::Reserve);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, true, {}, true, DisplayFill::Uniques) == DisplayRole::Fill);
+		CHECK(DisplayRoleOf(DisplayFill::All, kind, true, {}, false, DisplayFillOf(kind)) == DisplayRole::Fill);
+	}
+}
+
+TEST_CASE("Home timing round-trips independently of enabled kinds and can explicitly override manual defaults", "[displays][fill][layout]")
+{
+	Diagnostics diags;
+	auto layout = ParseLayoutText(R"({"$schema":"dovastash-layout-1","cell":"Skyrim.esm|0x165A7","containers":[],
+		"autoFill":["rack"],"manualFill":["mannequin","unique"]})", "test.json", diags);
+	REQUIRE(layout);
+	REQUIRE(layout->manualFill == (DisplayFillOf(DisplayKind::Mannequin) | DisplayFill::Uniques));
+	for (const auto mode : { *layout->manualFill, DisplayFill::Off, DisplayFill::All }) {
+		layout->manualFill = mode;
+		const auto read = ParseLayoutText(SerializeLayout(*layout), "test.json", diags);
+		REQUIRE(read);
+		CHECK(read->manualFill == mode);
+		CHECK(read->fillDisplays == DisplayFillOf(DisplayKind::Rack));
+	}
+	CHECK(diags.Empty());
+}
+
 TEST_CASE("A home's autoFill can be any set of switches", "[displays][fill][layout]")
 {
 	Diagnostics diags;
@@ -225,6 +261,7 @@ TEST_CASE("A home's autoFill can be any set of switches", "[displays][fill][layo
 	REQUIRE(layout);
 	CHECK(diags.Empty());
 	REQUIRE(layout->fillDisplays);
+	CHECK_FALSE(layout->manualFill);
 	CHECK(*layout->fillDisplays == (DisplayFillOf(DisplayKind::Rack) | DisplayFillOf(DisplayKind::Bookshelf) | DisplayFill::Uniques));
 	const auto text = SerializeLayout(*layout);
 	CHECK(text.find("\"autoFill\": [") != std::string::npos);
@@ -346,6 +383,8 @@ TEST_CASE("Applying a template keeps the player's display switches, else takes t
 {
 	auto tpl = Tpl();
 	tpl.layout.fillDisplays = DisplayFill::Uniques;
+	tpl.layout.manualFill = DisplayFill::All;
+	CHECK(ApplyTemplate(tpl).manualFill == DisplayFill::All);
 	CHECK(ApplyTemplate(tpl).fillDisplays == DisplayFill::Uniques);
 
 	Layout existing;
@@ -353,6 +392,8 @@ TEST_CASE("Applying a template keeps the player's display switches, else takes t
 	existing.master = Sk(0xAAAAA);
 	CHECK(ApplyTemplate(tpl, &existing).fillDisplays == DisplayFill::Uniques);  // none of the player's
 	existing.fillDisplays = DisplayFill::Off;
+	existing.manualFill = DisplayFill::Off;
+	CHECK(ApplyTemplate(tpl, &existing).manualFill == DisplayFill::Off);
 	CHECK(ApplyTemplate(tpl, &existing).fillDisplays == DisplayFill::Off);
 
 	// The player's choice is carried over like keep rules, so it is not a change that switching templates replaces.

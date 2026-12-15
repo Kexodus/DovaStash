@@ -243,6 +243,7 @@ namespace dova::sort::selling
 				quote.chestItems.push_back(chest.plan.items);
 				quote.items += chest.plan.items;
 				quote.gold += chest.plan.gold;
+				quote.contents.Add(chest.ref, chest.plan);
 				for (const auto& line : chest.plan.lines) {
 					all.lines.push_back(line);
 				}
@@ -392,18 +393,17 @@ namespace dova::sort::selling
 		return Summarize(LookAt(a_home, a_chest, GameBarter()));
 	}
 
-	Result Sell(const home::Home& a_home, const std::optional<core::FormRef>& a_chest, std::int32_t a_items, std::int64_t a_gold)
+	Result Sell(const home::Home& a_home, const std::optional<core::FormRef>& a_chest, const Quote& a_approved)
 	{
 		auto       chests = LookAt(a_home, a_chest, GameBarter());
 		const auto quote = Summarize(chests);
+		if (quote.items != a_approved.items || quote.gold != a_approved.gold || quote.contents != a_approved.contents) {
+			logger::info("Sell chest: not sold, the chest changed since the question ({} items for {} gold, now {} for {})",
+				a_approved.items, a_approved.gold, quote.items, quote.gold);
+			return Result{ false, "Dova Stash: the sell chest changed; sell again", true };
+		}
 		if (quote.Empty()) {
 			return Result{ false, "Dova Stash: nothing to sell" };
-		}
-		if (quote.items != a_items || quote.gold != a_gold) {
-			// Never sell something other than what the player said yes to.
-			logger::info("Sell chest: not sold, the chest changed since the question ({} items for {} gold, now {} for {})", a_items, a_gold, quote.items,
-				quote.gold);
-			return Result{ false, "Dova Stash: the sell chest changed; sell again", true };
 		}
 		std::vector<cs::Plan> plans;
 		for (const auto& chest : chests) {

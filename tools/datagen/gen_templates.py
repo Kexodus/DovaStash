@@ -90,7 +90,7 @@ VERSIONS = {
     "CreationClub/DeadMansDread.json": "1.0.1", "Vanilla/ArchMagesQuarters.json": "1.0.1",
     "Vanilla/Breezehome.json": "1.0.2", "CreationClub/GallowsHall.json": "1.0.2",
     "CreationClub/GoldenhillsPlantation.json": "1.0.3", "Vanilla/Honeyside.json": "1.0.3",
-    "Mods/Niflholm.json": "1.1.0",
+    "Mods/Niflholm.json": "1.1.1",
     "Mods/PinegroveLodge.json": "1.0.3", "Mods/BalRuhn.json": "1.0.1", "Mods/WuthRein.json": "1.0.2",
     "Mods/Ebongrove.json": "1.0.2", "Mods/BlackFurRefuge.json": "1.0.1",
     "Mods/SicariusRefuge.json": "1.0.2", "Mods/TelJerdein.json": "1.1.0", "Mods/Antennaria.json": "1.0.1",
@@ -1053,10 +1053,8 @@ mod_home("Wuth Rein", "Mods/WuthRein.json", "WuthRein.esp", W + "00001308", W + 
     (W + "00001405", "Chest (by the bookshelves)", ["books.*"]),
     (W + "0002C4CB", "Strong box (by the single bed)", ["keys"]),
     (W + "0002C4A0", "Chest (by the single bed)", ["misc.clutter"]),
-# Its bookshelves (scripted, ignored as storage) are not offered as displays: a book a Deposit put on 0x13C5 was gone a
-# second later with no move logged (tests/ingame plan 53, 3.4). Books go to the chest by the shelves until the plugin
-# knows where it went.
-], skip_displays={W + f"0000{r}": "loses a book" for r in ("13C5", "3043", "3070", "307F")})
+# Keep books in the chest by the shelves. Plan 53 explicitly opts in to 0x13C5 to test recovery when a book falls.
+], skip_displays={W + f"0000{r}": "books can fall off" for r in ("13C5", "3043", "3070", "307F")})
 
 EB = "Undriel_Ebongrove.esp|0x"
 mod_home("Ebongrove", "Mods/Ebongrove.json", "Undriel_Ebongrove.esp", EB + "00026902", EB + "0009BB37", [
@@ -1171,6 +1169,8 @@ mod_home("Niflholm", "Mods/Niflholm.json", "Niflholm.esp", NF + "00005913", NF +
           (NF + "000077D9", "Niflholm Living Hall", NF + "000B6541"), (NF + "000199A1", "Niflholm Storage", NF + "00097CD8"),
           (NF + "001AA4CF", "Niflholm Guest House", NF + "001AA5A1"), (NF + "0024829C", "Niflholm Hidden Cellar", NF + "002483D9")],
    shared=True, note=AREA_NOTE,
+   # The book falls outside the shelf trigger on both test profiles (plan 41). Keep it available for manual use.
+   skip_displays={NF + "001B9D07": "books fall off the shelf by the staffs"},
    # Nothing is bound in the storage room or the living hall: unbound furniture names the ignored containers there.
    landmarks=[(NF + "00097CD8", "by the noble chest"), (NF + "00019A9C", "by the knapsack"), (NF + "00019ABD", "by the sacks"),
               (NF + "00200EBE", "by the drawers"), (NF + "00200ED5", "by the cupboards"),

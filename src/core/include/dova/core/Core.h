@@ -27,4 +27,5 @@
 #include "dova/core/SortPlanner.h"
 #include "dova/core/Template.h"
 #include "dova/core/TemplateDisplays.h"
+#include "dova/core/TextFile.h"
 #include "dova/core/Version.h"

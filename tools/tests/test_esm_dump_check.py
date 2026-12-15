@@ -2,9 +2,16 @@
 
 Run: python -I tools/tests/test_esm_dump_check.py (ctest --preset core-tests runs it too, as esm_dump_check).
 """
+import io
+import json
+import struct
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import esm_dump as E  # noqa: E402
@@ -19,6 +26,119 @@ def conflicts(files):
     results = [{"errors": [], "warnings": []} for _ in files]
     E.shipped_template_conflicts(docs, results)
     return [r["errors"] for r in results]
+
+
+class ProfileLocalization(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = self.root / "Data"
+        profile = self.root / "profiles" / "Test"
+        self.mods = self.root / "mods"
+        for folder in (self.data, profile, self.mods / "Patch", self.mods / "Base", self.mods / "Disabled"):
+            folder.mkdir(parents=True)
+        (self.root / "ModOrganizer.ini").touch()
+        (profile / "modlist.txt").write_text("+Patch\n-Disabled\n+Base\n", encoding="utf-8-sig")
+        (profile / "plugins.txt").write_text("*Home.esp\n", encoding="utf-8-sig")
+        (self.mods / "Base" / "Home.esp").write_bytes(E.HDR.pack(b"TES4", 0, E.TES4_FLAG_LOCALIZED, 0, 0, 0, 0))
+        self.archive = self.mods / "Patch" / "HOME.bsa"
+        self.archive.touch()
+        (self.mods / "Base" / "Home.bsa").touch()
+        (self.data / "Home.bsa").touch()
+        self.loose(self.mods / "Disabled", "Disabled")
+
+    @staticmethod
+    def table(text):
+        payload = text.encode() + b"\0"
+        return struct.pack("<IIII", 1, len(payload), 7, 0) + payload
+
+    def loose(self, folder, text):
+        strings = folder / "strings"
+        strings.mkdir(parents=True)
+        (strings / "Home_english.STRINGS").write_bytes(self.table(text))
+
+    def cell_name(self):
+        args = SimpleNamespace(mo2=self.root, profile="Test", data=self.data, plugins=None,
+                               vanilla_only=True, lang="english", add=None)
+        plugin, = E.build_load_order(args).plugins
+        with plugin._fh, plugin.mm:
+            return plugin.lstring(struct.pack("<I", 7))
+
+    def test_archive_winner_is_independent_of_plugin_winner(self):
+        with patch.object(E, "_open_bsa") as archive:
+            archive.return_value.read.return_value = self.table("Manor")
+            self.assertEqual(self.cell_name(), "Manor")
+            archive.assert_called_once_with(self.archive)
+            archive.return_value.read.assert_called_once_with("strings\\home_english.strings")
+
+    def test_loose_translations_override_archives_and_follow_profile_priority(self):
+        self.loose(self.mods / "Base", "Base")
+        self.loose(self.mods / "Patch", "Translated")
+        with patch.object(E, "_open_bsa") as archive:
+            self.assertEqual(self.cell_name(), "Translated")
+            self.loose(self.root / "overwrite", "Override")
+            self.assertEqual(self.cell_name(), "Override")
+            archive.assert_not_called()
+
+
+class CheckDocuments(unittest.TestCase):
+    """The CLI must give every input a JSON result, even when other files are malformed."""
+
+    def check_files(self, docs, success):
+        lo = SimpleNamespace(plugins=[], index=lambda kind: {}, cell_record=lambda key: (None, None))
+        with TemporaryDirectory() as tmp:
+            files = []
+            for name, doc in docs.items():
+                path = Path(tmp) / (name + ".json")
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                files.append(path)
+            args = SimpleNamespace(files=files, categories=None, kid=None)
+            if success:
+                report = E.cmd_check(lo, args)
+            else:
+                stream = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+                with redirect_stdout(stream), self.assertRaises(SystemExit) as exit_code:
+                    E.cmd_check(lo, args)
+                self.assertEqual(exit_code.exception.code, 1)
+                stream.seek(0)
+                report = json.load(stream)
+                stream.close()
+        self.assertEqual(report["ok"], success)
+        self.assertCountEqual([Path(r["file"]).stem for r in report["results"]], docs.keys())
+        return {Path(r["file"]).stem: r["errors"] for r in report["results"]}
+
+    def test_invalid_files_have_structured_diagnostics(self):
+        schema = {"$schema": "dovastash-categories-1"}
+        layout = dict(template("Missing.esp|0x00000001"), master="Missing.esp|0x00000002",
+                      requires=["Missing.esp"], containers=[])
+
+        def category(**fields):
+            return dict(schema, categories=[dict({"id": "test", "name": "Test"}, **fields)])
+
+        docs = {
+            "null": None, "array": ["wrong"], "missing": schema, "entry": dict(schema, categories=[None]),
+            "id": category(id="bad id"), "priority": category(priority=True), "match": category(match=None),
+            "nested": category(match={"all": [{"any": {"not": {"foo": "bar"}}}]}),
+            "formlist": category(match={"formLists": ["not a form"]}),
+            "enchanted": category(match={"enchanted": "true"}), "keyword": category(match={"keywordsAny": [False]}),
+            "container": dict(layout, containers=[None]), "display": dict(layout, displays=[None]),
+            "requires": dict(layout, requires=[42]), "unknown": category(match={"unknownPredicate": "x"}),
+            "valid": dict(schema, categories=[]),
+        }
+        errors = self.check_files(docs, False)
+        self.assertEqual(errors.pop("valid"), [])
+        for name, diagnostics in errors.items():
+            self.assertTrue(diagnostics, name)
+        self.assertIn(".all[0].any.not", errors["nested"][0])
+        self.assertIn("requires", errors["requires"][0])
+
+    def test_match_accepts_comments_case_and_nested_predicates(self):
+        match = {"formTypes": "weap", "_doc": "comment", "$note": 1, "enchanted": True,
+                 "any": [{"formTypes": ["WeAp"]}, {"all": {"not": {"weaponTypes": "Bow"}}}]}
+        doc = {"$schema": "dovastash-categories-1", "categories": [{"id": "Test.1", "name": "Test", "match": match}]}
+        self.assertEqual(self.check_files({"case": doc}, True), {"case": []})
+        self.assertEqual(E._category_holds(match), E._category_holds(dict(match, formTypes="WEAP")))
 
 
 class ShippedTemplateConflicts(unittest.TestCase):
@@ -194,6 +314,21 @@ class CatchAll(unittest.TestCase):
         warnings, info = self.run_check([("cells[1].master", self.CHEST, self.CELLAR)], foyer_refs={})
         self.assertEqual(warnings, [])
         self.assertEqual(info["areasWithoutContainers"], ["cells[0] (Foyer)"])
+
+
+class RemovedRefTests(unittest.TestCase):
+    def test_player_parent_and_parked_refs_are_not_upgrades(self):
+        import struct
+        from types import SimpleNamespace
+        def removed(plugin="Skyrim.esm", opposite=1, z=0, disabled=True):
+            fields = {"XESP": struct.pack("<II", 0x14, opposite), "DATA": struct.pack("<3f", 0, 0, z)}
+            return E._removed_by_mod(SimpleNamespace(get=fields.get, flags=E.REC_FLAG_INITIALLY_DISABLED if disabled else 0,
+                                                     plugin=SimpleNamespace(resolve=lambda key: (plugin, key))))
+        self.assertTrue(removed("SKYRIM.ESM", disabled=False))
+        self.assertFalse(removed("Other.esp"))
+        self.assertTrue(removed(opposite=0, z=-30000))
+        self.assertFalse(removed(opposite=0, z=-29000))
+        self.assertFalse(removed(opposite=0, z=-30000, disabled=False))
 
 
 if __name__ == "__main__":

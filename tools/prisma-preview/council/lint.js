@@ -28,7 +28,7 @@ const fs = require("fs");
 const kit = require("./kit.js");
 
 const WEIGHT = { clip: 3, spill: 3, scroll: 3, overlap: 3, offscreen: 3, error: 5, focus: 2, contrast: 1, target: 1, stretch: 3, overflow: 3, tip: 3,
-	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, steady: 3, keep: 5, resume: 5 };
+	twice: 3, echo: 3, tipsays: 1, noicon: 2, mute: 3, collide: 3, tile: 2, gap: 2, twochoice: 3, mixed: 2, count: 1, toast: 2, keys: 3, slow: 2, inplace: 3, draft: 5, carry: 3, esc: 3, back: 3, gutter: 3, steady: 3, resume: 5, keep: 5 };
 const SELFTEST = process.argv.includes("--selftest");
 const PASS = process.argv.find((a) => a.startsWith("--pass="))?.slice(7);
 const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(__dirname, "..", "..", "..", "build", "council", "lint");
@@ -118,11 +118,14 @@ function audit() {
 			}
 			const range = document.createRange();
 			range.selectNodeContents(n);
-			const box = scroller(el)?.getBoundingClientRect();
+			// A highlighted fragment can sit inside a clipped pill, a capped preview and a scrolling rail.
+			// Its visible rectangle must fit all three, including when the rail is scrolled off screen.
+			const clips = [];
+			for (let clip = scroller(el); clip; clip = scroller(clip)) clips.push(clip.getBoundingClientRect());
 			for (const r of range.getClientRects()) {
 				if (r.width < 1 || r.height < 1) continue;
 				let x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
-				if (box) { x1 = Math.max(x1, box.left); y1 = Math.max(y1, box.top); x2 = Math.min(x2, box.right); y2 = Math.min(y2, box.bottom); }
+				for (const box of clips) { x1 = Math.max(x1, box.left); y1 = Math.max(y1, box.top); x2 = Math.min(x2, box.right); y2 = Math.min(y2, box.bottom); }
 				if (x2 - x1 < 1 || y2 - y1 < 1) continue; // scrolled out of view
 				// text an open list covers is under it, not overlapping it
 				const top = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
@@ -142,7 +145,15 @@ function audit() {
 			const a = texts[i], b = texts[j];
 			if (a.el === b.el || a.sticky || b.sticky || a.el.contains(b.el) || b.el.contains(a.el)) continue;
 			const ix = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1), iy = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
-			if (ix > 2 && iy > 2) found.push({ type: "overlap", el: name(a.el) + " × " + name(b.el), detail: `${Math.round(ix)}x${Math.round(iy)}px` });
+			if (ix <= 2 || iy <= 2) continue;
+			// A title can be partly behind the opaque suggestions. Its centre is still visible, so
+			// check the intersection itself. Two labels inside the same list still need checking.
+			const listA = a.el.closest(".gs-list"), listB = b.el.closest(".gs-list");
+			if (listA !== listB) {
+				const top = document.elementFromPoint(Math.max(a.x1, b.x1) + ix / 2, Math.max(a.y1, b.y1) + iy / 2);
+				if ((listA ?? listB).contains(top)) continue;
+			}
+			found.push({ type: "overlap", el: name(a.el) + " × " + name(b.el), detail: `${Math.round(ix)}x${Math.round(iy)}px` });
 		}
 		// target size
 		for (const c of w.querySelectorAll("button, input, select, a[href], [role=button], [role=switch], [role=tab], [role=option]")) {
@@ -266,6 +277,9 @@ function rules() {
 			const seen = new Map();
 			for (const l of leaves(row)) {
 				if (l.text.length < 3 || /^[\d\s,.:·%+\-×/]+$/.test(l.text) || l.el.closest(".hover-tip, .dropdown-list, mark.hit, .typed")) continue;  // a search's highlight is part of a word
+				// Compare the complete highlighted names in units() below. Two instances of "Steel Pl"
+				// around a highlighted "a" need not name the same piece.
+				if (l.el.querySelector(":scope > mark.hit, :scope > .typed")) continue;
 				const prev = seen.get(l.text);
 				if (prev && prev !== l.el && !prev.contains(l.el) && !l.el.contains(prev)) { add("twice", row, `"${l.text}" shown twice`); twice.add(row); break; }
 				seen.set(l.text, l.el);
@@ -324,7 +338,8 @@ function rules() {
 			const svg = b.querySelector(":scope > svg.ui-icon, :scope > .trigger-icon > svg.ui-icon");
 			if (!svg || !shown(b) || b.matches("[role=option], [role=tab]") || b.closest(".dropdown-list, .search-filters")) continue;
 			const label = norm(words(b) || b.getAttribute("aria-label") || tipName(b.dataset.tip));
-			const verb = SAME[label.split(" ")[0]] ?? label.split(" ")[0];
+			// Recovery shortcuts start with a container name. They all perform the same action.
+			const verb = b.matches(".recovery-notice") ? "recover" : SAME[label.split(" ")[0]] ?? label.split(" ")[0];
 			if (!verb || DISMISS.has(verb)) continue;
 			const key = svg.innerHTML.replace(/\s+/g, " ");
 			if (!byIcon.has(key)) byIcon.set(key, new Map());
@@ -339,7 +354,15 @@ function rules() {
 		for (const el of w.querySelectorAll("[data-tip]:not(button)")) {
 			const svg = el.querySelector(":scope > svg.ui-icon, :scope > * > svg.ui-icon");
 			if (!svg || words(el) || !shown(el) || el.querySelector("input")) continue;  // a search field's glass is no state
-			const state = tipName(el.dataset.tip);
+			let state = tipName(el.dataset.tip);
+			// Item hits reuse the rail's three fill marks. Only the matching item tooltip is
+			// equivalent for each mark. A missing item shown with a full ring must still collide.
+			if (el.matches(".row-status")) {
+				// Hover can give just the location. The accessible name always names the state.
+				state = tipName(el.getAttribute("aria-label") || el.dataset.tip);
+				const piece = svg.matches(".mark-full") ? "on it" : svg.matches(".mark-partial") ? "available" : svg.matches(".mark-empty") ? "missing" : null;
+				if (piece && (state === "used by uniques" || (state === piece && el.closest(".gs-list, .spot-row, .pill")))) state = "used";
+			}
 			const key = svg.innerHTML.replace(/\s+/g, " ") + "|" + svg.getAttribute("class");
 			if (!byMark.has(key)) byMark.set(key, new Map());
 			byMark.get(key).set(state, el);
@@ -353,7 +376,19 @@ function rules() {
 			.map((k) => ({ k, r: k.getBoundingClientRect() }))
 			.sort((a, b) => (Math.abs(a.r.top - b.r.top) > a.r.height ? a.r.top - b.r.top : a.r.left - b.r.left))
 			.map(({ k }) => (k.textContent.trim() === "0" ? 10 : Number(k.textContent.trim())));
-		if (keys.length && keys.some((n, i) => n !== i + 1)) add("keys", w, `keys read ${keys.join(" ")} in reading order: 1 to ${keys.length}, no gaps`);
+		// The home card follows the configured quick keys (PRISMA-UI §4). A disabled master loses
+		// Open without shifting Sell onto its key. Still check the full sequence and reject duplicates.
+		let expected = keys.map((_, i) => i + 1);
+		if (w.matches(".card-win") && w.querySelector(".home-verbs")) {
+			const bindings = homeKeys(store.home, store.home.containers[store.home.masterRow]);
+			// Inline confirmation takes the place of the triggering verb, including its key.
+			const asked = w.querySelector(".home-verbs .asked[data-key]")?.dataset.key;
+			const hidden = asked === "0" ? 10 : Number(asked);
+			expected = Object.values(bindings).filter((n) => Number.isInteger(n) && n !== hidden).sort((a, b) => a - b);
+		}
+		if (keys.length !== expected.length || keys.some((n, i) => n !== expected[i] || n === keys[i - 1])) {
+			add("keys", w, `keys read ${keys.join(" ")} in reading order, expected ${expected.join(" ")} without duplicates`);
+		}
 		// slow: a fade or a move longer than half a second.
 		for (const e of w.querySelectorAll("*")) {
 			const cs = getComputedStyle(e);
@@ -374,7 +409,8 @@ function rules() {
 			}
 		}
 		// twochoice: an open single-choice list with one choice, or two where one is the "off" of the other.
-		for (const list of w.querySelectorAll(".dropdown-list:not(.filter-list)")) {
+		// A combobox can legitimately have a single match. Its results never set a preference.
+		for (const list of w.querySelectorAll(".dropdown-list:not(.filter-list):not(.gs-list)")) {
 			if (!shown(list)) continue;
 			const opts = [...list.querySelectorAll("[role=option]")].map((o) => words(o));
 			if (opts.length === 1 || (opts.length === 2 && opts.some((o) => /^(off|on|none|no|yes|never|always|disabled|enabled|hide|show)\b/.test(o))))
@@ -729,8 +765,8 @@ async function escCheck(s, p, label, open, step, gone) {
 }
 
 // steady: the manager's search bar used (DESIGN-RULES 30, "nothing jumps"; the user, 2026-12-11: "the search bar moving
-// around in the main menu when being used"). Opened and at rest, then focused, typed into (its suggestions and the tabs'
-// counts come), cleared and left: the bar, its field and icons, every tab, the head, the X and the pane under the tabs keep
+// around in the main menu when being used"). From the idle magnifier through opening, focusing, typing (suggestions and
+// counts), clearing and closing: the bar, its field and icons, every tab, the head, the X and the pane under the tabs keep
 // their boxes to half a pixel, at the manager's default size and dragged to its least width (where the row has no slack).
 async function steadyCheck(s, p, tab, narrow) {
 	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });
@@ -748,7 +784,7 @@ async function steadyCheck(s, p, tab, narrow) {
 		const bar = document.querySelector(".gs-field");
 		put("the bar", bar);
 		put("its field", bar?.querySelector("input"));
-		put("its magnifier", bar?.querySelector("label > .ui-icon"));
+		put("its magnifier", document.querySelector(".tab-search > .ui-icon, .gs-field label > .ui-icon"));
 		put("its globe", bar?.querySelector(".search-filter.scope"));
 		put("its ×", bar?.querySelector('.search-filter[aria-label="Close search"]'));
 		document.querySelectorAll(".manager nav.tabs > .tab").forEach((t) => put(`the ${t.querySelector(".tab-name")?.textContent ?? t.textContent} tab`, t));
@@ -761,31 +797,38 @@ async function steadyCheck(s, p, tab, narrow) {
 	const away = async () => { await p.click(".manager nav.tabs > .tab.on"); await p.waitForTimeout(250);
 		if (await p.evaluate(() => !!document.activeElement?.closest(".gs-field"))) throw new Error("steady: the field kept the focus"); };
 	const field = async () => { const b = await p.locator(".gs-field input").boundingBox(); await p.mouse.click(b.x + Math.min(48, b.width / 4), b.y + b.height / 2); await p.waitForTimeout(250); };
-	await p.click(".tab-search");
-	await p.waitForTimeout(300);
-	await away();
-	const rest = await boxes();
+	const idle = await boxes();
+	if (!idle["its magnifier"]) throw new Error("steady: missing idle magnifier");
 	const found = [];
 	const seen = new Set();
-	const compare = async (state) => {
+	const compare = async (state, baseline) => {
 		const now = await boxes();
-		for (const [k, a] of Object.entries(rest)) {
+		for (const [k, a] of Object.entries(baseline)) {
 			const b = now[k];
 			if (seen.has(k) || (b && a.every((v, i) => Math.abs(v - b[i]) <= 0.5))) continue;
 			seen.add(k);
 			found.push({ type: "steady", el: `${label}: ${k}`, detail: b ? `${state}, it went from ${a.map(Math.round).join(",")} to ${b.map(Math.round).join(",")} (x,y,w,h)` : `${state}, it went away` });
 		}
+		return now;
 	};
+	await p.click(".tab-search");
+	await p.waitForTimeout(300);
+	const opened = await compare("opened", idle);
+	await away();
+	await compare("blurred", opened);
 	await field();
-	await compare("focused");
+	await compare("focused", opened);
 	await p.keyboard.type("ir");
 	await p.waitForTimeout(350);
-	await compare("typed into, its suggestions open");
+	await compare("typed into, its suggestions open", opened);
 	for (let i = 0; i < 2; i++) await p.keyboard.press("Backspace");
 	await p.waitForTimeout(250);
-	await compare("cleared");
+	await compare("cleared", opened);
 	await away();
-	await compare("left");
+	await compare("left", opened);
+	await p.click('.gs-field [aria-label="Close search"]');
+	await p.waitForSelector(".tab-search");
+	await compare("closed", idle);
 	await p.evaluate(() => { try { localStorage.removeItem("dovaLayout"); } catch {} });  // the next state opens at the default size
 	return found;
 }
@@ -918,14 +961,14 @@ async function selftest() {
 	const planted = await p.evaluate(rules);
 	for (const t of ["twice", "echo", "tipsays", "noicon", "mute", "collide", "tile", "gap", "twochoice", "mixed", "count", "toast", "keys", "slow", "back", "onesearch"]) expect(t, planted);
 	expect("collide", planted.filter((x) => /two states/.test(x.detail)));  // the state-mark half
+	expect("twice", planted.filter((x) => /dragonfly/.test(x.detail)));  // a sub line's piece, past a search's highlight
+	expect("toast", planted.filter((x) => /over a window/.test(x.detail)));  // a notification over the card
 	// gutter at rest: a frame with a transparent margin round its window, then a manager pane on an inset of its own.
 	await p.evaluate(() => { document.querySelector(".win").style.padding = "0 8px"; });
 	expect("gutter", (await p.evaluate(rules)).filter((x) => /frame/.test(x.detail)));
 	await s.open("manager");
 	await p.evaluate(() => { document.querySelector(".win .detail").style.paddingLeft = "2.5rem"; });
 	expect("gutter", (await p.evaluate(rules)).filter((x) => /inset/.test(x.detail)));
-	expect("twice", planted.filter((x) => /dragonfly/.test(x.detail)));  // a sub line's piece, past a search's highlight
-	expect("toast", planted.filter((x) => /over a window/.test(x.detail)));  // a notification over the card
 	// Flows: each check run against a page made to break its rule.
 	const broken = async (label, plant, check) => { await plant(); const f = await check(); expect(label, f); };
 	await broken("inplace", async () => {}, () => inPlace(p, "planted swap", async () => {
@@ -981,12 +1024,12 @@ async function selftest() {
 			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
 		try { return await keepCheck(s, p); } finally { s.open = open; }
 	});
-	await broken("keep", async () => {}, async () => {
+	await broken("steady", async () => {}, async () => {
 		const open = s.open;
-		// The old editor: leaving it saved a set with none of the home's rules.
-		s.open = async (c) => { await open(c); await p.evaluate(() => { const o = window.dovaSend; window.dovaSend = (j) => {
-			const m = JSON.parse(j); if (m.a === "setKeep") m.keep = null; return o(JSON.stringify(m)); }; }); };
-		try { return await keepCheck(s, p); } finally { s.open = open; }
+		// A magnifier that jumps only on the first click used to pass every check on the open field.
+		s.open = async (c) => { await open(c); await p.addStyleTag({ content: ".tab-search { margin-left: 40px !important; }" }); };
+		try { return (await steadyCheck(s, p, "Displays", false)).filter((x) => x.el.endsWith("its magnifier") && x.detail.startsWith("opened")); }
+		finally { s.open = open; }
 	});
 	await broken("steady", async () => {}, async () => {
 		const open = s.open;
@@ -1042,7 +1085,14 @@ async function selftest() {
 		await run("container picker", async () => { await s.open("container"); await p.click(".category-trigger"); });
 		await run("container picker 18rem", async () => { await s.open("container"); await s.narrow(); await p.click(".category-trigger"); });
 		// A question in place at its verb and a name edited in place (docs/PRISMA-UI.md §4.4): on the card, at its minimum, in the manager.
-		const removeAsk = async () => { await p.click(".win [role=switch]"); await p.locator(".win button", { hasText: "Remove from setup" }).first().click(); };
+		const turnOff = async () => {
+			await p.click(".win [role=switch]");
+			await p.getByRole("button", { name: "Turn off", exact: true }).click();
+		};
+		const removeAsk = async () => { await turnOff(); await p.locator(".win button", { hasText: "Remove from setup" }).first().click(); };
+		await run("container off ask", async () => { await s.open("container"); await p.click(".win [role=switch]"); });
+		await run("learned placement ask", async () => { await s.open("mannequinLearned"); await p.locator(".win [role=switch]").first().click(); });
+		await run("learned item ask", async () => { await s.open("manager"); await p.locator("nav.tabs .tab", { hasText: "Learned" }).click(); await p.locator(".win .learned-list button").first().click(); });
 		await run("container remove ask", async () => { await s.open("container"); await removeAsk(); });
 		await run("container remove ask 18rem", async () => { await s.open("container"); await s.narrow(); await removeAsk(); });
 		await run("container clear ask", async () => { await s.open("container"); await p.click(".win .clear-categories"); });
@@ -1108,17 +1158,70 @@ async function selftest() {
 		// Settings tab, and a suggestion taken; the spotlight empty, typed, with many results, none, and outside a home.
 		const managerSearch = async (q, tab) => { await s.open("manager");
 			if (tab) await p.locator("nav.tabs button", { hasText: tab }).first().click();
-			await p.click(".tab-search"); await p.keyboard.type(q); };
+			await p.click(".tab-search"); await p.keyboard.type(q);
+			if (await p.locator("#root .gs-field input").inputValue() !== q) throw new Error("Search missed keystrokes: " + q);
+		};
 		await run("manager search res", () => managerSearch("res"));
 		await run("manager search none", () => managerSearch("zzzq"));
 		await run("manager search Settings restock", () => managerSearch("restock", "Settings"));
 		await run("manager search Displays ebony", () => managerSearch("ebony", "Displays"));
+		await run("minimum outfit summary", async () => { await s.open("mannequinOutfit"); await s.narrow(); });
+		await run("minimum advanced filters", async () => {
+			await s.open("container"); await s.narrow();
+			await p.click('#root [aria-label="Add category"]'); await p.click('#root [aria-label="Advanced"]');
+		});
+		await run("manager search mixed states", () => managerSearch("hood", "Displays"));
+		await run("manager search filtered out", async () => {
+			await p.click('#root .gs-field [aria-label="Kind"]');
+			await p.locator("#root .gs-field [role=option]", { hasText: "Weapon racks" }).click();
+			await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+			await p.click("#root .gs-field input");
+		});
+		await run("manager search four pieces", async () => {
+			await managerSearch("steel", "Displays");
+			const list = p.locator("#root .rail-list .item", { hasText: "Mannequin 5" }).locator(".pills");
+			if (await list.locator(".pill").count() !== 4 || await list.evaluate((el) => el.scrollHeight > el.clientHeight + 1)) {
+				throw new Error("The search rail must show all four Steel Plate pieces");
+			}
+		});
+		await run("manager show more suggestions", async () => {
+			await p.locator("#root .gs-list .gs-more").click({ timeout: 3000 });
+			const suggestions = p.locator("#root .gs-list [role=option]");
+			if (await suggestions.count() !== 10 || await suggestions.nth(6).getAttribute("aria-selected") !== "true") {
+				throw new Error("Show more must reveal the rest of the Steel pieces and select the first new one");
+			}
+		});
+		await run("manager search piece status", async () => {
+			await managerSearch("hood", "Displays");
+			await p.click('#root .gs-field [aria-label="Status"]');
+			await p.locator("#root .filter-list [role=option]", { hasText: "Missing" }).click();
+		});
+		await run("manager search missing only", async () => {
+			await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+			await p.locator("#root .search-filter:focus").waitFor({ timeout: 3000 });
+			await p.locator("#root .gs-field input").focus();
+		});
+		await run("manager search plaque target", async () => { await managerSearch("golden claw", "Displays"); await p.keyboard.press("Enter"); });
+		await run("manager confirm fill defaults", async () => {
+			await s.open("manager"); await s.narrow();
+			await p.locator("#root nav.tabs button", { hasText: "Displays" }).first().click();
+			await p.click("#root .fill-trigger");
+			const inherit = p.locator("#root .fill-list > [role=switch]");
+			for (const toggle of await p.locator("#root .fill-rule [role=switch]").all()) await toggle.click();
+			await inherit.click();
+			await p.locator("#root .fill-list [role=alertdialog]").waitFor({ timeout: 3000 });
+			if (await p.locator("#root .fill-change").count() !== 6) throw new Error("Missing display defaults in confirmation");
+		});
+		await run("manager search one missing", () => managerSearch("nightingale hood", "Displays"));
+		await run("manager search missing landing", () => p.keyboard.press("Enter"));
+		await run("spotlight available", async () => { await s.open("spotlight"); await p.keyboard.type("silver circlet"); });
 		await run("manager search picked potion", async () => { await managerSearch("potion"); await p.keyboard.press("Enter"); });
 		// The one bar (DESIGN-RULES 35): scoped to a tab with its filters, everywhere, a long query, Esc back to the icon.
 		await run("manager search Containers ingredients", () => managerSearch("ingredients", "Containers"));
 		await run("manager search Displays filters", async () => { await managerSearch("", "Displays"); await p.click('.gs-field .search-filter[aria-label="Status"]'); });
 		await run("manager search everywhere res", async () => { await managerSearch("res"); await p.click(".gs-field .search-filter.scope"); });
 		await run("manager search long", () => managerSearch("a long query that runs on past the end of the field"));
+		await run("manager search Learned none", () => managerSearch("zzzq", "Learned"));
 		await run("manager search esc", async () => { await managerSearch("res", "Learned");
 			for (let k = 0; k < 2; k++) { await p.evaluate(() => window.dovaReceive({ t: "escape" })); await p.waitForTimeout(150); } });
 		await run("spotlight res", async () => { await s.open("spotlight"); await p.keyboard.type("res"); });
@@ -1163,11 +1266,19 @@ async function selftest() {
 			states.push(`${size} ${label}`);
 		};
 		const tab = (t) => async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); };
+		await run("manager display defaults", async () => {
+			await tab("Settings")();
+			await p.locator(".win .sections .item", { hasText: "Displays" }).click();
+		});
+		await run("manager display timing", () => p.locator(".win .fill-rule .dropdown-trigger").first().click());
+		await run("manager home fill", async () => { await tab("Displays")(); await p.click(".win .fill-trigger"); });
+		await run("manager home timing", () => p.locator(".win .fill-rule .dropdown-trigger").last().click());
 		const railRow = (row) => async () => { await s.open("manager"); await p.locator(".rail-list button", { hasText: row }).first().click(); };
 		const verb = (text) => p.locator(".win button", { hasText: text });
 		await flow("inplace container rename", () => inPlace(p, "container rename", () => s.open("container"), ".win .name-edit[data-rename]"));
 		await flow("inplace container clear ask", () => inPlace(p, "container clear ask", () => s.open("container"), ".win .clear-categories"));
-		await flow("inplace container remove ask", () => inPlace(p, "container remove ask", async () => { await s.open("container"); await p.click(".win [role=switch]"); }, verb("Remove from setup")));
+		await flow("inplace container off ask", () => inPlace(p, "container off ask", () => s.open("container"), ".win [role=switch]"));
+		await flow("inplace container remove ask", () => inPlace(p, "container remove ask", async () => { await s.open("container"); await turnOff(); }, verb("Remove from setup")));
 		await flow("inplace home sell ask", () => inPlace(p, "home sell ask", () => s.open("home"), p.locator(".win .verb-list button", { hasText: "Sell" })));
 		await flow("inplace manager rename", () => inPlace(p, "manager rename", railRow("End Table"), ".win .detail .name-edit[data-rename]"));
 		await flow("inplace manager remove ask", () => inPlace(p, "manager remove ask", railRow("End Table"), verb("Remove from setup")));
@@ -1188,7 +1299,7 @@ async function selftest() {
 		await flow("gutter card edges", () => edgeCheck(s, p, "container", ".card-head", ".card"));
 		await flow("gutter question edges", () => edgeCheck(s, p, "ask", ".ask .text", ".ask"));
 		// The search bar used: nothing in the row, the head or under it moves (steady).
-		for (const [t, narrow] of [["Containers", false], ["Containers", true], ["Displays", true]])
+		for (const [t, narrow] of [["Containers", false], ["Containers", true], ["Displays", false], ["Displays", true]])
 			await flow(`steady manager search ${t}${narrow ? " narrow" : ""}`, () => steadyCheck(s, p, t, narrow));
 		// Save as template opens under its verb (no pane, no other tab), in Settings › Templates and the Home tab.
 		const templatesSection = async () => { await tab("Settings")(); await p.locator(".win .sections .item", { hasText: "Templates" }).first().click(); };

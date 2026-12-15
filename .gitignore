@@ -7,6 +7,9 @@ CMakeUserPresets.json
 *.user
 __pycache__/
 
+# Local UI lint output when the view directory is supplied as outDir
+/dist/Data/PrismaUI/views/DovaStash/lint.json
+
 # Claude Code: agents keep worktrees in .claude/worktrees/; only the project skills are shared
 .claude/*
 !.claude/skills/

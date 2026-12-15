@@ -152,7 +152,7 @@ namespace dova::sort::stock
 				return it->second;
 			}
 			auto*      ref = game::LookupRef(a_ref);
-			const auto verdict = ref ? home::CheckHomeContainer(ref, a_home) : game::Verdict::Reject("reference not found");
+			const auto verdict = ref ? home::CheckHomeContainer(ref, a_home) : home::MissingContainer(a_ref, a_home);
 			if (!verdict.ok) {
 				logger::debug("Home stock: container {} unavailable: {}", a_ref.ToString(), verdict.LogReason());
 			}

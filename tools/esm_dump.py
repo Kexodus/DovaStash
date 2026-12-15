@@ -262,11 +262,12 @@ def cstr(b: bytes) -> str:
 
 
 class Plugin:
-    def __init__(self, path: Path, lang: str, data_dir: Path):
+    def __init__(self, path: Path, lang: str, data_dir: Path, localization: dict[str, Path] | None = None):
         self.path = path
         self.name = path.name
         self.lang = lang
         self.data_dir = data_dir
+        self._localization = localization if localization is not None else {}
         self._fh = open(path, "rb")
         self.mm = mmap.mmap(self._fh.fileno(), 0, access=mmap.ACCESS_READ)
         rtype, size, flags, fid, *_ = HDR.unpack_from(self.mm, 0)
@@ -359,12 +360,12 @@ class Plugin:
         stem = self.path.stem
         fname = f"{stem}_{self.lang}.{kind}"
         table = None
-        loose = self.data_dir / "Strings" / fname
+        loose = self._localization.get("strings/" + fname.casefold(), self.data_dir / "Strings" / fname)
         if loose.exists():
             table = parse_strings_file(loose.read_bytes(), kind != "strings")
         else:
             for cand in _bsa_candidates(self.data_dir, stem):
-                bsa = _open_bsa(cand)
+                bsa = _open_bsa(self._localization.get(cand.name.casefold(), cand))
                 if bsa is None:
                     continue
                 raw = bsa.read("strings\\" + fname.lower())
@@ -436,7 +437,7 @@ def kl(key: tuple[str, int]) -> tuple[str, int]:
 
 
 class LoadOrder:
-    def __init__(self, data_dir: Path, names: list[str], lang: str):
+    def __init__(self, data_dir: Path, names: list[str], lang: str, localization: dict[str, Path] | None = None):
         self.data_dir = data_dir
         self.plugins: list[Plugin] = []
         for n in names:
@@ -446,7 +447,7 @@ class LoadOrder:
             if not p.exists():
                 print(f"warning: plugin {n} not found, skipped", file=sys.stderr)
                 continue
-            pl = Plugin(p, lang, data_dir)
+            pl = Plugin(p, lang, data_dir, localization)
             pl.name = Path(n).name  # keep the caller's casing (Windows file names are case-insensitive)
             self.plugins.append(pl)
         self._index: dict[str, dict[tuple[str, int], Record]] = {}
@@ -758,6 +759,17 @@ def vmad_decode(vmad: bytes | None) -> list[tuple[str, dict]]:
         return out
 
 
+def _removed_by_mod(rec: Record) -> bool:
+    """Static markers of xEdit undelete-and-disable, as in game::IsUndeletedRef (DESIGN §9.1)."""
+    xesp = rec.get("XESP")
+    if xesp and len(xesp) >= 8 and xesp[4] & 1:
+        if kl(rec.plugin.resolve(struct.unpack_from("<I", xesp)[0])) == ("skyrim.esm", 0x14):
+            return True
+    data = rec.get("DATA")
+    return bool(rec.flags & REC_FLAG_INITIALLY_DISABLED and data and len(data) >= 12
+                and struct.unpack_from("<f", data, 8)[0] < -29000)
+
+
 def _starts_disabled(rec: Record, cell_refs: dict | None, depth: int = 0) -> bool | None:
     """Whether the ref is disabled when the game starts: own 'initially disabled' flag, else derived
     from its enable-parent chain (only resolvable when the parent is in the same cell)."""
@@ -815,6 +827,9 @@ def decode_ref(lo: LoadOrder, rec: Record, base_types: list[str], cell_refs: dic
     else:
         d["enableParent"] = None
     d["startsDisabled"] = _starts_disabled(rec, cell_refs)
+    if _removed_by_mod(rec):
+        d["removedByMod"] = True
+        d["startsDisabled"] = True
     xown = rec.get("XOWN")
     if xown:
         d["owner"] = lo.describe(pl.resolve(struct.unpack_from("<I", xown)[0]), ["FACT", "NPC_"])
@@ -867,10 +882,12 @@ def build_load_order(args) -> LoadOrder:
         names = [n for n in BASE_MASTERS if (data_dir / n).exists()]
     else:
         names = default_load_order(data_dir)
+    localization = {}
     if getattr(args, "mo2", None) or getattr(args, "profile", None):
-        names = mo2_load_order(Path(args.mo2 or os.environ.get("DOVASTASH_MO2") or DEFAULT_MO2), args.profile, data_dir, names)
+        instance = Path(args.mo2 or os.environ.get("DOVASTASH_MO2") or DEFAULT_MO2)
+        names = mo2_load_order(instance, args.profile, data_dir, names, localization=localization)
     names += args.add or []
-    return LoadOrder(data_dir, names, args.lang)
+    return LoadOrder(data_dir, names, args.lang, localization)
 
 
 def cell_never_resets(lo: LoadOrder, cell_key) -> bool:
@@ -887,7 +904,22 @@ def cell_never_resets(lo: LoadOrder, cell_key) -> bool:
 DEFAULT_MO2 = r"E:\modding\Kexodus Skyrim"  # the developer's instance, as in stress_loot.py and tools/autotest/run.ps1
 
 
-def mo2_load_order(instance: Path, profile: str | None, data_dir: Path, base: list[str]) -> list[str]:
+def _index_localization(root: Path, files: dict[str, Path]) -> None:
+    """First MO2 winner per virtual path. A translation can live in a different mod than its plugin."""
+    if not root.is_dir():
+        return
+    for path in root.iterdir():
+        name = path.name.casefold()
+        if name.endswith(".bsa") and path.is_file():
+            files.setdefault(name, path)
+        elif name == "strings" and path.is_dir():
+            for table in path.iterdir():
+                if table.suffix.casefold() in (".strings", ".dlstrings", ".ilstrings") and table.is_file():
+                    files.setdefault("strings/" + table.name.casefold(), table)
+
+
+def mo2_load_order(instance: Path, profile: str | None, data_dir: Path, base: list[str],
+                   *, localization: dict[str, Path] | None = None) -> list[str]:
     """The load order an MO2 profile gives the game, as the editor reads it: `base` (the game's own masters and
     Creation Club files) then the profile's enabled plugins (plugins.txt, in order), each taken from the overwrite
     folder or the highest-priority enabled mod that has it (modlist.txt, top wins), else from the game's Data."""
@@ -905,13 +937,17 @@ def mo2_load_order(instance: Path, profile: str | None, data_dir: Path, base: li
             if value:
                 mods_dir = Path(value)
     roots = [instance / "overwrite"]
-    for line in (pdir / "modlist.txt").read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in (pdir / "modlist.txt").read_text(encoding="utf-8-sig", errors="replace").splitlines():
         if line.startswith("+"):
             roots.append(mods_dir / line[1:].strip())
+    if localization is not None:
+        # Share one index across the load order instead of probing every mod for every localized name.
+        for root in roots:
+            _index_localization(root, localization)
     enabled = []
     plugins_txt = pdir / "plugins.txt"
     if plugins_txt.exists():
-        for line in plugins_txt.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in plugins_txt.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             if line.startswith("*") and line[1:].strip():
                 enabled.append(line[1:].strip())
 
@@ -1158,7 +1194,7 @@ def _category_holds(m):
         return 0  # a grouping category matches nothing itself
     def low(key):
         return [str(v).lower() for v in _as_list(m.get(key, []))]
-    types = set(_as_list(m["formTypes"])) if "formTypes" in m else None
+    types = {t.upper() for t in _as_list(m["formTypes"])} if "formTypes" in m else None
     weapon, armor, book = (types is None or t in types for t in ("WEAP", "ARMO", "BOOK"))
     if "weaponTypes" in m:
         armor = book = False
@@ -1454,10 +1490,11 @@ ENUMS = {
 MATCH_KEYS = {"formTypes", "keywordsAny", "keywordsAll", "keywordsNone", "forms", "formLists", "plugins",
               "weaponTypes", "armorTypes", "bookTeaches", "alchemy", "soulGem", "enchanted", "ammo",
               "nameContains", "nameNone", "categories", "any", "all", "not"}  # the last six: player filters (DESIGN 7.3)
+CATEGORY_ID = re.compile(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*")
 CELLS_KEYS = {"cell", "label", "master", "note"}
 LAYOUT_KEYS = {"$schema", "name", "note", "author", "version", "priority", "requires", "conflicts", "replaces", "cell", "cells", "master",
                "containers",
-               "displays", "autoFill", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates", "outfits"}
+               "displays", "autoFill", "manualFill", "fillDisplays", "doors", "keep", "categories", "learned", "declined", "names", "basedOn", "autoDraft", "hiddenTemplates", "outfits"}
 DOOR_KEYS = {"ref", "label", "restock", "note"}
 # "autoFill" (DESIGN 8.4): "All", "Off", or a switch name or a list of them: a display kind, or "unique" (every display made
 # for its own items, set up or not). The older "fillDisplays" ("UniquesOnly", kind names) is still read and rewritten.
@@ -1506,8 +1543,13 @@ def _check_ref_syntax(s, where, errors):
     except (ValueError, AttributeError):
         errors.append(f"{where}: malformed form ref {s!r} (expected 'Plugin.esm|0x00ABCDEF')")
         return None
-    if not s.split("|", 1)[1].lower().startswith("0x"):
+    plugin = plugin.strip()
+    if not _is_plugin_name(plugin) or not 0 <= fid <= 0xFFFFFF:
+        errors.append(f"{where}: malformed form ref {s!r} (expected a plugin name and a local form id)")
+        return None
+    if not re.fullmatch(r"0[xX][0-9a-fA-F]+", s.split("|", 1)[1].strip()):
         errors.append(f"{where}: form id in {s!r} must be hex with a 0x prefix")
+        return None
     return plugin, fid
 
 
@@ -1554,42 +1596,75 @@ def keyword_warnings(lo, uses, kid_keywords, warnings):
     return len(from_kid)
 
 
-def check_categories(lo, doc, errors, warnings, kid_keywords=frozenset(), info=None):
+def check_categories(lo, doc, errors, warnings, kid_keywords=frozenset(), info=None, definitions=None):
     ids = []
+    entries = doc.get("categories")
+    if not isinstance(entries, list):
+        errors.append("categories must be a list of category entries")
+        return ids
     loaded = {p.name.lower() for p in lo.plugins}
     keyword_uses = []
-    for i, c in enumerate(doc.get("categories", [])):
-        cid = c.get("id")
-        if not cid:
-            errors.append(f"categories[{i}]: missing id")
+
+    def check_match(m, where):
+        if not isinstance(m, dict):
+            errors.append(f"{where}: expected a match object")
+            return
+        types = [t.upper() for t in _as_list(m.get("formTypes", [])) if isinstance(t, str) and t.upper() in ITEM_TYPES]
+        for k, v in m.items():
+            field = f"{where}.{k}"
+            if k.startswith(("_", "$")):
+                continue
+            if k not in MATCH_KEYS:
+                errors.append(f"{where}: unknown predicate {k!r}")
+                continue
+            if k in ("all", "any", "not"):
+                for j, child in enumerate(_as_list(v)):
+                    check_match(child, f"{field}[{j}]" if isinstance(v, list) else field)
+                continue
+            if k == "enchanted":
+                if not isinstance(v, bool):
+                    errors.append(f"{field}: expected true or false")
+                continue
+            for value in _as_list(v):
+                if not isinstance(value, str):
+                    errors.append(f"{field}: expected a string or list of strings")
+                elif k == "formTypes" and value.upper() not in ITEM_TYPES:
+                    errors.append(f"{field}: unknown formType {value!r}")
+                elif k in ENUMS and value.lower() not in {a.lower() for a in ENUMS[k]}:
+                    errors.append(f"{field}: value {value!r} not one of {ENUMS[k]}")
+                elif k in ("keywordsAny", "keywordsAll", "keywordsNone") and value:
+                    keyword_uses.append((field, value))
+                elif k == "categories" and value:
+                    cid = value.lower().removesuffix(".*")
+                    if not CATEGORY_ID.fullmatch(cid) or cid == "user" or cid.startswith("user."):
+                        errors.append(f"{field}: expected a shipped category id, got {value!r}")
+                elif k in ("forms", "formLists"):
+                    key = _check_ref_syntax(value, field, errors)
+                    if k == "forms" and key and not any(lo.index(t).get(kl(key)) for t in types or ITEM_TYPES):
+                        (errors if key[0].lower() in loaded else warnings).append(
+                            f"{field}: form {value} not found as {'/'.join(types or ITEM_TYPES)}")
+
+    for i, c in enumerate(entries):
+        if not isinstance(c, dict):
+            errors.append(f"categories[{i}]: expected an object")
             continue
+        cid = c.get("id")
+        if not isinstance(cid, str) or not CATEGORY_ID.fullmatch(cid):
+            errors.append(f"categories[{i}]: invalid category id {cid!r}")
+            continue
+        cid = cid.lower()
         where = f"category {cid}"
         if cid in ids:
             errors.append(f"{where}: duplicate id")
         ids.append(cid)
         if not c.get("name"):
             warnings.append(f"{where}: no name")
-        if "priority" in c and not isinstance(c["priority"], int):
+        if "priority" in c and type(c["priority"]) is not int:
             errors.append(f"{where}: priority must be an integer")
-        m = c.get("match", {})
-        for k in m:
-            if k not in MATCH_KEYS:
-                errors.append(f"{where}: unknown predicate {k!r}")
-        for t in _as_list(m.get("formTypes", [])):
-            if t not in ITEM_TYPES:
-                errors.append(f"{where}: unknown formType {t!r}")
-        for k in ("keywordsAny", "keywordsAll", "keywordsNone"):
-            keyword_uses += [(where, e) for e in _as_list(m.get(k, []))]
-        for k, allowed in ENUMS.items():
-            for v in _as_list(m.get(k, [])):
-                if str(v).lower() not in {a.lower() for a in allowed}:
-                    errors.append(f"{where}: {k} value {v!r} not one of {allowed}")
-        types = [t for t in _as_list(m.get("formTypes", [])) if t in ITEM_TYPES] or ITEM_TYPES
-        for f in _as_list(m.get("forms", [])):
-            key = _check_ref_syntax(f, where, errors)
-            if key and not any(lo.index(t).get(kl(key)) for t in types):
-                (errors if key[0].lower() in loaded else warnings).append(
-                    f"{where}: form {f} not found as {'/'.join(types)}")
+        before = len(errors)
+        check_match(c.get("match", {}), f"{where}.match")
+        if definitions is not None and len(errors) == before:
+            definitions[cid] = c  # a later id replaces an earlier one (as the DLL merges them)
     n_kid = keyword_warnings(lo, keyword_uses, kid_keywords, warnings)
     if info is not None and n_kid:
         info["kidKeywords"] = n_kid  # found only in the KID files (--kid)
@@ -1815,15 +1890,13 @@ def check_doors(doc, errors, warnings):
 
 
 def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, kid_keywords=frozenset()):
-    carried = doc.get("categories", [])  # the player filters a template carries (DESIGN 7.3)
-    if not isinstance(carried, list) or not all(isinstance(c, dict) for c in carried):
-        errors.append("categories must be a list of category entries")
-    elif category_ids is not None:
-        for c in carried:
-            cid = str(c.get("id", ""))
-            if not cid.lower().startswith("user."):
+    if "categories" in doc:  # the player filters a template carries (DESIGN 7.3)
+        carried_ids = check_categories(lo, doc, errors, warnings, kid_keywords)
+        for cid in carried_ids:
+            if not cid.startswith("user."):
                 errors.append(f"categories: {cid!r} is not a player filter (user.*)")
-        category_ids = list(category_ids) + [str(c.get("id", "")) for c in carried]
+        if category_ids is not None:
+            category_ids = list(category_ids) + carried_ids
     for k in doc:
         if k not in LAYOUT_KEYS:
             warnings.append(f"unknown top-level key {k!r}")
@@ -1835,12 +1908,14 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             warnings.append(f"{k!r} belongs in player Layouts only, not in shipped templates")
     if "autoDraft" in doc and not isinstance(doc["autoDraft"], bool):
         errors.append("autoDraft must be true or false")
-    if "autoFill" in doc:
-        fill = doc["autoFill"]
+    for field in ("autoFill", "manualFill"):
+        if field not in doc:
+            continue
+        fill = doc[field]
         ok = (isinstance(fill, str) and (fill.lower() in FILL_DISPLAYS or fill.lower() in FILL_SWITCHES)) or \
              (isinstance(fill, list) and all(isinstance(k, str) and k.lower() in FILL_SWITCHES for k in fill))
         if not ok:
-            errors.append("autoFill must be \"All\", \"Off\" or a list of switches "
+            errors.append(f"{field} must be \"All\", \"Off\" or a list of switches "
                           "(rack, mannequin, item, case, bookshelf, unique)")
     if "fillDisplays" in doc:
         fill = doc["fillDisplays"]
@@ -1852,7 +1927,11 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
                           "(rack, mannequin, item, case, bookshelf)")
         else:
             warnings.append("fillDisplays is the older name: Dova Stash reads it and writes autoFill")
-    requires = [r.lower() for r in doc.get("requires", [])]
+    required = doc.get("requires", [])
+    if not isinstance(required, list) or not all(isinstance(r, str) for r in required):
+        errors.append("'requires' must be a list of plugin file names")
+        required = []
+    requires = [r.lower() for r in required]
     loaded = {p.name.lower() for p in lo.plugins}
     # 'conflicts' (DESIGN 6.2): plugins that rebuild the home; the template is not offered while one is loaded.
     conflicts = doc.get("conflicts", [])
@@ -1874,7 +1953,7 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
     if not isinstance(replaces, list) or not all(isinstance(r, str) and r.startswith("Templates/") and r.lower().endswith(".json")
                                                  for r in replaces):
         errors.append("'replaces' must be a list of template sources (\"Templates/Vanilla/LakeviewManorCellar.json\")")
-    missing_plugins = [r for r in doc.get("requires", []) if r.lower() not in loaded]
+    missing_plugins = [r for r in required if r.lower() not in loaded]
     if missing_plugins:
         warnings.append(f"required plugins not in the load order, refs not verified: {missing_plugins} "
                         "(--mo2 <instance> --profile <name> reads a profile's mods)")
@@ -1921,11 +2000,32 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
             warnings.append(f"{where}: {fmt_ref(amk)} is the home's master (ignored)")
         else:
             refs.append((where, amk, {}))
-    area_names = {doc.get("name")} | {e.get("label") for e in (cells_val if isinstance(cells_val, list) else [cells_val])
-                                       if isinstance(e, dict)}
+    area_names = {e["label"] for e in _as_list(cells_val) if isinstance(e, dict) and isinstance(e.get("label"), str)}
+    if isinstance(doc.get("name"), str):
+        area_names.add(doc["name"])
+    elif "name" in doc:
+        errors.append("name must be a string")
+
+    def entries(section):
+        values = doc.get(section, [])
+        if not isinstance(values, list):
+            errors.append(f"{section} must be a list")
+            return
+        for i, entry in enumerate(values):
+            where = f"{section}[{i}]"
+            if not isinstance(entry, dict):
+                errors.append(f"{where}: expected an object")
+                continue
+            if "label" in entry and not isinstance(entry["label"], str):
+                errors.append(f"{where}: label must be a string")
+                continue
+            if not all(isinstance(cat, str) for cat in _as_list(entry.get("categories", []))):
+                errors.append(f"{where}: categories must be a string or a list of strings")
+                continue
+            yield where, entry
+
     seen, cats_seen, item_refs, keyword_uses = {}, {}, [], []
-    for i, c in enumerate(doc.get("containers", [])):
-        where = f"containers[{i}]"
+    for where, c in entries("containers"):
         for k in c:
             if k not in CONTAINER_KEYS:
                 warnings.append(f"{where}: unknown key {k!r}")
@@ -1995,11 +2095,7 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
     storage = {kl(mk)} if mk else set()
     storage |= {kl(r[1]) for r in refs if not r[0].endswith("master") and not r[2].get("ignored")}
     storage |= {kl(a) for _w, a, _c in area_masters}
-    for i, d in enumerate(doc.get("displays", [])):
-        where = f"displays[{i}]"
-        if not isinstance(d, dict):
-            errors.append(f"{where}: expected an object")
-            continue
+    for where, d in entries("displays"):
         for k in d:
             if k not in DISPLAY_KEYS:
                 warnings.append(f"{where}: unknown key {k!r}")
@@ -2138,6 +2234,10 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         info["onlyReachableInTheirCell"] = []
     where_text = f"cell {doc['cell']}" if len(home_cells) == 1 else "any of the home's cells"
     starts_disabled = {}
+    # core::TemplateFitRefs counts the master, containers (even ignored) and displays once each.
+    fit_refs = {kl(k) for where, k, _ in refs if not where.startswith("cells[")}
+    fit_refs.update(kl(k) for _, k in display_refs)
+    removed_refs = set()
     for where, key, entry in refs:
         hit = cell_refs.get(kl(key))
         if hit is None:
@@ -2157,6 +2257,12 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         starts_disabled[kl(key)] = bool(d.get("startsDisabled"))
         if d["deleted"]:
             errors.append(f"{where}: {fmt_ref(key)} is deleted")
+            removed_refs.add(kl(key))
+        if d.get("removedByMod"):
+            removed_refs.add(kl(key))
+            if bound:
+                warnings.append(f"{where}: {fmt_ref(key)} was removed by a mod. Choose another container.")
+            continue
         if d["respawns"] and bound:
             # As the plugin decides (Eligibility.cpp): a respawning container is safe only in a cell that never resets.
             # A mod in the load order (the Unofficial Patch on StrongBox) can set the flag on a base the home uses.
@@ -2195,6 +2301,9 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         for where, key in display_refs:
             if kl(key) not in actor_refs:
                 errors.append(f"{where}: {fmt_ref(key)} is not a reference in {where_text}")
+            elif _removed_by_mod(actor_refs[kl(key)][0]):
+                removed_refs.add(kl(key))
+                warnings.append(f"{where}: {fmt_ref(key)} was removed by a mod. Choose another display.")
         for where, key in soft_refs:
             if key[0].lower() not in loaded:
                 continue  # optional: skipped in games without that plugin (optionalPlugins)
@@ -2207,6 +2316,10 @@ def check_layout(lo, doc, errors, warnings, category_ids, category_defs=None, ki
         script_kinds = {kl(parse_ref(d["ref"])): d["kind"] for d in found}
         kind_warnings(script_kinds, {kl(parse_ref(d["ref"])): d["rackType"] for d in found if "rackType" in d})
         info["displaysChecked"] = len(doc["displays"])
+    remaining = len(fit_refs - removed_refs)
+    if not errors and remaining * 100 < 60 * len(fit_refs):
+        warnings.insert(0, f"Only {remaining} of {len(fit_refs)} template references remain in this load order. "
+                           "Automatic setup requires at least 60%.")
     for where, key in door_refs:
         if key[0].lower() not in loaded:
             continue  # soft: kept, does nothing in games without that plugin
@@ -2285,8 +2398,12 @@ def cmd_check(lo, args):
     docs = []
     for f in files:
         try:
-            docs.append((f, json.loads(strip_json_comments(f.read_text(encoding="utf-8-sig"))), None))
-        except (OSError, json.JSONDecodeError) as e:
+            doc = json.loads(strip_json_comments(f.read_text(encoding="utf-8-sig")))
+            if isinstance(doc, dict):
+                docs.append((f, doc, None))
+            else:
+                docs.append((f, None, "expected a JSON object at the document root"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
             docs.append((f, None, f"invalid JSON: {e}"))
     kid_paths = list(args.kid or [])
     if not kid_paths and any(f.name.lower() == "50_ocf.json" for f in files):
@@ -2305,11 +2422,8 @@ def cmd_check(lo, args):
         if doc is not None:
             schema = doc.get("$schema")
             if schema == "dovastash-categories-1":
-                ids = check_categories(lo, doc, errors, warnings, kid_keywords, info)
+                ids = check_categories(lo, doc, errors, warnings, kid_keywords, info, cat_defs)
                 cats = (cats or []) + ids
-                for c in doc.get("categories", []):  # a later id replaces an earlier one (as the DLL merges them)
-                    if c.get("id"):
-                        cat_defs[str(c["id"]).lower()] = c
                 info["categories"] = len(ids)
             elif schema == "dovastash-layout-1":
                 info = check_layout(lo, doc, errors, warnings, cats, cat_defs, kid_keywords)

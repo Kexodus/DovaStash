@@ -15,6 +15,10 @@
     {
       "contains": "Do you want to create this item?",
       "button": 0
+    },
+    {
+      "contains": "Books put here will be placed on the shelf.",
+      "button": 0
     }
   ]
 }

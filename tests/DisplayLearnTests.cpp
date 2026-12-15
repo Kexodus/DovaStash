@@ -32,7 +32,7 @@ TEST_CASE("A hand change is a change of contents; an unknown reading never is", 
 {
 	using List = std::optional<std::vector<FormRef>>;
 	CHECK(ChangedByHand(List{ std::vector<FormRef>{} }, List{ std::vector{ kSword } }));       // put on
-	CHECK(ChangedByHand(List{ std::vector{ kSword } }, List{ std::vector<FormRef>{} }));       // taken off
+	CHECK(ChangedByHand(List{ std::vector{ kSword } }, List{ std::vector<FormRef>{} }));       // removal changes the baseline
 	CHECK(ChangedByHand(List{ std::vector{ kSword } }, List{ std::vector{ kAxe } }));          // swapped
 	CHECK(ChangedByHand(List{ std::vector{ kBook } }, List{ std::vector{ kBook, kBook } }));   // a second copy
 	CHECK_FALSE(ChangedByHand(List{ std::vector{ kBook, kSword } }, List{ std::vector{ kSword, kBook } }));  // order does not count
@@ -48,25 +48,53 @@ TEST_CASE("Learning keeps the contents and turns auto-fill off, leaving the rest
 	rack.items = { kAxe };
 	rack.ignored = true;
 	rack.putBack = true;
-	CHECK(LearnDisplay(rack, { kSword, kAxe }));
+	CHECK(LearnDisplay(rack, DisplayKind::Rack, { kSword }));
 	REQUIRE(rack.IsLearned());
-	CHECK(*rack.learned == DisplayContents({ kAxe, kSword }));
+	CHECK(*rack.learned == std::vector{ kSword });
 	CHECK_FALSE(rack.ignored);
 	CHECK_FALSE(rack.putBack);
 	CHECK(rack.categories == std::vector<std::string>{ "weapons.swords" });  // for when Auto-fill comes back
 	CHECK(rack.items == std::vector{ kAxe });
-	CHECK_FALSE(LearnDisplay(rack, { kAxe, kSword }));  // the same contents: nothing changes
-
-	// Emptied by hand is learned too: it stays empty.
-	CHECK(LearnDisplay(rack, {}));
-	REQUIRE(rack.IsLearned());
-	CHECK(rack.learned->empty());
+	CHECK_FALSE(LearnDisplay(rack, DisplayKind::Rack, { kSword }));  // the same contents: nothing changes
+	CHECK(LearnDisplay(rack, DisplayKind::Rack, { kAxe }));          // a swap
+	CHECK(*rack.learned == std::vector{ kAxe });
 
 	// Back to Auto-fill on purpose: the contents are forgotten, nothing else.
 	CHECK(ForgetLearnedDisplay(rack));
 	CHECK_FALSE(rack.IsLearned());
 	CHECK(rack.categories == std::vector<std::string>{ "weapons.swords" });
 	CHECK_FALSE(ForgetLearnedDisplay(rack));
+}
+
+TEST_CASE("Taking down a weapon or plaque item leaves auto-fill and any previous placement alone", "[displays][learned]")
+{
+	for (const auto kind : { DisplayKind::Rack, DisplayKind::Item }) {
+		CAPTURE(kind);
+		DisplayBinding entry;  // as in a template with no explicit kind
+		entry.ref = kind == DisplayKind::Rack ? kRack : kPlaque;
+		const auto item = kind == DisplayKind::Rack ? kSword : kMask;
+
+		CHECK_FALSE(CanLearnDisplay(kind, {}));  // no learning pass over a shield plaque's other slots
+		CHECK_FALSE(LearnDisplay(entry, kind, {}));
+		CHECK_FALSE(entry.IsLearned());
+		CHECK_FALSE(entry.ignored);
+
+		REQUIRE(LearnDisplay(entry, kind, { item }));
+		CHECK_FALSE(LearnDisplay(entry, kind, {}));
+		REQUIRE(entry.IsLearned());
+		CHECK(LearnedMissing(*entry.learned, {}) == std::vector{ item });  // still available for Put back
+	}
+}
+
+TEST_CASE("Inventory displays still learn when emptied by hand", "[displays][learned]")
+{
+	for (const auto kind : { DisplayKind::Bookshelf, DisplayKind::Mannequin, DisplayKind::Case }) {
+		CAPTURE(kind);
+		DisplayBinding entry;
+		REQUIRE(LearnDisplay(entry, kind, {}));
+		REQUIRE(entry.IsLearned());
+		CHECK(entry.learned->empty());
+	}
 }
 
 TEST_CASE("A learned display shows what it misses and takes only its own items back", "[displays][learned]")
@@ -79,13 +107,13 @@ TEST_CASE("A learned display shows what it misses and takes only its own items b
 	// A rack, mannequin or bookshelf: its learned items. An item plaque or a case: what it is made for that it learned.
 	CHECK(LearnedTakes(DisplayKind::Bookshelf, {}, learned) == learned);
 	CHECK(LearnedTakes(DisplayKind::Item, std::vector{ kMask }, std::vector{ kMask }) == std::vector{ kMask });
-	CHECK(LearnedTakes(DisplayKind::Item, std::vector{ kMask }, std::vector<FormRef>{}).empty());  // taken down by hand: stays down
+	CHECK(LearnedTakes(DisplayKind::Item, std::vector{ kMask }, std::vector<FormRef>{}).empty());  // explicit empty setup
 	CHECK(LearnedTakes(DisplayKind::Case, std::vector{ kMask, kSword }, std::vector{ kSword, kAxe }) == std::vector{ kSword });
 
 	// Put back stops waiting once everything is up, never before.
 	DisplayBinding shelf;
 	shelf.ref = kShelf;
-	REQUIRE(LearnDisplay(shelf, learned));
+	REQUIRE(LearnDisplay(shelf, DisplayKind::Bookshelf, learned));
 	shelf.putBack = true;
 	CHECK_FALSE(SettlePutBack(shelf, std::vector{ kBook, kSword }));
 	CHECK(shelf.putBack);
@@ -146,7 +174,7 @@ TEST_CASE("Templates carry learned displays and put them back; the player's own 
 	Layout mine = Home();
 	DisplayBinding rack;
 	rack.ref = kRack;
-	REQUIRE(LearnDisplay(rack, { kSword }));
+	REQUIRE(LearnDisplay(rack, DisplayKind::Rack, { kSword }));
 	rack.putBack = true;
 	mine.displays.push_back(rack);
 	const auto exported = ExportAsTemplate(mine);
@@ -173,7 +201,7 @@ TEST_CASE("Templates carry learned displays and put them back; the player's own 
 	Layout existing = Home();
 	DisplayBinding own;
 	own.ref = kRack;
-	REQUIRE(LearnDisplay(own, { kAxe }));
+	REQUIRE(LearnDisplay(own, DisplayKind::Rack, { kAxe }));
 	existing.displays.push_back(own);
 	const auto merged = ApplyTemplate(tpl, &existing);
 	const auto* kept = merged.FindDisplay(kRack);
@@ -185,7 +213,7 @@ TEST_CASE("Templates carry learned displays and put them back; the player's own 
 	// Like learned items, a display learned by hand is carried over whatever template is applied, so it is no change that
 	// switching templates would replace.
 	auto setup = ApplyTemplate(tpl);
-	REQUIRE(LearnDisplay(*setup.FindDisplay(kRack), { kAxe }));
+	REQUIRE(LearnDisplay(*setup.FindDisplay(kRack), DisplayKind::Rack, { kAxe }));
 	CHECK_FALSE(HasOwnChanges(setup, &tpl));
 	const auto again = ApplyTemplate(tpl, &setup);
 	CHECK(*again.FindDisplay(kRack)->learned == std::vector{ kAxe });

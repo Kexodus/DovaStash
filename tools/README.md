@@ -36,8 +36,9 @@ Other global options: `--vanilla-only`, `--plugins A.esm,B.esp` (an explicit loa
 (the Strings language) and `--compact` (single-line JSON). Global options go **before** the subcommand.
 
 Localized names come from `Data\Strings\*.STRINGS` or from the plugin's BSA. That covers `Skyrim - Interface.bsa`
-for the base game and `<plugin>.bsa` for Creation Club. When a string cannot be found, the output shows its
-string id.
+for the base game and `<plugin>.bsa` for Creation Club. With `--profile`, loose tables and BSAs each use the
+winning file from MO2's overwrite folder, enabled mods in priority order, then Data. Loose tables take
+precedence over archives. When a string cannot be found, the output shows its string id.
 
 ## Subcommands
 

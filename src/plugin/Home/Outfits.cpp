@@ -12,9 +12,7 @@
 
 #include "Log.h"
 
-#include <fstream>
-#include <sstream>
-#include <thread>
+#include <dova/core/TextFile.h>
 
 namespace dova::home
 {
@@ -30,42 +28,6 @@ namespace dova::home
 		{
 			const auto history = Store::History(OutfitsPath());
 			return history.empty() ? std::nullopt : std::optional(history.front().path);
-		}
-
-		std::optional<std::string> ReadText(const std::filesystem::path& a_path)
-		{
-			std::ifstream in(a_path, std::ios::binary);
-			if (!in) {
-				return std::nullopt;
-			}
-			std::stringstream buffer;
-			buffer << in.rdbuf();
-			return buffer.str();
-		}
-
-		// Temp file + rename: a crash mid-write never leaves half a file.
-		bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)
-		{
-			std::error_code ec;
-			std::filesystem::create_directories(a_path.parent_path(), ec);
-			auto temp = a_path;
-			temp += ".tmp";
-			{
-				std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-				out << a_text;
-				if (!out) {
-					return false;
-				}
-			}
-			for (int attempt = 0; attempt < 3; ++attempt) {
-				std::filesystem::rename(temp, a_path, ec);
-				if (!ec) {
-					return true;
-				}
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
-			}
-			std::filesystem::remove(temp, ec);
-			return false;
 		}
 
 		bool Exists(const std::filesystem::path& a_path)
@@ -88,7 +50,7 @@ namespace dova::home
 			}
 			return;
 		}
-		const auto        text = ReadText(path);
+		const auto        text = core::ReadTextFile(path);
 		core::Diagnostics diags;
 		auto              list = text ? core::ParseOutfitsText(*text, core::kOutfitsFileName, diags) : std::nullopt;
 		LogDiagnostics(diags, "Outfits");
@@ -137,8 +99,7 @@ namespace dova::home
 			BackupFile(OutfitsPath(), "Outfits backup");  // this session's first write keeps the previous file in its history
 			_outfitsBackedUp = true;
 		}
-		if (!WriteText(OutfitsPath(), text)) {
-			logger::error("Outfits: could not write {}", PathText(OutfitsPath()));
+		if (!WriteCollection(OutfitsPath(), text)) {
 			return "Outfits.json could not be written (see DovaStash.log)"s;
 		}
 		_outfits = std::move(a_list);
@@ -169,7 +130,7 @@ namespace dova::home
 			logger::warn("Outfits: no copy to restore");
 			return false;
 		}
-		const auto        text = ReadText(*copy);
+		const auto        text = core::ReadTextFile(*copy);
 		core::Diagnostics diags;
 		const auto        list = text ? core::ParseOutfitsText(*text, core::kOutfitsFileName, diags) : std::nullopt;
 		if (!list || diags.HasErrors()) {
@@ -181,10 +142,12 @@ namespace dova::home
 		if (Exists(path) && !BackupFile(path, "Outfits")) {
 			return false;  // the file there now is kept before anything replaces it
 		}
-		if (!WriteText(path, *text)) {
-			logger::error("Outfits: could not write {}", PathText(path));
+		std::string error;
+		if (!core::WriteTextFileAtomic(path, *text, &error)) {
+			logger::error("Outfits: could not restore {}: {}", PathText(path), error);
 			return false;
 		}
+		++_collectionRevision[path];
 		LoadOutfits();
 		logger::info("Outfits: restored from {} ({} outfits)", PathText(*copy), _outfits.outfits.size());
 		return true;

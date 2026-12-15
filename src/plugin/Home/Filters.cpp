@@ -13,9 +13,7 @@
 
 #include "Log.h"
 
-#include <fstream>
-#include <thread>
-#include <sstream>
+#include <dova/core/TextFile.h>
 
 namespace dova::home
 {
@@ -31,42 +29,6 @@ namespace dova::home
 		{
 			const auto history = Store::History(FiltersPath());
 			return history.empty() ? std::nullopt : std::optional(history.front().path);
-		}
-
-		std::optional<std::string> ReadText(const std::filesystem::path& a_path)
-		{
-			std::ifstream in(a_path, std::ios::binary);
-			if (!in) {
-				return std::nullopt;
-			}
-			std::stringstream buffer;
-			buffer << in.rdbuf();
-			return buffer.str();
-		}
-
-		// Temp file + rename: a crash mid-write never leaves half a file.
-		bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)
-		{
-			std::error_code ec;
-			std::filesystem::create_directories(a_path.parent_path(), ec);
-			auto temp = a_path;
-			temp += ".tmp";
-			{
-				std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-				out << a_text;
-				if (!out) {
-					return false;
-				}
-			}
-			for (int attempt = 0; attempt < 3; ++attempt) {
-				std::filesystem::rename(temp, a_path, ec);
-				if (!ec) {
-					return true;
-				}
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
-			}
-			std::filesystem::remove(temp, ec);
-			return false;
 		}
 
 		bool Exists(const std::filesystem::path& a_path)
@@ -102,7 +64,7 @@ namespace dova::home
 			}
 			return;
 		}
-		const auto text = ReadText(path);
+		const auto text = core::ReadTextFile(path);
 		core::Diagnostics diags;
 		if (text) {
 			_filters = OnlyFilters(core::ParseCategoryText(*text, core::kFiltersFileName, diags), core::kFiltersFileName);
@@ -147,8 +109,7 @@ namespace dova::home
 			BackupFile(FiltersPath(), "Filters backup");  // this session's first write keeps the previous file in its history
 			_filtersBackedUp = true;
 		}
-		if (!WriteText(FiltersPath(), text)) {
-			logger::error("Filters: could not write {}", PathText(FiltersPath()));
+		if (!WriteCollection(FiltersPath(), text)) {
 			return false;
 		}
 		_filters = std::move(a_filters);
@@ -245,7 +206,7 @@ namespace dova::home
 
 	void Store::IndexFilterUsesOfFile(const core::FormRef& a_cell, const std::filesystem::path& a_path) const
 	{
-		const auto text = ReadText(a_path);
+		const auto text = core::ReadTextFile(a_path);
 		auto       uses = text ? core::FilterUsesInText(*text, a_cell) : std::vector<core::FilterUse>{};
 		if (!uses.empty()) {
 			logger::debug("Filters: {} does not parse; the {} filter(s) its text names stay in use", PathText(a_path.filename()), uses.size());
@@ -277,7 +238,7 @@ namespace dova::home
 			logger::warn("Filters: no copy to restore");
 			return false;
 		}
-		const auto text = ReadText(*copy);
+		const auto text = core::ReadTextFile(*copy);
 		core::Diagnostics diags;
 		if (text) {
 			(void)core::ParseCategoryText(*text, core::kFiltersFileName, diags);
@@ -291,10 +252,12 @@ namespace dova::home
 		if (Exists(path) && !BackupFile(path, "Filters")) {
 			return false;  // the file there now is kept before anything replaces it
 		}
-		if (!WriteText(path, *text)) {
-			logger::error("Filters: could not write {}", PathText(path));
+		std::string error;
+		if (!core::WriteTextFileAtomic(path, *text, &error)) {
+			logger::error("Filters: could not restore {}: {}", PathText(path), error);
 			return false;
 		}
+		++_collectionRevision[path];
 		LoadFilters();
 		CompileCategories();
 		logger::info("Filters: restored from {} ({} filters)", PathText(*copy), _filters.size());

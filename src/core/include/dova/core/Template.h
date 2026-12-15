@@ -90,9 +90,10 @@ namespace dova::core
 
 	// Recursively loads every *.json below `a_dir`. Files that fail to parse are reported and skipped.
 	// `source` = a_sourcePrefix + path relative to a_dir. A missing directory yields an empty list
-	// (no diagnostic: having no templates is normal). Results are sorted by source.
+	// (no diagnostic: having no templates is normal). Results are sorted by source. a_ioError
+	// distinguishes a failed rescan from an intentional deletion or invalid JSON.
 	[[nodiscard]] std::vector<TemplateCandidate> LoadTemplateDirectory(const std::filesystem::path& a_dir, Diagnostics& a_diags,
-		std::string_view a_sourcePrefix = "Templates/");
+		std::string_view a_sourcePrefix = "Templates/", bool* a_ioError = nullptr);
 
 	// Template-only lint (warnings only): player-only fields present, no master, form references to
 	// plugins that are not listed in `requires` (display items and sets are soft and not checked), `conflicts`

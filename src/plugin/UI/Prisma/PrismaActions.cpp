@@ -319,6 +319,12 @@ namespace dova::ui::prisma
 				{ "setSell",         { [](const Act& a) { C().SetSellChest(a.cell, *a.ref, a.Bool("on")); }, true, After::Counts } },
 				{ "remove",          { [](const Act& a) { C().RemoveContainer(a.cell, *a.ref); }, true, After::Counts } },
 				{ "removeToMaster",  { [](const Act& a) { C().RemoveContainerToMaster(a.cell, *a.ref); }, true, After::Counts } },
+				{ "recoverContents", { [](const Act& a) {
+					const auto count = a.msg.find("count");
+					if (count != a.msg.end() && count->is_number_integer() && *count > 0 && *count <= std::numeric_limits<std::int32_t>::max()) {
+						C().RecoverContents(a.cell, *a.ref, count->get<std::int32_t>());
+					}
+				}, true, After::Counts } },
 				{ "toggleCategory",  { [](const Act& a) { C().ToggleCategory(a.cell, *a.ref, a.Str("pattern")); }, true, After::Home } },
 				// The category picker's Done: the whole draft in one go (docs/PRISMA-UI.md §2).
 				{ "changeCategories", { [](const Act& a) { C().ChangeCategories(a.cell, *a.ref, a.Strs("add"), a.Strs("remove")); }, true, After::Home } },
@@ -327,7 +333,7 @@ namespace dova::ui::prisma
 				// The player's filters (DESIGN §7.3): the category picker's Advanced builder
 				{ "saveFilter",     { [](const Act& a) {
 					if (auto spec = FilterFrom(a)) {
-						C().SaveFilter(a.cell, a.ref, std::move(*spec));
+						C().SaveFilter(a.cell, a.ref, std::move(*spec), a.Bool("enableStorage"));
 						FilterIconsAfter(a.cell);
 						panel::DisplaysModel::Get().RequestRefresh(true);  // the displays' choices offer the filters that fit
 					}
@@ -369,15 +375,19 @@ namespace dova::ui::prisma
 				}, true, After::Home } },
 				{ "setFillDisplays", { [](const Act& a) {
 					const auto it = a.msg.find("fill");
-					std::optional<core::DisplayFill> fill;
-					if (it != a.msg.end() && it->is_number_integer()) {
-						fill = core::DisplayFillBits(it->get<int>());  // one bit per kind (core::DisplayFillOf)
+					if (it == a.msg.end()) {
+						return;
 					}
-					C().SetFillDisplays(a.cell, fill);
+					if (it->is_null()) {
+						C().SetFillDisplays(a.cell, std::nullopt);
+					} else if (const auto manual = a.msg.find("manualFill");
+						it->is_number_integer() && manual != a.msg.end() && manual->is_number_integer()) {
+						C().SetFillDisplays(a.cell, core::DisplayFillBits(it->get<int>()), core::DisplayFillBits(manual->get<int>()));
+					}
 				}, false, After::Displays } },
 
 				// Mannequins
-				{ "redress",        { [](const Act& a) { C().RedressMannequin(a.cell, *a.ref); }, true, After::Displays } },
+				{ "redress",        { [](const Act& a) { C().RedressMannequin(a.cell, *a.ref, true); }, true, After::Displays } },
 				{ "stashArmor",     { [](const Act& a) { C().StashMannequinArmor(a.cell, *a.ref); }, true, After::Displays } },
 				{ "rememberOutfit", { [](const Act& a) { C().RememberMannequinOutfit(a.cell, *a.ref); }, true, After::Displays } },
 				{ "clearMode",      { [](const Act& a) { C().ClearMannequinMode(a.cell, *a.ref); }, true, After::Displays } },

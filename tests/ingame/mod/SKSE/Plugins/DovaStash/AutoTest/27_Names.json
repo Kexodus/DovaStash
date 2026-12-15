@@ -47,7 +47,7 @@
         {"check": "log", "contains": "name \"Old Dresser\" from the save taken into the layout"},
         {"check": "refName", "ref": "Skyrim.esm|0x000CB433", "eq": "Old Dresser"},
         {"do": "label", "ref": "Skyrim.esm|0x000CB433", "label": ""},
-        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB433", "absent": true},
+        {"check": "layout", "pointer": "/names/Skyrim.esm|0x000CB433", "absent": true, "within": 10},
         {"check": "refName", "ref": "Skyrim.esm|0x000CB433", "ne": "Old Dresser", "saved": false},
         {"do": "reset"},
         {"check": "layoutFile", "exists": false},

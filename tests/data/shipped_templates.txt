@@ -17,7 +17,7 @@ Mods/BlackFurRefuge.json bd39f9a456519fd7
 Mods/Ebongrove.json 8b7b26b479abc9fe
 Mods/Hydda.json ea7b0707b10dad5d
 Mods/LostHall.json 2ff8f2941536eb86
-Mods/Niflholm.json 9f9129a48f9eb3ca
+Mods/Niflholm.json d20975ca9945626d
 Mods/PinegroveLodge.json bf3b4549063b29f7
 Mods/SecretCellar.json 9cbb3605fdcb2c0d
 Mods/SicariusRefuge.json f152fa302617b7a6

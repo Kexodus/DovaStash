@@ -42,13 +42,22 @@
     },
     {
       "id": "3.7",
-      "title": "Displays: a weapon rack in use takes a weapon on Deposit",
+      "title": "Displays: first setup starts watching without re-entry and a rack takes a weapon on Deposit",
       "steps": [
         {
           "do": "buyHome"
         },
         {
+          "do": "wait",
+          "seconds": 4
+        },
+        {
           "do": "useTemplate"
+        },
+        {
+          "check": "log",
+          "contains": "Display watch (setup)",
+          "within": 15
         },
         {
           "do": "enable",
@@ -90,6 +99,17 @@
           "check": "log",
           "regex": "Display: Daedric Sword .* on .*\\(rack\\)",
           "within": 10
+        },
+        {
+          "check": "log",
+          "contains": "Display watch (fill)",
+          "within": 15
+        },
+        {
+          "check": "layout",
+          "display": "Skyrim.esm|0x000E2DA6",
+          "pointer": "/learned",
+          "absent": true
         },
         {
           "check": "count",
@@ -151,6 +171,11 @@
           "within": 10
         },
         {
+          "check": "log",
+          "contains": "Display watch (fill)",
+          "within": 15
+        },
+        {
           "check": "noErrors"
         }
       ]
@@ -162,6 +187,7 @@
         {"do": "buyHome"},
         {"do": "reset"},
         {"do": "makeMaster", "ref": "Skyrim.esm|0x00077CAB"},
+        {"check": "log", "contains": "Display watch (setup)", "within": 15},
         {"check": "layout", "pointer": "/displays", "absent": true, "why": "a setup made with Make master lists no displays"},
         {"do": "enable", "ref": "Skyrim.esm|0x000E2DA6"},
         {"do": "enable", "ref": "Skyrim.esm|0x000E2DAF"},
@@ -703,6 +729,7 @@
           "do": "snapshot",
           "name": "armorset"
         },
+        {"do": "settings", "set": {"iManualFillDisplays": 2}},
         {
           "do": "chooseArmorSet",
           "ref": "Skyrim.esm|0x00102D4C",
@@ -771,22 +798,24 @@
           "check": "conserved",
           "snapshot": "armorset"
         },
+        {"do": "settings", "set": {"iManualFillDisplays": 0}},
         {
           "check": "noErrors"
         }
       ]
     },
     {
-      "id": "6.2-prisma-armorset", "title": "Hotkey at the mannequin: its card (Auto, no set); the page's set picker chooses Iron (it says it wears it, the set is stored, the card then has a set); Auto again says it picks its own set",
+      "id": "6.2-prisma-armorset", "title": "Hotkey at the mannequin: its card (Auto, no set); the page's set picker chooses Iron (the notification confirms the choice, the set is stored, the card then has a set); Auto again says it picks its own set",
       "steps": [
         {"do": "require", "enabled": "Skyrim.esm|0x00102D4C", "why": "the Vlindrel mannequin starts disabled (3.7-mannequin enables it)"},
         {"do": "displayUse", "ref": "Skyrim.esm|0x00102D4C", "on": true},
+        {"do": "settings", "set": {"iManualFillDisplays": 2}},
         {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": null},
         {"do": "additem", "item": "Skyrim.esm|0x00012E49", "count": 1},
         {"do": "hotkey", "target": "Skyrim.esm|0x00102D4C"},
         {"check": "prismaCard", "kind": "mannequin", "ref": "Skyrim.esm|0x00102D4C", "fields": {"used": true, "hasSet": false, "set": "Auto"}, "within": 5},
         {"do": "prismaSend", "message": {"t": "act", "a": "chooseSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}},
-        {"check": "notify", "contains": " wears ", "within": 5},
+        {"check": "notify", "contains": "Mannequin set to Iron", "since": "action", "within": 5},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}, "within": 5},
         {"do": "prismaClose"},
         {"do": "hotkey", "target": "Skyrim.esm|0x00102D4C"},
@@ -796,46 +825,57 @@
         {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}, "within": 5},
         {"do": "prismaClose"},
         {"do": "removeitem", "item": "Skyrim.esm|0x00012E49", "count": 1},
+        {"do": "settings", "set": {"iManualFillDisplays": 0}},
         {"check": "noErrors"}
       ]
     },
     {
-      "id": "6.3-saved-outfit", "title": "Saved outfits (DESIGN 8.4): the Iron cuirass and boots it wears saved as AutoTest Iron (its entry names the outfit, nothing moves), renamed, Return to stash, Auto (the link goes), then the outfit used again: it wears both from the home's containers; deleting the outfit keeps its pieces on the entry; no item lost",
+      "id": "6.3-saved-outfit", "title": "Saved outfits (DESIGN 8.4): the Ebony cuirass and boots it wears saved as AutoTest Ebony (its entry names the outfit, nothing moves), renamed, Return to stash, Auto (the link goes), then the outfit used again: it wears both from the home's containers; deleting the outfit keeps its pieces on the entry; no item lost",
       "steps": [
         {"do": "require", "enabled": "Skyrim.esm|0x00102D4C", "why": "the Vlindrel mannequin starts disabled (3.7-mannequin enables it)"},
         {"do": "displayUse", "ref": "Skyrim.esm|0x00102D4C", "on": true},
         {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
         {"do": "wait", "seconds": 3},
-        {"do": "additem", "item": "Skyrim.esm|0x00012E49", "count": 1},
-        {"do": "additem", "item": "Skyrim.esm|0x00012E4B", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00013961", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00013960", "count": 1},
         {"do": "snapshot", "name": "outfit"},
-        {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"},
-        {"do": "fill", "ref": "Skyrim.esm|0x00102D4C"},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 15},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E4B", "within": 15},
-        {"do": "prismaSend", "message": {"t": "act", "a": "saveOutfit", "ref": "Skyrim.esm|0x00102D4C", "name": "AutoTest Iron"}},
-        {"check": "notify", "contains": "saved outfit AutoTest Iron", "within": 5},
-        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "only": true, "outfit": "autotest-iron"}, "within": 5},
-        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"}},
-        {"do": "prismaSend", "message": {"t": "act", "a": "renameOutfit", "id": "autotest-iron", "name": "AutoTest Iron Renamed"}},
-        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-iron"}, "within": 3},
+        {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00013961"},
+        {"do": "waitIdle"},
+        {"do": "wait", "seconds": 3},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013960", "within": 15},
+        {"do": "prismaSend", "message": {"t": "act", "a": "saveOutfit", "ref": "Skyrim.esm|0x00102D4C", "name": "AutoTest Ebony"}},
+        {"check": "notify", "contains": "saved outfit AutoTest Ebony (2 pieces)", "within": 5},
+        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "only": true, "outfit": "autotest-ebony"}, "within": 5},
+        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00013961"}},
+        {"do": "prismaSend", "message": {"t": "act", "a": "renameOutfit", "id": "autotest-ebony", "name": "AutoTest Ebony Renamed"}},
+        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-ebony"}, "within": 3},
         {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "holds": false, "within": 15},
+        {"do": "wait", "seconds": 3},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "holds": false, "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013960", "holds": false, "within": 15},
+        {"do": "prismaSend", "message": {"t": "act", "a": "applySettings", "settings": {"sorting": {"manualFill": 2}}}},
         {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": null},
         {"do": "prismaSend", "message": {"t": "act", "a": "clearMode", "ref": "Skyrim.esm|0x00102D4C"}},
-        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-iron"}, "within": 3},
-        {"do": "prismaSend", "message": {"t": "act", "a": "useOutfit", "ref": "Skyrim.esm|0x00102D4C", "id": "autotest-iron"}},
-        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "only": true, "outfit": "autotest-iron"}, "within": 5},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 20},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E4B", "within": 20},
-        {"do": "prismaSend", "message": {"t": "act", "a": "deleteOutfit", "id": "autotest-iron"}},
-        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-iron"}, "within": 3},
+        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-ebony"}, "within": 3},
+        {"do": "prismaSend", "message": {"t": "act", "a": "useOutfit", "ref": "Skyrim.esm|0x00102D4C", "id": "autotest-ebony"}},
+        {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "only": true, "outfit": "autotest-ebony"}, "within": 5},
+        {"do": "waitIdle", "timeout": 30},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "holds": false},
+        {"do": "prismaSend", "message": {"t": "act", "a": "redress", "ref": "Skyrim.esm|0x00102D4C"}},
+        {"do": "waitIdle"},
+        {"do": "wait", "seconds": 3},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "within": 20},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013960", "within": 20},
+        {"do": "prismaSend", "message": {"t": "act", "a": "deleteOutfit", "id": "autotest-ebony"}},
+        {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-ebony"}, "within": 3},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "only": true}},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49"},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961"},
         {"check": "conserved", "snapshot": "outfit"},
         {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
         {"do": "wait", "seconds": 3},
         {"do": "prismaSend", "message": {"t": "act", "a": "clearMode", "ref": "Skyrim.esm|0x00102D4C"}},
+        {"do": "settings", "set": {"iManualFillDisplays": 0}},
         {"check": "noErrors"}
       ]
     },
@@ -843,6 +883,7 @@
       "id": "3.7-template",
       "title": "The template lists the home's shelves and racks: Deposit puts a book on a shelf and a weapon on a rack",
       "steps": [
+        {"do": "settings", "set": {"iManualFillDisplays": 2}},
         {
           "do": "buyHome"
         },
@@ -903,6 +944,7 @@
           "absent": true,
           "regex": "did not take|had no 3D"
         },
+        {"do": "settings", "set": {"iManualFillDisplays": 0}},
         {
           "check": "noErrors"
         }
@@ -915,15 +957,16 @@
         {"do": "displayUse", "ref": "Skyrim.esm|0x00102D4C", "on": true},
         {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
         {"do": "wait", "seconds": 3},
-        {"do": "additem", "item": "Skyrim.esm|0x00012E49", "count": 1},
-        {"do": "additem", "item": "Skyrim.esm|0x00012E4B", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00013961", "count": 1},
+        {"do": "additem", "item": "Skyrim.esm|0x00013960", "count": 1},
         {"do": "snapshot", "name": "carry"},
-        {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00012E49"},
-        {"do": "fill", "ref": "Skyrim.esm|0x00102D4C"},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 15},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E4B", "within": 15},
+        {"do": "chooseArmorSet", "ref": "Skyrim.esm|0x00102D4C", "set": "Skyrim.esm|0x00013961"},
+        {"do": "waitIdle"},
+        {"do": "wait", "seconds": 3},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013960", "within": 15},
         {"do": "prismaSend", "message": {"t": "act", "a": "saveOutfit", "ref": "Skyrim.esm|0x00102D4C", "name": "AutoTest Carry"}},
-        {"check": "notify", "contains": "saved outfit AutoTest Carry", "within": 5},
+        {"check": "notify", "contains": "saved outfit AutoTest Carry (2 pieces)", "within": 5},
         {"check": "playerFile", "name": "Outfits.json", "pointer": "/outfits", "contains": {"id": "autotest-carry", "name": "AutoTest Carry"}, "within": 3},
         {"check": "files", "dir": "PlayerData", "regex": "Outfits\\.json\\.\\d{8}-\\d{6}(-\\d+)?\\.bak", "le": 5},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}, "within": 5},
@@ -937,7 +980,8 @@
         {"check": "log", "contains": "Template Templates/User/AutoTest Vlindrel Outfits.json: 1 outfit(s) added to Outfits.json"},
         {"check": "playerFile", "name": "Outfits.json", "pointer": "/outfits", "contains": {"id": "autotest-carry", "name": "AutoTest Carry"}, "within": 3},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Skyrim.esm|0x00102D4C", "outfit": "autotest-carry"}, "within": 5},
-        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00012E49", "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013961", "within": 15},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102D4C", "item": "Skyrim.esm|0x00013960", "within": 5},
         {"do": "prismaSend", "message": {"t": "act", "a": "deleteOutfit", "id": "autotest-carry"}},
         {"do": "prismaSend", "message": {"t": "act", "a": "stashArmor", "ref": "Skyrim.esm|0x00102D4C"}},
         {"do": "wait", "seconds": 3},

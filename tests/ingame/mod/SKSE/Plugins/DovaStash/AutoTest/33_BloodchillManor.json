@@ -43,6 +43,19 @@
       "title": "Sort on arrival: a sword stored in the master goes to the armory chest",
       "steps": [
         {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE005-Cave.esm|0x0008F143",
+          "item": "Skyrim.esm|0x00012EB6",
+          "within": 20,
+          "why": "Bloodchill places its starting shields in stages. Wait for the later racks before counting all display contents."
+        },
+        {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE005-Cave.esm|0x0008F13D",
+          "item": "Skyrim.esm|0x00012EB6",
+          "within": 20
+        },
+        {
           "do": "additem",
           "item": "Skyrim.esm|0x00012EB7",
           "count": 2
@@ -58,6 +71,31 @@
           "count": 1
         },
         {
+          "check": "log",
+          "regex": "Sort on arrival in Bloodchill",
+          "within": 5
+        },
+        {
+          "check": "count",
+          "in": "master",
+          "item": "Skyrim.esm|0x00012EB7",
+          "from": "arrival",
+          "eq": 0,
+          "within": 5
+        },
+        {
+          "check": "count",
+          "in": "ccEEJSSE005-Cave.esm|0x000758F3",
+          "item": "Skyrim.esm|0x00012EB7",
+          "from": "arrival",
+          "eq": 1,
+          "within": 5
+        },
+        {
+          "check": "conserved",
+          "snapshot": "arrival"
+        },
+        {
           "do": "enter",
           "coc": "WhiterunBanneredMare"
         },
@@ -66,21 +104,12 @@
           "coc": "ccEEJSSE005Interior01"
         },
         {
-          "check": "log",
-          "regex": "Sort on arrival in Bloodchill",
-          "within": 5
-        },
-        {
           "check": "count",
           "in": "ccEEJSSE005-Cave.esm|0x000758F3",
           "item": "Skyrim.esm|0x00012EB7",
           "from": "arrival",
-          "ge": 1,
+          "eq": 1,
           "within": 5
-        },
-        {
-          "check": "conserved",
-          "snapshot": "arrival"
         },
         {
           "check": "noErrors"
@@ -186,7 +215,11 @@
         {"do": "openContainer", "ref": "ccEEJSSE005-Cave.esm|0x00089E7E"},
         {"do": "closeMenu"},
         {"do": "openContainer", "ref": "ccEEJSSE005-Cave.esm|0x00089E7E"},
-        {"check": "log", "regex": "Browse: .* opened \\(activated\\)", "count": 2, "within": 5},
+        {"check": "log", "regex": "^Browse: .* opened \\((activated|reopen activation)\\)", "count": 2, "within": 5},
+        {"check": "log", "regex": "^Browse: activating recently closed [0-9A-F]{2}089E7E once"},
+        {"check": "log", "regex": "^ContainerMenu opened on [0-9A-F]{2}089E7E", "count": 2},
+        {"check": "log", "regex": "^Display watch: the player activated [0-9A-F]{2}089E7E", "count": 2},
+        {"check": "log", "regex": "Browse: .*activating it the console", "absent": true},
         {"check": "notify", "regex": "did not open", "absent": true},
         {"do": "closeMenu"},
         {"check": "noErrors"}

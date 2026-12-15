@@ -29,7 +29,7 @@
     },
     {
       "id": "3.6-myrwatch",
-      "title": "Use template; Deposit sorts by category; the bookshelves (ignored as storage, listed as displays) get one copy of a book, the mannequin the armor",
+      "title": "Deposit puts one copy on each of two shelves, no copies in storage and the armor on a mannequin",
       "steps": [
         {
           "do": "clearInventory"
@@ -99,11 +99,22 @@
           "in": "ccEEJSSE002-Tower.esl|0x00000BC6",
           "item": "Skyrim.esm|0x0001ACE6",
           "from": "myr",
-          "eq": 1
+          "eq": 0
+        },
+        {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE002-Tower.esl|0x00000A0E",
+          "item": "Skyrim.esm|0x0001ACE6"
+        },
+        {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE002-Tower.esl|0x00000AA4",
+          "item": "Skyrim.esm|0x0001ACE6"
         },
         {
           "check": "log",
           "regex": "Display: Aevar Stone-Singer .* on .*\\(bookshelf\\)",
+          "count": 2,
           "within": 10
         },
         {

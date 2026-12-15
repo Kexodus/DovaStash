@@ -1,0 +1,75 @@
+{
+  "$schema": "dovastash-autotest-1",
+  "name": "Whitepeak Tower cupboard master across game loads",
+  "home": "Whitepeak Tower.esp|0x0001E33D",
+  "coc": "bcr58WhiteTower",
+  "requires": [
+    "Whitepeak Tower.esp"
+  ],
+  "tests": [
+    {
+      "id": "whitepeak-master-load",
+      "title": "The named cupboard opens before and after loading a save made outside Whitepeak",
+      "steps": [
+        {"do": "enter", "coc": "WhiterunBanneredMare"},
+        {"do": "saveGame", "name": "DovaStashAutoTest_WhitepeakOutside"},
+        {
+          "do": "writeLayout",
+          "text": "{\"$schema\":\"dovastash-layout-1\",\"name\":\"Whitepeak Tower\",\"cell\":\"Whitepeak Tower.esp|0x0001E33D\",\"master\":\"Whitepeak Tower.esp|0x000FAE03\",\"names\":{\"Whitepeak Tower.esp|0x000FAE03\":\"master\"}}"
+        },
+        {"do": "enter"},
+        {"check": "layout", "pointer": "/master", "eq": "Whitepeak Tower.esp|0x000FAE03"},
+        {"check": "refName", "ref": "Whitepeak Tower.esp|0x000FAE03", "eq": "master", "saved": false, "within": 5},
+        {"do": "quickKey", "verb": "OpenMaster"},
+        {"check": "menu", "name": "ContainerMenu", "within": 12},
+        {"do": "closeMenu"},
+        {"check": "menu", "name": "ContainerMenu", "open": false, "within": 5},
+        {"do": "loadGame", "name": "DovaStashAutoTest_WhitepeakOutside"},
+        {"do": "enter"},
+        {"check": "layout", "pointer": "/master", "eq": "Whitepeak Tower.esp|0x000FAE03"},
+        {"check": "refName", "ref": "Whitepeak Tower.esp|0x000FAE03", "eq": "master", "saved": false, "within": 5},
+        {"do": "quickKey", "verb": "OpenMaster"},
+        {"check": "menu", "name": "ContainerMenu", "within": 12},
+        {"do": "closeMenu"},
+        {"check": "menu", "name": "ContainerMenu", "open": false, "within": 5},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "whitepeak-master-unloaded",
+      "title": "Open master reports \"Try restarting Skyrim\" and keeps the assignment",
+      "steps": [
+        {"do": "enter", "coc": "WhiterunBanneredMare"},
+        {
+          "do": "writeLayout",
+          "text": "{\"$schema\":\"dovastash-layout-1\",\"name\":\"Whitepeak Tower\",\"cell\":\"Whitepeak Tower.esp|0x0001E33D\",\"master\":\"Whitepeak Tower.esp|0x00FFFFFE\",\"names\":{\"Whitepeak Tower.esp|0x000FAE03\":\"master\"}}"
+        },
+        {"do": "enter"},
+        {"do": "quickKey", "verb": "OpenMaster"},
+        {"check": "notify", "contains": "Try restarting Skyrim"},
+        {"check": "menu", "name": "ContainerMenu", "open": false},
+        {"check": "layout", "pointer": "/master", "eq": "Whitepeak Tower.esp|0x00FFFFFE"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "whitepeak-master-missing-plugin",
+      "title": "Open master reports \"DovaStashTestMissing.esp is not loaded\" and keeps the assignment",
+      "steps": [
+        {"do": "enter", "coc": "WhiterunBanneredMare"},
+        {
+          "do": "writeLayout",
+          "text": "{\"$schema\":\"dovastash-layout-1\",\"name\":\"Whitepeak Tower\",\"cell\":\"Whitepeak Tower.esp|0x0001E33D\",\"master\":\"DovaStashTestMissing.esp|0x000FAE03\",\"names\":{\"Whitepeak Tower.esp|0x000FAE03\":\"master\"}}"
+        },
+        {"do": "enter"},
+        {"do": "quickKey", "verb": "OpenMaster"},
+        {"check": "notify", "contains": "DovaStashTestMissing.esp is not loaded"},
+        {"check": "menu", "name": "ContainerMenu", "open": false},
+        {"check": "layout", "pointer": "/master", "eq": "DovaStashTestMissing.esp|0x000FAE03"},
+        {"check": "noErrors"},
+        {"do": "reset"},
+        {"check": "layoutFile", "exists": false}
+      ]
+    }
+  ]
+}

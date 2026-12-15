@@ -193,9 +193,12 @@ namespace dova::ui::panel
 		snap->multiCell = home->MultiCell();
 		snap->cellId = home->cellId;
 		snap->homeName = home->name;
-		snap->globalFill = Settings::GetSingleton().GetSorting().FillMode();
+		const auto sorting = Settings::GetSingleton().GetSorting();
+		snap->globalFill = sorting.FillMode();
+		snap->globalManualFill = sorting.ManualFill();
 		if (home->layout) {
 			snap->homeFill = home->layout->fillDisplays;
+			snap->homeManualFill = home->layout->manualFill;
 		}
 		if (const auto* area = snap->multiCell ? home->HereArea() : nullptr) {
 			snap->hereArea = area->name;
@@ -228,8 +231,8 @@ namespace dova::ui::panel
 		const auto*                             layout = home->layout ? &*home->layout : nullptr;
 		std::shared_ptr<const game::ArmorIndex> index;  // only once a mannequin names a set (built lazily)
 		std::set<core::FormRef>                 seen;
-		// Where each item is that a card lists piece by piece (DisplayRow::pieces): the player first, then the home's stash
-		// containers that are loaded. Read once per build, and only when some row lists pieces.
+		// Where each named piece is (cards and search): the player first, then the home's loaded stash
+		// containers. Read once per build, only when a piece isn't on its display.
 		std::optional<std::map<core::FormRef, std::string>> whereIs;
 		const auto                                          findItem = [&](const core::FormRef& a_form) -> const std::string* {
 			if (!whereIs) {
@@ -405,6 +408,11 @@ namespace dova::ui::panel
 				std::vector<core::IconRef> itemIcons;
 				const auto&              engine = home::Store::Get().Categories();
 				auto held = game::DisplayHolds(*state);
+				// Item plaques have no inventory. The script reports placement of its own item, even
+				// when the layout names a different target.
+				if (state->kind == core::DisplayKind::Item && state->placed.value_or(false) && a_found->items.size() == 1) {
+					held = a_found->items;
+				}
 				if (state->kind == core::DisplayKind::Rack && row.full) {
 					if (auto* weapon = game::RackHolds(*state)) {
 						held.push_back(weapon);
@@ -447,20 +455,18 @@ namespace dova::ui::panel
 					row.holdsCategories = std::move(categories);
 					row.holdsIcons = std::move(itemIcons);
 				} else if (row.full) {
-					// A placed plaque shows its one item; a full rack whose weapon is not found says full.
-					row.holdsText = row.kind == core::DisplayKind::Item && row.madeFor.size() == 1 ? row.madeFor.front() : std::string(text::kDispFull);
+					// A layout preference alone can't identify what a full plaque or rack actually holds.
+					row.holdsText = text::kDispFull;
 				} else {
 					row.holdsText = text::kDispEmpty;
 				}
 				row.empty = holds.empty() && !row.full;
 
 				// Piece by piece: what it learned, else a mannequin's own or saved outfit.
-				const std::vector<core::FormRef>* listed = row.learned                                                    ? &*a_binding->learned :
-				                                           row.mannequin && a_binding && core::HasOwnOutfit(*a_binding) ? &a_binding->items :
-				                                                                                                            nullptr;
-				if (listed) {
-					auto onIt = heldForms;
-					for (const auto& f : *listed) {
+				const bool ownOutfit = !row.learned && row.mannequin && a_binding && core::HasOwnOutfit(*a_binding);
+				const auto* listed = row.learned ? &*a_binding->learned : ownOutfit ? &a_binding->items : nullptr;
+				const auto describePieces = [&](const std::vector<core::FormRef>& forms, std::vector<DisplayRow::Piece>& out) {
+					for (const auto& f : forms) {
 						DisplayRow::Piece piece;
 						auto*             object = game::LookupForm(f);
 						piece.name = object && object->GetName() && *object->GetName() ? object->GetName() : FormName(f);
@@ -470,15 +476,29 @@ namespace dova::ui::panel
 								piece.icon = icons::ForInventoryItem(info);
 							}
 						}
-						if (const auto it = std::ranges::find(onIt, f); it != onIt.end()) {
+						if (const auto it = std::ranges::find(heldForms, f); it != heldForms.end()) {
 							piece.state = DisplayRow::Piece::State::On;
-							onIt.erase(it);
+							heldForms.erase(it);
 						} else if (const auto* where = object ? findItem(f) : nullptr) {
 							piece.state = DisplayRow::Piece::State::Have;
 							piece.where = *where;
 						}
-						row.pieces.push_back(std::move(piece));
+						out.push_back(std::move(piece));
 					}
+				};
+				if (listed) {
+					describePieces(*listed, row.pieces);
+				}
+				// A full rack or plaque with no identifiable contents can't say which item is on it.
+				const bool unknown = (row.full && held.empty()) || (row.kind == core::DisplayKind::Item && !state->placed.has_value());
+				if (row.available && !unknown && !ownOutfit && !state->items.empty()) {
+					std::vector<core::FormRef> targets;
+					for (const auto* item : state->items) {
+						if (auto f = game::ToFormRef(item); f && (!listed || std::ranges::find(*listed, *f) == listed->end())) {
+							targets.push_back(std::move(*f));
+						}
+					}
+					describePieces(targets, row.targets);
 				}
 			}
 
@@ -599,6 +619,7 @@ namespace dova::ui::panel
 				out.learned = out.learned || r.learned;
 				out.putBack = out.putBack || r.putBack;
 				out.pieces.insert(out.pieces.end(), r.pieces.begin(), r.pieces.end());
+				out.targets.insert(out.targets.end(), r.targets.begin(), r.targets.end());
 			}
 			for (const auto& p : out.categories) {
 				out.categoriesText += (out.categoriesText.empty() ? "" : ", ") + PatternShortLabel(p);

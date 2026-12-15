@@ -97,8 +97,27 @@
       ]
     },
     {
-      "id": "3.9-whitelighthouse", "title": "Home over several cells (the outside cell WLighthouseExterior02 is not owned by the player: addArea is not offered there)",
-      "manual": "needs the outside cell owned by the player (exterior owner check, DESIGN 3.9): the lighthouse's door leads to Skyrim.esm|0x0000B326, which has no owner: 'no area offered here' is the expected answer, check it in the game"
+      "id": "3.9-whitelighthouse", "title": "The unnamed exterior is offered as Outside. A custom label overrides it until cleared.",
+      "steps": [
+        {"do": "exitDoor", "ref": "WhiteLighthouseSE.esp|0x000025E3"},
+        {"check": "home", "is": false},
+        {"do": "aim", "ref": null},
+        {"do": "hotkey"},
+        {"check": "prismaCard", "kind": "area", "fields": {"name": "Outside"}, "within": 5},
+        {"do": "prismaClose"},
+        {"do": "aim", "clear": true},
+        {"check": "layout", "pointer": "/cells", "absent": true},
+        {"do": "addArea", "label": "Lighthouse path"},
+        {"check": "home", "layout": true, "is": true},
+        {"check": "layout", "pointer": "/cells", "contains": {"cell": "Skyrim.esm|0x0000B326", "label": "Lighthouse path"}},
+        {"do": "renameArea", "label": ""},
+        {"check": "notify", "contains": "area renamed to \"Outside\""},
+        {"do": "enter"},
+        {"do": "removeArea", "cell": "Skyrim.esm|0x0000B326"},
+        {"check": "layout", "pointer": "/cells", "absent": true},
+        {"check": "layout", "pointer": "/master", "eq": "WhiteLighthouseSE.esp|0x00026510"},
+        {"check": "noErrors"}
+      ]
     },
     {
       "id": "3.5-whitelighthouse-reset", "title": "Reset (last)",

@@ -625,7 +625,7 @@ namespace dova::core
 		return !a_listed && a_unique && DisplayFillHas(a_fill, DisplayFill::Uniques);
 	}
 
-	DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked) noexcept
+	DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked, DisplayFill a_manual) noexcept
 	{
 		if (a_use.listed && a_use.ignored) {
 			return DisplayRole::Leave;
@@ -636,7 +636,10 @@ namespace dova::core
 		if (!DisplayInUse(a_fill, a_unique, a_use.listed, a_use.ignored)) {
 			return DisplayRole::Leave;
 		}
-		return DisplayFillTakes(a_fill, a_fillKind, a_unique) ? DisplayRole::Fill : DisplayRole::Leave;
+		if (!DisplayFillTakes(a_fill, a_fillKind, a_unique)) {
+			return DisplayRole::Leave;
+		}
+		return !a_asked && DisplayFillTakes(a_manual, a_fillKind, a_unique) ? DisplayRole::Reserve : DisplayRole::Fill;
 	}
 
 	bool IsExpectedItem(const BoundForm& a_form) noexcept

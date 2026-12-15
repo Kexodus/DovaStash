@@ -27,6 +27,7 @@
 			C("A0006", "Barrel", { managed: false, gameName: "Barrel" }),
 			C("A0007", "Sack", { ignored: true, gameName: "Sack", note: "Respawns: what you store here can disappear.", items: 6 }),
 			C("A0008", "Knapsack", { available: false, reason: "Not built yet", patterns: ["books.*"] }),
+			C("A000A", "Bedrooms safe", { available: false, wasAvailable: true, reason: "disabled", recoverable: 3, patterns: ["misc.gems"] }),
 		],
 		masterRow: 0,
 		learned: [
@@ -54,7 +55,7 @@
 	};
 
 	const displays = {
-		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 63, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
+		serial: 1, inHome: true, enabled: true, cell: 0x165a7, globalFill: 63, globalManualFill: 0, itemIcons: [...(window.PREVIEW_ITEM_ICONS ?? []), window.PREVIEW_ICONS?.svgs[15] ?? ""],  // [4]: a book (the books category's SVG)
 		rows: [
 			{ ref: "Skyrim.esm|0x000B0001", name: "Weapon Rack", kind: "rack", kindName: "Rack", here: true, loaded: true, available: true, listed: true, used: true,
 				full: true, empty: false, categories: ["weapons.swords"], holds: "Ebony Sword", holdsNames: ["Ebony Sword"], holdsCategories: ["weapons.swords"], fit: "rack:1:1" },
@@ -177,7 +178,7 @@
 	const global = {
 		version: "1.1.0-dev", runtime: "SE 1.6.1170", hotkey: "K", vr: false, quickLoot: true, categoryCount: 48, craftingMode: "storage", craftingWhy: "",
 		settings: { general: { logLevel: 2 }, input: { hotkey: 37, gamepadHotkey: -1, quickModifier: -2, quickDeposit: 2, quickSortAll: 3, quickRestock: 4, quickOpenMaster: 5, quickSell: 6, quickSearch: 33 }, templates: { autoEnable: true },
-			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 63,
+			sorting: { distributeOnMasterClose: true, sortOnArrival: true, learn: true, suggestCategoryAfter: 3, learnUndoSeconds: 5, fillDisplays: 63, manualFill: 0,
 				restockAfterDeposit: true, restockOnLeave: true, craftingSupply: 0, craftingSupplyGear: false },
 			selling: { pricePercent: 100, autoSellHours: 0, confirm: true }, ui: { scale: 100, matchGameUI: true, pauseGame: false },
 			integrations: { quickLoot: true, quickLootItemTags: true, quickLootIcons: true, activatePrompt: true },
@@ -363,7 +364,11 @@
 			if (!old) { id = "user." + slug(spec.name); for (let n = 2; filters.some((f) => f.id === id); n++) id = `user.${slug(spec.name)}-${n}`; }
 			const f = { id, name: spec.name, parent: category ? category.value.split(",")[0].split(".")[0] : type ? filterRoots[type.value] : undefined, spec: { ...spec, id } };
 			if (old) filters.splice(filters.indexOf(old), 1, f); else filters.push(f);
-			if (!old && r) { r.patterns.push(id); r.managed = true; }
+			if (!old && r) {
+				r.patterns.push(id);
+				r.managed = true;
+				if (m.enableStorage) { r.sell = false; r.ignored = false; }
+			}
 			syncFilters(true);
 			break;
 		}
@@ -396,8 +401,26 @@
 		case "setLabel": r.label = m.label || r.gameName; break;
 		case "acceptSuggestion": r.patterns.push(m.category); delete r.suggestion; say(`${r.label} now takes Ingredients`, "add"); break;
 		case "declineSuggestion": delete r.suggestion; break;
-		case "forgetLearned": r.learned = 0; delete r.learnedText; break;
-		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; break;
+		case "removeLearned":
+		case "forgetStale":
+		case "forgetLearned": {
+			const discard = (l) => m.a === "removeLearned" ? l.item === m.item : m.a === "forgetStale" ? l.unused : l.container === m.ref;
+			const changed = new Set(home.learned.filter(discard).map((l) => l.container));
+			home.learned = home.learned.filter((l) => !discard(l));
+			for (const c of home.containers.filter((c) => changed.has(c.ref))) {
+				const left = home.learned.filter((l) => l.container === c.ref);
+				c.learned = left.length;
+				c.learnedText = left.map((l) => l.name).join(", ");
+			}
+			break;
+		}
+		case "recoverContents":
+			if (r.recoverable === m.count && r.recoverable > 0) {
+				say(`Recovered ${m.count} ${m.count === 1 ? "item" : "items"} to your inventory`, "retrieve");
+				delete r.recoverable;
+			}
+			break;
+		case "remove": Object.assign(r, { managed: false, ignored: false, sell: false, patterns: [], learned: 0, forms: 0 }); delete r.suggestion; delete r.recoverable; break;
 		// Remove from setup's Empty to master (Controller::RemoveContainerToMaster): the items go first, then the binding.
 		case "removeToMaster": {
 			const master = home.containers[home.masterRow];
@@ -440,9 +463,11 @@
 		}
 		case "useOutfit": {
 			const o = displays.outfits.find((x) => x.id === m.id);
-			Object.assign(d, { set: undefined, setName: "Auto", only: true, categories: [], madeFor: o.pieces, outfit: o.id, outfitName: o.name, custom: false,
-				holdsNames: o.pieces, holds: o.pieces.join(", "), holdsIcons: o.pieces.map((_, i) => i % 4), holdsCategories: o.pieces.map(() => "armor.heavy"), empty: false, full: true });
-			say(`${d.name} wears ${o.name}`, "dress");
+			const auto = ((displays.homeFill ?? displays.globalFill) & 2) && !((displays.homeManualFill ?? displays.globalManualFill) & 2);
+			Object.assign(d, { set: undefined, setName: "Auto", only: true, categories: [], madeFor: o.pieces, outfit: o.id, outfitName: o.name, custom: false });
+			if (auto) Object.assign(d, { holdsNames: o.pieces, holds: o.pieces.join(", "), holdsIcons: o.pieces.map((_, i) => i % 4),
+				holdsCategories: o.pieces.map(() => "armor.heavy"), empty: false, full: true });
+			say(auto ? `${d.name} wears ${o.name}` : `${d.name} outfit set to ${o.name}`, "dress");
 			break;
 		}
 		case "renameOutfit": {
@@ -466,12 +491,16 @@
 				say(`${d.name} redressed`, "dress"); break; }
 			if (d.only && d.madeFor?.length) Object.assign(d, { holdsNames: d.madeFor, holds: d.madeFor.join(", "), holdsIcons: d.madeFor.map((_, i) => i % 4), custom: false }); say(`${d.name} redressed`, "dress"); break;
 		case "stashArmor": Object.assign(d, { holdsNames: undefined, holds: "", empty: true, full: false, custom: false }); say("Stashed pieces from mannequin into 2 containers", "deposit"); break;
-		case "setFillDisplays": displays.homeFill = m.fill == null ? null : m.fill; syncUniques(); break;
+		case "setFillDisplays": displays.homeFill = m.fill ?? null; displays.homeManualFill = m.manualFill ?? null; syncUniques(); break;
 		case "clearMode": d.only = false; break;
 		case "applySettings": {
 			for (const [sec, kv] of Object.entries(m.settings)) Object.assign(global.settings[sec], kv);
 			deliver({ t: "global", data: global });
-			if (m.settings?.sorting && "fillDisplays" in m.settings.sorting) { displays.globalFill = m.settings.sorting.fillDisplays; syncUniques(); push(); }
+			if (m.settings?.sorting && ("fillDisplays" in m.settings.sorting || "manualFill" in m.settings.sorting)) {
+				displays.globalFill = global.settings.sorting.fillDisplays;
+				displays.globalManualFill = global.settings.sorting.manualFill;
+				syncUniques(); push();
+			}
 			if (m.settings?.ui && "matchGameUI" in m.settings.ui) {
 				deliver({ t: "theme", data: m.settings.ui.matchGameUI ? activeThemeData : { enabled: false } });
 			}
@@ -567,7 +596,7 @@
 			colors: {
 				isLight: true, bg: "rgba(235, 224, 201, 0.96)", bg1: "#dfd1b4", bg2: "#d2c09d", bg3: "#c3ae86",
 				line: "#877355", text: "#261d13", muted: "#584631", dim: "#78644c", accent: "#4e2a1b",
-				onAccent: "#f5eee0", onAccentMuted: "#c7b9a8", onAccentLine: "#988473", warn: "#8f5a08", err: "#a82b1d", scrim: "rgba(18, 14, 10, 0.42)",
+				onAccent: "#f5eee0", onAccentMuted: "#c7b9a8", onAccentLine: "#988473", warn: "#613c07", err: "#812017", scrim: "rgba(18, 14, 10, 0.42)",
 			},
 			font: { family: "Georgia, serif", scale: 1.0 },
 		},

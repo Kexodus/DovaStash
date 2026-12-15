@@ -50,6 +50,9 @@ namespace dova::home
 	// every cell of it is such another cell, a single-cell home's too. `a_reach` (optional) receives where it is.
 	[[nodiscard]] game::Verdict CheckHomeContainer(RE::TESObjectREFR* a_ref, const Home& a_home, core::Reach* a_reach = nullptr);
 
+	// After LookupRef failed. A loaded plugin can have a reference missing from the current game.
+	[[nodiscard]] game::Verdict MissingContainer(const core::FormRef& a_ref, const Home& a_home);
+
 	// The chest that takes what no container takes when an operation runs here (core::SortPlanner::CatchAll with
 	// SetPlayerArea): the home's master when it can be reached from here, else the master of the player's area
 	// (cells[].master), else the first reachable area master in `cells` order; nullptr when there is none. Main thread.
@@ -64,7 +67,7 @@ namespace dova::home
 	// persistent cell (AreaOf). Interior cells are ignored. Any thread (guarded); cheap.
 	void RememberCell(RE::TESObjectCELL* a_cell);
 
-	// Display name of a cell for the panel and the log: its name, else its editor id, else the form ref.
+	// An unnamed exterior uses the town or city name, else "Outside". Interiors fall back to the editor ID or form ref.
 	[[nodiscard]] std::string AreaName(RE::TESObjectCELL* a_cell, const core::FormRef& a_ref);
 	// Name of a cell the home's layout lists: its entry's label, else AreaName.
 	[[nodiscard]] std::string ListedCellName(const Home& a_home, const core::FormRef& a_cell);

@@ -197,8 +197,16 @@
     },
     {
       "id": "3.7-whitepeak-extra",
-      "title": "One more copy of a plaque's item, the player's: Deposit puts it up; the Test Chest keeps its own copy (base-record stock); the copy on the plaque counts as held (its script keeps it in no inventory); activating the plaque hands it back",
+      "title": "Deposit puts the player's copy on the plaque and leaves the Test Chest's copy alone. Taking it down returns it without learning an empty plaque.",
       "steps": [
+        {
+          "do": "enter"
+        },
+        {
+          "check": "log",
+          "contains": "displays in Whitepeak Tower read",
+          "within": 12
+        },
         {
           "do": "clearInventory"
         },
@@ -256,6 +264,11 @@
           "snapshot": "extra"
         },
         {
+          "check": "log",
+          "contains": "Display watch (fill)",
+          "within": 12
+        },
+        {
           "do": "activate",
           "ref": "Whitepeak Tower.esp|0x002067CA"
         },
@@ -275,6 +288,26 @@
         {
           "check": "conserved",
           "snapshot": "extra"
+        },
+        {
+          "check": "log",
+          "regex": "Display watch: the player activated ..2067CA",
+          "within": 5
+        },
+        {
+          "do": "wait",
+          "seconds": 6
+        },
+        {
+          "check": "layout",
+          "display": "Whitepeak Tower.esp|0x002067CA",
+          "pointer": "/learned",
+          "absent": true
+        },
+        {
+          "check": "notify",
+          "contains": "learned (empty)",
+          "absent": true
         },
         {
           "check": "noErrors"
@@ -391,7 +424,7 @@
         },
         {
           "check": "notify",
-          "contains": "only uniques are filled here",
+          "contains": "display settings saved for this home",
           "within": 5
         },
         {
@@ -616,7 +649,7 @@
     },
     {
       "id": "3.7-whitepeak-shelf-fill-now",
-      "title": "Fill now on an empty bookshelf takes three ordinary books the player carries, also titles another shelf of the home shows (2026-12-11: they were left out; the shelf's script takes any book)",
+      "title": "Fill now only leaves an enabled bookshelf empty during Deposit, then fills it from storage on request",
       "steps": [
         {
           "do": "enter"
@@ -632,6 +665,7 @@
           "enabled": "Whitepeak Tower.esp|0x0022BA8E",
           "why": "the bookshelf the user's report names: empty, room for 11 books"
         },
+        {"do": "displayUse", "ref": "Whitepeak Tower.esp|0x0022BA8E", "on": true},
         {
           "check": "layout",
           "display": "Whitepeak Tower.esp|0x0022BA8E",
@@ -660,6 +694,12 @@
           "do": "snapshot",
           "name": "shelfFill"
         },
+        {"do": "prismaSend", "message": {"t": "act", "a": "setFillDisplays", "fill": 63, "manualFill": 16}},
+        {"check": "layout", "pointer": "/manualFill", "eq": ["bookshelf"], "within": 5},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle", "timeout": 120},
+        {"check": "displayHolds", "ref": "Whitepeak Tower.esp|0x0022BA8E", "item": "Skyrim.esm|0x000F1AB3", "holds": false},
+        {"check": "log", "absent": true, "regex": "Display plan: .*\\(bookshelf\\)"},
         {
           "do": "fill",
           "ref": "Whitepeak Tower.esp|0x0022BA8E"
@@ -737,6 +777,8 @@
       "id": "3.7-whitepeak-shelf-learned",
       "title": "A book taken off a shelf by hand is learned: the shelf keeps its two books in the setup, Auto-fill leaves it, Fill now says it holds everything placed, Auto-fill again forgets it; a kind's switch off refuses Fill now",
       "steps": [
+        {"do": "prismaSend", "message": {"t": "act", "a": "setFillDisplays", "fill": null, "manualFill": null}},
+        {"check": "layout", "pointer": "/manualFill", "absent": true, "within": 5},
         {
           "do": "settings",
           "set": {
@@ -753,6 +795,12 @@
           "check": "menu",
           "name": "ContainerMenu",
           "open": true,
+          "within": 10
+        },
+        {
+          "check": "log",
+          "regex": "^ContainerMenu opened on [0-9A-F]{2}22BA8E$",
+          "since": "action",
           "within": 10
         },
         {
@@ -868,6 +916,30 @@
         {
           "check": "noErrors"
         }
+      ]
+    },
+    {
+      "id": "3.7-whitepeak-weapon-plaque",
+      "title": "Taking a weapon off a wall plaque leaves Auto-fill on and the same plaque can be filled again",
+      "steps": [
+        {"do": "clearInventory"},
+        {"do": "displayUse", "ref": "Whitepeak Tower.esp|0x000F5E27", "on": true},
+        {"do": "additem", "item": "Skyrim.esm|0x000139B9", "count": 1},
+        {"do": "snapshot", "name": "weaponPlaque"},
+        {"do": "fill", "ref": "Whitepeak Tower.esp|0x000F5E27"},
+        {"check": "log", "contains": "Display watch (fill)", "within": 15},
+        {"check": "displayHolds", "ref": "Whitepeak Tower.esp|0x000F5E27", "item": "Skyrim.esm|0x000139B9", "holds": true},
+        {"do": "activate", "ref": "Whitepeak Tower.esp|0x000F5E27", "rackItem": "Skyrim.esm|0x000139B9"},
+        {"check": "count", "item": "Skyrim.esm|0x000139B9", "eq": 1, "within": 5},
+        {"check": "log", "contains": "Display watch: the player activated", "within": 5},
+        {"do": "wait", "seconds": 6},
+        {"check": "layout", "display": "Whitepeak Tower.esp|0x000F5E27", "pointer": "/learned", "absent": true},
+        {"check": "notify", "contains": "learned (empty)", "absent": true},
+        {"do": "fill", "ref": "Whitepeak Tower.esp|0x000F5E27"},
+        {"check": "displayHolds", "ref": "Whitepeak Tower.esp|0x000F5E27", "item": "Skyrim.esm|0x000139B9", "holds": true, "within": 10},
+        {"do": "waitIdle"},
+        {"check": "conserved", "snapshot": "weaponPlaque"},
+        {"check": "noErrors"}
       ]
     },
     {

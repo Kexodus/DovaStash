@@ -18,8 +18,16 @@ namespace dova::core
 		return DisplayContents(*a_before) != DisplayContents(*a_after);
 	}
 
-	bool LearnDisplay(DisplayBinding& a_entry, std::vector<FormRef> a_contents)
+	bool CanLearnDisplay(DisplayKind a_kind, std::span<const FormRef> a_contents) noexcept
 	{
+		return !a_contents.empty() || (a_kind != DisplayKind::Rack && a_kind != DisplayKind::Item);
+	}
+
+	bool LearnDisplay(DisplayBinding& a_entry, DisplayKind a_kind, std::vector<FormRef> a_contents)
+	{
+		if (!CanLearnDisplay(a_kind, a_contents)) {
+			return false;
+		}
 		auto contents = DisplayContents(std::move(a_contents));
 		const bool same = a_entry.learned && *a_entry.learned == contents && a_entry.unparsedLearned.empty() && !a_entry.putBack && !a_entry.ignored;
 		a_entry.learned = std::move(contents);

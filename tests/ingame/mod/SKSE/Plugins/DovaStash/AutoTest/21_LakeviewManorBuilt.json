@@ -3,6 +3,7 @@
   "name": "Lakeview Manor (built, several cells)",
   "home": "HearthFires.esm|0x00002FEC",
   "coc": "BYOHHouse1Falkreath",
+  "suppressDetection": true,
   "templates": [
     "LakeviewManorCellar.json"
   ],
@@ -98,12 +99,14 @@
         {"do": "enter", "coc": "WhiterunBanneredMare"},
         {"do": "enter"},
         {"check": "layout", "pointer": "/master", "eq": "HearthFires.esm|0x00003068"},
+        {"do": "snapshot", "name": "unvisited", "why": "Changing the master adds the grounds chest's existing stock to the inventory being compared."},
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
         {"check": "notify", "regex": "Dova Stash: nothing deposited \\(4 items left: visit (Grounds|its area) first\\)"},
         {"check": "log", "contains": "Container HearthFires.esm|0x00003068 unavailable: not loaded here (its area has not been visited this session)"},
         {"check": "count", "in": "player", "item": "Skyrim.esm|0x0005ACE4", "eq": 4},
-        {"check": "conserved", "snapshot": "away"},
+        {"check": "count", "in": "master", "item": "Skyrim.esm|0x0005ACE4", "from": "unvisited", "eq": 0},
+        {"check": "conserved", "snapshot": "unvisited"},
         {"do": "enter", "coc": "BYOHHouse1Exterior"},
         {"do": "buyHome"},
         {"do": "require", "enabled": "HearthFires.esm|0x00003068", "why": "the grounds chest comes with the built house"},

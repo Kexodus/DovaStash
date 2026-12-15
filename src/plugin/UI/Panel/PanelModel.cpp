@@ -432,10 +432,21 @@ namespace dova::ui::panel
 				}
 			}
 			core::Reach reach = core::Reach::Here;
-			const auto  verdict = ref ? home::CheckHomeContainer(ref, *home, &reach) :
-			                            game::Verdict::Reject(home->MultiCell() ? text::kRefNotInMemory : text::kRefNotFound);
+			const auto  verdict = ref ? home::CheckHomeContainer(ref, *home, &reach) : home::MissingContainer(a_ref, *home);
 			row.available = verdict.ok;
 			row.reason = verdict.reason;
+			if (row.managed) {
+				auto& registry = home::HomeRegistry::Get();
+				if (verdict.ok && !row.ignored) {
+					registry.RememberContainer(*home, a_ref, ref);
+				} else if ((verdict.notBuilt || !ref) && registry.WasAvailable(*home, a_ref, !ref)) {
+					row.wasAvailable = true;
+					if (verdict.notBuilt) {
+						row.reason = "disabled";
+						row.recoverable = sort::RecoverableCount(*home, a_ref);
+					}
+				}
+			}
 			row.warning = verdict.warning;
 			if (verdict.ok && !a_master && ref) {
 				row.items = sort::MovableCount(ref);
@@ -458,9 +469,26 @@ namespace dova::ui::panel
 			if (layout->master) {
 				snap->masterRow = snap->containers.size();
 				addRow(*layout->master, nullptr, true);
+				if (home->extra && snap->containers.back().area.empty()) {
+					snap->containers.back().area = home->name;
+				}
+			}
+			// Area inboxes are managed even without a container binding or a crosshair target.
+			// Keep their declared area when the reference is unloaded or the furniture disappears.
+			for (const auto& cell : layout->cells) {
+				if (!cell.master || std::ranges::find(snap->containers, *cell.master, &ContainerRow::ref) != snap->containers.end()) {
+					continue;
+				}
+				addRow(*cell.master, nullptr, true);
+				auto& row = snap->containers.back();
+				row.extraArea = cell.cell;
+				row.extraAreaName = home::ListedCellName(*home, cell.cell);
+				if (cell.cell != home->here) {
+					row.area = row.extraAreaName;
+				}
 			}
 			for (const auto& c : layout->containers) {
-				if (!layout->IsMaster(c.ref)) {
+				if (!layout->IsAnyMaster(c.ref)) {
 					addRow(c.ref, &c, false);
 				}
 			}
@@ -506,18 +534,21 @@ namespace dova::ui::panel
 		}
 
 		// The sell chest (DESIGN §8.8): what Sell now would do (one look into the sell chests), the buy-back, the log.
-		if (layout && !home->layoutBroken && layout->HasSellChest()) {
+		if (layout && !home->layoutBroken) {
 			auto& sell = snap->sell;
-			sell.chest = true;
-			const auto quote = sort::selling::QuoteSale(*home, std::nullopt);
-			sell.reachable = !quote.chests.empty();
-			sell.items = quote.items;
-			sell.gold = quote.gold;
-			sell.what = quote.what;
-			sell.stays = quote.stays;
-			for (std::size_t i = 0; i < quote.chests.size() && i < quote.chestItems.size(); ++i) {
-				sell.byChest.emplace_back(quote.chests[i].ToString(), quote.chestItems[i]);
+			sell.chest = layout->HasSellChest();
+			if (sell.chest) {
+				const auto quote = sort::selling::QuoteSale(*home, std::nullopt);
+				sell.reachable = !quote.chests.empty();
+				sell.items = quote.items;
+				sell.gold = quote.gold;
+				sell.what = quote.what;
+				sell.stays = quote.stays;
+				for (std::size_t i = 0; i < quote.chests.size() && i < quote.chestItems.size(); ++i) {
+					sell.byChest.emplace_back(quote.chests[i].ToString(), quote.chestItems[i]);
+				}
 			}
+			// Buy back returns items to the original chests even if the player has unmarked them.
 			if (const auto offer = sort::selling::BuyBackOffer(*home)) {
 				sell.buyBack = std::pair{ offer->items, offer->gold };
 				sell.buyBackWhat = offer->what;
@@ -561,12 +592,13 @@ namespace dova::ui::panel
 					row.stale = text::kStaleIgnored;
 					row.unused = true;
 				} else if (!containerRef) {
-					row.stale = text::kStaleNotLoaded;
+					row.stale = home::MissingContainer(container, *home).reason;
 				} else {
 					core::Reach reach = core::Reach::Here;
 					const auto  verdict = home::CheckHomeContainer(containerRef, *home, &reach);
 					if (!verdict.ok && reach != core::Reach::Unreachable) {
-						row.stale = verdict.reason;  // "not built yet", a respawning container...
+						row.stale = verdict.notBuilt && home::HomeRegistry::Get().WasAvailable(*home, container, false) ?
+						                "disabled" : verdict.reason;
 					}
 				}
 				if (!row.stale.empty()) {

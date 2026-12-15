@@ -155,6 +155,13 @@ namespace dova::core::sell
 		return out;
 	}
 
+	void SaleContents::Add(const FormRef& a_chest, const Plan& a_plan)
+	{
+		for (const auto& line : a_plan.lines) {
+			_counts[{ a_chest, line.form, line.unitPrice }] += line.count;
+		}
+	}
+
 	Plan PlanSale(std::span<const Stack> a_stacks, const KeepRules& a_keep, const CategorySet& a_categories, const Barter& a_barter, const Counts* a_limit)
 	{
 		Plan   plan;

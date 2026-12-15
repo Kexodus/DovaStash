@@ -145,10 +145,19 @@ namespace dova::home
 		// True the first time it is called for a cell this session (template notification gating).
 		bool MarkNotified(RE::FormID a_cellId) { return _notified.insert(a_cellId).second; }
 
+		// Record successful checks only. History alone never authorizes a move. Missing references are ambiguous
+		// until their last known area is loaded, unless the plugin itself is gone.
+		void RememberContainer(const Home& a_home, const core::FormRef& a_ref, RE::TESObjectREFR* a_object);
+		bool WasAvailable(const Home& a_home, const core::FormRef& a_ref, bool a_missing);
+		// A managed container seen in this area and still safe to withdraw from despite being disabled.
+		[[nodiscard]] RE::TESObjectREFR* RecoverySource(const Home& a_home, const core::FormRef& a_ref);
+		void SaveContainerHistory();
+
 		// Persistence. MarkDirty() defers the write (learned destinations), Save() writes now.
 		void MarkDirty(Home& a_home);
 		bool Save(Home& a_home);
-		void Flush();  // writes the current home if dirty
+		void Flush(bool a_all = false);  // the current home if dirty, plus pending homes elsewhere on game save/load
+		void RetryPendingLayout(const core::FormRef& a_cell);  // uses the live edits if this home is still loaded
 
 		// Layout edits that create the player layout.
 		core::Layout& EnsureLayout(Home& a_home);  // new empty player layout for this cell if none
@@ -218,6 +227,11 @@ namespace dova::home
 
 	private:
 		HomeRegistry() = default;
+		void LoadContainerHistory();
+		core::ContainerHistory _containerHistory;
+		std::uint32_t          _historyCharacter{ 0 };
+		bool                   _historyDirty{ false };
+		bool                   _historyWritable{ true };
 
 		void Load(RE::TESObjectCELL* a_cell, core::FormRef a_cellRef);
 		// Republishes the display copy of _home (or clears it). Called after every change.

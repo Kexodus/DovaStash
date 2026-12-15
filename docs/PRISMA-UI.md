@@ -276,7 +276,7 @@ of ours:
   button's text colour (a red one `--err`, a disabled one `--dim`). Beside
   a word they draw with a 2 stroke, matching Jost's stem; a wrapping verb's
   icon sits on its first line. One icon per concept:
-  - `deposit` (an arrow into an open box): Deposit, Return to stash, Empty to master; `retrieve` (out of it): Retrieve;
+  - `deposit` (an arrow into an open box): Deposit, Return to stash, Empty to master; `retrieve` (out of it): Retrieve, Recover contents;
   - `sort` (three arrows into a three-bay chest, `auto_sort.svg`): Sort all; `restock` (a potion, an arrow up): Restock;
   - `open` (a chest, lid up): Open, Open ‹master›, Look inside; `sell` (a septim): Sell, Make sell chest;
   - `undo`: Restore name, Buy back; `rename` (a pencil): the pencil after a name (§4.4); `done` (✓): Save, Save name, Yes; `close` (×):
@@ -423,7 +423,8 @@ Use as storage?                                ( )
   with a role): switching **Storage** on opens the category picker, whose exit is **Cancel** (a ×) until a category is ticked. So
   does Storage on an Off container with nothing to route. The switch reads on while that picker is open; nothing is saved
   until ✓ applies the ticked categories (it sets the container up, then binds them), so Cancel, Esc, switching it off or
-  another role drops it and the container stays as it was. **Make sell chest** (after Open, with its number) shows only
+  another role drops it and the container stays as it was. Turning off an existing storage container asks in place
+  before stopping sorting and learning. Its contents and categories stay. **Make sell chest** (after Open, with its number) shows only
   while no other container (in the same area) is the sell chest: like the master, it is changed from the sell chest's
   own card, by **Stop selling**. **Make master** shows only while the home (or that area) has no master. **Remove from
   setup** shows on the card only for a container set Off; otherwise it is the manager's, whose detail reads *Not set
@@ -465,6 +466,8 @@ Use as storage?                                ( )
   and removing it shows the exact one. A group's learned count shows
   only where its categories don't already show the same number. Retrieve and the
   keep-rule picker fold the same way.
+- Down from a category search enters the first available choice. Up from that row goes back to the field.
+  Tab still reaches the toolbar. The d-pad follows the same row order.
 - **Advanced** is the sliders (`tune`) at the right of the category picker's search field (DESIGN §7.3), and the same in
   every picker that chooses items (the user, 2026-12-11: "Advanced filtering should be available everywhere when
   relevant"): the keep rules' Keep, Never and Restock pickers (in their search field; while the builder shows, the
@@ -485,7 +488,9 @@ Use as storage?                                ( )
   dropdown words (Category, Name, Keyword, Plugin, Enchanted, Weapon type, Armor type, Record type; is / is not,
   contains / excludes for Name), the value in its box (for Category the shipped tree as a list that stays open while
   ticking, several allowed; a dropdown; or text for Name, Keyword and Plugin, where commas list several), a minus to
-  take the row out. One line under them, on the rows' own columns (+ under the field words, **All / Any** under the
+  take the row out. Below 23 rem of available space, the value and remove button sit under the field and
+  operator. The preview count and Back move below the filter name. Wider builders keep their controls
+  on one line under the conditions, on the rows' own columns (+ under the field words, **All / Any** under the
   operators, the rest under the values): + adds a row (focus on its value), **All / Any** (a dropdown, from two rows), the pin
   switch **Beats learned**, then the bin (an existing filter's **Delete**; a filter is an object, DESIGN §7.3, deleted
   only once nothing uses it, so the bin answers in the card in place of the builder's foot, §4.4: while the filter is
@@ -561,6 +566,10 @@ Breezehome                                    Hall
 - One list, a row each, all one size (the user's ask, 2026-12-08: "why are there TWO GIANT TILES and everyone else is
   small?"): Deposit was a white-filled tile and Sort all a framed one, 3 rem tall at a larger type, beside 2.25 rem rows.
   Now every verb is a row (§2, Buttons); Deposit, the first focus, is marked only by a brighter, medium word.
+
+- Under the quick keys, each disabled container with movable items gets an amber recovery shortcut
+  with its name and count. It takes no number key. Select it to focus **Recover contents** in Containers.
+  A disabled master loses its Open row while Sell keeps its own key.
 
 - Restock is always listed, with its key (the user's ask, 2026-12-10: "you need to list restock here as well"). With
   no restock target in force (a target above 0; `core::RestockApplies` checks the same) the row is
@@ -647,7 +656,8 @@ Put back · 1 of 2 available             Manage home
 **Learned** sits beside the Auto-fill switch, in the accent (its tooltip: "You placed what it holds by hand, so Dova
 Stash leaves it as it is. Turn Auto-fill on to let Dova Stash fill it again."); the switch's own tooltip says what each
 state does ("Off: it stays as you placed it (learned). On: Dova Stash fills it again with what fits, and forgets what
-you placed."). **Placed by hand** lists what it learned, one row per piece with its inventory icon, full name and where
+you placed."). Turning the switch back on asks before the learned placement is forgotten.
+**Placed by hand** lists what it learned, one row per piece with its inventory icon, full name and where
 it is: *On it*, *On you*, *In <container>* (the stash container holding it, by its label or name), or *Missing* (the
 name muted, calm: nothing is wrong); more than 5 rows fold to one line ("2 on it · 4 available · 1 missing"), the fold
 kept across cards (`pieces.open`), Esc folding it. **Put back** (`fillDisplay`) says what it will do ("Put back · 1 of 2
@@ -660,10 +670,11 @@ player's inventory shows for it (`holdsIcons`, §3.2), one item the same as seve
 its picker is open). The kind shows beside the title only when the name doesn't already say it, spaces aside ("Book
 Shelf 2" shows no "Bookshelf").
 A rack, mannequin or bookshelf without categories says what it takes before the +: "Any weapon", "Any armor",
-"Any book". Fill now shows only when it can fill (the reason shows instead). When the home's fill mode leaves the display out
-("Home auto-fill off"; "Home auto-fill off for weapon racks" when the home's set leaves that kind out), the card shows that, what it holds, Take down and Manage home; Auto-fill and its
-categories are the manager's, and so are Made for and Takes. A mannequin's hotkey card says what is off in place
-of Auto-fill ("Home auto-fill off", "Home auto-fill off for mannequins") and keeps its dressing mode and verbs. In a display's flat category list a choice a chosen
+"Any book". Fill now shows only when the display can fill. Under **Fill now only** the individual switch reads
+**Allow Fill now** or **Allow Redress**. Saving a mannequin's set or outfit leaves the current pieces in place
+until Redress. Return to stash is available because sorting will leave the mannequin alone. For a disabled
+type, the manager offers **Include when enabled**. The hotkey card explains which type is off.
+In a display's flat category list a choice a chosen
 wider one covers folds under the wider one's row as replacements: "All books", then "Only Skill books" (several
 fold under the row's chevron, Right / Left). Only puts the named choice in (unless saved), then takes the wider one
 out: the display never has none, and a choice saved inside the wider one on its own stays saved, so it never asks. The picker opens on the first chosen option. From the hotkey a filled plaque's one item rides on its
@@ -834,6 +845,20 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
   hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The tab row ends
   in a search icon (outside a home, the head holds it before the X): the manager's search, §4.5. The detail adds what the card leaves out:
+  A container the character could use before it became disabled or disappeared shows **Previously available**
+  in the rail and Spotlight (`wasAvailable`, DESIGN §9). Its detail gives the current reason and explains
+  that sorting skips it. The label goes away when it returns. Ordinary unbuilt furniture and containers in
+  unloaded areas keep their own reasons. **Remove from setup** remains available for a secondary container.
+  **Recover contents** appears above Remove from setup when the plugin reports a positive `recoverable`
+  count for a disabled container in the current area. A disabled master can also offer recovery.
+  Each such container gets an amber shortcut on the home card with its name and **1 item to recover**
+  or **3 items to recover**. The count replaces **Previously available** in the rail and Spotlight.
+  The shortcut opens Containers with that row selected and **Recover contents** focused. Selecting the
+  shortcut moves nothing. When no items remain eligible the shortcut disappears and the disabled row
+  shows **Previously available** again. The question shows how many items would move into the player's
+  inventory and starts on **Cancel**.
+  A change in the count or eligibility dismisses the question. **Recover** keeps the container's
+  assignments and leaves the manager on the same selection.
   **Learned** is a folded row with its count ("Learned · 12 items ›"), opening a list of what it learned (a row per item,
   with why one no longer resolves; eight rows, then it scrolls) and **Forget**;
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
@@ -854,9 +879,13 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   plugin's `used`, `full`, `empty` and `ignored`; partly filled is used and neither full nor empty. A bookshelf keeps
   its book count beside the mark (the mark can't say how many). The words beside it say only what the mark can't
   ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter lists the same states with the same marks and
-  names (All, Full, Partly filled, Empty, Learned, Not used, Off, Can't fill, each with its count; they don't overlap, so they
-  add up to All), so the filter's list is the legend and there is no legend row; a saved "Used" choice reads as the
-  three used states. It applies to the search's matches. The tab has no search field of its own: its filters are icon
+  names (All, Full, Partly filled, Empty, Learned, Not used, Off, Can't fill). The list doubles as the legend.
+  A saved "Used" choice selects all three fill states. When the search finds items, the three rings filter the
+  matching pieces by **On it**, **Available** and **Missing**. A search that also matches displays by name shows
+  both meanings beside each ring. The other states still apply to whole displays. Each count includes a display
+  once per matching state, so a mannequin holding one hood and missing another counts once in each and once in
+  All. A target with no known status has no ring. Zero-count choices dim and remain removable if selected.
+  The tab has no search field of its own: its filters are icon
   buttons inside the manager's search bar, at its right end, while the bar is scoped to Displays (§4.5): **Kind** (a grid of four shapes; while filtered,
   the chosen kind's own icon) and **Status** (an empty, a half and a full ring in a row; while filtered, the chosen
   state's mark). Each opens its own list, every choice with a box (the category
@@ -888,18 +917,15 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   does (Put back works whatever the switches say). The trigger is a dropdown at row height in the
   "name value" look: "Fill" (muted) and what it fills: **All** (every switch the home has on), the switches' icons
   (some of them; Uniques is the gem), or **None**; whether it follows Settings is the list's first row, not the trigger's.
-  Its tooltip is one line ("What Deposit and Sort all fill"); its name gives the summary in words ("Displays to fill:
-  Default · All", "Uniques · Racks", "3 kinds"; unused displays are the rail's to show). It opens a checklist
-  under it, over the rail, in the Kind filter's look (a box with its tick, an icon, a name, every row on one icon
-  column): **Use the default** (the `settings` sliders; on, the home follows Settings › Sorting › *Auto-fill displays*,
-  its tooltip "Follow Settings › Sorting"), a rule, then the switches the home has displays for, in Settings' order,
-  names, icons and tooltips: **Uniques** (the gem, when the home has a display made for its own items), Weapon racks,
-  Mannequins, Item plaques, Display cases, Bookshelves; all, any mix, or none (the user's ask, 2026-12-11: "for each
-  display type present an option to autofill or not. These same choices, when 'not using the default's in the display
-  tab should be present as well"). Each row ends in what its state means, muted: *Dova Stash fills* or *You dress
-  these*. Each switch is independent: no switch steps aside for another. Ticking one while the default is on starts the
-  home's own set from Settings' (`setFillDisplays {fill}`, the 0-63 number; the default's box sends `{fill: null}` or
-  Settings' value). Its foot, under a rule, has
+  **Use the default** follows Settings › Displays. Each type present in the home has an enable switch and the
+  same timing dropdown as Settings. Changing either control copies both choices into the home's setup
+  (`setFillDisplays {fill, manualFill}`, each a number from 0 to 63). Selecting **Use the default** again
+  asks before replacing the home's choices. A hairline marks each row that differs from Settings, and the
+  tooltip and accessible switch label identify the local change and its default. The question lists each
+  difference with the value it will take, including types
+  outside the current room. If both sets match, the question explains that future changes in Settings will
+  apply here. Cancel has focus. Esc keeps both overrides and returns to the switch. Confirming sends both
+  values as null. Turning a type off preserves its timing. Its foot, under a rule, has
   Use n more of each kind the home fills (`useDisplays`; its + in the icon column), when there are any. It
   stays open while choosing; Esc or a click away closes it, Esc with focus back on the control. The rail groups displays by kind in that order, under a heading per kind with its count that
   folds: closed at first except the selected display's kind, all open during a search or a kind filter. With two kinds
@@ -970,12 +996,10 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   backup dates, an open sale, then Sales history, then the open row (focus back on its row), then the manager;
   Sales history and its sales start folded each time Selling opens. A broken setup file opens the Setup file
   row as "Setup file broken" with the backups and Reset setup; the heading and the other choice hide while one asks. In Settings, Problems and About fold on Esc first.
-- **Settings tab:** the window heading reads *Dova Stash* there (*Settings* when Settings opened on its own) (the settings are every home's; Sorting has
-  *Auto-fill displays*: six switches, **Uniques** then one per kind, each with its tooltip (*On: ... Off: you dress
-  these yourself.*) and its state beside it (*Dova Stash fills* / *You dress these*), the same switches as the home's
-  checklist; until 2026-12-11 *Default display fill* had **Uniques only** over the kinds, which stepped aside while it was
-  on, and the user found "off" read as "you'd need to dress them yourself"). Every `Settings::Values` field the SMF panel had except the learn undo window (the
-  feature is going away) and the retired *Style* and list centring, in three groups with a rule between: Hotkey (press to bind, keyboard
+- **Settings tab** has four groups separated by rules. **Displays** sets defaults for Uniques, Weapon racks,
+  Mannequins, Item plaques, Display cases and Bookshelves. Enabled types offer **Auto-fill during sorting**
+  and **Fill now only**. The latter waits for a direct request, called *Redress* on a mannequin. Disabled
+  types show *By hand*. The first group starts with Hotkey (press to bind, keyboard
   and gamepad; then *Quick keys, in a home you set up*: **Modifier same as hotkey** (a switch, on by default; off shows
   **Modifier**: keyboard only, Shift / Ctrl / Alt named without a side) and one row per verb, Deposit, Sort all, Restock, Open master and Sell, then **Search** (§4.5), each with Off; every key field keeps
   Off's room while it has none, so the fields line up in one column; the verbs hide while the
@@ -986,12 +1010,13 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   size, so 100 % is SkyUI's menu size) by it, so every rem scales, saved window sizes (in rem) with it, live; an older
   INI's `iMenuScale` (whose 80 was today's 100) is read once × 1.25 to the step and written back as `iMenuSize`, and `init` carries it so the first frame has it; **Match game UI skin and font**; **Pause the game**, `[UI] bPauseGame`, off by default: on, the menus stop the world while open, an open page included, §3), QuickLoot, World (**Categories in the prompt**: a switch, `bActivatePrompt`, plain text with or without an interaction-icon mod, DESIGN §10.3; then the heading *Icons over containers*
   with Show, line of sight, range, icon count and size, dimmed while the icons are off; their steppers name what they
-  change, "Decrease range"); Sorting, Learning, Crafting, Selling; Keep on player & restock (every home's Keep, Never and Restock,
+  change, "Decrease range"). The second group holds Sorting, Learning and Keep on player & restock (every home's Keep, Never and Restock,
   then *Restock after Deposit* and *Restock on leaving*, moved there from Sorting; named *Keep rules* until 2026-12-11, which
-  stays its key in `settings.section` and the search's nav, `SECTION_LABELS` showing the name),
+  stays its key in `settings.section` and the search's nav, `SECTION_LABELS` showing the name).
+  Displays, Crafting and Selling form the third group. The final group includes Templates, Troubleshooting and
   **Custom filters** (the user's ask, 2026-12-11: "a dedicated view that shows all custom filters, which could then
   track where it's being used and the option to delete them when none of them are being used ... keep it in the
-  settings view where if someone wants to they can get complicated"; the last group, before Templates): every saved
+  settings view where if someone wants to they can get complicated"): every saved
   filter as a disclosure row, its mark with the badge, its name and *N places* or *Unused* at the right; one unfolds at
   a time under itself (folded at first, kept as left in `settings.filter`), into where it is used, one line each with
   its icon (a chest, the sell chest's, the display's kind, the keep rules' `remember`), this home's places and every
@@ -1080,7 +1105,7 @@ HUD as plain text, prefix included.
 |---|---|
 | `deposit` | Deposit's result, nothing to deposit, nothing deposited (n left: …), Return to stash's result, mannequin has no armor to stash, a crafting session's "put n back" |
 | `sort` | Sort all's result, a master's Distribute when it closes, everything is already in place |
-| `retrieve` | Retrieve's result, nothing to retrieve, "n materials at hand" at a crafting station |
+| `retrieve` | Retrieve and Recover contents results, nothing to retrieve, "n materials at hand" at a crafting station |
 | `restock` | Restock's result, nothing to restock, no restock targets here, restocked on leaving and at a door marked *When used* |
 | `sell` | sold n for gold (Sell, a timed sale), nothing to sell, ‹chest› is now the sell chest |
 | `undo` | bought back, undone (a learn) |
@@ -1117,7 +1142,7 @@ How: `confirmBox` (and a Controller question asked while a menu is open) records
 and draws `InlineAsk` in its place, so the question shows wherever the verb was, on a card, in the manager's detail, a
 Home tab row or a list. When the verb's row is a flex row (a card's foot, a title row), the question takes the row
 (`.ask-host`: its other children hide, so on a card Manage home steps aside). Rows with a question of their own draw
-`InlineConfirm` directly: Retrieve's row, Change master's row, a backup date, the filter builder's foot, the
+`InlineConfirm` directly: Recover contents, Retrieve's row, Change master's row, a backup date, the filter builder's foot, the
 mannequin's set, outfit and category choices, Clear categories at the chips. A question no verb can hold (no anchor in
 the DOM) falls back to the question window below.
 
@@ -1142,7 +1167,12 @@ The page's own questions (the plugin never sees these), each at its verb:
 | Question | Note | Answer |
 |---|---|---|
 | Remove ‹container›? | n items inside (, they stay). Clears ‹routing›. | Remove · Empty to master |
+| Move n items to your inventory? | ‹container› keeps its assignments. | Recover |
 | Clear n categories? | | Clear |
+| Turn off ‹container›? | Stops sorting and learning here. Items and categories stay. | Turn off |
+| Forget the learned placement? | Items stay in place. The display will follow its fill rules. | Forget |
+| Forget where ‹item› goes? | Sorting will use its category again. | Forget |
+| Use the default? | This home will follow Settings › Displays. Each changed type shows its new value. | Use default |
 | Forget n learned items? | They go by category again. | Forget |
 | Clear n declined suggestions? | They may be suggested again. | Clear all |
 | Forget n unused learned items? | They go by category again. | Forget unused |
@@ -1187,9 +1217,9 @@ inside a word ("res" in Ores) is listed only when nothing matches at a word's st
 **In the manager: one search bar** (the user, 2026-12-10: "remove all other search bars for each main menu option.
 This is the search bar going forward"). No tab has a search field of its own (Containers', Displays' and Learned's are
 gone); a picker's search inside a card (categories, Retrieve, sets, keep rules) is a sub-task's and stays. A search icon
-ends the tab row (*Search Displays*, the tab it is on). It, or the search chord while any menu is open, grows the bar
-from the icon into the row's free end, focus in it: no box and no cells, the row's height and line, the accent line
-under it while focused as under the chosen tab, its icons inside and quiet until pointed at. **Scope:** the bar searches
+ends the tab row (*Search Displays*, the tab it is on). The closed and open states reserve the same space.
+Clicking the icon or using the search chord focuses the field without moving the magnifier, tabs or pane. The focused
+field gets the same underline as the selected tab. Narrow windows tighten tab spacing. **Scope:** the bar searches
 the tab it is on (its placeholder says so, "Search Displays"): that tab's list narrows to what the query finds, as the
 tab's own field did (a container by its name or a category it takes, "ingredients via Alchemy"; a display by its name,
 what it holds, its kind, area or categories; a learned item by its name or container) and to what the bar finds there,
@@ -1201,28 +1231,47 @@ takes the query, scoped to it again; nothing of the bar is kept for the next ope
 opens it everywhere, as the spotlight searched. Outside a home there is one tab (Settings), so no globe. Why the globe:
 it is the same component as the tab's filters, in the same place, one press with its state always in view, and the
 suggestions' row reaches it from the keyboard without a new key (Tab already takes the completion).
-Typing works as Google's search box: the best completion shows after the caret in grey (Tab or Right takes it), and up
-to six completions open under the field (scoped, the tab's own), the typed part muted, each with where it lives when
-everywhere: its tab, or for a setting the line the spotlight gives it (*Sorting*, *Hotkey · Quick keys*) beside the
-Settings gear;
-a display or a container found by an item it holds or is for, not by its own name, reads as that item, then how many
-more it holds that the query finds and where it is (*Ebony Mace +2 · Weapon Rack 17*, the user, 2026-12-11: "it should
-show the full item name & corresponding rack display"), after the item's own icon when the page has it (else the
-display's kind), in the bar and in the spotlight alike; an item's whole name ranks over names a word of it found, and a
-narrow row shortens the place before the item;
-arrows move, Enter goes to the highlighted one (the first without one). Everything that is not a match dims, still
+The best completion appears after the caret in grey. After keyboard or d-pad navigation it follows the selected
+suggestion when that name starts with the query. A different prefix hides the completion. An all-lowercase
+query keeps its preview lowercase. Tab or Right accepts the name with its original capitalization. A light
+edge marks the row Enter will open, even with the pointer over another row. The list starts with up to six
+suggestions. **Show more** gives the remaining count and reveals up to six more at a time, selecting the first
+new result. The typed part stays muted. Everywhere includes the tab or the setting’s section beside the gear.
+Every matching display piece is selectable in the manager, even when several share a state. Each result names
+the item and its location (*Ebony Mace · Weapon Rack 17*). Container and Spotlight results that group additional
+matches give their count in words (*2 more*). The item’s icon comes first when available, with the display kind
+as a fallback. A whole name ranks above a partial match. In the manager, long names wrap so even the display number stays visible. Spotlight shortens the place first.
+Arrows move the highlight. Enter selects that result, or the first one when none is highlighted. Everything that is not a match dims, still
 usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
-what matches is marked (the accent, underlined); Displays opens the kinds that hold a match and leaves the others folded. Going to a result opens its tab, selects its row (the bar takes its
-name and drops the tab's filters so it is listed; a category puts its name in the bar, scoped to Containers, which
-lists the containers that take it), opens its Home fold or Settings section and focuses it, the setting's control
-itself. Esc clears the query, then the tab's filters, then closes the bar with focus back on its icon; then the rest as before.
+what matches is marked (the accent, underlined). Displays opens the kinds that hold a match and leaves the others folded.
+Kind and Status constrain the tab count, inline completion, suggestions and display list together. When a detail
+card is visible, suggestions open below its heading. Selecting a matching piece keeps the query and other matches
+available for comparison in both Displays and Everywhere. Scoped selections also keep the active filters.
+Resizing the manager keeps the highlighted piece in view. Other results
+put their name in the bar and drop filters so the destination is visible. A category lists the containers that
+take it. A Home result opens its fold and a Settings result focuses its control. An empty list replaces both
+panes with a single **Clear** action that returns focus to search. Esc clears the query, then the tab's filters,
+then closes the bar with focus back on its icon.
 
 **Over the game: the spotlight.** The search chord (the quick-key modifier with `[Input] iQuickSearch`, F by default,
 DESIGN §11.1) with no menu open opens the spotlight (ctx `spotlight`, `PrismaStashUI::OpenSearch`), taking the keys
 as the other menus do (the game pauses only with `bPauseGame`, §3): one field near the top third of the screen with the same completion, and under it the matches
 as they come, grouped by kind (the best group first, five each with the group's count), each with its mark (the
 category's icon, the display kind's, the master's logo), a line saying where or what it is, and a count with its unit.
-A display's result carries its state mark, the one the Displays rail shows (`StateMark`, `displayRing`: full, partly
+A matched item uses its own status in both search menus and on the filtered Displays rail. When a display has
+several matches in different states, each appears separately in results. The tab count still counts displays.
+The unfiltered rail previews two lines of contents. For an item match it shows every matching piece, wrapping
+long names and keeping the status marks aligned. Highlighting part of a word preserves its spacing.
+Choosing a piece opens its folded list and highlights the exact row without changing the saved fold preference.
+On a short window the display heading stays in view while the highlight is active. A selected missing piece
+keeps its name at normal brightness and the word *Missing* stays muted. Case slots keep their own identities.
+If an item is on one slot and available for another, the rail groups the slot marks under one name and the
+player can select either result from the suggestions. The tab still counts one case. A target awaiting placement appears under its own slot or plaque. Only a known state gets
+an availability label. A name alone is enough to mark the row.
+When a new filter has no results, the previous row’s actions disappear. An edit to the selected row can still
+finish if it stops matching during that edit. The manager’s suggestions accept d-pad Up and Down and A. The empty ring means **Missing**, the half ring
+means **Available** with the holder in the tooltip, and the full ring means **On it**. Other items on the same
+display do not affect this status. A display matched by name carries the state mark that the Displays rail shows (`StateMark`, `displayRing`: full, partly
 filled, empty, not used, off, can't fill, with the same tooltip), in the manager's suggestions too; its line says each
 thing once: no state word (the mark says it), its kind only when the name doesn't (*Weapon Rack 1* has none), what it
 holds without the name it is called by (a plaque named for its item).
@@ -1281,7 +1330,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Areas: add / rename / remove | box + UIExt text, panel | Area card ✓; manager Home tab ✓ |
 | Door marks (restock when used, never) | new | Door card ✓; manager Home tab ✓ (Doors) |
 | Display: use, categories, fill, take down, stop | display list, panel | Display card ✓ |
-| Displays to fill (home `autoFill`), Use all of a kind | panel only | Manager Displays tab |
+| Displays to fill (home `autoFill` and `manualFill`), Use all of a kind | panel only | Manager Displays tab |
 | Mannequin: modes, sets (owned / all), redress, stash, remember, dress by hand | lists, SMF window | Mannequin card ✓ |
 | Keep on player & restock (home, defaults) | panel only | Manager Home tab ✓ (home); Settings tab ✓ (every home) |
 | Sales history | panel only | Manager Home tab ✓ |
@@ -1298,6 +1347,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 Each action maps one to one onto a Controller call, with the cell checked there:
 - `op {op: Deposit|SortAll|Restock|Retrieve, pattern?}`;
 - `makeMaster`, `makeAreaMaster {area}`, `setIgnored {on}`, `setSell {on}`, `remove`;
+- `recoverContents {ref, count}` sends the placed container and the count the player confirmed for rechecking.
 - `toggleCategory {pattern}`, `clearCategories`, `setLabel {label}`, `browse`;
 - `saveFilter {filter, ref?}` (`filter`: `{id, name, overLearned, groups: [{any, conditions: [{field, op: is|not, value}]}]}`,
   `id` empty for a new one, bound to `ref`), `deleteFilter {id}` (refused, *Filter not deleted: used in n places*, while
@@ -1362,6 +1412,9 @@ Every action carries `cell` (the cell id the card was opened for) and `ref`.
 - **Core** is unchanged: `core-tests`. The SWF converter's tests (`tests/SwfSvgTests.cpp`) build their SWFs byte by
   byte; the hidden `[.swf-local]` case converts real icon SWFs (decompressed bodies in `DOVA_SWF_SAMPLES`) to SVG
   files for a side-by-side look.
+- **Player workflows** run with Node in `tools/prisma-preview/council/`. Run `node feedback.js` for in-place
+  confirmations, search navigation, protected filters, quick keys and rebinding. Run `node item-search.js`
+  for item states and `node display-settings.js` for per-type timing and inheritance.
 - **The view** runs in a browser with `tools/prisma-preview/index.html`, which feeds mock snapshots through the
   same `dovaReceive` and logs `dovaSend`. Every card state is in its fixture list. `icons.js` holds a few category
   icons as the plugin converts them, and `?icons=0` shows the dots the page falls back to. Check it there first: it is

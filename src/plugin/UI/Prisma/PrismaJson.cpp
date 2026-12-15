@@ -41,6 +41,12 @@ namespace dova::ui::prisma
 				{ "learned", a_row.learnedCount },
 				{ "forms", a_row.explicitForms },
 			};
+			if (a_row.wasAvailable) {
+				c["wasAvailable"] = true;
+			}
+			if (a_row.recoverable > 0) {
+				c["recoverable"] = a_row.recoverable;
+			}
 			if (a_row.items) {
 				c["items"] = *a_row.items;  // Remove from setup's Empty to master
 			}
@@ -221,7 +227,7 @@ namespace dova::ui::prisma
 		}
 
 		const auto& sell = a_home.sell;
-		if (sell.chest) {
+		if (sell.chest || sell.buyBack) {
 			json s{ { "reachable", sell.reachable }, { "items", sell.items }, { "gold", sell.gold } };
 			PutIf(s, "what", sell.what);
 			PutIf(s, "stays", sell.stays);
@@ -317,9 +323,11 @@ namespace dova::ui::prisma
 			{ "cell", a_displays.cellId },
 			{ "broken", a_displays.broken },
 			{ "globalFill", static_cast<int>(a_displays.globalFill) },
+			{ "globalManualFill", static_cast<int>(a_displays.globalManualFill) },
 		};
-		if (a_displays.homeFill) {
-			d["homeFill"] = static_cast<int>(*a_displays.homeFill);
+		if (a_displays.homeFill || a_displays.homeManualFill) {
+			d["homeFill"] = static_cast<int>(a_displays.homeFill.value_or(a_displays.globalFill));
+			d["homeManualFill"] = static_cast<int>(a_displays.homeManualFill.value_or(a_displays.globalManualFill));
 		}
 		PutIf(d, "aimedRow", a_displays.aimedRow);
 
@@ -364,10 +372,13 @@ namespace dova::ui::prisma
 					r["putBack"] = true;  // a template's: the next fill puts it back
 				}
 			}
-			if (!row.pieces.empty()) {
+			const auto putPieces = [&](const char* key, const auto& list) {
+				if (list.empty()) {
+					return;
+				}
 				// Piece by piece, with where each is: "on" (on it), "have" (`where`: on you, a container), "missing".
-				auto& pieces = r["pieces"] = json::array();
-				for (const auto& p : row.pieces) {
+				auto& pieces = r[key] = json::array();
+				for (const auto& p : list) {
 					using State = panel::DisplayRow::Piece::State;
 					json piece{ { "name", p.name }, { "state", p.state == State::On ? "on" : p.state == State::Have ? "have" : "missing" } };
 					PutIf(piece, "where", p.where);
@@ -376,7 +387,9 @@ namespace dova::ui::prisma
 					}
 					pieces.push_back(std::move(piece));
 				}
-			}
+			};
+			putPieces("pieces", row.pieces);
+			putPieces("targets", row.targets);
 			PutIf(r, "takes", row.takesText);
 			if (!row.holdsNames.empty()) {
 				r["holdsNames"] = row.holdsNames;
@@ -623,6 +636,7 @@ namespace dova::ui::prisma
 			f("sorting", "suggestCategoryAfter", v.sorting.suggestCategoryAfter);
 			f("sorting", "learnUndoSeconds", v.sorting.learnUndoSeconds);
 			f("sorting", "fillDisplays", v.sorting.fillDisplays);
+			f("sorting", "manualFill", v.sorting.manualFill);
 			f("sorting", "restockAfterDeposit", v.sorting.restockAfterDeposit);
 			f("sorting", "restockOnLeave", v.sorting.restockOnLeave);
 			f("sorting", "craftingSupply", v.sorting.craftingSupply);

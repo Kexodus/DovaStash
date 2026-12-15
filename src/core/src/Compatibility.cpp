@@ -146,9 +146,10 @@ namespace dova::core
 		});
 		for (const auto& file : files) {
 			const auto source = "SelfSorting/" + detail::PathToUtf8(file.filename());
-			const auto text = detail::ReadTextFile(file);
+			std::string error;
+			const auto text = ReadTextFile(file, &error);
 			if (!text) {
-				a_diags.Error(source, "cannot read file");
+				a_diags.Error(source, "cannot read file: " + error);
 				continue;
 			}
 			auto homes = ParseSelfSortingText(*text, source, a_diags);

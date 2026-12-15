@@ -22,6 +22,8 @@
 #include <string_view>
 #include <vector>
 
+#include "dova/core/FormRef.h"
+
 namespace dova::core
 {
 	inline constexpr std::string_view kPlayerDataFolder = "DovaStash";      // under the log folder
@@ -100,4 +102,9 @@ namespace dova::core
 	// Unreadable text reads as an empty record (everything is looked at again; DecideMigration still never replaces newer).
 	[[nodiscard]] MigrationRecord ParseMigrationRecord(std::string_view a_text);
 	[[nodiscard]] std::string     SerializeMigrationRecord(const MigrationRecord& a_record);
+
+	// One character's last known area for each usable storage reference. Used for status and manual recovery only.
+	using ContainerHistory = std::map<FormRef, FormRef>;
+	[[nodiscard]] std::optional<ContainerHistory> ParseContainerHistory(std::string_view a_text);
+	[[nodiscard]] std::string SerializeContainerHistory(const ContainerHistory& a_history);
 }

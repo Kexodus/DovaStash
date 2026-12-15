@@ -396,8 +396,10 @@ TEST_CASE("BuildSkinTheme synthesizes WCAG-safe themes across Nordic, Dragonborn
 		CHECK(ContrastRatio(t.accentRgb, t.bgRgb) >= 6.4);
 		CHECK(ContrastRatio(t.accentRgb, t.bg2Rgb) >= 6.4);
 		CHECK(ContrastRatio(t.onAccentRgb, t.accentRgb) >= 6.9);
-		CHECK(ContrastRatio(t.warnRgb, t.bgRgb) >= 4.4);
-		CHECK(ContrastRatio(t.errRgb, t.bgRgb) >= 4.4);
+		for (const auto surface : { t.bgRgb, t.bg1Rgb, t.bg2Rgb, t.bg3Rgb }) {
+			CHECK(ContrastRatio(t.warnRgb, surface) >= 4.5);
+			CHECK(ContrastRatio(t.errRgb, surface) >= 4.5);
+		}
 	};
 
 	SECTION("Nordic UI: true black panel + neutral silver borders + crisp white text (no fake blue tint)")

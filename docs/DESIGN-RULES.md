@@ -129,6 +129,23 @@ A rule marked **lint** is a lint finding (its name in `code`); **manual** says w
     on one press; no tab grows a field of its own. A picker's search inside a card is a sub-task's and stays. The
     spotlight over the game searches everything. Lint `onesearch`; manual: every tab, scoped and everywhere.
 
+36. **An item keeps its own status all the way to its destination.** Search for a missing piece on a full mannequin
+    and another piece available in storage. Check the manager, the filtered rail and the spotlight. The result should
+    show which piece is missing and which is available, even when both match. Choose one and check the exact piece
+    is in view without losing the other matches. Repeat from Everywhere and resize the manager after choosing.
+    Keep the selected display's heading readable while typing. Apply Kind and Status and check that the count,
+    suggestions, completion and list agree. Select Empty before typing a missing item's name and check that
+    the ring now filters for Missing, including on a full display. Search for an item on one case slot and
+    available for another. Select each and check that the correct slot is highlighted. With more than six
+    matching pieces, use Show more and select the seventh using the d-pad. A search with no matches must leave
+    no actions for an unrelated container or display. Check with `node item-search.js` and `node feedback.js` in
+    the council directory.
+
+37. **A reset shows what changes.** Set the same timing for two types, one in Settings and one in a home.
+    The home’s reset question should name only the type that differs and give its new value. Try the same
+    check with a switch disabled, six changed types in a short manager, and no differences. Cancel must keep
+    every choice. Confirming drops both overrides in one action. Check with `node display-settings.js`.
+
 ## Automated findings
 
 `twice` · `echo` · `tipsays` · `noicon` · `mute` · `collide` · `tile` · `gap` · `twochoice` · `mixed` · `count` · `toast`

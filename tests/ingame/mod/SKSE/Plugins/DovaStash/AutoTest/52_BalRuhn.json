@@ -14,13 +14,14 @@
       ]
     },
     {
-      "id": "3.6-balruhn", "title": "Use template, Deposit spreads the loot",
+      "id": "3.6-balruhn", "title": "Use template, wait for the Imbuing Chamber's last recipe (Oil), then Deposit spreads the loot",
       "steps": [
         {"do": "useTemplate"},
         {"check": "notify", "contains": "Dova Stash: Bal Ruhn is set up"},
         {"check": "layout", "pointer": "/basedOn", "contains": "Templates/Mods/BalRuhn.json@"},
         {"check": "log", "since": "run", "regex": ": template Templates/Mods/BalRuhn\\.json fits: "},
         {"check": "layout", "pointer": "/master", "eq": "mtBalRuhn.esp|0x000018DC"},
+        {"check": "count", "in": "mtBalRuhn.esp|0x0000E20A", "item": "Dragonborn.esm|0x00027498", "ge": 1, "within": 60},
         {"do": "additem", "item": "Skyrim.esm|0x0005ACE4", "count": 3},
         {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 2},
         {"do": "additem", "item": "Skyrim.esm|0x0002E4E2", "count": 1},

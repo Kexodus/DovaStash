@@ -108,7 +108,7 @@ namespace dova::ui
 		}
 		const auto setName = game::SetName(*index, *binding->set);
 		logger::info("Mannequin {} in {}: wears {} ({})", game::Describe(ref), home->name, setName, binding->set->ToString());
-		Controller::Get().Notify(Notice::Dress, std::format("Dova Stash: {} wears {}", name, setName));
+		Controller::Get().Notify(Notice::Dress, std::format("Dova Stash: {} set to {}", name, setName));
 		if (inCell) {
 			Controller::Get().RedressMannequin(a_cellId, a_mannequin);
 		}

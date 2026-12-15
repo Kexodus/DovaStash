@@ -9,11 +9,12 @@
 #include "UI/MessageBox.h"
 
 #include <DovaStash/Version.h>
+#include <dova/core/TextFile.h>
 
 #include <Windows.h>
 
 #include <ctime>
-#include <fstream>
+#include <stdexcept>
 #include <sstream>
 #include <thread>
 
@@ -61,6 +62,7 @@ namespace dova::autotest
 			std::string                  name;
 			std::optional<core::FormRef> home;
 			std::string                  coc;
+			bool                         suppressDetection{ false };
 			std::vector<Test>            tests;
 			std::vector<std::string>     required;   // plugins the plan needs ("requires": ["WynterBreezehomeRedux.esp"], or an SKSE DLL: "PrismaUI.dll")
 			std::vector<std::string>     templates;  // the Templates/AutoTest files it uses ("templates": ["LakeviewManor.json"])
@@ -100,6 +102,8 @@ namespace dova::autotest
 			std::size_t step{ 0 };
 			bool        inTest{ false };
 			bool        planStarted{ false };
+			std::optional<bool> previousDetection;
+			Clock::time_point   nextCombatCheck{};
 
 			std::optional<Clock::time_point> mainMenuSince;
 			Clock::time_point                started;
@@ -108,9 +112,13 @@ namespace dova::autotest
 			std::optional<Wait>              wait;
 			Context                          ctx;
 			std::vector<TestResult>          results;
+			std::string                      pendingResults;
+			Clock::time_point                nextResultsWrite{};
+			Clock::time_point                resultsDeadline{};
 			std::atomic<bool>                tickQueued{ false };
 			std::atomic<bool>                stop{ false };
 			std::string                      lastBox;
+			std::optional<Clock::time_point>  boxCloseDeadline;
 		};
 
 		Run& R()
@@ -138,13 +146,22 @@ namespace dova::autotest
 
 		// --- plans -----------------------------------------------------------------------------------------
 
+		Json ReadPlanFile(const std::filesystem::path& a_path)
+		{
+			std::string error;
+			const auto text = core::ReadTextFile(a_path, &error);
+			if (!text) {
+				throw std::runtime_error(error);
+			}
+			return Json::parse(*text, nullptr, true, true);  // comments allowed
+		}
+
 		std::optional<Plan> LoadPlan(const std::filesystem::path& a_path)
 		{
 			Plan plan;
 			plan.file = FileName(a_path);
 			try {
-				std::ifstream in(a_path, std::ios::binary);
-				const auto    doc = Json::parse(in, nullptr, true, true);  // comments allowed
+				const auto doc = ReadPlanFile(a_path);
 				plan.name = doc.value("name", plan.file);
 				if (doc.contains("home")) {
 					plan.home = core::FormRef::Parse(doc["home"].get<std::string>());
@@ -153,6 +170,7 @@ namespace dova::autotest
 					}
 				}
 				plan.coc = doc.value("coc", ""s);
+				plan.suppressDetection = doc.value("suppressDetection", false);
 				for (const auto& t : doc.value("templates", Json::array())) {
 					if (t.is_string()) {
 						plan.templates.push_back(t.get<std::string>());
@@ -184,6 +202,39 @@ namespace dova::autotest
 		}
 
 		// --- results ---------------------------------------------------------------------------------------
+
+		// A sync client may deny replacement even when the runner shares deletion. Keep only the
+		// latest complete snapshot and retry between ticks, never sleep while the game is running.
+		void FlushResults()
+		{
+			auto& run = R();
+			const auto path = run.outDir / "results.json";
+			std::string error;
+			const auto result = core::TryWriteTextFileAtomic(path, run.pendingResults, &error);
+			if (result == core::AtomicWriteResult::Busy && Clock::now() < run.resultsDeadline) {
+				if (run.nextResultsWrite == Clock::time_point{}) {
+					logger::debug("AutoTest: retrying {} on later ticks: {}", home::Store::PathText(path), error);
+				}
+				run.nextResultsWrite = Clock::now() + 250ms;
+				return;
+			}
+			if (result != core::AtomicWriteResult::Saved) {
+				if (run.phase == Phase::Done) {
+					// Never truncate the previous snapshot. The runner also accepts this run's final copy.
+					const auto fallback = run.outDir / "results.final.json";
+					std::string other;
+					if (core::TryWriteTextFileAtomic(fallback, run.pendingResults, &other) == core::AtomicWriteResult::Saved) {
+						logger::warn("AutoTest: {}: {}; saved final results to {}", home::Store::PathText(path), error, home::Store::PathText(fallback));
+					} else {
+						logger::error("AutoTest: could not write {}: {}; or {}: {}", home::Store::PathText(path), error, home::Store::PathText(fallback), other);
+					}
+				} else {
+					logger::error("AutoTest: could not write {}: {}", home::Store::PathText(path), error);
+				}
+			}
+			run.pendingResults.clear();
+			run.nextResultsWrite = {};
+		}
 
 		void WriteResults(bool a_finished, std::string_view a_reason)
 		{
@@ -219,31 +270,10 @@ namespace dova::autotest
 			doc["summary"] = summary;
 			doc["tests"] = std::move(tests);
 
-			std::error_code ec;
-			std::filesystem::create_directories(run.outDir, ec);
-			const auto path = run.outDir / "results.json";
-			auto       temp = path;
-			temp += ".tmp";
-			{
-				std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-				out << doc.dump(2);
-			}
-			// The runner reads the file while the game writes it: a refused rename is tried again.
-			for (int attempt = 0; attempt < 20; ++attempt) {
-				std::filesystem::rename(temp, path, ec);
-				if (!ec) {
-					break;
-				}
-				std::this_thread::sleep_for(25ms);
-			}
-			if (ec) {
-				// Still refused (a scanner holding the file): written in place instead.
-				std::ofstream out(path, std::ios::binary | std::ios::trunc);
-				out << doc.dump(2);
-				if (!out) {
-					logger::error("AutoTest: could not write {}: {}", home::Store::PathText(path), ec.message());
-				}
-				std::filesystem::remove(temp, ec);
+			run.pendingResults = doc.dump(2);
+			if (a_finished || run.nextResultsWrite == Clock::time_point{}) {
+				run.resultsDeadline = Clock::now() + 5s;
+				FlushResults();
 			}
 		}
 
@@ -262,12 +292,54 @@ namespace dova::autotest
 			}).detach();
 		}
 
+		// In an unbuilt Hearthfire exterior random encounters can push the player into a different
+		// cell and block every station until combat ends. Save the actual detection state instead of
+		// issuing a blind tdetect toggle. Only opted-in AutoTest plans ever touch this flag.
+		void IsolateGrounds(Run& a_run)
+		{
+			auto* lists = RE::ProcessLists::GetSingleton();
+			if (!lists) {
+				return;
+			}
+			if (!a_run.previousDetection.has_value()) {
+				a_run.previousDetection = lists->runDetection;
+				a_run.nextCombatCheck = {};
+				logger::info("AutoTest: suppressing detection for this plan (previously {})", lists->runDetection);
+			}
+			if (lists->runDetection) {
+				lists->runDetection = false;
+			}
+			// An encounter may have started in the preceding plan, or been started by a script.
+			const auto now = Clock::now();
+			if (now >= a_run.nextCombatCheck && InCell(std::nullopt)) {
+				a_run.nextCombatCheck = now + 1s;
+				if (auto* player = game::Player(); player && !player->IsDead() && player->IsInCombat()) {
+					logger::info("AutoTest: ending combat in the Hearthfire test session");
+					lists->StopCombatAndAlarmOnActor(player, false);
+					player->StopCombat();
+				}
+			}
+		}
+
+		void RestoreDetection(Run& a_run)
+		{
+			if (!a_run.previousDetection.has_value()) {
+				return;
+			}
+			if (auto* lists = RE::ProcessLists::GetSingleton()) {
+				lists->runDetection = *a_run.previousDetection;
+				logger::info("AutoTest: restored detection to {}", lists->runDetection);
+			}
+			a_run.previousDetection.reset();
+		}
+
 		void Finish(std::string_view a_reason)
 		{
 			auto& run = R();
 			if (run.phase == Phase::Done) {
 				return;
 			}
+			RestoreDetection(run);
 			run.phase = Phase::Done;
 			int pass = 0, fail = 0, blocked = 0, xfail = 0, other = 0;
 			for (const auto& t : run.results) {
@@ -276,6 +348,11 @@ namespace dova::autotest
 			logger::info("AutoTest: run {} after {:.0f} s: {} passed, {} failed, {} blocked, {} expected to fail, {} skipped or manual", a_reason,
 				std::chrono::duration<double>(Clock::now() - run.started).count(), pass, fail, blocked, xfail, other);
 			WriteResults(true, a_reason);
+		}
+
+		void StopTicker()
+		{
+			auto& run = R();
 			run.stop = true;
 			if (run.options.quit) {
 				std::thread([]() {
@@ -321,6 +398,7 @@ namespace dova::autotest
 											  result.checks.size()) :
 											std::format("{} checks", result.checks.size()));
 			run.inTest = false;
+			run.ctx.layoutLocks.clear();  // also on an aborted test
 			run.ctx.test = nullptr;
 			run.ctx.abortTest = false;
 			++run.test;
@@ -360,9 +438,13 @@ namespace dova::autotest
 					run.ctx.abortPlan = false;
 					run.ctx.snapshots.clear();
 					run.ctx.planCells.clear();
+					run.ctx.planSaves.clear();
 					run.ctx.planEnabled.clear();
 					run.ctx.quote.reset();
 					logger::info("AutoTest: === plan {} ({})", plan.name, plan.file);
+					if (plan.suppressDetection && plan.skipped.empty() && plan.refused.empty()) {
+						IsolateGrounds(run);
+					}
 					// Test templates only for the plan that declares them: one with a higher priority would shadow the
 					// shipped template of its home in every other plan of the run.
 					home::Store::Get().ScopeTestTemplates(plan.templates);
@@ -376,6 +458,7 @@ namespace dova::autotest
 					logger::info("AutoTest: test templates in use: {}", inUse.empty() ? "none"s : inUse);
 				}
 				if (run.test >= plan.tests.size()) {
+					RestoreDetection(run);
 					++run.plan;
 					run.test = 0;
 					run.step = 0;
@@ -429,18 +512,44 @@ namespace dova::autotest
 		void Tick()
 		{
 			auto& run = R();
-			if (run.phase == Phase::Done || run.phase == Phase::Off) {
+			if (run.stop || run.phase == Phase::Off) {
 				return;
 			}
 			const auto now = Clock::now();
+			if (!run.pendingResults.empty() && now >= run.nextResultsWrite) {
+				FlushResults();
+			}
+			if (run.phase == Phase::Done) {
+				if (run.pendingResults.empty()) {
+					StopTicker();
+				}
+				return;
+			}
 			if (const auto box = MessageBoxText(); box != run.lastBox) {
 				run.lastBox = box;
+				run.boxCloseDeadline.reset();
 				if (!box.empty()) {
 					logger::info("AutoTest: a message box is up: \"{}\"", box);
+					// A death or a stray quickload can ask to load an unrelated save. This is never
+					// a valid AutoTest answer. Stop before another test or _run.json can act on it.
+					if (IsLoadConfirmation(box)) {
+						auto* player = game::Player();
+						logger::error("AutoTest: refusing save load (player dead {}, in combat {})",
+							player && player->IsDead(), player && player->IsInCombat());
+						if (run.inTest) {
+							run.ctx.Record(false, "unexpected save load confirmation", box);
+							EndTest();
+						}
+						Finish("unexpected save load confirmation");
+						return;
+					}
 					for (const auto& [contains, button] : run.options.answers) {
 						if (!contains.empty() && box.find(contains) != std::string::npos) {
 							logger::info("AutoTest: answering it with button {} (_run.json)", button);
-							PressMessageBoxButton(button);
+							if (PressMessageBoxButton(button)) {
+								// Scaleform removes the answered menu asynchronously. Don't end a test on that same tick.
+								run.boxCloseDeadline = now + 2s;
+							}
 							break;
 						}
 					}
@@ -452,6 +561,16 @@ namespace dova::autotest
 					EndTest();
 				}
 				Finish("timeout");
+				return;
+			}
+			if (run.boxCloseDeadline) {
+				if (now >= *run.boxCloseDeadline) {
+					logger::error("AutoTest: answered message box did not close: {}", run.lastBox);
+					if (run.inTest) {
+						EndTest();  // records the still-open dialog
+					}
+					Finish("answered message box did not close");
+				}
 				return;
 			}
 			if (run.phase == Phase::Boot) {
@@ -471,6 +590,10 @@ namespace dova::autotest
 				run.started = now;
 				run.deadline = now + std::chrono::milliseconds(static_cast<std::int64_t>(run.options.timeoutMinutes * 60000.0));
 			}
+			// The process list may first become available on loading the first cell from the main menu.
+			if (run.planStarted && run.plans[run.plan].suppressDetection && run.plans[run.plan].skipped.empty() && run.plans[run.plan].refused.empty()) {
+				IsolateGrounds(run);
+			}
 			if (run.wait) {
 				auto& wait = *run.wait;
 				const bool done = wait.done();
@@ -481,6 +604,11 @@ namespace dova::autotest
 				run.wait.reset();
 				if (finish) {
 					finish(!done);
+				}
+				if (run.ctx.loadFailed) {
+					EndTest();
+					Finish("test save did not reload");
+					return;
 				}
 				if (run.ctx.next) {  // the step goes on with another wait (a fallback)
 					run.wait = std::move(run.ctx.next);
@@ -555,8 +683,7 @@ namespace dova::autotest
 
 		if (const auto options = std::filesystem::path{ kPlanDir } / "_run.json"; std::filesystem::exists(options, ec)) {
 			try {
-				std::ifstream in(options, std::ios::binary);
-				const auto    doc = Json::parse(in, nullptr, true, true);
+				const auto doc = ReadPlanFile(options);
 				run.options.startDelay = doc.value("startDelay", run.options.startDelay);
 				run.options.timeoutMinutes = doc.value("timeoutMinutes", run.options.timeoutMinutes);
 				run.options.quit = doc.value("quit", run.options.quit);

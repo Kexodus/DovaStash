@@ -134,8 +134,10 @@ namespace dova
 			// every home without being set up); 63 = all, 0 = none. Off: Dova Stash leaves them as the player dresses them.
 			// A home's own "autoFill" overrides it (core::Layout::FillDisplays). INI key iAutoFillDisplays.
 			std::int32_t fillDisplays{ 63 };
+			std::int32_t manualFill{ 0 };  // same bits, set for kinds that wait for Fill now
 
 			[[nodiscard]] core::DisplayFill FillMode() const noexcept { return core::DisplayFillBits(fillDisplays); }
+			[[nodiscard]] core::DisplayFill ManualFill() const noexcept { return core::DisplayFillBits(manualFill); }
 			// DESIGN §8.7: Deposit then tops you up to every restock target from the home's containers
 			// (nothing happens without one).
 			bool restockAfterDeposit{ true };

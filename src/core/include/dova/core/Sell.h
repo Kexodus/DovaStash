@@ -30,6 +30,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "dova/core/Category.h"
@@ -122,6 +123,18 @@ namespace dova::core::sell
 		[[nodiscard]] bool Empty() const noexcept { return lines.empty(); }
 		// Copies sold per form.
 		[[nodiscard]] Counts Sold() const;
+	};
+
+	// Only plain copies are sellable. Their stack IDs and grouping may change between showing the question
+	// and answering it. Compare quantities per source chest, form and unit price across both snapshots.
+	class SaleContents
+	{
+	public:
+		void Add(const FormRef& a_chest, const Plan& a_plan);
+		bool operator==(const SaleContents&) const = default;
+
+	private:
+		std::map<std::tuple<FormRef, FormRef, std::int32_t>, std::int64_t> _counts;
 	};
 
 	// What to sell from the chest's `a_stacks`. `a_limit` (timed selling): at most that many copies of each form,

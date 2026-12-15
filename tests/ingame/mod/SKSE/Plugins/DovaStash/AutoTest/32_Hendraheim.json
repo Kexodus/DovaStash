@@ -210,7 +210,14 @@
         },
         {
           "check": "log",
-          "regex": "Display: Coral Dragon Claw",
+          "regex": "Display: Coral Dragon Claw from .* on .*0x00000DA1\\] \\(item\\)",
+          "within": 10
+        },
+        {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE004-Hall.esl|0x00000DA1",
+          "item": "Skyrim.esm|0x000B634C",
+          "why": "The plaque script sets its placed flag after Deposit returns. Count the claw before the next inventory snapshot.",
           "within": 10
         },
         {

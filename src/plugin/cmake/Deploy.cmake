@@ -180,6 +180,7 @@ endif()
 # The Prisma UI page (Data/PrismaUI/views/DovaStash): Prisma UI loads it by that path.
 if(DEFINED PRISMA_DIR AND IS_DIRECTORY "${PRISMA_DIR}/views/DovaStash")
 	_dova_prune("${PRISMA_DIR}/views/DovaStash" "${DEPLOY_DIR}/PrismaUI/views/DovaStash" "PrismaUI/views/DovaStash")
-	file(COPY "${PRISMA_DIR}/views/DovaStash" DESTINATION "${DEPLOY_DIR}/PrismaUI/views")
+	file(COPY "${PRISMA_DIR}/views/DovaStash" DESTINATION "${DEPLOY_DIR}/PrismaUI/views"
+		PATTERN "lint.json" EXCLUDE)
 	message(STATUS "Deployed the Prisma UI page from ${PRISMA_DIR}")
 endif()

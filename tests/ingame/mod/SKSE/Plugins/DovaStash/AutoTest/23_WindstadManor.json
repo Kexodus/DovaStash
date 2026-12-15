@@ -3,6 +3,7 @@
   "name": "Windstad Manor (built, several cells)",
   "home": "HearthFires.esm|0x00011CB3",
   "coc": "BYOHHouse2Hjaalmarch",
+  "suppressDetection": true,
   "tests": [
     {
       "id": "3.9.1",

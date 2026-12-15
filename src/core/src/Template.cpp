@@ -73,25 +73,41 @@ namespace dova::core
 		return true;
 	}
 
-	std::vector<TemplateCandidate> LoadTemplateDirectory(const std::filesystem::path& a_dir, Diagnostics& a_diags, std::string_view a_sourcePrefix)
+	std::vector<TemplateCandidate> LoadTemplateDirectory(const std::filesystem::path& a_dir, Diagnostics& a_diags, std::string_view a_sourcePrefix, bool* a_ioError)
 	{
 		std::vector<TemplateCandidate> out;
 		std::error_code                ec;
-		if (!std::filesystem::is_directory(a_dir, ec)) {
+		if (a_ioError) {
+			*a_ioError = false;
+		}
+		const auto ioError = [&](const std::string& a_source, const std::string& a_message) {
+			if (a_ioError) {
+				*a_ioError = true;
+			}
+			a_diags.Error(a_source, a_message);
+		};
+		if (!std::filesystem::exists(a_dir, ec) && !ec) {
 			return out;
 		}
 		std::vector<std::filesystem::path> files;
-		for (auto it = std::filesystem::recursive_directory_iterator(a_dir, std::filesystem::directory_options::skip_permission_denied, ec);
+		for (auto it = std::filesystem::recursive_directory_iterator(a_dir, ec);
 			 !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-			if (it->is_regular_file(ec) && IEquals(detail::PathToUtf8(it->path().extension()), ".json")) {
+			std::error_code fileError;
+			if (it->is_regular_file(fileError) && IEquals(detail::PathToUtf8(it->path().extension()), ".json")) {
 				files.push_back(it->path());
+			} else if (fileError) {
+				ioError(detail::PathToUtf8(it->path()), "cannot inspect file: " + fileError.message());
 			}
+		}
+		if (ec) {
+			ioError(detail::PathToUtf8(a_dir), "cannot enumerate templates: " + ec.message());
 		}
 		for (const auto& file : files) {
 			const auto source = std::string(a_sourcePrefix) + detail::PathToUtf8(file.lexically_relative(a_dir));
-			const auto text = detail::ReadTextFile(file);
+			std::string error;
+			const auto text = ReadTextFile(file, &error);
 			if (!text) {
-				a_diags.Error(source, "cannot read file");
+				ioError(source, "cannot read file: " + error);
 				continue;
 			}
 			auto layout = ParseLayoutText(*text, source, a_diags);
@@ -388,10 +404,11 @@ namespace dova::core
 			const bool  masterOk = a_layout.master == t.master || (area != t.cells.end() && area->master && a_layout.master == area->master);
 			if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty() || !a_layout.declined.empty() ||
 				!a_layout.unparsedDeclined.empty() || a_layout.names != t.names || !a_layout.unparsedNames.empty() ||
-				!a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() ||
+				!a_layout.hiddenTemplates.empty() || !a_layout.unparsedContainers.empty() || a_layout.extra != t.extra ||
 				!a_layout.unparsedDisplays.empty() || !a_layout.unparsedCells.empty() || !masterOk ||
 				a_layout.keep.has_value() != t.keep.has_value() || (a_layout.keep && KeepConfigToJson(*a_layout.keep) != KeepConfigToJson(*t.keep)) ||
-				a_layout.fillDisplays != t.fillDisplays || DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors) != DoorMarksToJson(t.doors, t.unparsedDoors)) {
+				a_layout.fillDisplays != t.fillDisplays || a_layout.manualFill != t.manualFill ||
+				DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors) != DoorMarksToJson(t.doors, t.unparsedDoors)) {
 				return false;
 			}
 			for (const auto& c : a_layout.containers) {
@@ -461,15 +478,24 @@ namespace dova::core
 
 	bool IsUntouchedTemplateSetup(const Layout& a_layout, std::span<const TemplateCandidate> a_templates, const std::function<void(Layout&)>& a_afterApply)
 	{
+		// The automatic stock sweep can run before the whole home is set up. Match its valid marker
+		// on the comparison copy only; history and any unknown or malformed fields stay significant.
+		const auto finish = [&](Layout& a_fresh) {
+			if (a_afterApply) {
+				a_afterApply(a_fresh);
+			}
+			const auto mark = a_layout.extra.find(std::string(kSetupSortedKey));
+			if (mark != a_layout.extra.end() && mark->is_boolean()) {
+				a_fresh.extra[mark.key()] = *mark;
+			}
+		};
 		const auto* tmpl = FindBasedOn(a_layout, a_templates);
 		if (!tmpl) {
 			// A retired template that a whole-home template replaces (`replaces`, the old file gone): judged by structure
 			// against the template that replaces it, the area's own master standing in for the home's.
 			if (const auto* by = FindReplacement(a_layout, a_templates)) {
 				auto current = ApplyTemplate(*by);
-				if (a_afterApply) {
-					a_afterApply(current);
-				}
+				finish(current);
 				return LooksUntouched(a_layout, current, true);
 			}
 			// An older version of a template still there: judged by structure. Custom, gone or newer: false.
@@ -477,17 +503,13 @@ namespace dova::core
 				return false;
 			}
 			auto current = ApplyTemplate(*FindBasedOnSource(a_layout, a_templates));
-			if (a_afterApply) {
-				a_afterApply(current);
-			}
+			finish(current);
 			return LooksUntouched(a_layout, current);
 		}
 		auto fresh = ApplyTemplate(*tmpl);
 		fresh.cell = a_layout.cell;
 		fresh.conflictPlugins = a_layout.conflictPlugins;  // only decides where a template is offered, never a setup
-		if (a_afterApply) {
-			a_afterApply(fresh);
-		}
+		finish(fresh);
 		// SameSetup compares everything written (learned, declined, keep, hiddenTemplates, unknown keys...).
 		return SameSetup(fresh, a_layout);
 	}
@@ -692,6 +714,9 @@ namespace dova::core
 		if (a_existing->fillDisplays) {
 			layout.fillDisplays = a_existing->fillDisplays;
 		}
+		if (a_existing->manualFill) {
+			layout.manualFill = a_existing->manualFill;
+		}
 		// Marked doors (DESIGN §8.7): the template's, the player's mark winning for a door both list, and the player's own.
 		layout.doors = MergeDoorMarks(layout.doors, a_existing->doors);
 		if (a_existing->unparsedDoors.is_array()) {
@@ -869,7 +894,7 @@ namespace dova::core
 		}
 		TemplateFileInfo info;
 		info.path = a_path;
-		if (const auto text = detail::ReadTextFile(a_path)) {
+		if (const auto text = ReadTextFile(a_path)) {
 			Diagnostics diags;  // the file's own problems are not the bulk draft's business
 			if (const auto layout = ParseLayoutText(*text, detail::PathToUtf8(a_path), diags)) {
 				info.parsed = true;

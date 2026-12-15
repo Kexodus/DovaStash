@@ -103,6 +103,7 @@ $myGames = Join-Path $documents 'My Games\Skyrim Special Edition'
 $skseDir = Join-Path $myGames 'SKSE'
 $autoDir = Join-Path $skseDir 'DovaStash\AutoTest'
 $results = Join-Path $autoDir 'results.json'
+$finalResults = Join-Path $autoDir 'results.final.json'
 $mo2Exe = Join-Path $Mo2 'ModOrganizer.exe'
 $mo2Ini = Join-Path $Mo2 'ModOrganizer.ini'
 $overwrite = Join-Path $Mo2 'overwrite'
@@ -297,12 +298,23 @@ function Complete-Overwrite([hashtable]$before, [string]$runDir, [string[]]$quar
 	if ($back) { Write-Host "Put back $back file(s) set aside in $runDir\preexisting" }
 }
 
+# A blocked replacement can leave the last progress snapshot in results.json. Only accept a
+# final copy written by this launch, even if a sync client prevented clearing the last run.
+function Get-RunResultsPath([datetime]$since) {
+	foreach ($path in $finalResults, $results) {
+		$item = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+		if ($item -and $item.LastWriteTimeUtc -ge $since.ToUniversalTime()) { return $path }
+	}
+}
+
 # Copies the logs and results this run wrote (last write at or after $since): an older file is an earlier session's,
 # never this run's evidence. What was left out goes to $script:logNotes (summary.txt; appended when it is there).
 function Save-RunLogs([string]$runDir, [datetime]$since) {
 	New-Item -ItemType Directory -Force $runDir | Out-Null
 	$notes = @()
-	foreach ($f in (Join-Path $skseDir 'DovaStash.log'), $results, (Join-Path $myGames 'Logs\Script\Papyrus.0.log')) {
+	$source = Get-RunResultsPath $since
+	if ($source) { Copy-Item -LiteralPath $source -Destination (Join-Path $runDir 'results.json') -Force }
+	foreach ($f in (Join-Path $skseDir 'DovaStash.log'), (Join-Path $myGames 'Logs\Script\Papyrus.0.log')) {
 		$item = Get-Item $f -ErrorAction SilentlyContinue
 		if (-not $item) { continue }
 		if ($item.LastWriteTime -ge $since) { Copy-Item -Force $f $runDir; continue }
@@ -320,11 +332,12 @@ function Save-RunLogs([string]$runDir, [datetime]$since) {
 	return $crashes
 }
 
-function Read-Results {
-	if (-not (Test-Path $results)) { return $null }
+function Read-Results([datetime]$since) {
+	$path = Get-RunResultsPath $since
+	if (-not $path) { return $null }
 	try {
 		# Read without locking: the game renames its new results over this file.
-		$stream = [IO.File]::Open($results, 'Open', 'Read', 'ReadWrite, Delete')
+		$stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
 		try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
 		return $text | ConvertFrom-Json
 	} catch { return $null }
@@ -394,7 +407,7 @@ function Test-Stalled($proc, [datetime]$since, [ref]$notRespondingSince) {
 	if ($responding) { $notRespondingSince.Value = $null } elseif (-not $notRespondingSince.Value) { $notRespondingSince.Value = Get-Date }
 	$hung = $notRespondingSince.Value -and ((Get-Date) - $notRespondingSince.Value).TotalMinutes -ge 2
 	if ($idle -lt $StallMinutes -and -not $hung) { return $null }
-	$after = Get-LastTestId (Read-Results)
+	$after = Get-LastTestId (Read-Results $since)
 	return ("stalled {0:0} min after {1}{2}" -f $idle, $(if ($after) { $after } else { 'the start' }), $(if ($hung) { ' (game not responding)' } else { '' }))
 }
 
@@ -592,7 +605,9 @@ function Invoke-DesktopHandoff([int]$fromSession) {
 $h = Get-Content (Join-Path $PSScriptRoot 'handoff.json') -Raw | ConvertFrom-Json
 $exe = (Get-Process -Id $PID).Path
 $line = "`"$exe`" -NoProfile -WindowStyle Hidden -File `"$(Join-Path $PSScriptRoot 'handoff-run.ps1')`""
-$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = $h.cwd }
+# Ask Windows for CREATE_NO_WINDOW before pwsh gets a chance to parse -WindowStyle.
+$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ CreateFlags = [uint32]0x08000000; ShowWindow = [uint16]0 }
+$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = $h.cwd; ProcessStartupInformation = $startup }
 if ($made.ReturnValue -ne 0) { "Win32_Process.Create failed ($($made.ReturnValue))" | Add-Content -LiteralPath $h.log; '2' | Set-Content -LiteralPath $h.code; exit }
 "$($made.ProcessId)" | Set-Content -LiteralPath $h.pid -Encoding ascii
 '@ | Set-Content $wrapper -Encoding utf8NoBOM
@@ -789,10 +804,17 @@ $watchMinutes = 3 * ((($TimeoutMinutes -gt 0) ? $TimeoutMinutes : 70) + 3) + 30
 $pwsh = (Get-Process -Id $PID).Path
 $watchArgs = "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Finish -WaitMinutes $watchMinutes -StallMinutes $StallMinutes -Mo2 `"$Mo2`" -ProfileName `"$ProfileName`" -OutDir `"$OutDir`""
 try {
-	$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$pwsh`" $watchArgs" } -ErrorAction Stop
+	# WMI starts a separate process. Suppress its console at creation to avoid a flash on each run.
+	$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ CreateFlags = [uint32]0x08000000; ShowWindow = [uint16]0 }
+	$made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$pwsh`" $watchArgs"; ProcessStartupInformation = $startup } -ErrorAction Stop
 	if ($made.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($made.ReturnValue)" }
 } catch {
-	try { Start-Process -FilePath $pwsh -ArgumentList $watchArgs -WindowStyle Hidden } catch { Write-Warning "No watchdog ($_): if this runner is killed, run.ps1 -Finish cleans up" }
+	try {
+		$watch = [Diagnostics.ProcessStartInfo]::new($pwsh, $watchArgs)
+		$watch.UseShellExecute = $false
+		$watch.CreateNoWindow = $true
+		[Diagnostics.Process]::Start($watch).Dispose()
+	} catch { Write-Warning "No watchdog ($_): if this runner is killed, run.ps1 -Finish cleans up" }
 }
 
 # Everything below cleans up in the finally block (or, if this process is killed, the watchdog or the next run does).
@@ -869,7 +891,7 @@ try {
 		# My Games may live in a OneDrive folder: with its cloud provider stopped, placeholder files cannot be removed.
 		try { Remove-Item -Recurse -Force $autoDir -ErrorAction Stop } catch {
 			Write-Warning "Could not clear $autoDir ($($_.Exception.Message)); removing the results file only"
-			Remove-Item -Force $results -ErrorAction SilentlyContinue
+			Remove-Item -Force $results, $finalResults -ErrorAction SilentlyContinue
 		}
 	}
 
@@ -877,7 +899,7 @@ try {
 		$launched = Get-Date
 		$launchedAny = $true
 		Write-Host "Starting Skyrim with the profile '$ProfileName' ($launched, attempt $attempt)"
-		$mo2Process = Start-Process -FilePath $mo2Exe -ArgumentList @('--multiple', '-p', "`"$ProfileName`"", "`"moshortcut://:$Executable`"") -PassThru
+		$mo2Process = Start-Process -FilePath $mo2Exe -ArgumentList @('--multiple', '-p', "`"$ProfileName`"", "`"moshortcut://:$Executable`"") -WindowStyle Hidden -PassThru
 		$mo2Processes += $mo2Process
 
 		# The game process this run started: the first SkyrimSE.exe that appears after the launch.
@@ -925,7 +947,7 @@ try {
 					Write-Warning "The game shows a dialog nobody can answer:`n$dialog"
 					break
 				}
-				$doc = Read-Results
+				$doc = Read-Results $launched
 				if ($doc -and $doc.finished) { $finished = $true; break }
 				if ($game.HasExited) { break }
 				# A hung game would hold the machine until the timeout: end it, and say after which test.
@@ -950,7 +972,8 @@ try {
 
 		# The game gone before the run began (MO2 sometimes ends its virtual file system when skse64_loader exits,
 		# before the game is up): start again.
-		$doc = Read-Results
+		$doc = Read-Results $launched
+		if ($doc -and $doc.finished) { $finished = $true }
 		if (-not $finished -and -not $dialog -and -not $stopReason -and $game.HasExited -and $doc -and $doc.reason -ne 'starting') {
 			$exitedBySelf = $true
 			$stopReason = Get-ExitReason $game $launched $doc
@@ -993,12 +1016,13 @@ try {
 }
 
 # --- summary ---------------------------------------------------------------------------------------------------
-if (-not (Test-Path $results)) {
+$archivedResults = Join-Path $runDir 'results.json'
+if (-not (Test-Path $archivedResults)) {
 	Stop-Run "No results file (the plugin did not start the run: is the AutoTest mod enabled and the DLL current?). Logs: $runDir" 4
 }
 # The summary goes to the host and to summary.txt in the run folder; passed tests only to the file, unless -ListAll.
 Write-Host ''
-$summary = Write-RunSummary $results $runDir $Only $stopReason
+$summary = Write-RunSummary $archivedResults $runDir $Only $stopReason
 $doc = $summary.doc
 $summaryLines = $summary.lines
 $blocked = $summary.blocked

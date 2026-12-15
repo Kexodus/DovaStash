@@ -1,0 +1,3 @@
+prid 03009148
+enable
+player.additem 0005ACE4 3

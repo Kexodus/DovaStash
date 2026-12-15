@@ -6,9 +6,9 @@
 // saved template) can respect it.").
 //
 // Decisions:
-// - A display the player changes by hand (puts something on, takes it off, swaps it) is learned: its entry gets `learned`,
-//   the contents it was left with, and no fill switch or sort fills it any more (core::DisplayRoleOf). Nothing else of the
-//   entry changes: its categories, preferred items, chosen set or outfit stay for when Auto-fill is turned on again.
+// - Learn placements and swaps on racks and item plaques. Taking an item down leaves the previous setup intact, including
+//   a piece the player may want to put back. Inventory displays still learn what the player leaves in them, even if empty.
+//   A learned entry keeps its categories, preferred items, chosen set or outfit for when Auto-fill is turned on again.
 // - Contents are base forms, one per copy, sorted: what a rack holds (its weapon), what a mannequin wears, what a case or a
 //   bookshelf holds, and for an item plaque the items it is made for while it shows one (it shows a model, not a copy).
 //   The plugin reads them before and after the player acts; a reading it could not make (nullopt) never counts as a change.
@@ -33,8 +33,10 @@ namespace dova::core
 	[[nodiscard]] std::vector<FormRef> DisplayContents(std::vector<FormRef> a_forms);
 	// The contents differ (as multisets). Unknown on either side (nullopt) never counts as a change.
 	[[nodiscard]] bool ChangedByHand(const std::optional<std::vector<FormRef>>& a_before, const std::optional<std::vector<FormRef>>& a_after);
-	// Learns `a_contents` (sorted here): `learned` set, `putBack` and `ignored` off. Returns whether the entry changed.
-	bool LearnDisplay(DisplayBinding& a_entry, std::vector<FormRef> a_contents);
+	// Use the actual kind from the game: a layout may omit it. A rack slot or item plaque only learns a placement.
+	[[nodiscard]] bool CanLearnDisplay(DisplayKind a_kind, std::span<const FormRef> a_contents) noexcept;
+	// Learns eligible contents (sorted here): `learned` set, `putBack` and `ignored` off. Returns whether the entry changed.
+	bool LearnDisplay(DisplayBinding& a_entry, DisplayKind a_kind, std::vector<FormRef> a_contents);
 	// Back to Auto-fill on purpose: `learned` (and its unparsed entries) and `putBack` gone. Returns whether it was learned.
 	bool ForgetLearnedDisplay(DisplayBinding& a_entry);
 	// The learned items the display does not hold now (multiset difference), in learned order.

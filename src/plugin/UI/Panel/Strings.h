@@ -14,9 +14,6 @@ namespace dova::ui::panel::text
 	inline constexpr auto kRuntimeVR = "Skyrim VR";
 	inline constexpr auto kRuntimeOther = "Skyrim";
 	inline constexpr auto kNotAHome = "not a player home";  // the reason when the game gives none
-	// Why a container row is unavailable when its reference is not in memory.
-	inline constexpr auto kRefNotInMemory = "not loaded here (another area, or plugin missing)";
-	inline constexpr auto kRefNotFound = "reference not found (plugin missing?)";
 	inline constexpr auto kAuto = "Auto";
 
 	inline constexpr std::string_view kHeaderBasedOnName = "{} v{}";  // template name, version
@@ -30,7 +27,6 @@ namespace dova::ui::panel::text
 	inline constexpr auto kStaleMaster = "the master";
 	inline constexpr auto kStaleNotInSetup = "not set up";
 	inline constexpr auto kStaleIgnored = "ignored";
-	inline constexpr auto kStaleNotLoaded = "not loaded (plugin missing?)";
 
 	// Displays (DisplaysModel).
 	inline constexpr auto kDispKindRack = "Rack";

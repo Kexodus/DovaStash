@@ -166,10 +166,11 @@
       ]
     },
     {
-      "id": "3.4", "title": "Sort all and Retrieve by category",
+      "id": "3.4", "title": "Sort all and Retrieve by category leave both displayed copies on their shelves and return the loose book",
       "steps": [
         {"do": "snapshot", "name": "sortall"},
         {"do": "op", "op": "SortAll"},
+        {"do": "waitIdle"},
         {"check": "notify", "regex": "Dova Stash: re-sorted \\d+ items?"},
         {"check": "count", "in": "master", "item": "Skyrim.esm|0x0005ACE4", "eq": 0},
         {"check": "count", "in": "Skyrim.esm|0x000DF49D", "item": "Skyrim.esm|0x0005ACE4", "ge": 5},
@@ -178,10 +179,21 @@
         {"check": "notify", "regex": "Dova Stash: retrieved \\d+ items? from \\d+ containers?"},
         {"check": "count", "item": "Skyrim.esm|0x0005ACE4", "ge": 5},
         {"check": "count", "in": "Skyrim.esm|0x000DF49D", "item": "Skyrim.esm|0x0005ACE4", "eq": 0},
-        {"do": "op", "op": "Retrieve", "pattern": "books.*"},
-        {"check": "count", "item": "Skyrim.esm|0x0001ACE6", "ge": 1},
+        {"check": "count", "item": "Skyrim.esm|0x0001ACE6", "eq": 0},
         {"check": "count", "in": "Skyrim.esm|0x000DF49B", "item": "Skyrim.esm|0x0001ACE6", "eq": 0},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x0010292B", "item": "Skyrim.esm|0x0001ACE6"},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102939", "item": "Skyrim.esm|0x0001ACE6"},
         {"check": "conserved", "snapshot": "sortall"},
+        {"do": "additem", "to": "Skyrim.esm|0x000DF49B", "item": "Skyrim.esm|0x0001ACE6", "count": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000DF49B", "item": "Skyrim.esm|0x0001ACE6", "eq": 1},
+        {"do": "snapshot", "name": "loose"},
+        {"do": "op", "op": "Retrieve", "pattern": "books.*"},
+        {"do": "waitIdle"},
+        {"check": "count", "item": "Skyrim.esm|0x0001ACE6", "eq": 1},
+        {"check": "count", "in": "Skyrim.esm|0x000DF49B", "item": "Skyrim.esm|0x0001ACE6", "eq": 0},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x0010292B", "item": "Skyrim.esm|0x0001ACE6"},
+        {"check": "displayHolds", "ref": "Skyrim.esm|0x00102939", "item": "Skyrim.esm|0x0001ACE6"},
+        {"check": "conserved", "snapshot": "loose"},
         {"check": "noErrors"}
       ]
     },

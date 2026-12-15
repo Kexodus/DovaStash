@@ -1,13 +1,8 @@
 #include "JsonUtil.h"
 
 #include <algorithm>
-#include <chrono>
-#include <fstream>
 #include <iterator>
 #include <map>
-#include <sstream>
-#include <system_error>
-#include <thread>
 
 namespace dova::core::detail
 {
@@ -24,61 +19,6 @@ namespace dova::core::detail
 			a_diags.Error(std::string(a_source), std::string("invalid JSON: ") + e.what());
 			return std::nullopt;
 		}
-	}
-
-	std::optional<std::string> ReadTextFile(const std::filesystem::path& a_path)
-	{
-		std::ifstream in(a_path, std::ios::binary);
-		if (!in) {
-			return std::nullopt;
-		}
-		std::ostringstream ss;
-		ss << in.rdbuf();
-		if (in.bad()) {
-			return std::nullopt;
-		}
-		return std::move(ss).str();
-	}
-
-	bool WriteTextFileAtomic(const std::filesystem::path& a_path, std::string_view a_text, bool a_inPlaceFallback)
-	{
-		std::error_code ec;
-		if (a_path.has_parent_path()) {
-			std::filesystem::create_directories(a_path.parent_path(), ec);
-		}
-		auto tmp = a_path;
-		tmp += ".tmp";
-		{
-			std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-			if (!out) {
-				return false;
-			}
-			out.write(a_text.data(), static_cast<std::streamsize>(a_text.size()));
-			out.flush();
-			if (!out) {
-				return false;
-			}
-		}
-		std::filesystem::rename(tmp, a_path, ec);
-		for (int retry = 0; ec && retry < 3; ++retry) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-			ec.clear();
-			std::filesystem::rename(tmp, a_path, ec);
-		}
-		if (!ec) {
-			return true;
-		}
-		std::filesystem::remove(tmp, ec);
-		if (!a_inPlaceFallback) {
-			return false;
-		}
-		std::ofstream out(a_path, std::ios::binary | std::ios::trunc);
-		if (!out) {
-			return false;
-		}
-		out.write(a_text.data(), static_cast<std::streamsize>(a_text.size()));
-		out.flush();
-		return static_cast<bool>(out);
 	}
 
 	std::string PathToUtf8(const std::filesystem::path& a_path)

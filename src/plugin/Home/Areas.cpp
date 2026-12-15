@@ -85,6 +85,16 @@ namespace dova::home
 			if (const char* name = a_cell->GetName(); name && *name) {
 				return name;
 			}
+			// A town's CELL may be unnamed even when its location has a localized name. Elsewhere
+			// the location can just repeat the home's name and the editor ID is for authors.
+			if (a_cell->IsExteriorCell()) {
+				if (const auto* loc = a_cell->GetLocation(); loc && (loc->HasKeywordString("LocTypeTown") || loc->HasKeywordString("LocTypeCity"))) {
+					if (const char* name = loc->GetName(); name && *name) {
+						return name;
+					}
+				}
+				return "Outside";
+			}
 			if (const char* edid = a_cell->GetFormEditorID(); edid && *edid) {
 				return edid;
 			}
@@ -236,6 +246,25 @@ namespace dova::home
 		return game::CheckContainer(a_ref, cell);
 	}
 
+	game::Verdict MissingContainer(const core::FormRef& a_ref, const Home& a_home)
+	{
+		const auto id = game::FormIdOf(a_ref);
+		if (!id) {
+			if (std::ranges::any_of(game::LoadedPlugins(), [&](const auto& name) { return core::IEquals(name, a_ref.plugin); })) {
+				return game::Verdict::Reject("invalid container ID for this plugin");
+			}
+			return game::Verdict::Reject(std::format("{} is not loaded", a_ref.plugin));
+		}
+		auto*      player = game::Player();
+		auto*      cell = player ? player->GetParentCell() : nullptr;
+		const bool here = !a_home.MultiCell() && cell && cell->GetFormID() == a_home.cellId && cell->IsAttached();
+		const bool master = a_home.layout && a_home.layout->IsMaster(a_ref);
+		return game::Verdict::Reject(
+			here && master ? "not loaded. Try restarting Skyrim and loading your save." : "not loaded here",
+			std::format("plugin loaded, container {:08X} unavailable in cell {:08X}{}", *id, a_home.cellId,
+				here ? "" : " (may be in an unloaded area)"));
+	}
+
 	RE::TESObjectREFR* CatchAllHere(const Home& a_home)
 	{
 		if (!a_home.layout) {
@@ -322,6 +351,9 @@ namespace dova::home
 
 	bool Store::HasPlayerLayoutFile(const core::FormRef& a_cell) const
 	{
+		if (LayoutPending(a_cell)) {
+			return true;  // even a first setup that could not yet be written owns its cell
+		}
 		std::error_code ec;
 		const bool      exists = std::filesystem::exists(LayoutPath(a_cell), ec);
 		return exists || ec;  // unknown: as if there were one (a cell whose file we cannot see is never taken over)

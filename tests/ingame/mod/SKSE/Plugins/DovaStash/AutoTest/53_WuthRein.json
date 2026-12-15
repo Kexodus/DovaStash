@@ -14,7 +14,7 @@
       ]
     },
     {
-      "id": "3.6-wuthrein", "title": "Use template, Deposit spreads ore, soul gems and potions",
+      "id": "3.6-wuthrein", "title": "Use template, Deposit spreads ore, soul gems and potions and sends books to the chest by the unstable shelves",
       "steps": [
         {"do": "useTemplate"},
         {"check": "notify", "contains": "Dova Stash: Wuth Rein is set up"},
@@ -24,12 +24,15 @@
         {"do": "additem", "item": "Skyrim.esm|0x00071CF3", "count": 4},
         {"do": "additem", "item": "Skyrim.esm|0x0002E4E2", "count": 2},
         {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 2},
+        {"do": "additem", "item": "Skyrim.esm|0x000F456D", "count": 1},
         {"do": "snapshot", "name": "dep"},
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
         {"check": "count", "in": "WuthRein.esp|0x00001409", "item": "Skyrim.esm|0x00071CF3", "from": "dep", "ge": 4},
         {"check": "count", "in": "WuthRein.esp|0x00001388", "item": "Skyrim.esm|0x0002E4E2", "from": "dep", "ge": 2},
         {"check": "count", "in": "WuthRein.esp|0x0002730C", "item": "Skyrim.esm|0x0003EADD", "from": "dep", "ge": 2},
+        {"check": "count", "in": "WuthRein.esp|0x00001405", "item": "Skyrim.esm|0x000F456D", "from": "dep", "eq": 1},
+        {"check": "log", "regex": "Display: .* on .*000013C5", "absent": true},
         {"check": "conserved", "snapshot": "dep"},
         {"check": "noErrors"}
       ]

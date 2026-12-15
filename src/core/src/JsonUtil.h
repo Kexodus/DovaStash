@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "dova/core/Diagnostics.h"
+#include "dova/core/TextFile.h"
 
 namespace dova::core::detail
 {
@@ -21,11 +22,8 @@ namespace dova::core::detail
 	// Parses JSON, tolerating // and /* */ comments. Reports a parse error and returns nullopt on failure.
 	std::optional<json> ParseJson(std::string_view a_text, std::string_view a_source, Diagnostics& a_diags);
 
-	std::optional<std::string> ReadTextFile(const std::filesystem::path& a_path);
-	// Writes to "<path>.tmp" then renames over the target, so a crash never leaves a half-written file. The rename
-	// is retried 3 times about 50 ms apart (a sync client holding the target); `a_inPlaceFallback` then writes
-	// the target in place as the last resort.
-	bool WriteTextFileAtomic(const std::filesystem::path& a_path, std::string_view a_text, bool a_inPlaceFallback = false);
+	// The opt-in legacy backup fallback is private to SaveLayoutFile. All normal saves are atomic.
+	bool WriteLayoutText(const std::filesystem::path& a_path, std::string_view a_text, bool a_inPlaceFallback, std::string* a_error);
 
 	std::string PathToUtf8(const std::filesystem::path& a_path);
 

@@ -76,6 +76,7 @@ namespace dova::ui::panel
 		// What it holds that a move may take (sort::MovableCount): Remove from setup offers Empty to master when any. Not
 		// for the master, or a container out of reach.
 		std::optional<std::int32_t> items;
+		std::int32_t             recoverable{ 0 };  // disabled source only, to the player's inventory
 		std::map<std::string, std::int32_t> learnedByCategory;  // learned items per primary category id
 		std::string              learnedText;  // their category names, most items first ("Books, Potions")
 		// Category suggestion (DESIGN §8.6): the category a few learned items share that this container does
@@ -89,6 +90,7 @@ namespace dova::ui::panel
 		bool                     ignored{ false };
 		bool                     sell{ false };  // the sell chest (Layout::IsSellChest, DESIGN §8.8)
 		bool                     available{ false };
+		bool                     wasAvailable{ false };  // formerly usable, now disabled or missing
 		std::string              reason;   // why it is unavailable
 		std::string              warning;  // accepted with a warning (e.g. respawn flag in a never-reset cell)
 		// Multi-cell homes (DESIGN §6.7): the area it is in when that is not the player's ("" otherwise), and

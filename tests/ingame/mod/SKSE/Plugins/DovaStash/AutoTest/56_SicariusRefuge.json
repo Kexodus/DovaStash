@@ -60,7 +60,7 @@
         {"check": "layout", "pointer": "/displays", "lacks": {"ref": "Eli_Sicarius' Refuge.esp|0x0016CC2E"}},
         {"do": "displayUse", "ref": "Eli_Sicarius' Refuge.esp|0x0016CC2D"},
         {"check": "log", "regex": "Display .*0x0016CC2D.*: disabled, enable parent .*0x0016CC2B"},
-        {"check": "log", "regex": "Display .*0x0016CC2D.* in Sicarius' Refuge: used \\(disabled: filled once enabled\\)"},
+        {"check": "log", "regex": "Display .*0x0016CC2D.* in Sicarius' Refuge: used \\(disabled\\)"},
         {"check": "notify", "regex": "Dova Stash: .* is used now \\(not built yet\\)"},
         {"check": "layout", "pointer": "/displays", "contains": {"ref": "Eli_Sicarius' Refuge.esp|0x0016CC2D"}},
         {"do": "additem", "item": "Skyrim.esm|0x00013911", "count": 1},

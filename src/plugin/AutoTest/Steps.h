@@ -29,10 +29,19 @@ namespace dova::autotest
 		double                   seconds{ 0.0 };
 	};
 
-	// What `a_ref` held at a moment: count per base form (FormRef text) for each holder.
+	// Plugin spelling can differ between the running game and a plan or template (e.g. CC files).
+	// Keep the original text for diagnostics and apply the same ordering to both axes and totals.
 	struct Snapshot
 	{
-		std::map<std::string, std::map<std::string, std::int32_t>> holders;  // holder -> item -> count
+		struct Less
+		{
+			bool operator()(std::string_view a_lhs, std::string_view a_rhs) const noexcept
+			{
+				return core::ICompare(a_lhs, a_rhs) < 0;
+			}
+		};
+		using Counts = std::map<std::string, std::int32_t, Less>;
+		std::map<std::string, Counts, Less> holders;  // holder -> item -> count
 	};
 
 	// A step that is not finished when it returns: polled every tick until `done` or the deadline.
@@ -55,6 +64,8 @@ namespace dova::autotest
 		std::uint64_t stepMark{ 0 };
 		std::map<std::string, Snapshot>        snapshots;
 		std::set<RE::FormID>                   planCells;  // cells this plan's `enter` steps arrived in
+		std::set<std::string>                  planSaves;  // only completed saveGame steps from this plan
+		bool                                   loadFailed{ false };  // further inventory checks cannot trust the current world
 		std::set<RE::FormID>                   planEnabled;  // references this plan's `enable` steps turned on (they were off)
 		std::optional<sort::selling::Quote>    quote;
 		std::optional<core::FormRef>           quoteChest;
@@ -65,6 +76,7 @@ namespace dova::autotest
 		std::optional<Wait> next;          // set by a finishing wait: the step waits again (a fallback)
 		RE::FormID    simulatedContainer{ 0 };  // a container menu the Controller was told about (none would open)
 		std::set<std::string> writtenLayouts;   // other cells' setup files writeLayout wrote in this run (FormRef text)
+		std::vector<std::shared_ptr<void>> layoutLocks;  // deny replacement until unlockLayouts or test end
 
 		void Record(bool a_ok, std::string a_what, std::string a_detail = {});
 	};
@@ -78,6 +90,7 @@ namespace dova::autotest
 
 	// The text of the open message box ("" when none is open), and its button `a_index` pressed as a click would.
 	[[nodiscard]] std::string MessageBoxText();
+	[[nodiscard]] bool        IsLoadConfirmation(std::string_view a_text);
 	bool                      PressMessageBoxButton(std::int32_t a_index);
 
 	// The player is in `a_cell` (a FormRef, or 0 = any), it is attached, no loading screen or main menu is up.

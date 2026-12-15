@@ -223,7 +223,7 @@ namespace dova::game
 		return Verdict::Accept();
 	}
 
-	Verdict CheckContainer(RE::TESObjectREFR* a_ref, RE::TESObjectCELL* a_homeCell)
+	Verdict CheckContainer(RE::TESObjectREFR* a_ref, RE::TESObjectCELL* a_homeCell, ContainerUse a_use)
 	{
 		if (!a_ref) {
 			return Verdict::Reject("nothing targeted");
@@ -245,7 +245,11 @@ namespace dova::game
 		if (a_ref->GetParentCell() != a_homeCell) {
 			return Verdict::Reject("not in this home's cell", "container is not in this home's cell");
 		}
-		if (IsEffectivelyDisabled(a_ref)) {
+		if (a_use == ContainerUse::Recovery) {
+			if (a_ref->IsDeleted() || a_ref->IsMarkedForDeletion() || IsUndeletedRef(a_ref) || !IsEffectivelyDisabled(a_ref)) {
+				return Verdict::Reject("no disabled container to recover from");
+			}
+		} else if (IsEffectivelyDisabled(a_ref)) {
 			// "Not built yet" unless xEdit undeleted it (nothing ever enables that one). Not only with an enable parent:
 			// Hearthfire furniture starts disabled with none (its build script enables it, e.g. HearthFires.esm|0x0000E265).
 			auto verdict = !IsUndeletedRef(a_ref) ? Verdict::Reject("not built yet", "container is disabled (not built yet?)") :

@@ -3,6 +3,7 @@
   "name": "Heljarchen Hall (built, several cells)",
   "home": "HearthFires.esm|0x00016A56",
   "coc": "BYOHHouse3Pale",
+  "suppressDetection": true,
   "tests": [
     {
       "id": "3.9.1",
@@ -188,30 +189,22 @@
       "title": "Outside: Deposit goes to the persistent chests inside; Retrieve by category brings the ingots back",
       "steps": [
         {
+          "do": "clearInventory"
+        },
+        {
           "do": "enter",
           "coc": "BYOHHouse3Exterior"
         },
         {
-          "do": "buyHome"
-        },
-        {
           "do": "require",
           "enabled": "HearthFires.esm|0x00010FCE",
-          "why": "the grounds chest comes with the built house"
-        },
-        {
-          "check": "home",
-          "is": true,
-          "layout": true
+          "why": "the grounds were furnished in 3.9.1"
         },
         {
           "check": "log",
-          "since": "plan",
-          "regex": "part of Heljarchen Hall",
+          "since": "test",
+          "regex": "Cell Grounds .*part of Heljarchen Hall",
           "within": 3
-        },
-        {
-          "do": "clearInventory"
         },
         {
           "do": "additem",
@@ -222,6 +215,11 @@
           "do": "additem",
           "item": "HearthFires.esm|0x0000300F",
           "count": 6
+        },
+        {
+          "check": "home",
+          "is": true,
+          "layout": true
         },
         {
           "do": "snapshot",

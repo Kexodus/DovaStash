@@ -1,7 +1,7 @@
 {
   "$schema": "dovastash-layout-1",
   "name": "Breezehome (AutoTest, names)",
-  "note": "Plan 27 only: a template whose author renamed the master and a container (`names`, DESIGN §6.3), so applying it shows those names in game.",
+  "note": "Plans 27 and 28 use the named master and container to check the names shown in game and on disk (DESIGN §6.3).",
   "author": "Dova Stash AutoTest",
   "version": "1.0.0",
   "priority": 100,

@@ -98,7 +98,10 @@ a `requires` plugin that isn't loaded.
 | 1.5 | Go outside (`coc WhiterunOrigin` or any exterior) and press K | HUD: *not a player home (exterior cell not owned by you)*. |
 | 1.6 | In Breezehome, look at Lydia (or a door) and press K | It acts as if nothing were targeted: the setup prompt with only the template option. |
 | 1.7 | Open the console, then the inventory, then a dialogue, and press K in each | Nothing happens. The debug log shows `Hotkey ignored`. |
-| 1.8 | Lakeview Manor (`coc BYOHHouse1Exterior`, then go inside) before building any furniture: look at an unbuilt container spot | Unbuilt (disabled) furniture can't be targeted. After the template is applied, the log lists each one: `Template container ... unavailable: container is disabled (not built yet?)`, and the HUD reads *Dova Stash: &lt;home&gt; is set up (N containers unavailable for now)* (*1 container* for one; on the first visit *(press K; N containers unavailable for now)*), counting only disabled, missing or refused containers; one in another area that is not loaded yet is logged at debug (*waits for its area*) and not counted (*Dova Stash: Tundra Homestead is set up*, no count). A Deposit afterwards logs unbuilt furniture at debug, never as a warning. A disabled container reads *not built yet* only when something can enable it (an enable parent); one with none reads *disabled* (log: *container is disabled (no enable parent)*). |
+| 1.8 | Lakeview Manor (`coc BYOHHouse1Exterior`, then go inside) before building any furniture. Look at an unbuilt container spot. | Unbuilt furniture can't be targeted. Applying the template logs `Template container ... unavailable: container is disabled (not built yet?)` and shows *Dova Stash: &lt;home&gt; is set up (N containers unavailable for now)*. Only disabled, missing or refused containers count. An unloaded area logs *waits for its area* at debug. Subsequent deposits log unbuilt furniture at debug. A disabled container reads *not built yet* even without an enable parent, except for undeleted references marked *disabled*. |
+| 1.8-remodel | Enable both Lakeview safes, clear the Bedrooms safe of random loot, deposit a gem, disable the Bedrooms safe, save and load, then deposit two more. Re-enable it and deposit one more. | The Bedrooms safe changes from *not built yet* to available to *1 item to recover*. The unbuilt wardrobe keeps its original label. The first gem stays in the Bedrooms safe and can be recovered after loading. The next two go to the Main hall safe. The last goes to the Bedrooms safe without setting it up again and the warning clears. Plan 20 checks the manager payload. `node tools/prisma-preview/council/container-availability.js` checks the shortcuts, counts, confirmation and live updates. |
+| 1.8-recover | Try recovery with the Bedrooms safe enabled, then disabled with an outdated count. Confirm the correct count, repeat the request, then re-enable and deposit. | Only the first valid confirmation moves anything. Two gems arrive in the player's inventory. Recovery disappears, the safe stays disabled and its assignment works when it returns. |
+| 1.8-satchel | Mark Lakeview’s Small House satchel as master. Store three iron ingots, disable the shelf that controls it, then recover. | All three ingots reach the player. The satchel stays disabled, empty and still the master. |
 | 1.9 | Severin Manor (Dragonborn), before and after you buy it | The cell is accepted both times: it is a player house (`LocTypePlayerHouse`). It is owned by `DLC2RRSeverinManorFaction`, which you join on purchase; before that, binding a container logs a warning, *... is in a player house still owned by DLC2RRSeverinManorFaction*. |
 | 1.10 | White Lighthouse (`WhiteLighthouseSE.esp`, `coc WLighthouseInterior`) before you own it: press K | HUD *Dova Stash: not a player home (owned by WLightHouseFaction)* with powerofthree's Tweaks (editor IDs), else *(owned by a faction)*; never a form ID. |
 
@@ -586,9 +589,13 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
      dressing mode); the next Deposit leaves it as dressed. Take one piece back off, then **Put back** on its card: the
      piece comes back from you or the stash (*Put back · 1 of 2 available* while another is missing); nothing else goes
      on.
-   - Take a weapon off a used rack by hand (activate it), and put another on: after about 2 s the rack is learned (HUD,
-     *Learned* on its card). The same for an item plaque's *Take down* by hand. Deposit, Sort all and *Fill now*'s own
-     moves are never learned: after a Deposit that filled racks, no *learned* HUD line.
+   - Take a weapon off an auto-filled rack or wall plaque. Wait 6 s for both checks. Auto-fill stays on, no
+     *learned (empty)* appears and the setup gains no `learned` field. Check an item plaque's *Take down* the same
+     way. Plan 47 checks a wall plaque (*3.7-whitepeak-weapon-plaque*) and an item plaque (*3.7-whitepeak-extra*,
+     then *3.7-whitepeak-uniques* fills it again).
+   - Put the same weapon back by hand. After about 2 s the rack shows *Learned*. Take it off again and check that
+     *Put back* still offers it. Swap in another weapon and check that the new placement is learned. On a shield
+     plaque, empty slots stay unchanged. Deposit, Sort all and *Fill now* never teach their own moves.
    - Turn **Auto-fill** on on a learned display: HUD *<name> is auto-filled again*, `learned` gone, nothing taken off.
    - Save as template, apply it in a fresh save: the learned displays come with `"putBack": true` and the next Deposit
      puts their items back where you have them; a display you learned yourself before applying stays as you left it.
@@ -1060,9 +1067,10 @@ chest. Find two clutter items' ids with `help "Tankard" 4` and `help "Silver Gob
 6. **Buy back.** Hotkey at the sell chest (or the master) → *Buy back* → confirm: HUD *bought back 8 items for N gold*, the items are back in the sell chest, your gold is down
    by N. The entry is gone afterwards (one buy-back per sale). Drop your gold below N after a sale (`player.removeitem
    0000000F <n>`): *buying back takes N gold*, nothing changes. Load a save: no buy-back is offered.
-7. **Changed meanwhile.** Choose *Sell*, then *Look inside* and put another tankard into the sell chest; or answer
-   after a Deposit added one. **Expected:** a stale *Sell* sells nothing: *the sell chest changed; sell again*. The
-   question comes back with the new total.
+7. **Changed meanwhile.** *Look inside* allows edits and asks again with the new total. If the chest changes
+   while the original question is pending, answering *Sell* leaves the items and gold untouched and reports
+   *the sell chest changed; sell again*. Plan 26 (`prisma-sell-swap`) swaps a tankard for a goblet while the
+   prompt still names the tankard. The count and price stay equal at one item for one gold.
 8. **Manager.** Containers: the sell chest reads *Sell chest*; **Stop selling** (or Storage off) turns it off (HUD). Home → Selling →
    *Sales history* lists each sale (game time, chest, items, gold, *(bought back)*); each opens to its items.
 9. **Timed selling.** Settings → Selling → auto-sell delay = 1 h. Put 3 tankards in the sell chest, close it.
@@ -1426,12 +1434,13 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
   game as a player would: `player.additem`-like adds (tempered, renamed and stolen copies are placed in the world
   and picked up, so the game builds those stacks), equipping, opening a container's menu and putting items in by
   hand (Learn), the hotkey and choosing an entry of its menu (`choose`), a mannequin's armor set (`chooseArmorSet`), walking through a load door, sitting at a
-  crafting station (`sit` stands the player at it and waits for both 3Ds; a menu that is already open or opening,
-  as when that move seated the player, is only waited for: activating the station again got the player up and closed
-  it, which preceded the silent game exits of runs 20261028-011117 and 021524. Else it activates the station, then the
-  console's way, then stands the player at it again and keeps trying, 2-6 s after each move (a late *got up* closed a
-  just-opened menu), until the menu opens or `timeout`; with `skipIfClosed`, a station the plan's own `enable`
-  turned on that never opens a menu is skipped with its reason, plans 21-23) and
+  crafting station (`sit` waits for both 3Ds and positions the standing player beside the station. Moving directly
+  onto furniture could seat them without an event or close an opening menu. The step activates from standing,
+  retries through the console only after the player has stood up, and requires two uninterrupted seconds of
+  the correct station's menu. With `skipIfClosed`, a station the plan's own `enable` turned on that never opens
+  a menu after activation is skipped with its reason, plans 21-23. Closing the crafting menu confirms the exact
+  English exit prompts *Quit alchemy?*, *Quit enchanting?* or *Quit smithing?* only during that step, then waits
+  until the player is back on their feet) and
   consuming a material as that menu does (`PlayerCharacter::RemoveItem`, where the craft-from-storage hook sits).
 - **Wait.** Steps run in SKSE tasks every 100 ms; a step that needs the game (a cell to load, a menu to open, a
   display to fill) waits for it; after a move the next step waits half a second, so the container-changed events
@@ -1445,7 +1454,8 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
   snapshot. Other loose items in the world are left out (NPCs take or eat them).
 - **Message boxes nobody answers.** A box the game or another mod shows by itself blocks every other menu (no
   container or crafting menu opens behind it). `_run.json` lists the ones to answer (`messageBoxes`: text to look
-  for, button): the SkyUI build's *MCM-Unlocked.dll* warning and the Survival Mode question (No). Every box is
+  for, button), including the SkyUI build's *MCM-Unlocked.dll* warning, the Survival Mode question (No) and the
+  bookshelf's *Books put here will be placed on the shelf* notice. Every box is
   logged (`AutoTest: a message box is up: ...`); Dova Stash's own (the category question) are answered by the
   plan (`answerMessageBox`, as a click).
 - **Threads.** SKSE tasks run on several worker threads; the crafting menu counts and consumes materials on
@@ -1480,7 +1490,10 @@ quarantined files, `selected_profile`). A saved `selected_profile` equal to the 
 per home. Plans run on the shipped templates; test templates are declared by plan 10 (`NotInstalledHome.json`,
 checked as `installed: false` in the catalogue), 19 (`BreezehomeMayNotFit.json`), 21 (`LakeviewManorCellar.json`)
 and 47 (`WhitepeakTowerKexodus.json`). At each plan start the harness also removes the `Templates/User/AutoTest *.json`
-files that earlier plans saved. A plan may declare test templates (`"templates": ["LakeviewManor.json"]`, files under
+files that earlier plans saved. Plans 21–23 use `"suppressDetection": true` so random encounters on the grounds
+cannot push the player across the cell boundary or block crafting. AutoTest saves the game's detection flag, turns
+detection off and ends any remaining player combat in those plans, then restores the original flag at the end of
+the plan or on early termination. A plan may declare test templates (`"templates": ["LakeviewManor.json"]`, files under
 `tests/ingame/mod/SKSE/Plugins/DovaStash/Templates/AutoTest/`, typically `"priority": 10` so *Use template* picks them
 over the shipped one). At each plan start the plugin loads only the `Templates/AutoTest/*.json` files that plan
 names in `"templates"` (`Store::ScopeTestTemplates`), so the other plans see the shipped ones; `install.ps1` leaves
@@ -1523,7 +1536,7 @@ plan:
 |---|---|
 | `enter` (`coc`, `cell`, `any`) | coc to the plan's home (or another cell) and wait until it is loaded |
 | `aim` (`ref`: the crosshair reports it; `null`: nothing, and no display in view either (DESIGN §10.3); `"clear": true` gives the crosshair back to the game; cleared at each test start) | what the player looks at |
-| `activate` (`ref`) | the player activates it (an item plaque hands back what it shows; a door, a lever) |
+| `activate` (`ref`, optional `rackItem`) | Activate the reference. With `rackItem`, activate the copy of that item on the specified weapon rack or plaque. |
 | `clearInventory`, `additem` (`extra`: `health`, `name`, `owner`), `additemMany`, `removeitem`, `equip` | the inventory |
 | `buyHome`, `enable` (the whole enable-parent chain; waits for the 3D attached to the cell), `require`, `ownCell` | what buying a home and its decorations does; skip when something is missing |
 | `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label` (`expect`: the name the reference shows after it, case-sensitive), `keep`, `settings` | the setup |
@@ -1539,12 +1552,17 @@ plan:
 | `setCategories` (`ref`, `categories`) | a container's categories, as the category picker sets them |
 | `sit` (`keyword`, `"skipIfClosed": true`: only for a station the plan's own `enable` turned on, skip with *the station opened no menu* after every fallback), `consume`, `craft` (`uses`, `product`) | crafting (`craft`: through the open recipe menu's own callback; plans that craft close `Crafting Menu`, as `closeMenu` with no menu closes `ContainerMenu`) |
 | `writeLayout`, `deleteLayout`, `writeBackup`, `deleteBackup` (`cell`: the plan's home or a cell its `enter` steps reached; never another cell's file this run did not write; the backup is the newest entry of the layout's history, so the plan resets first), `clearContainer` | the plan's own home |
+| `lockLayout` (`legacy: true` for the recovery copy), `unlockLayouts` | hold the plan's existing layout open without delete sharing until unlocked or the test ends, so a save cannot replace it |
 | `writeLegacy` (`text`, or `"from": "history"`: the newest history entry), `migrate`, `expireHistory` | a layout of the plan's home in the run's legacy Data folder, written now; `migrate` does what a game start does first (`Store::MigrateLegacy`, DESIGN §6.6), `expireHistory` what it does next (`Store::ExpireRemovedHistory`: the history of a file gone for more than 30 days is deleted) |
 | `writePlayerFile` (`path`: relative, inside the run's player data folder, or with `"in": "legacy"` its legacy Data folder; `text`, or `"delete": true`) | any file there: a saved template or `Filters.json` left under Data for `migrate`, a dated history entry for `expireHistory`. Never outside the run's folders |
-| `console`, `snapshot`, `wait`, `waitIdle` | |
-| `saveGame`, `loadGame` (`name`; `timeout`: 60 / 120 s) | a save in the profile's own saves (`LocalSaves`, never the player's): `saveGame` waits for the file to stop growing, `loadGame` for the loading screen to close and the player to stand in a cell; the runner survives the load (it lives in the DLL) |
+| `console`, `snapshot`, `wait`, `waitIdle` | `console` accepts an optional target `ref` for its `cmd`. |
+| `saveGame`, `loadGame` (`name`, optional `character`, `timeout` of 60 / 120 s) | A save in the test profile's own saves. Names start with `DovaStashAutoTest` and use ASCII letters, digits and underscores. Only saves completed in the same plan can be loaded. If no load starts within 15 s, the runner retries once while idle. A load timeout stops the run. With `character: true` on both steps, the harness assigns a test character ID if needed and uses the game's filename convention to preserve the ID on load. |
 | `savedName` (`ref`, `name`) | puts a name on the reference as a save from an older Dova Stash carries it (a player-set `ExtraTextDisplayData`), for the import into the layout (DESIGN §6.4) |
 | `prismaSend` (`message`: handled as if the Prisma UI page sent it, e.g. `{"t": "act", "a": "sellNow"}`; an `act` without `cell` gets the player's home), `prismaAnswer` (`button`: the pending question's button, as a click), `prismaClose` (Esc on the page: it closes, a pending question is dismissed) | the Prisma UI page (plan 26 and the ported plans) |
+
+`layout` and `layoutFile` inspect the primary file on disk. If a busy primary is waiting for an automatic
+retry, these checks allow up to seven seconds by default. Set `within` to override this limit or use zero
+for an immediate read. A test holding a file lock can still inspect the original file immediately.
 
 | Checks (`check`; `within`: seconds to wait for it) | |
 |---|---|
@@ -1557,6 +1575,7 @@ plan:
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `clock` (`runs`: true by default; `seconds`: 2 by default) | the game clock (GameDaysPassed): `runs` passes once it moved, `runs: false` waits the whole time and passes when it stayed put (a menu that pauses the game, `bPauseGame`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |
+| `panel` with `container` (placed reference), `available`, optional `wasAvailable` (defaults to false), `recoverable` (item count, omitted means zero in the payload) and `reason` | the container's status in the manager JSON |
 | `displayHolds` (`ref`, or `refs`: an array, one of them holds the item, none with `holds: false`; `item`, `holds`) | what a display holds: a mannequin, case or bookshelf by its inventory, a rack by the loose reference in its trigger, an item plaque by its script's placed flag (the script keeps the item in no inventory: `conserved` counts a plaque made for one item that shows it, not one made for a list) |
 | `refName` (`ref`, `eq` / `ne`: case-sensitive; `saved`: whether the reference carries a player-set name, checked only with the name detour installed) | the name the game shows for a reference (`GetDisplayFullName`) |
 | `home`, `bestTemplate` (`source`: null = no template offered), `menu`, `quote`, `crafting`, `hookedCount`, `hooks` | state |
@@ -1621,6 +1640,10 @@ prisma-key-capture (a key binding takes the next press from the plugin's input s
 waits, one press only, closing ends the wait; a captured 1 sent on as the old page's steal, as a plain take, as the
 modifier, and the hotkey moved onto Sell's 5, are each refused with a debug line, and no quick key or the hotkey
 changes), prisma-typing-absent (no Typing Mode: no marker menu).
+In the same plan, prisma-guard-target disables the Breezehome alchemy room marker while its chest card
+is open. The card closes. Then prisma-breezehome-remodel switches the room markers in both directions
+and checks the two chests' manager status and where new ingredients go. This simulates the room change
+without buying the upgrade or relying on a transfer of existing items.
 
 Plans per home (file-name prefix): `1N_` the vanilla and DLC city homes (Hjerim, Honeyside, Proudspire Manor, Vlindrel
 Hall, Severin Manor, the Arch-Mage's Quarters; `17_`/`18_` the hotkey menus), `2N_` the Hearthfire homes built, each as
@@ -1668,8 +1691,28 @@ show it:
   master as homeless and Browse shows one flat page. Rerun plan 21 by itself before reading those three as a
   regression.
 
-Known limitation (third party): `QuickLootIE.dll` crashes on every game exit (offset 0x918ec), also in the test runs,
-after `results.json` is written; it is QuickLoot IE's fault, not Dova Stash's, and loses nothing.
+**QuickLoot IE shutdown crashes.** Check the crash time against the `console: qqq returned` log line and verify
+`results.json` has `finished: true`, `reason: "done"` and all expected tests. Report the crash separately and retain
+any failed assertions. In run `20261214-131442` all ten results were saved at 13:17:15 (nine passes and one failure).
+After `qqq` at 13:17:17, QuickLoot IE's camera observer queried Skyrim's menu table and faulted at
+`QuickLootIE.dll+00A3228`. Dova Stash appeared only in the module lists. Earlier exit reports showed offset
+`0x918ec`. The public QuickLoot API can close the loot menu but cannot detach that camera observer. Investigate
+crashes during gameplay or incomplete result files independently.
+
+**Scaleform heap shutdown crash.** Run `20261214-140246` saved all 464 results (403 passed, 33 failed,
+28 manual) at 14:53:51. The log records `qqq` returning at 14:53:53. In that same second the crash report
+`crash-2026-12-14-14-53-53.log` shows `SkyrimSE.exe+10EA550` during `GMemoryHeapPT::DestroyItself` and
+`GSysAllocPaged::shutdownHeapEngine`. The same stack appears in the 2026-10-28 05:31:10 and 2026-12-02
+11:30:11 reports. Track this separately from the camera observer fault. Dova Stash and QuickLoot IE appear
+only in the module lists of the 14:53:53 report. The stack identifies where teardown failed but cannot
+identify which allocation caused the failure.
+
+**FaceGen cleanup after a requested window close.** Run `20261214-150058` repeatedly reported an open
+`Quit alchemy?` prompt. A window close was requested during the run. The last results file contained 102
+cases with `finished: false` and `reason: "running"`. The game never logged an AutoTest `qqq`. At 15:13:16
+`SkyrimSE.exe+042EA2E` faulted while destroying a `BSFaceGenModel` and its extra data during process exit.
+Neither Dova Stash nor QuickLoot IE appears on the stack. The report does not establish the cause of the
+invalid read. Treat the blocked prompt as a separate harness problem and rerun the interrupted tests.
 
 Not reproduced since 2026-10-22: the game stopping at a cell change (plan 10 at the `exitDoor` into Whiterun, plans
 21 and 31), also without QuickLoot (docs/research/playtest-2026-10-14.md). In round 6 every *Cell change* start has

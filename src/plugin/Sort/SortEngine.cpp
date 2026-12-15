@@ -49,15 +49,16 @@ namespace dova::sort
 				}
 				auto*      ref = game::LookupRef(a_ref);
 				core::Reach reach = core::Reach::Here;
-				const auto verdict = ref ? home::CheckHomeContainer(ref, *_home, &reach) :
-				                           game::Verdict::Reject(_home->MultiCell() ? "not in memory (in an area of the home that is not loaded and not persistent, or its plugin is missing)" :
-				                                                                      "reference not found (plugin missing?)");
+				const auto verdict = ref ? home::CheckHomeContainer(ref, *_home, &reach) : home::MissingContainer(a_ref, *_home);
+				if (verdict.ok) {
+					home::HomeRegistry::Get().RememberContainer(*_home, a_ref, ref);
+				}
 				if (!verdict.ok && ref && !ref->GetParentCell() && reach == core::Reach::Unreachable) {
 					_unvisited->insert(a_ref);
 				}
 				if (!verdict.ok) {
 					// Out of reach from this area of a multi-cell home is expected, not a problem, and so is furniture
-					// not built yet (Hearthfire): debug. Use template reports those once (Controller CountUnavailable).
+					// not built yet (Hearthfire): debug. Use template reports those once (Controller CheckSetupContainers).
 					if (_quiet || reach == core::Reach::Unreachable || (!ref && _home->MultiCell()) || verdict.notBuilt) {
 						logger::debug("Container {} unavailable: {}", a_ref.ToString(), verdict.LogReason());
 					} else {
@@ -846,6 +847,64 @@ namespace dova::sort
 			std::erase_if(items, [](const core::ItemInfo& a_item) { return a_item.count <= 0 || a_item.questItem || !a_item.playable; });
 			return items;
 		}
+
+		struct Recovery
+		{
+			RE::TESObjectREFR*      source{ nullptr };
+			game::StackTable        stacks;
+			std::vector<core::Move> moves;
+			std::int32_t            count{ 0 };
+		};
+
+		Recovery PlanRecovery(const home::Home& a_home, const core::FormRef& a_container)
+		{
+			Recovery plan;
+			plan.source = home::HomeRegistry::Get().RecoverySource(a_home, a_container);
+			// A player deposit always creates inventory changes. Do not generate leveled loot by
+			// inspecting a disabled container whose inventory has never been initialized.
+			if (!plan.source || !plan.source->GetInventoryChanges(true)) {
+				return plan;
+			}
+			for (const auto& item : MovableItems(plan.source, plan.stacks)) {
+				if (item.equipped || item.favorited) {
+					continue;
+				}
+				if (item.count > std::numeric_limits<std::int32_t>::max() - plan.count) {
+					return {};
+				}
+				plan.moves.push_back({ item.stackId, item.form, item.count, core::ContainerRef(a_container), core::ContainerRef::Player() });
+				plan.count += item.count;
+			}
+			return plan;
+		}
+	}
+
+	std::int32_t RecoverableCount(const home::Home& a_home, const core::FormRef& a_container)
+	{
+		return PlanRecovery(a_home, a_container).count;
+	}
+
+	Result RecoverContents(const home::Home& a_home, const core::FormRef& a_container, std::int32_t a_confirmed)
+	{
+		const auto plan = PlanRecovery(a_home, a_container);
+		if (!plan.source) {
+			return { .message = "Dova Stash: that container is no longer eligible for recovery", .failed = true };
+		}
+		if (plan.count <= 0 || plan.count != a_confirmed) {
+			return { .message = "Dova Stash: the contents changed. Check the container again.", .failed = true };
+		}
+		auto* player = game::Player();
+		const auto report = game::ItemMover::Execute(plan.moves, plan.stacks, [&](const core::ContainerRef& a_end) -> RE::TESObjectREFR* {
+			return a_end.IsPlayer() ? player : a_end.Ref() == a_container ? plan.source : nullptr;
+		});
+		logger::info("Recovery: {} of {} items from {} to player in {}", report.items, plan.count, a_container.ToString(), a_home.name);
+		if (report.items != plan.count || report.errors || report.skipped) {
+			return { .ran = true, .items = report.items,
+				.message = std::format("Dova Stash: recovered {} of {} items. Check your inventory and DovaStash.log.", report.items, plan.count),
+				.failed = true };
+		}
+		return { .ran = true, .items = report.items,
+			.message = std::format("Dova Stash: recovered {} to your inventory", Plural(report.items, "item")) };
 	}
 
 	std::int32_t MovableCount(RE::TESObjectREFR* a_container)

@@ -345,7 +345,8 @@ On entering an eligible cell:
     {"ref": "Skyrim.esm|0x000EEEF1", "label": "Book Shelf", "categories": ["books.skill"]},  // skill books, as many as fit
     {"ref": "Skyrim.esm|0x000EEEF2", "label": "Book Shelf", "learned": ["Skyrim.esm|0x0001ACEF", "Skyrim.esm|0x000F1AB3"]}  // placed by hand: Auto-fill leaves it as it is
   ],
-  "autoFill": ["unique", "rack", "bookshelf"],  // optional: which displays Dova Stash fills here ("All", "Off" or switch names), over the player's setting (§8.4)
+  "autoFill": ["unique", "rack", "bookshelf"],  // optional enabled display types, overriding Settings (§8.4)
+  "manualFill": ["rack"],                       // optional types that wait for Fill now
   "doors": [{"ref": "Skyrim.esm|0x000166A9", "label": "Whiterun", "restock": true}],  // optional: doors marked to restock when used (true) or never (false), §8.7
   "keep": {
     "inherit": true,
@@ -443,9 +444,14 @@ In v2 an endpoint can also be `{"remote": "central"}`, so v1 files remain valid.
 
 ### 6.4 Save game vs. JSON
 
-Layouts are global (cross-playthrough), as in Stash Organizer. v1 needs **no SKSE co-save**. The only
-per-save state we might add later is "dismissed template notifications", which can also live in
-JSON keyed by character name and ID.
+Layouts are global (cross-playthrough), as in Stash Organizer. v1 needs **no SKSE co-save**.
+The manager remembers which containers this character could use (§9) separately from the shared setup.
+On a game save, changed observations go to `Availability/<character ID>.json` in the player data folder.
+The keys are placed references and the values are their last known cells, both in the form from §6.1.
+History spans saves of that character, including an earlier save loaded later. Until Skyrim assigns a character
+ID, observations stay in memory. Loading another game or starting a new one clears the in-memory record.
+History controls the availability label and eligibility for manual recovery. It never changes automatic
+sorting, templates or the contents of a save.
 
 **A name** (the pencil after a card's title, `Controller::SetLabel`; an area's after its name, `RenameArea`, into
 `cells[].label`) is kept in Dova Stash's JSON only: the home's layout (`Layouts/<cell>.json`, its `names`, §6.3), and
@@ -546,11 +552,19 @@ switching MO2 profiles loses nothing; the setups are the player's, across playth
   `Settings::KeepCopy` keeps `DovaStash/DovaStash.ini` the same (after each save, and at game start when they
   differ). When Data's INI is missing (overwrite cleared), the copy is put back before `.default` is used.
 - **Writing.** `Store::SavePlayerLayout` is the one place layouts are written: on the main thread, as before
-  (one file, temp file + rename, `core::SaveLayoutFile`, which retries the rename 3 times about 50 ms apart
-  when a sync client such as OneDrive holds the file). There is no second copy to queue. A failed write leaves
-  the home's setup unsaved in the game (the next change tries again) and writes it to the legacy folder under
-  Data meanwhile, which the next start brings back (below, as the newer file). Without a Documents folder the
+  (one file, temp file + rename, `core::TryWriteTextFileAtomic`). If a sync client holds the destination,
+  Dova Stash schedules up to three more attempts after 250 ms, 1 s and 3 s, without sleeping the game thread.
+  Each attempt uses the latest edits. A failed write leaves the home dirty. The latest edits
+  stay in memory by main cell even after leaving. The next change, flush or return to that home retries the
+  write. Saving or loading a game retries every pending home.
+  Dova Stash warns once when a recovery copy was written to the legacy folder under Data (the next
+  start brings it back as the newer file), reports an error if the changes are only in memory, and confirms
+  when the primary file is saved again. Without a Documents folder the
   player data folder is `Data/SKSE/Plugins/DovaStash` itself (logged once at warn), as before this folder existed.
+- **Busy filters and outfits.** If a reader temporarily blocks replacement of `Filters.json` or `Outfits.json`,
+  Dova Stash first writes the new content to a dated recovery copy beside the file. Only then does the change
+  take effect in memory. It retries the rename after 250 ms, 500 ms, 1 s and 2 s, stopping if a newer save
+  supersedes the change or either file changes on disk. If recovery is still needed, the warning names the copy.
 - **History.** Before a file is replaced for the first time in a session, before a reset, a restore, a switch
   of template or an overwritten template, the file goes to its history beside it:
   `<file>.json.<YYYYMMDD-HHMMSS>.bak` (`-n` when two fall in one second), the **newest 5** kept per file
@@ -781,7 +795,8 @@ exterior cell) and press the hotkey: a cell that belongs to no home, has no setu
 else's is offered to the home just left (`HomeRegistry::OfferArea`; forgotten when a game is loaded). In a
 cell that is no home the hotkey opens the area card, *Add to Lakeview Manor*; in a cell that could be a home of
 its own the setup card's **Other ways** adds *Add to Lakeview Manor* (`docs/PRISMA-UI.md` §4.1).
-- *Naming it* (`addArea {label}`): the name field is pre-filled with the cell's own name, so the player can type
+- *Naming it* (`addArea {label}`): the name field starts with the cell's own name. An unnamed exterior uses
+  its town or city name when available, otherwise *Outside*. Accepting the suggestion leaves the label unset. The player can type
   *Grounds* or *Cellar*. The name becomes the entry's `label` (`core::SetHomeCellLabel`); an empty text or the
   cell's own name typed back adds the area without a label (the cell's name shows).
 - *Renaming later*: the manager's Home tab › **Areas** has a pencil after each extra area's name (the name becomes the
@@ -1268,7 +1283,7 @@ the backtest), `tests/KeepSpecificityTests.cpp`; in game, plan 10's 3.8g (TESTIN
 | **Sort all**   | Master + bound containers → correct one (see §16); what the containers came with, a sell chest's gold (§8.1a) | Manual (e.g. after changing bindings)                             |
 | **Retrieve**   | Destinations → player                 | Menu: by category, or everything                                  |
 | **Restock**    | Managed containers → player, up to the restock targets (§8.7) | The home card and the quick key; after every Deposit (`bRestockAfterDeposit`); on leaving the home (`bRestockOnLeave`); taking a door marked *When used* (§8.7) |
-| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Part of Deposit and Sort all (`iAutoFillDisplays`, or the home's `autoFill`: one switch per kind, and Uniques for every unique display, set up or not; a learned display only when put back); one display with *Fill now* (or *Put back*) on its card |
+| **Fill displays** | Player + managed containers → the empty displays in use (§8.4) | Deposit and Sort all fill enabled types set to automatic. *Fill now* and *Redress* also work for types set to manual. Learned displays use *Put back*. |
 | **Crafting supply** | Craft from storage: the shortfall of each craft, managed containers → player, used up at once; Move: managed containers → player, the unused rest back (§8.5) | Crafting at a station in an enabled home (`iCraftingSupply`); Move: sitting down, back when the crafting menu closes |
 | **Learn**      | Records item → container (§8.6)       | `TESContainerChangedEvent` (player → a managed container that is neither the master nor an area master) while `ContainerMenu` is open on that container |
 | **Sell**       | Sell chest → gold for the player (§8.8) | *Sell* (the home card, a sell chest's card, the manager, the quick key) after a confirmation with the total; timed selling when `[Selling] iAutoSellHours` > 0 |
@@ -1425,16 +1440,15 @@ Deposit and Sort all put gear and books on the displays the player uses, so the 
 it by hand. Dova Stash never takes anything off a display; the player takes things down as usual (or with *Take
 down* at a full item plaque).
 
-**Which displays fill** (`core::DisplayFill`, `core/DisplayKind.h`, unit-tested; `[Sorting] iAutoFillDisplays`,
-Settings → Sorting → *Auto-fill displays*; the user's ask, 2026-12-11: "for each display type present an option to
-autofill or not"). Six switches, and every display goes by exactly one of them (`core::FillSwitchOf`): **Uniques** (32),
+**Which displays fill** (`core::DisplayFill`, `core/DisplayKind.h`). Settings → Displays has six switches.
+Each display follows one switch (`core::FillSwitchOf`). The types are **Uniques** (32),
 **Weapon racks** (1; with shield plaques), **Mannequins** (2), **Item plaques** (4), **Display cases** (8; scripted cases
 and the rack slots inside glass display cases, below), **Bookshelves** (16). A unique display (below) goes by Uniques
-only; any other by its kind's switch. On, Dova Stash fills the displays in use that the switch covers; off, it leaves
-them as the player dresses them, however much gear is stored (`core::DisplayFillTakes`): nothing is taken off, and a
-display the player dresses by hand is theirs either way (*Learned displays*, below). Each switch says so beside it
-(*Dova Stash fills* or *You dress these*) and in its tooltip (*On: ... Off: you dress these yourself.*). The INI holds the
-sum: 63 (all, the default), 0 (none), 32 (only the uniques). A rack slot inside a glass display case goes by **Display
+only. The INI stores enabled types in `[Sorting] iAutoFillDisplays` (63 by default). The separate
+`iManualFillDisplays` uses the same numbers and defaults to 0. **Auto-fill during sorting** allows both automatic
+and explicit filling. **Fill now only** reserves specific items during sorting and waits for a direct request
+(*Redress* on a mannequin). Turning a type off keeps its timing for later. Hand-placed items retain their own
+rules under *Learned displays* below. A rack slot inside a glass display case goes by **Display
 cases**, not **Weapon racks** (`core::FillKindOf`, `game::FillKindOf`; in `display::Prepare` and *Fill now*): the player
 sees it listed as a display case, so that switch governs it.
 
@@ -1467,18 +1481,16 @@ the player made it. Its card and the Displays tab show it used (the ring's toolt
 Auto-fill off on it writes an `ignored` entry, so it stays off; *Use n more* leaves such displays out. The other kinds
 fill the displays the setup uses.
 
-A home can choose its own: the setup's optional `"autoFill"`, either a name (`"All"`, `"Off"`, or one switch:
-`"unique"` or a kind, case-insensitive) or an array of switch names (`["unique", "rack", "bookshelf"]`; written as a
-name when the set has one), over the global one (`Layout::FillDisplays`). The manager's Displays tab → *Fill* is a
-checklist: **Use the default** (on: no key; its tooltip *Follow Settings › Sorting*), then the switches the home has
-displays for (Uniques when it has a unique display), with the same names, icons, tooltips and *Dova Stash fills* / *You
-dress these* as Settings › Sorting; one ticked while the default is on starts the home's own set from Settings'. Templates
-may set it; applying one keeps the player's own choice, like keep rules, and it never counts as a change of the
-player's that a template switch replaces. A value that is neither a name nor a list of switch names is an error, kept
+A home's optional `"autoFill"` and `"manualFill"` override the corresponding global choices. Each accepts
+`"All"`, `"Off"`, a switch name, or an array such as `["unique", "rack", "bookshelf"]`. Names ignore case.
+Displays → *Fill* shows the same switches and timing choices for the types present in the home. Changing a
+default copies both sets of values into the home. **Use the default** clears both overrides. Older layouts
+without `"manualFill"` inherit global timing. Applying a template preserves the player's overrides.
+A value that is neither a name nor a list of switch names is an error, kept
 verbatim, and the global setting applies. Displays the switches leave out are not planned at all (they reserve nothing;
 plaques never took a rack's items anyway). *Fill now* on one says why (*only uniques, racks and bookshelves are filled
 in this home*; *... in the settings*; *putting gear on displays is off in the settings*), and the display card shows
-that reason instead of Fill now (*Home auto-fill off for bookshelves*). The log's `Displays in <home>` line names the
+that reason instead of Fill now. The log's `Displays in <home>` line names the
 set (*(only uniques)*, *(only plaques and cases)*).
 
 **Migration** (Uniques was "Uniques only" until 2026-12-11: a mode over the kinds, every unique used and filled and
@@ -1501,8 +1513,10 @@ as `"autoFill"`; the checker (`tools/esm_dump.py`) still accepts it with a warni
 **Learned displays** (`core/DisplayLearn.h`, unit-tested; `Controller::LearnDisplayByHand`, `display::watch`; the
 user's ask, 2026-12-11: "anytime a player redresses/places an item by hand on any display, we should consider it learned
 and save it, disabling the auto fill and indicating in the UI that its 'learned'. The idea here being a player can
-decorate however they see fit and the layout (or eventually a fully saved template) can respect it."). A display of any
-kind the player changes by hand (puts something on, takes it off, swaps it) is **learned**: its entry (made for it if
+decorate however they see fit and the layout (or eventually a fully saved template) can respect it."). Racks and item
+plaques learn what the player places or swaps by hand. Taking an item down leaves Auto-fill and any previous
+placement alone, so *Put back* still knows what belongs there. Mannequins, bookshelves and scripted case inventories
+learn the contents the player leaves in them, even when empty. A **learned** display's entry (made for it if
 the setup has none) gets `"learned"`, the base forms it was left with, one per copy, sorted, and no switch and no sort
 fills it any more (`core::DisplayRoleOf`): it keeps its own items for itself (`DisplayRole::Reserve`, no other display
 takes them while they are missing). Nothing else of the entry changes: its categories, preferred items, chosen set or
@@ -1514,14 +1528,16 @@ outfit stay for when Auto-fill is turned on again. Learning (`[Sorting] bLearn`)
   cases and bookshelves opened as containers (their script's menu, Browse, Dress by hand) are read when the
   ContainerMenu opens and again when it closes. Racks (shield plaque slots and glass cases' slots too) and item plaques
   are read after the player activates one (the rack, the weapon on it, the plaque): once no menu is open and the scripts
-  had 1.5 s, and again 3 s later, the displays within 1024 units are compared with a baseline read on entering the home
-  and after each check; a book taken off a shelf in the world is seen the same way. Dova Stash's own work (a fill,
+  had 1.5 s, and again 3 s later, the displays within 1024 units are compared with a baseline read on entering the home,
+  on setting it up without leaving, and after each check. A book taken off a shelf in the world is seen the same way.
+  Dova Stash's own work (a fill,
   Redress, Return to stash) is never learned: activations are not watched while a fill runs
   (`display::Busy`) or right after its moves (`ItemMover::IsSuppressing`), and each of its changes drops the checks under
   way and reads the baseline again (`watch::Ours`). A reading that could not be made (a rack whose weapon can't be
-  found) never counts as a change. *Take down* on a plaque's card acts for the player's hand, so it is learned.
+  found) never counts as a change. Emptying a rack slot or plaque, including via *Take down* on its card, updates
+  the baseline so the next placement can be learned even when the player puts the same item back.
 - *Contents.* A rack: its weapon; a mannequin: what it wears; a case or bookshelf: what it holds; an item plaque: the
-  items it is made for while it shows one (it shows a model, not a copy). A shield plaque learns each slot.
+  items it is made for while it shows one (it shows a model, not a copy). A shield plaque learns its occupied slots.
 - *The card* shows **Learned**: Auto-fill off with *Learned* beside it (tooltip *Off: it stays as you placed it
   (learned). On: Dova Stash fills it again with what fits, and forgets what you placed.*), the status ring's learned
   mark, and the pieces it holds (*Placed by hand*; a mannequin *Dressed by hand*), each on it, available (where) or
@@ -2298,8 +2314,9 @@ sell a whole category.
   **Sell**, **Look inside** and **Cancel** (focus on Cancel).
   *Look inside* opens a sell chest that has something to sell (named, *Look inside Junk Barrel*, when there are
   several; the next one each time) and asks again, with the total worked out anew, when the player closes it;
-  opening another container drops the question. *Sell* plans the sale again and sells only if it is still the
-  same number of items for the same gold; otherwise *the sell chest changed; sell again*. *Cancel* goes back to
+  opening another container drops the question. *Sell* plans the sale again. Each source chest must still offer
+  the same forms in the same quantities at the same unit prices, with the same total gold. Regrouping identical
+  plain copies within a chest is harmless. Any mismatch stops the sale with *the sell chest changed; sell again*. *Cancel* goes back to
   the card it came from. `[Selling] bConfirmSell = false` (Settings › Selling › *Ask before selling*) skips the
   question: Sell sells at once, and the last sale can still be bought back.
   Waits for an open container menu to close.
@@ -2388,6 +2405,29 @@ another cell that is not loaded also need a persistent reference, §6.7):
   for a mannequin still requires an enable parent.) Deposit logs them at debug, not as a warning each time; *Use template* lists each one once at
   warning (*Template container … unavailable: container is disabled (not built yet?)*). A display entry from
   another area is not judged (debug) until it is loaded in the player's cell.
+- A remodel can disable furniture that was once in use. The manager shows *Previously available* for a
+  managed container this character could use before it became disabled or went missing. Observations come
+  from successful checks on entry, during setup, when sorting and when building the manager snapshot.
+  A reference absent from memory only counts as missing in its last known, attached area or when its
+  plugin or form ID no longer resolves. A remote container waiting for its area retains its ordinary reason.
+  A disabled furnishing with no history still says *not built yet*. See [Hearthfire storage](HEARTHFIRE.md)
+  for changes to the Small House, wings and children's rooms. The setup follows
+  the placed reference. If it returns, its assignments work again. A replacement with a new reference needs its
+  own assignments. An enabled chest hidden behind a wall can still pass these checks. Before remodeling, use
+  *Remove from setup* → *Empty to master* and check for leftovers. Empty the master by hand before changing it.
+  If the container has already been disabled, check for *Recover contents* before removing its assignment.
+- *Recover contents* is a manual withdrawal to the player's inventory. The manager offers it for a
+  disabled, managed container (including the master) with movable items. The character must have seen
+  it usable in the same area. The reference must still exist in the player's attached cell, pass the
+  ownership, respawn and self-sorting checks and have an active assignment. Ignored, deleted, marked for
+  deletion and xEdit-undeleted references are excluded. No container is enabled or opened for recovery.
+  While items can be recovered, the home card offers a shortcut for each affected container. Its name
+  and item count lead to *Recover contents* in the manager. The count replaces *Previously available*
+  in the list until no eligible items remain. Following the shortcut moves no items.
+  The question shows the item count and defaults to Cancel. On confirmation, the plugin rechecks eligibility
+  and the count. It subtracts base stock and skips protected, unplayable and inconsistent stacks. ItemMover
+  validates each stack and checks the source and destination counts. Both successful and partial transfers
+  keep the layout and learned destinations intact. Skyrim may already have moved everything.
 - Reject containers another mod sorts itself (a §9.1 entry's `containers`): *&lt;plugin&gt; sorts this
   container itself*. Like any container that fails these checks, a bound one stays in the layout and is
   simply not used while that mod is loaded.
@@ -2559,9 +2599,14 @@ folder names (`Layouts/`), the log, and the documentation for template authors. 
 reads *(see DovaStash.log)*. Owners are named, never shown as a form ID (§9).
 
 **Browse and *Open &lt;container&gt;*** (`Controller::Browse`). A container menu that just closed is let settle
-first, up to 3 s (no container menu, the game not paused, activate controls on, 500 ms after the close); then the
-container is activated, and if nothing opens within 3 s it is activated again the console's way (`activate
-player`). Only 8 s after that does the HUD say *Dova Stash: &lt;name&gt; did not open*.
+first, up to 3 s (no container menu, the game not paused, activate controls on, 500 ms after the close and the
+chest lid finished closing). When the same animated container is requested within 3 s of its close, Browse
+allows a second of simulation time within that limit, uses the console's `activate player` once and watches
+for the menu for up to 11 s without another activation. For other opens, Browse watches for the lid opening
+throughout the first 3 s of activation. Once the lid starts
+opening, Browse allows another 8 s for its menu to appear without a second activation. Otherwise
+Browse tries the console's `activate player` once and waits 8 s. Only then does the HUD say
+*Dova Stash: &lt;name&gt; did not open*.
 
 **The hotkey at nothing** first looks for a display in view within reach (`game::DisplayInView`, for the unnamed
 mannequins the crosshair does not report) and opens its card; AutoTest's *aim at nothing* turns this off.

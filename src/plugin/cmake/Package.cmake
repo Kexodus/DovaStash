@@ -46,7 +46,8 @@ if(DEFINED INTERFACE_DIR AND IS_DIRECTORY "${INTERFACE_DIR}")
 endif()
 
 if(DEFINED PRISMA_DIR AND IS_DIRECTORY "${PRISMA_DIR}")
-	file(COPY "${PRISMA_DIR}/" DESTINATION "${_stage}/PrismaUI")
+	file(COPY "${PRISMA_DIR}/" DESTINATION "${_stage}/PrismaUI"
+		PATTERN "lint.json" EXCLUDE)
 endif()
 
 set(_zip "${OUT_DIR}/DovaStash-${VERSION}.zip")

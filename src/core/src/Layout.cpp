@@ -6,6 +6,7 @@
 
 #include "JsonUtil.h"
 #include "dova/core/Category.h"
+#include "dova/core/HomeStock.h"
 #include "dova/core/Version.h"
 
 namespace dova::core
@@ -653,7 +654,7 @@ namespace dova::core
 				} else {
 					layout.basedOn = std::move(s);
 				}
-			} else if (key == "autoFill" || key == "fillDisplays") {
+			} else if (key == "autoFill" || key == "manualFill" || key == "fillDisplays") {
 				// "autoFill": "All", "Off" or an array of switch names (["unique", "rack", "bookshelf"]; DisplayFill). The older
 				// "fillDisplays" (a name, "All", "UniquesOnly", "Off", or an array of kinds, from before Uniques was a switch)
 				// is read as that number and migrated (DisplayFillFromKinds); "autoFill" wins when a file has both.
@@ -688,13 +689,21 @@ namespace dova::core
 				}
 				if (older && a_doc.contains("autoFill")) {
 					layout.extra[key] = value;  // superseded by "autoFill": kept as it was
+				} else if (bits && key == "manualFill") {
+					layout.manualFill = DisplayFillBits(*bits);
 				} else if (bits) {
 					layout.fillDisplays = older ? DisplayFillFromKinds(*bits) : DisplayFillBits(*bits);
 				} else {
 					a_diags.Error(source, older ? "fillDisplays: expected \"All\", \"UniquesOnly\", \"Off\" or a list of display kinds (kept verbatim)" :
-					                              "autoFill: expected \"All\", \"Off\" or a list of display kinds and \"unique\" (kept verbatim)");
+					                              key + ": expected \"All\", \"Off\" or a list of display kinds and \"unique\" (kept verbatim)");
 					layout.extra[key] = value;
 				}
+			} else if (key == kSetupSortedKey) {
+				// Player-only bookkeeping lives in extra so it round-trips across versions.
+				if (!value.is_boolean()) {
+					a_diags.Warn(source, "setupSorted: expected true or false (kept verbatim, ignored)");
+				}
+				layout.extra[key] = value;
 			} else if (key == "autoDraft") {
 				if (value.is_boolean()) {
 					layout.autoDraft = value.get<bool>();
@@ -887,7 +896,7 @@ namespace dova::core
 			} else {
 				a_diags.Warn(source, "unknown field \"" + key + "\" (preserved)" +
 					detail::DidYouMean(key, { "$schema", "name", "note", "author", "version", "basedOn", "autoDraft", "priority", "requires", "conflicts", "replaces", "cell",
-						"master", "cells", "containers", "displays", "autoFill", "doors", "keep", "categories", "learned", "declined", "names", "hiddenTemplates" }));
+						"master", "cells", "containers", "displays", "autoFill", "manualFill", "doors", "keep", "categories", "learned", "declined", "names", "hiddenTemplates" }));
 				layout.extra[key] = value;
 			}
 		}
@@ -996,17 +1005,22 @@ namespace dova::core
 			}
 			out["displays"] = std::move(displays);
 		}
-		if (a_layout.fillDisplays) {
-			if (const auto name = DisplayFillName(*a_layout.fillDisplays); !name.empty()) {
-				out["autoFill"] = name;
+		const auto writeFill = [&](const char* key, const std::optional<DisplayFill>& fill) {
+			if (!fill) {
+				return;
+			}
+			if (const auto name = DisplayFillName(*fill); !name.empty()) {
+				out[key] = name;
 			} else {
 				ojson switches = ojson::array();
-				for (const auto one : DisplayFillSwitchNames(*a_layout.fillDisplays)) {
+				for (const auto one : DisplayFillSwitchNames(*fill)) {
 					switches.push_back(one);
 				}
-				out["autoFill"] = std::move(switches);
+				out[key] = std::move(switches);
 			}
-		}
+		};
+		writeFill("autoFill", a_layout.fillDisplays);
+		writeFill("manualFill", a_layout.manualFill);
 		if (!a_layout.doors.empty() || (a_layout.unparsedDoors.is_array() && !a_layout.unparsedDoors.empty())) {
 			out["doors"] = DoorMarksToJson(a_layout.doors, a_layout.unparsedDoors);
 		}
@@ -1073,17 +1087,18 @@ namespace dova::core
 
 	std::optional<Layout> LoadLayoutFile(const std::filesystem::path& a_path, std::string_view a_source, Diagnostics& a_diags)
 	{
-		const auto text = detail::ReadTextFile(a_path);
+		std::string error;
+		const auto text = ReadTextFile(a_path, &error);
 		if (!text) {
-			a_diags.Error(std::string(a_source), "cannot read file");
+			a_diags.Error(std::string(a_source), "cannot read file: " + error);
 			return std::nullopt;
 		}
 		return ParseLayoutText(*text, a_source, a_diags);
 	}
 
-	bool SaveLayoutFile(const std::filesystem::path& a_path, const Layout& a_layout, bool a_inPlaceFallback)
+	bool SaveLayoutFile(const std::filesystem::path& a_path, const Layout& a_layout, bool a_inPlaceFallback, std::string* a_error)
 	{
-		return detail::WriteTextFileAtomic(a_path, SerializeLayout(a_layout), a_inPlaceFallback);
+		return detail::WriteLayoutText(a_path, SerializeLayout(a_layout), a_inPlaceFallback, a_error);
 	}
 
 	std::string LayoutFileName(const FormRef& a_cell)

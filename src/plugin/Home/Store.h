@@ -14,6 +14,7 @@
 // SKSE/DovaStash, the log's folder (VR and GOG included). MO2 does not virtualise Documents, so clearing its overwrite
 // folder or reinstalling the mod loses none of it:
 //   Layouts/<cell>.json             player layouts
+//   Availability/<character>.json   last known areas of storage containers (display only)
 //   Templates/User/<name>.json      Save as template (DESIGN §6.5), offered with the templates under Data
 //   Filters.json, Outfits.json      the player's filters (DESIGN §7.3; Home/Filters.cpp) and saved outfits (Home/Outfits.cpp)
 //   Settings.json                   optional: { "keep": { ...global keep defaults... } }
@@ -70,6 +71,8 @@ namespace dova::home
 		[[nodiscard]] static bool PlayerDataOutsideData();
 		// PlayerDir() / `a_relative` ("Templates/User", "Filters.json"; UTF-8, forward slashes).
 		[[nodiscard]] static std::filesystem::path PlayerFile(std::string_view a_relative);
+		[[nodiscard]] static std::optional<core::ContainerHistory> LoadContainerHistory(std::uint32_t a_character);
+		[[nodiscard]] static bool SaveContainerHistory(std::uint32_t a_character, const core::ContainerHistory& a_history);
 		// The in-game test harness (AutoTest/AutoTest.h) keeps a test run's data apart from the player's: `a_dir` stands for
 		// PlayerDir() and `a_legacy` for LegacyDir(). Called at plugin load, before anything is written. Nothing else calls it.
 		static void RedirectPlayerData(std::filesystem::path a_dir, std::filesystem::path a_legacy);
@@ -102,11 +105,16 @@ namespace dova::home
 		// `a_broken` is set when a layout file exists but cannot be parsed, or when its existence cannot be
 		// determined (it must then never be overwritten). The returned layout's `cell` is always `a_cell`.
 		[[nodiscard]] std::optional<core::Layout> LoadPlayerLayout(const core::FormRef& a_cell, bool& a_broken) const;
+		enum class LayoutSave { Saved, RecoveryCopy, MemoryOnly };
+		// A failed write survives changing cells. Until a retry succeeds, reads and membership use the pending layout.
+		[[nodiscard]] bool LayoutPending(const core::FormRef& a_cell) const { return _pendingLayouts.contains(a_cell); }
+		[[nodiscard]] LayoutSave LayoutStatus(const core::FormRef& a_cell) const;
+		[[nodiscard]] bool LayoutBusy(const core::FormRef& a_cell) const;
+		[[nodiscard]] std::vector<core::FormRef> PendingLayoutCells() const;
 		// Always writes LayoutPath(a_cell), whatever `a_layout.cell` says (it is forced to `a_cell`). The first write of
 		// a session for a home (and the first after KeepHomeBackupHistoryNext) keeps the previous file in its history.
-		// A failed write is retried by the next save (the home stays dirty); its content also goes to the legacy folder
-		// under Data, which the next game start brings back (it is newer), so a write that keeps failing loses nothing.
-		bool SavePlayerLayout(const core::FormRef& a_cell, const core::Layout& a_layout) const;
+		// On failure, also attempt a recovery copy under Data for the next startup's migration.
+		[[nodiscard]] LayoutSave SavePlayerLayout(const core::FormRef& a_cell, const core::Layout& a_layout) const;
 		// Keeps the player layout in its history (KeepInHistory). True if there is no file or it is kept.
 		bool BackupPlayerLayout(const core::FormRef& a_cell) const;
 		// Moves the player layout to its history (Reset home). True if nothing is left behind.
@@ -199,6 +207,7 @@ namespace dova::home
 		void LoadFilters();
 		void LoadOutfits();
 		void CompileCategories();
+		[[nodiscard]] bool WriteCollection(const std::filesystem::path& a_path, const std::string& a_text);
 		[[nodiscard]] bool WriteFilters(std::vector<core::CategoryDef> a_filters);
 		void LoadTemplates();
 		void LoadGlobalKeep();
@@ -214,6 +223,13 @@ namespace dova::home
 		// Load(): the filters named somewhere that no filter has (an older DLL's Delete, a hand edit), logged once.
 		void LogMissingFilters() const;
 
+		struct PendingLayout
+		{
+			core::Layout layout;
+			LayoutSave   status;
+			bool         busy;
+		};
+		mutable std::map<core::FormRef, PendingLayout> _pendingLayouts;  // main thread, only failed saves
 		mutable std::map<core::FormRef, HomeFilterUses> _filterUses;  // main thread
 
 		mutable std::vector<core::HomeCellsEntry> _homeCells;  // player layouts that list extra cells (main thread)
@@ -226,6 +242,7 @@ namespace dova::home
 		FiltersState                         _outfitsState{ FiltersState::Ok };
 		bool                                 _outfitsBackedUp{ false };
 		std::uint64_t                        _categoriesSerial{ 0 };
+		std::map<std::filesystem::path, std::uint64_t> _collectionRevision;  // supersedes older filter/outfit retries
 		std::vector<core::TemplateCandidate> _templates;
 		std::optional<std::vector<std::string>> _testTemplates;  // ScopeTestTemplates (lower case); nullopt = all
 		core::KeepConfig                     _globalKeep;

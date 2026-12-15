@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "TestHelpers.h"
+#include "dova/core/HomeStock.h"
 
 using namespace dova::core;
 using namespace dova::test;
@@ -539,6 +540,31 @@ TEST_CASE("AbsorbableCells: a cellar set up by itself from its template can join
 		CHECK(IsUntouchedTemplateSetup(cellarLayout, templates));
 		CHECK(AbsorbableCells(full.layout, lookup, templates) == std::vector<FormRef>{ cellar });
 	}
+	SECTION("the automatic stock sweep survives reload without turning a cellar into a custom home")
+	{
+		const auto original = cellarLayout;
+		MarkHomeStockSorted(cellarLayout);
+		Diagnostics diags;
+		const auto saved = SerializeLayout(cellarLayout);
+		const auto loaded = ParseLayoutText(saved, "cellar", diags);
+		REQUIRE(loaded);
+		CHECK(diags.Empty());
+		cellarLayout = *loaded;
+		CHECK_FALSE(SameSetup(original, cellarLayout));
+		CHECK(AbsorbableCells(full.layout, lookup, templates) == std::vector<FormRef>{ cellar });
+		CHECK(SerializeLayout(cellarLayout) == saved);
+		cellarLayout.names.emplace(Sk(0xC1), "My ore chest");
+		CHECK(AbsorbableCells(full.layout, lookup, templates).empty());
+	}
+	SECTION("an unreadable stock flag or an unknown key keeps a cellar separate")
+	{
+		MarkHomeStockSorted(cellarLayout);
+		SECTION("malformed flag") { cellarLayout.extra["setupSorted"] = "yes"; }
+		SECTION("future field") { cellarLayout.extra["futureOption"] = 1; }
+		CHECK_FALSE(IsUntouchedTemplateSetup(cellarLayout, templates));
+		cellarLayout.basedOn = MakeBasedOn(cellarTpl.source, "0.9.0");
+		CHECK_FALSE(IsUntouchedTemplateSetup(cellarLayout, templates));
+	}
 	SECTION("anything of the player's keeps it a home of its own")
 	{
 		SECTION("a learned item") { cellarLayout.learned.emplace(Sk(0x1), Sk(0xC1)); }
@@ -620,6 +646,7 @@ TEST_CASE("Retired templates: a setup made from one is taken in by the template 
 
 	SECTION("untouched: it joins, judged by structure; the area master stands in for the home's")
 	{
+		MarkHomeStockSorted(old);
 		CHECK(FindReplacement(old, templates) == &templates[0]);
 		CHECK(IsUntouchedTemplateSetup(old, templates));
 		const auto before = SerializeLayout(old);

@@ -7,6 +7,8 @@
 
 #include "Home/HomeRegistry.h"
 
+#include <dova/core/Sell.h>
+
 namespace dova::sort::selling
 {
 	// What a sale would do right now.
@@ -18,6 +20,7 @@ namespace dova::sort::selling
 		std::string                stays;  // "3 stay: 2 stolen, 1 quest item" ("" when nothing stays)
 		std::vector<core::FormRef> chests;  // the sell chests it covers (reachable from here)
 		std::vector<std::int32_t>  chestItems;  // what goes from each of `chests`, in the same order
+		core::sell::SaleContents   contents;  // exact sale, independent of stack IDs and presentation
 
 		[[nodiscard]] bool Empty() const noexcept { return items <= 0; }
 	};
@@ -32,9 +35,8 @@ namespace dova::sort::selling
 		bool        failed{ false };  // could not be done (the panel shows `message` red)
 	};
 
-	// Sells what QuoteSale says now, if that is still what the player confirmed (`a_items`, `a_gold`): a chest that
-	// changed since is not sold (the HUD asks to try again).
-	[[nodiscard]] Result Sell(const home::Home& a_home, const std::optional<core::FormRef>& a_chest, std::int32_t a_items, std::int64_t a_gold);
+	// Recheck the approved sale against a fresh plan before removing anything.
+	[[nodiscard]] Result Sell(const home::Home& a_home, const std::optional<core::FormRef>& a_chest, const Quote& a_approved);
 
 	// The last sale of this session, while it can be bought back here: the same items for the same gold.
 	struct Offer
