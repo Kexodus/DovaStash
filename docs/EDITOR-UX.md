@@ -362,7 +362,11 @@ double click). *Where items go* keeps its sample picker and colour buttons in it
 > double click on a row opens the cell, a click selects the door. The drawer's height is a share of the window's
 > (at most half of it); the rail and inspector together take at most 60% of the width, so at 1280x720 the view
 > keeps its room, and the view has a floor (§6): 45% of the width and 560 px, half the middle's height and 240 px,
-> at every UI size; where it bites the inspector gives way down to 30% of the width. Number columns have their name
+> where room allows. The inspector gives way down to 30% of the width. Below 800 scaled pixels both side panels
+> start as strips. Opening one folds the other, and widening the window restores the regular layout. If the tabs
+> would crowd out the filter or fold button, a list picker replaces them. A narrow table scrolls horizontally
+> before its fixed columns can squeeze the names out. Short windows reserve extra height for the sample picker
+> only on *Where items go*. Number columns have their name
 > and sort arrow flush right over the figures; the *Reference* column is muted mono, and when every row shares one
 > plugin it shows the local id alone (`0x00000E68`) with the plugin in the header's tooltip (the filter still finds
 > the full ref). A funnel whose whole list would not fit below opens above its header when there is more room there,

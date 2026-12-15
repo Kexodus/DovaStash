@@ -50,6 +50,44 @@ namespace dova::editor::ui
 		friend bool operator==(const UiLayout&, const UiLayout&) = default;
 	};
 
+	// A short window at large text sizes cannot fit both side panels and the drawer. The strips
+	// open one panel at a time here, leaving the normal workspace's saved preferences untouched.
+	struct SidePanels
+	{
+		bool compact{ false };
+		bool homes{ false };
+		bool inspector{ false };
+
+		void Fit(float a_width, float a_scale)
+		{
+			compact = a_width < (200.0f + 280.0f + 320.0f) * a_scale;  // the two minimum widths and a usable centre
+		}
+		[[nodiscard]] bool HomesOpen(const UiLayout& a_ui) const { return compact ? homes : a_ui.railOpen; }
+		[[nodiscard]] bool InspectorOpen(const UiLayout& a_ui) const { return compact ? inspector : a_ui.inspectorOpen; }
+		void ShowHomes(UiLayout& a_ui, bool a_open)
+		{
+			if (!compact) {
+				a_ui.railOpen = a_open;
+			} else {
+				homes = a_open;
+				if (a_open) {
+					inspector = false;
+				}
+			}
+		}
+		void ShowInspector(UiLayout& a_ui, bool a_open)
+		{
+			if (!compact) {
+				a_ui.inspectorOpen = a_open;
+			} else {
+				inspector = a_open;
+				if (a_open) {
+					homes = false;
+				}
+			}
+		}
+	};
+
 	class EditorState
 	{
 	public:

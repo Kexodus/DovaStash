@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <format>
 
+#include "dova/core/Compatibility.h"
+
 namespace dova::editor::home
 {
 	namespace
@@ -17,6 +19,20 @@ namespace dova::editor::home
 	{
 		if (!a_scope.refs) {
 			return;
+		}
+		// Estimate only on a complete scan. Missing records have their own diagnostics.
+		if (a_scope.complete) {
+			const auto fit = core::JudgeTemplateFit(a_layout, [&](const core::FormRef& a_ref) {
+				const auto it = a_scope.refs->find(a_ref);
+				if (it == a_scope.refs->end()) {
+					return core::RefPresence::Unknown;
+				}
+				return it->second->RemovedByMod() || it->second->deleted ? core::RefPresence::Disabled : core::RefPresence::Present;
+			});
+			if (!fit.unknown && !fit.fits) {
+				a_diags.Warn(a_source, std::format("Only {} of {} template references remain in this load order. Automatic setup requires at least {}%.",
+					fit.present, fit.checked, core::kTemplateFitPercent));
+			}
 		}
 		const std::string whereText = a_scope.multiCell || !a_layout.cell ? std::string("any of the home's cells") : "cell " + a_layout.cell->ToString();
 		// Never a false alarm: a reference of a plugin that is not loaded, or of a cell not read, is not reported.
@@ -41,6 +57,12 @@ namespace dova::editor::home
 			}
 			if (r->deleted) {
 				a_diags.Error(a_source, std::format("{}: {} is deleted", a_where, ref));
+			}
+			if (r->RemovedByMod()) {
+				if (a_bound) {
+					a_diags.Warn(a_source, std::format("{}: {} was removed by a mod. Choose another container.", a_where, ref));
+				}
+				return;
 			}
 			if (a_bound && r->respawns) {
 				a_diags.Error(a_source, std::format("{}: {} ({}) respawns: never bind it", a_where, ref, r->baseEditorId));
@@ -79,6 +101,8 @@ namespace dova::editor::home
 			const auto* r = find(a_layout.displays[i].ref, std::format("displays[{}]", i));
 			if (r && r->deleted) {
 				a_diags.Error(a_source, std::format("displays[{}]: {} is deleted", i, a_layout.displays[i].ref.ToString()));
+			} else if (r && r->RemovedByMod()) {
+				a_diags.Warn(a_source, std::format("displays[{}]: {} was removed by a mod. Choose another display.", i, a_layout.displays[i].ref.ToString()));
 			}
 		}
 	}

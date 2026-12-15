@@ -545,6 +545,9 @@ namespace dova::editor::home
 			const auto  cellRef = a_lo.Format(cell.key);
 			for (std::size_t ri = 0; ri < cell.refs.size(); ++ri) {
 				const auto&       r = cell.refs[ri];
+				if (r.RemovedByMod()) {
+					continue;
+				}
 				core::DraftObject o;
 				o.id = a_lo.Format(r.key);
 				o.cell = cellRef;

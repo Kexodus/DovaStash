@@ -1150,7 +1150,7 @@ namespace dova::editor::ui
 		if (ErrorCount(*_cell) > 0) {
 			SetStatus("Not saved: the checks find errors", true);
 			_panel = Panel::Checks;
-			_state.ui.inspectorOpen = true;
+			_panels.ShowInspector(_state.ui, true);
 			return;
 		}
 		std::error_code ec;

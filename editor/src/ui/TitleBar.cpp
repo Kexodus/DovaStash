@@ -209,7 +209,7 @@ namespace dova::editor::ui
 			// §3.5); a click opens the Template panel.
 			if (w::Status(chip.c_str(), kind, ImGui::GetFrameHeight()) && _cell) {
 				_panel = Panel::Template;
-				_state.ui.inspectorOpen = true;
+				_panels.ShowInspector(_state.ui, true);
 			}
 			if (ImGui::IsItemHovered()) {
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -232,7 +232,7 @@ namespace dova::editor::ui
 			if (all.size() > 1) {
 				ImGui::SameLine(0.0f, t.gap);
 				ImGui::SetCursorPosY(y);
-				const auto label = std::format("{} templates###templates", all.size());
+				const auto label = _panels.compact ? std::format("{}###templates", all.size()) : std::format("{} templates###templates", all.size());
 				if (w::BeginPopover("templates", label.c_str(), w::Icon::ChevronDown, 0, "This home's templates: in game the first is offered")) {
 					ImGui::BeginChild("templatelist", ImVec2(460.0f * t.scale, 0.0f), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_None);
 					DrawTemplateList(*_cell);
@@ -263,7 +263,7 @@ namespace dova::editor::ui
 		}
 		ImGui::SetCursorPos(ImVec2(std::max(rightX, _titleLeftW + t.pad), y));
 		const float rightStart = ImGui::GetCursorScreenPos().x;
-		if (w::BeginPopover("draftmenu", "Draft", w::Icon::Draft, 0, "Suggestions for the containers", "Ctrl+D all homes")) {
+		if (w::BeginPopover("draftmenu", _panels.compact ? nullptr : "Draft", w::Icon::Draft, 0, "Draft suggestions for the containers", "Ctrl+D all homes")) {
 			DrawDraftMenu();
 			w::EndPopover();
 		}
@@ -832,7 +832,7 @@ namespace dova::editor::ui
 			}
 			if (ImGui::IsItemClicked()) {
 				_panel = Panel::Checks;
-				_state.ui.inspectorOpen = true;
+				_panels.ShowInspector(_state.ui, true);
 			}
 			w::Tip("Checks");
 		}

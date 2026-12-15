@@ -88,7 +88,44 @@ namespace dova::editor::ui
 		};
 		const std::string tips[] = { tipFor(usable, containers, inHome[0], "respawn, are owned or go with an upgrade"), tipFor(usableDisplays, displays, inHome[1], "go with an upgrade") };
 		ImGui::SetCursorPosX(t.pad);
+		// At high zoom keep the filter and fold controls reachable. The combo opens above a folded drawer.
+		const float b = t.toolbarH - 4.0f * t.scale;
+		const float tabRoom = W - b - w::PopoverWidth("", w::Icon::Search) - 5.0f * t.pad - ImGui::GetStyle().ItemSpacing.x;
+		float tabs = 6.0f * t.scale;
 		for (int i = 0; i < 4; ++i) {
+			tabs += w::TabWidth(labels[i], counts[i]);
+		}
+		const bool picker = tabs > tabRoom;
+		if (picker) {
+			const int current = static_cast<int>(_drawerTab);
+			auto name = [&](int i) { return counts[i] < 0 ? std::string(labels[i]) : std::format("{}  {}", labels[i], counts[i]); };
+			const auto selected = name(current);
+			const float reserve = 4.0f * t.pad;
+			const float pickerWidth = std::clamp(tabRoom, t.inputH, 160.0f * t.scale);
+			ImGui::SetNextItemWidth(pickerWidth);
+			const char* caption = w::TextWidth(selected.c_str()) + reserve <= pickerWidth ? selected.c_str() : labels[current];
+			if (w::TextWidth(caption) + reserve > pickerWidth) {
+				caption = "List";
+			}
+			if (w::BeginCombo("##drawer", caption)) {
+				for (int i = 0; i < 4; ++i) {
+					if (ImGui::Selectable(name(i).c_str(), i == current)) {
+						_drawerTab = static_cast<DrawerTab>(i);
+						_state.ui.drawerOpen = true;
+						_drawerFoldAt = -1.0;
+						if (!open) {
+							w::LayoutClicked();
+						}
+					}
+					if (i < 2 && !tips[i].empty()) {
+						w::Tip(tips[i].c_str());
+					}
+				}
+				w::EndCombo();
+			}
+			w::Tip(selected.c_str());
+		}
+		for (int i = 0; !picker && i < 4; ++i) {
 			if (i > 0) {
 				ImGui::SameLine(0.0f, 2.0f * t.scale);
 			}
@@ -107,7 +144,6 @@ namespace dova::editor::ui
 				}
 			}
 		}
-		const float b = t.toolbarH - 4.0f * t.scale;
 		// The sample picker and Run again, then the chevron: short of that (150 % text, a narrow window) they open the
 		// tab's body instead, so neither they nor the chevron are cut at the drawer's edge. Worked out on every tab (where
 		// they would start after the tab row): the drawer's least height keeps their room whichever tab is open.
@@ -451,10 +487,12 @@ namespace dova::editor::ui
 				notes.emplace_back("respawn flag, cell never resets");
 				row.tags |= kRespawning;  // the filter finds what Checks counts as respawning
 			}
-			if (r.initiallyDisabled) {
+			if (r.RemovedByMod()) {
+				notes.emplace_back("removed by a mod");
+			} else if (r.initiallyDisabled) {
 				notes.emplace_back("initially disabled");
 			}
-			if (r.enableParent && r.enableOpposite) {
+			if (r.enableParent && r.enableOpposite && !r.RemovedByMod()) {
 				notes.emplace_back("goes away with an upgrade");
 			}
 			std::vector<std::string> scripts;

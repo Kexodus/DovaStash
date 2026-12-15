@@ -680,7 +680,14 @@ namespace dova::editor::ui
 		bool&       had = bar[static_cast<int>(a_table)];
 		const float sb = ImGui::GetStyle().ScrollbarSize;
 		const float wide = ImGui::GetContentRegionAvail().x;
-		if (!ImGui::BeginTable(a_id, a_columns, a_flags, ImVec2(had || wide <= sb + 1.0f ? 0.0f : std::floor(wide - sb), 0.0f))) {
+		// Below this the fixed Kind and Height columns crowd out the name and role. Scroll the
+		// table horizontally at its readable width, keeping the first column in view on entry.
+		const float minimum = (a_table == DrawerTable::Displays ? 36.0f : 30.0f) * ImGui::GetFontSize();
+		const bool scroll = wide - sb < minimum;
+		if (scroll) {
+			a_flags |= ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingStretchSame;
+		}
+		if (!ImGui::BeginTable(a_id, a_columns, a_flags, ImVec2(had || wide <= sb + 1.0f ? 0.0f : std::floor(wide - sb), 0.0f), scroll ? minimum : 0.0f)) {
 			return false;
 		}
 		if (const ImGuiTable* tb = ImGui::GetCurrentTable(); tb && tb->InnerWindow && tb->InnerWindow != tb->OuterWindow) {

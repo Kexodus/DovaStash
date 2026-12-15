@@ -47,6 +47,7 @@ namespace dova::editor::home
 
 		std::optional<esp::FormKey> enableParent;
 		bool                        enableOpposite{ false };
+		bool                        oppositePlayer{ false };
 		std::optional<esp::FormKey> teleportDoor;  // XTEL: the door this door leads to
 		std::optional<std::array<float, 3>> teleportPosition;  // XTEL: where the player arrives on the other side
 		std::optional<esp::FormKey> opens;         // ACTI front: the container it opens (XLKR without keyword)
@@ -59,6 +60,8 @@ namespace dova::editor::home
 		std::vector<esp::FormKey>        displayItems;  // item plaques / cases: what the script is made for
 
 		[[nodiscard]] bool IsContainer() const noexcept;
+		// Static counterpart to game::IsUndeletedRef for disabled references (DESIGN §9.1).
+		[[nodiscard]] bool RemovedByMod() const noexcept { return oppositePlayer || (initiallyDisabled && position[2] < -29000.0f); }
 	};
 
 	// What a template can use, one count for the rail, the drawer and --draft-all: a container that is not a display,

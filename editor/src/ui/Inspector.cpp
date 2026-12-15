@@ -85,7 +85,9 @@ namespace dova::editor::ui
 		// The same bound as the frame's layout (App.cpp): from the window, not from the space left for the inspector
 		// (that is the inspector's own width and would shrink the saved width every run).
 		const float maxW = InspectorMaxWidth();
-		if (!w::BeginRail("inspector", w::Side::Right, _state.ui.inspectorWidth, _state.ui.inspectorOpen, 280.0f * t.scale, maxW, "Inspector", "inspector", "Ctrl+3")) {
+		bool open = _panels.InspectorOpen(_state.ui);
+		if (!w::BeginRail("inspector", w::Side::Right, _state.ui.inspectorWidth, open, 280.0f * t.scale, maxW, "Inspector", "inspector", "Ctrl+3")) {
+			_panels.ShowInspector(_state.ui, open);
 			return;
 		}
 		if (w::BeginPadded("inspad", ImVec2(0, 0), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -136,6 +138,9 @@ namespace dova::editor::ui
 		}
 		w::EndPadded();
 		w::EndRail();
+		if (!open) {
+			_panels.ShowInspector(_state.ui, false);
+		}
 	}
 
 	void EditorApp::DrawSelectionPanel(OpenCell& a_cell)
@@ -248,10 +253,12 @@ namespace dova::editor::ui
 		} else if (r.respawnFlag) {
 			chip("respawns", w::Kind::Warn, "It has the respawn flag, but this cell never resets, so its contents stay (as in game): usable");
 		}
-		if (r.initiallyDisabled) {
+		if (r.RemovedByMod()) {
+			chip("removed by a mod", w::Kind::Warn, "Disabled in this load order. Choose a different destination.");
+		} else if (r.initiallyDisabled) {
 			chip("appears later", w::Kind::Neutral, "Initially disabled: an upgrade or a quest enables it");
 		}
-		if (r.enableParent) {
+		if (r.enableParent && !r.RemovedByMod()) {
 			chip(r.enableOpposite ? "removed by an upgrade" : "comes with an upgrade", w::Kind::Warn,
 				r.enableOpposite ? "Goes away when something else in the home appears (its enable parent, often an upgrade)" :
 			                       "Appears together with something else in the home (its enable parent, often an upgrade)");
@@ -451,7 +458,7 @@ namespace dova::editor::ui
 		// an upgrade (initially disabled or behind an enable parent).
 		int listedBare = 0, unlisted = 0, unlistedLater = 0;
 		for (const auto& r : a_cell.info.refs) {
-			if (!r.IsContainer() || r.display || r.respawns) {
+			if (!r.IsContainer() || r.display || r.respawns || r.RemovedByMod()) {
 				continue;
 			}
 			const auto ref = a_cell.lo->ToFormRef(r.key);
@@ -536,7 +543,7 @@ namespace dova::editor::ui
 		bool  bestChest = false;
 		for (std::size_t i = 0; i < a_cell.info.refs.size(); ++i) {
 			const auto& r = a_cell.info.refs[i];
-			if (!r.IsContainer() || r.display || r.respawns || r.ownedByOther || (r.enableParent && r.enableOpposite)) {
+			if (!home::UsableContainer(r)) {
 				continue;
 			}
 			const bool  chest = IContains(r.baseName, "chest") || IContains(r.baseEditorId, "chest");

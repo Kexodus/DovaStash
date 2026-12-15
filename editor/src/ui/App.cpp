@@ -865,6 +865,7 @@ namespace dova::editor::ui
 					}
 				}
 				if (_pendingPanel) {
+					_panels.ShowInspector(_state.ui, true);
 					_panel = *std::exchange(_pendingPanel, std::nullopt);
 				}
 				StartScene();
@@ -912,6 +913,7 @@ namespace dova::editor::ui
 
 	void EditorApp::Frame()
 	{
+		_panels.Fit(ImGui::GetMainViewport()->WorkSize.x, w::Th().scale);
 		_listHoverShown = std::exchange(_listHoveredRef, -1);
 		// The start-up file work held back under MO2 (App.h): once the first frames are on screen.
 		if (_holdFrames > 0 && --_holdFrames == 0) {
@@ -972,7 +974,13 @@ namespace dova::editor::ui
 			const float splitter = std::round(5.0f * t.scale);
 			// The most any tab needs (Where items go's), on every tab: a tab switch never moves the tab row.
 			float       least = headerH + splitter + t.pad + 3.0f * t.rowH;
-			least += 2.0f * ImGui::GetTextLineHeightWithSpacing() + (_previewControlsWouldWrap ? t.inputH + ImGui::GetStyle().ItemSpacing.y : 0.0f);
+			const float preview = 2.0f * ImGui::GetTextLineHeightWithSpacing() + (_previewControlsWouldWrap ? t.inputH + ImGui::GetStyle().ItemSpacing.y : 0.0f);
+			// On short screens keep the view usable. Reserve space for the sample picker only on its tab.
+			const float available = size.y - t.titleH - t.statusH;
+			if (least + preview <= available * 0.6f || _drawerTab == DrawerTab::Preview) {
+				least += preview;
+			}
+			least = std::min(least, available - 48.0f * t.scale);
 			_drawerMinH = std::max(120.0f * t.scale, std::ceil(least));
 		}
 		const float between = size.y - t.titleH - t.statusH;
@@ -1005,7 +1013,7 @@ namespace dova::editor::ui
 			DrawRail();
 			ImGui::SameLine(0.0f, 0.0f);
 			const float strip = t.stripW;  // BeginRail's collapsed strip
-			const float inspW = _state.ui.inspectorOpen ? std::clamp(_state.ui.inspectorWidth, 280.0f * t.scale, InspectorMaxWidth()) : strip;
+			const float inspW = _panels.InspectorOpen(_state.ui) ? std::clamp(_state.ui.inspectorWidth, 280.0f * t.scale, InspectorMaxWidth()) : strip;
 			const float centreW = std::max(ImGui::GetContentRegionAvail().x - inspW, 64.0f);
 			ImGui::BeginChild("centre", ImVec2(centreW, bodyH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 			const ImVec2 centre = ImGui::GetCursorScreenPos();
@@ -1087,7 +1095,7 @@ namespace dova::editor::ui
 	{
 		const auto& t = w::Th();
 		const float W = ImGui::GetMainViewport()->WorkSize.x;
-		const float insp = _state.ui.inspectorOpen ? std::clamp(_state.ui.inspectorWidth, 280.0f * t.scale, std::max(280.0f * t.scale, W * 0.45f)) : t.stripW;
+		const float insp = _panels.InspectorOpen(_state.ui) ? std::clamp(_state.ui.inspectorWidth, 280.0f * t.scale, std::max(280.0f * t.scale, W * 0.45f)) : t.stripW;
 		return std::max(200.0f * t.scale, std::min({ 560.0f * t.scale, W * 0.6f - insp, W - ViewportFloor(W) - insp }));
 	}
 
@@ -1097,7 +1105,7 @@ namespace dova::editor::ui
 		// shrink the saved width every run).
 		const auto& t = w::Th();
 		const float W = ImGui::GetMainViewport()->WorkSize.x;
-		const float rail = _state.ui.railOpen ? std::clamp(_state.ui.railWidth, 200.0f * t.scale, RailMaxWidth()) : t.stripW;
+		const float rail = _panels.HomesOpen(_state.ui) ? std::clamp(_state.ui.railWidth, 200.0f * t.scale, RailMaxWidth()) : t.stripW;
 		const float regular = std::max(280.0f * t.scale, std::min(W * 0.45f, W * 0.6f - rail));
 		const float room = W - ViewportFloor(W) - rail;  // what the viewport's floor leaves it
 		if (room >= regular) {
@@ -1283,7 +1291,7 @@ namespace dova::editor::ui
 
 	void EditorApp::FindAHome()
 	{
-		_state.ui.railOpen = true;
+		_panels.ShowHomes(_state.ui, true);
 		_railFocusSearch = true;
 		_showStart = false;
 	}
@@ -1327,13 +1335,13 @@ namespace dova::editor::ui
 			return true;
 		};
 		if (panelKey(ImGuiKey_1)) {
-			_state.ui.railOpen = !_state.ui.railOpen;
+			_panels.ShowHomes(_state.ui, !_panels.HomesOpen(_state.ui));
 		}
 		if (panelKey(ImGuiKey_2)) {
 			_state.ui.drawerOpen = !_state.ui.drawerOpen;
 		}
 		if (panelKey(ImGuiKey_3)) {
-			_state.ui.inspectorOpen = !_state.ui.inspectorOpen;
+			_panels.ShowInspector(_state.ui, !_panels.InspectorOpen(_state.ui));
 		}
 		if (popover) {
 			return;  // the popovers take the other keys (Esc closes them)

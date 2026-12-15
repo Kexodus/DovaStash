@@ -271,10 +271,10 @@ namespace dova::editor::home
 
 	bool UsableContainer(const PlacedRef& a_ref) noexcept
 	{
-		return a_ref.IsContainer() && !a_ref.display && !a_ref.deleted && !a_ref.respawns && !a_ref.ownedByOther && !(a_ref.enableParent && a_ref.enableOpposite);
+		return a_ref.IsContainer() && !a_ref.display && !a_ref.deleted && !a_ref.RemovedByMod() && !a_ref.respawns && !a_ref.ownedByOther && !(a_ref.enableParent && a_ref.enableOpposite);
 	}
 
-	bool UsableDisplay(const PlacedRef& a_ref) noexcept { return a_ref.display && !a_ref.deleted && !(a_ref.enableParent && a_ref.enableOpposite); }
+	bool UsableDisplay(const PlacedRef& a_ref) noexcept { return a_ref.display && !a_ref.deleted && !a_ref.RemovedByMod() && !(a_ref.enableParent && a_ref.enableOpposite); }
 
 	namespace
 	{
@@ -550,6 +550,7 @@ namespace dova::editor::home
 			if (const auto xesp = subs.Get(MakeSig("XESP")); xesp && xesp->size() >= 4) {
 				r.enableParent = a_lo.Resolve(rec.plugin, esp::Read<std::uint32_t>(*xesp, 0));
 				r.enableOpposite = xesp->size() >= 8 && (esp::Read<std::uint32_t>(*xesp, 4) & 1) != 0;
+				r.oppositePlayer = r.enableOpposite && r.enableParent->id == 0x14 && core::IEquals(a_lo.FileName(r.enableParent->file), "Skyrim.esm");
 			}
 			if (const auto xtel = subs.Get(MakeSig("XTEL")); xtel && xtel->size() >= 4) {
 				r.teleportDoor = a_lo.Resolve(rec.plugin, esp::Read<std::uint32_t>(*xtel, 0));

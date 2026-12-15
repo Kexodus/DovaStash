@@ -476,7 +476,7 @@ namespace dova::editor::ui
 			SetStatus(std::format("Gave {} to {} container{}", CategoryText(a_pattern), given, given == 1 ? "" : "s"));
 		}
 		_panel = Panel::Selection;
-		_state.ui.inspectorOpen = true;
+		_panels.ShowInspector(_state.ui, true);
 	}
 
 	void EditorApp::RequestDelete()

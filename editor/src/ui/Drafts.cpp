@@ -406,7 +406,7 @@ namespace dova::editor::ui
 
 	void EditorApp::DraftThisHome()
 	{
-		_state.ui.inspectorOpen = true;
+		_panels.ShowInspector(_state.ui, true);
 		if (_cell) {
 			_panel = Panel::Draft;
 			_showStart = false;

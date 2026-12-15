@@ -262,6 +262,7 @@ namespace dova::editor::ui
 		void SaveLayoutState();  // the panels' sizes, when they changed
 
 		// ---- Frame layout ----
+		SidePanels _panels;
 		void DrawTitleRow();      // TitleBar.cpp
 		void DrawStatusRow();     // TitleBar.cpp
 		void DrawMainMenu();      // TitleBar.cpp: the ≡ popover

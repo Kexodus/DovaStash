@@ -118,9 +118,9 @@ namespace dova::editor::ui
 		layer("effects", view3d ? _view.showEffects : _planEffects);
 		layer("missing meshes", _view.showMissing, view3d);
 		layer("the roof", _showRoof, view3d && cell && _cell->info.interior && _roofZ < 1e9f);
-		add("Homes rail", "Ctrl+1", true, [this] { _state.ui.railOpen = !_state.ui.railOpen; });
+		add("Homes rail", "Ctrl+1", true, [this] { _panels.ShowHomes(_state.ui, !_panels.HomesOpen(_state.ui)); });
 		add("Drawer", "Ctrl+2", cell, [this] { _state.ui.drawerOpen = !_state.ui.drawerOpen; });
-		add("Inspector", "Ctrl+3", true, [this] { _state.ui.inspectorOpen = !_state.ui.inspectorOpen; });
+		add("Inspector", "Ctrl+3", true, [this] { _panels.ShowInspector(_state.ui, !_panels.InspectorOpen(_state.ui)); });
 		auto drawer = [this](DrawerTab a_tab) {
 			return [this, a_tab] {
 				_drawerTab = a_tab;
@@ -134,7 +134,7 @@ namespace dova::editor::ui
 		auto panel = [this](Panel a_panel) {
 			return [this, a_panel] {
 				_panel = a_panel;
-				_state.ui.inspectorOpen = true;
+				_panels.ShowInspector(_state.ui, true);
 			};
 		};
 		add("Selection panel", "", cell, panel(Panel::Selection));

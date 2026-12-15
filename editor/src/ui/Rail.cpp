@@ -487,7 +487,7 @@ namespace dova::editor::ui
 				_pendingPanel = Panel::Draft;
 				OpenHome(a_index);
 			}
-			_state.ui.inspectorOpen = true;
+			_panels.ShowInspector(_state.ui, true);
 		}
 		// Its template file: the player's own first.
 		const auto templates = _homes->templates.ForCell(_homes->lo->ToFormRef(h.cell));
@@ -516,7 +516,9 @@ namespace dova::editor::ui
 		const std::size_t listedHomes = _homes ? ListedHomes() : 0;
 		const std::size_t keptHomes = _homes && !_railSearch.empty() ? KeptHomes(_railSearch) : listedHomes;
 		const std::string collapsed = !_homes ? std::string("Homes") : keptHomes == listedHomes ? std::format("{} homes", listedHomes) : std::format("{} of {} homes", keptHomes, listedHomes);
-		if (!w::BeginRail("rail", w::Side::Left, _state.ui.railWidth, _state.ui.railOpen, 200.0f * t.scale, RailMaxWidth(), collapsed.c_str(), "homes", "Ctrl+1")) {
+		bool open = _panels.HomesOpen(_state.ui);
+		if (!w::BeginRail("rail", w::Side::Left, _state.ui.railWidth, open, 200.0f * t.scale, RailMaxWidth(), collapsed.c_str(), "homes", "Ctrl+1")) {
+			_panels.ShowHomes(_state.ui, open);
 			return;
 		}
 		if (w::BeginPadded("railpad", ImVec2(0, 0), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -648,6 +650,9 @@ namespace dova::editor::ui
 		}
 		w::EndPadded();
 		w::EndRail();
+		if (!open) {
+			_panels.ShowHomes(_state.ui, false);
+		}
 	}
 
 	void EditorApp::DrawHomeList(bool a_compact, std::string& a_search)

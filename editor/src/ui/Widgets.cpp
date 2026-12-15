@@ -822,6 +822,16 @@ namespace dova::editor::ui::w
 		return FlatButton(s);
 	}
 
+	float TabWidth(const char* a_label, int a_count)
+	{
+		FlatSpec s;
+		s.label = a_label;
+		s.badge = a_count;
+		s.badgeNeutral = true;
+		s.badgeZero = a_count == 0;
+		return MeasureFlat(s).w;
+	}
+
 	bool TabButton(const char* a_label, bool a_active, int a_count, const char* a_tooltip, const char* a_shortcut, int a_of)
 	{
 		FlatSpec s;

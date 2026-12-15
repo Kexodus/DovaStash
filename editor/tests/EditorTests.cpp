@@ -424,6 +424,16 @@ namespace
 	// back, saved again over the old file, and no .tmp left over.
 	void StateTests(const fs::path& a_dir)
 	{
+		ui::UiLayout normal;
+		ui::SidePanels panels;
+		panels.Fit(1280.0f, 2.0f);
+		Check(!panels.HomesOpen(normal) && !panels.InspectorOpen(normal), "200% at 1280: both strips leave room for the drawer");
+		panels.ShowHomes(normal, true);
+		Check(panels.HomesOpen(normal) && !panels.InspectorOpen(normal), "200% at 1280: show homes");
+		panels.ShowInspector(normal, true);
+		Check(!panels.HomesOpen(normal) && panels.InspectorOpen(normal), "200% at 1280: inspector replaces homes");
+		panels.Fit(1280.0f, 1.0f);
+		Check(panels.HomesOpen(normal) && panels.InspectorOpen(normal), "return to 100% restores both panels");
 		const auto file = a_dir / L"state-roundtrip.json";
 		_wputenv_s(L"DOVASTASH_EDITOR_STATE", file.c_str());
 		for (int pass = 0; pass < 2; ++pass) {
@@ -504,6 +514,22 @@ namespace
 		Check(!std::ranges::any_of(lines, [](const std::string& s) { return s.contains("containers[6]"); }), "checks: a plugin not loaded is skipped");
 		Check(has("error: template: displays[1]: Skyrim.esm|0x00000300 is not a reference in cell Skyrim.esm|0x00000050"), "checks: a display not in the cell");
 		Check(lines.size() == 7, std::format("checks: 7 lines ({})", lines.size()));
+		// The two xEdit removal markers both count against fit. A normal unbuilt master still counts as present.
+		refs[5].oppositePlayer = true;
+		refs[6].initiallyDisabled = true;
+		refs[6].position[2] = -30000.0f;
+		core::Layout rebuilt;
+		rebuilt.master = l.master;
+		rebuilt.containers = { l.containers[4] };
+		rebuilt.displays = { rack };
+		core::Diagnostics removed;
+		home::CheckTemplateRefs(rebuilt, { &index, true, false, loaded }, "template", removed);
+		const auto& warnings = removed.Items();
+		Check(std::ranges::any_of(warnings, [](const auto& d) { return d.message.contains("Only 1 of 3 template references remain"); }) &&
+				std::ranges::count_if(warnings, [](const auto& d) { return d.message.contains("was removed by a mod"); }) == 2 &&
+				std::ranges::none_of(warnings, [](const auto& d) { return d.message.contains("house upgrade"); }),
+			"checks: removed references lower template fit and cannot be built later");
+		Check(!home::UsableDisplay(refs[6]), "checks: parked display cannot be used");
 		core::Diagnostics partial;
 		home::CheckTemplateRefs(l, { &index, false, true, loaded }, "template", partial);
 		Check(std::ranges::none_of(partial.Items(), [](const core::Diagnostic& d) { return d.message.contains("is not a reference"); }),

@@ -199,6 +199,7 @@ namespace dova::editor::ui::w
 	// A ToolButton with a count after the label in muted small text (the drawer's tabs; no pill, EDITOR-UX.md §3.5);
 	// `a_count` < 0: no count. `a_of` >= 0 and not `a_count`: the count reads "count of of" (253 of 297).
 	bool TabButton(const char* a_label, bool a_active, int a_count, const char* a_tooltip = nullptr, const char* a_shortcut = nullptr, int a_of = -1);
+	[[nodiscard]] float TabWidth(const char* a_label, int a_count);
 	bool LinkButton(const char* a_label);  // text in accent, underline on hover (navigation only)
 	// A panel's action (the Draft panel's row, empty states): bg2, a 1 px line border, the input
 	// height, text in `text` (Error: in `error`). `a_width` > 0: that wide, the label wrapped onto more lines when it
