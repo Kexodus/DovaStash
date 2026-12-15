@@ -127,6 +127,9 @@ $script:summaryDir = ''
 $script:logNotes = @()  # Save-RunLogs: the logs this run did not write (not copied)
 function Stop-Run([string]$message, [int]$code) {
 	$host.UI.WriteErrorLine($message)
+	if (@($script:quarantined).Count -and $script:runDir) {
+		try { Restore-Quarantined $script:runDir @($script:quarantined) } catch { Write-Warning "Set-aside files not put back: $_ (they stay in $($script:runDir)\preexisting)" }
+	}
 	if ($script:summaryDir -and (Test-Path $script:summaryDir) -and -not (Test-Path (Join-Path $script:summaryDir 'summary.txt'))) {
 		$text = @(("Plans: {0}" -f $(if ($Only) { "-Only '$Only'" } else { 'all' })), $message) + @($script:logNotes)
 		try { $text | Set-Content (Join-Path $script:summaryDir 'summary.txt') -Encoding utf8NoBOM } catch { Write-Warning "summary.txt could not be written: $_" }
@@ -284,6 +287,12 @@ function Complete-Overwrite([hashtable]$before, [string]$runDir, [string[]]$quar
 			Write-Warning "overwrite\$relative was there before and changed during the run (left as it is)"
 		}
 	}
+	Restore-Quarantined $runDir $quarantined
+}
+
+# Puts the files set aside in <run>\preexisting back into overwrite (never over a file: then they stay). Also called by
+# Stop-Run, so a run that ends early (Skyrim did not start) never leaves the player's files set aside.
+function Restore-Quarantined([string]$runDir, [string[]]$quarantined) {
 	$back = 0
 	foreach ($relative in @($quarantined)) {
 		if (-not $relative) { continue }
