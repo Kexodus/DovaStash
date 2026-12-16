@@ -1,5 +1,7 @@
 #include "Integrations/TypingMode.h"
 
+#include "Input/InputHandler.h"
+
 #include <Windows.h>
 
 #include <fstream>
@@ -9,21 +11,9 @@ namespace dova::integrations::typingmode
 {
 	namespace
 	{
-		using Dispatch = void(RE::BSTEventSource<RE::InputEvent*>*, RE::InputEvent* const*);
-
-		bool      g_found = false;     // Typing Mode is loaded (not on VR)
-		bool      g_hooked = false;    // the dispatch call is hooked
-		bool      g_inDispatch = false;  // main thread: this frame's events came through the hook (Typing Mode is off)
-		bool      g_held = false;      // the last HoldsKeys, for its log
-		bool      g_typing = false;    // kMenuName is open
-		Dispatch* g_next = nullptr;
-
-		void Thunk(RE::BSTEventSource<RE::InputEvent*>* a_source, RE::InputEvent* const* a_events)
-		{
-			const bool outer = std::exchange(g_inDispatch, true);
-			g_next(a_source, a_events);
-			g_inDispatch = outer;
-		}
+		bool g_found = false;   // Typing Mode is loaded (not on VR)
+		bool g_held = false;    // the last HoldsKeys, for its log
+		bool g_typing = false;  // kMenuName is open
 
 		// Nothing to see and no input of its own: its opening and closing is what Typing Mode reads. It loads a hidden
 		// movie, as Prisma UI's focus menu does, for mods that walk the menu stack and use each menu's movie.
@@ -82,14 +72,8 @@ namespace dova::integrations::typingmode
 			return;
 		}
 		g_found = true;
-		// BSInputDeviceManager::PollInputDevices' call that sends the frame's input events: where Typing Mode and the
-		// hotkey mods hook (the same id and offsets as Typing Mode).
-		const auto call = REL::RelocationID(67315, 68617).address() + REL::Relocate(0x7B, 0x7B, 0x81);
-		if (*reinterpret_cast<const std::uint8_t*>(call) == 0xE8) {
-			SKSE::AllocTrampoline(14);
-			g_next = reinterpret_cast<Dispatch*>(SKSE::GetTrampoline().write_call<5>(call, Thunk));
-			g_hooked = true;
-		} else {
+		// The input call Typing Mode hooks is hooked by the input handler (input::RegisterInputSink, just before this).
+		if (!input::DispatchHooked()) {
 			logger::warn("Typing Mode: the input call is not where Typing Mode hooks it; Dova Stash's keys will not wait for it");
 		}
 		if (auto* ui = RE::UI::GetSingleton()) {
@@ -97,13 +81,13 @@ namespace dova::integrations::typingmode
 		}
 		const auto listed = Listed();
 		logger::debug("Typing Mode found: Dova Stash's keys wait while it holds hotkeys ({}); a Dova Stash field opens {}, {}",
-			g_hooked ? "input hooked" : "not hooked", kMenuName,
+			input::DispatchHooked() ? "input hooked" : "not hooked", kMenuName,
 			listed.value_or(false) ? "which its list names" : "which its list does not name yet (add it in its Menu Input Exceptions)");
 	}
 
 	bool HoldsKeys()
 	{
-		const bool held = g_hooked && !g_inDispatch;
+		const bool held = g_found && input::DispatchHooked() && !input::InDispatch();
 		if (held != g_held) {
 			g_held = held;
 			logger::debug("Typing Mode {} hotkeys: Dova Stash's keys {}", held ? "holds" : "lets go of", held ? "wait" : "work again");

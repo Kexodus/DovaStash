@@ -76,6 +76,38 @@ namespace dova::game
 		return false;
 	}
 
+	bool ClearSpuriousOwner(RE::ExtraDataList* a_extra, std::string_view a_what)
+	{
+		if (!a_extra) {
+			return false;
+		}
+		if (auto* owner = a_extra->GetOwner(); owner && owner->Is(RE::FormType::Container)) {
+			a_extra->RemoveByType(RE::ExtraDataType::kOwnership);
+			logger::debug("Ownership: cleared spurious container owner {} on {}", Describe(owner), a_what.empty() ? "item" : a_what);
+			return true;
+		}
+		return false;
+	}
+
+	void RestoreDroppedOwnership(RE::TESObjectREFR* a_dropped, RE::TESForm* a_origOwner, std::string_view a_what)
+	{
+		if (!a_dropped) {
+			return;
+		}
+		auto* const wantOwner = (a_origOwner && !a_origOwner->Is(RE::FormType::Container)) ? a_origOwner : nullptr;
+		auto* const droppedOwner = a_dropped->extraList.GetOwner();
+		const auto  label = a_what.empty() ? Describe(a_dropped) : std::string(a_what);
+		if (!wantOwner) {
+			if (droppedOwner || a_dropped->extraList.HasType(RE::ExtraDataType::kOwnership)) {
+				a_dropped->extraList.RemoveByType(RE::ExtraDataType::kOwnership);
+				logger::debug("Ownership: cleared spurious owner {} on dropped {}", Describe(droppedOwner), label);
+			}
+		} else if (droppedOwner != wantOwner) {
+			a_dropped->extraList.SetOwner(wantOwner);
+			logger::debug("Ownership: restored owner {} (was {}) on dropped {}", Describe(wantOwner), Describe(droppedOwner), label);
+		}
+	}
+
 	bool IsPlayerHouse(RE::TESObjectCELL* a_cell)
 	{
 		// The cell's own location only. Walking up to parent locations let a mod that tags a whole town
@@ -268,7 +300,7 @@ namespace dova::game
 				return Verdict::Reject(std::format("belongs to {}", OwnerName(cellOwner)),
 					std::format("container belongs to {} (owner of this place)", OwnerName(cellOwner)));
 			}
-			verdict.AddWarning(std::format("{} is in a player house still owned by {}", Describe(a_ref), OwnerName(cellOwner)));
+			verdict.AddWarning(std::format("This container is in a player house still owned by {}", OwnerName(cellOwner)));
 		}
 		if (cont->data.flags.any(RE::CONT_DATA::Flag::kRespawn)) {
 			// A respawning container is emptied when its cell resets. Only a cell whose encounter zone
@@ -276,7 +308,7 @@ namespace dova::game
 			if (!CellNeverResets(a_homeCell)) {
 				return Verdict::Reject("respawns, items would be lost", "this container restocks itself when the area resets (items would be lost)");
 			}
-			verdict.AddWarning(std::format("{} has the respawn flag; accepted because the cell never resets", Describe(a_ref)));
+			verdict.AddWarning("This container has the respawn flag; accepted because the cell never resets");
 		}
 		if (const auto scripts = AttachedScripts(a_ref); !scripts.empty()) {
 			std::string names;

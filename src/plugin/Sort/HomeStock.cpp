@@ -40,10 +40,11 @@ namespace dova::sort::stock
 		}
 
 		// Who a stack belongs to, when that is someone other than the player (taking it would be stealing): its name, else "".
+		// A container base form (TESObjectCONT) is never a legitimate owner (spurious artifact of container drops).
 		std::string ForeignOwner(const game::StackRef* a_stack)
 		{
 			auto* owner = a_stack && a_stack->extra ? a_stack->extra->GetOwner() : nullptr;
-			if (!owner || game::IsPlayerOwner(owner)) {
+			if (!owner || game::IsPlayerOwner(owner) || owner->Is(RE::FormType::Container)) {
 				return {};
 			}
 			return game::Describe(owner);

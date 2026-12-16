@@ -74,4 +74,10 @@ namespace dova::game
 	[[nodiscard]] bool CellNeverResets(RE::TESObjectCELL* a_cell);
 	// Player NPC, PlayerFaction, or any faction the player belongs to (e.g. DLC2RRSeverinManorFaction).
 	[[nodiscard]] bool IsPlayerOwner(RE::TESForm* a_owner);
+	// Removes spurious ExtraOwnership pointing to a container base form (TESObjectCONT), which Skyrim's
+	// RemoveItem(kDropping) on a container stamps onto dropped references (containers can never legitimately own items).
+	bool ClearSpuriousOwner(RE::ExtraDataList* a_extra, std::string_view a_what = {});
+	// After dropping a reference into the world, restores genuine pre-drop ownership and removes any spurious
+	// ownership (including TESObjectCONT) added by the engine.
+	void RestoreDroppedOwnership(RE::TESObjectREFR* a_dropped, RE::TESForm* a_origOwner, std::string_view a_what = {});
 }

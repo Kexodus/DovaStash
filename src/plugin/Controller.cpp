@@ -1464,7 +1464,7 @@ namespace dova
 				}
 				logger::info("Learn: {} is now a managed container", game::Describe(ref));
 				if (!verdict.warning.empty()) {
-					logger::warn("{}", verdict.warning);
+					logger::warn("{}: {}", game::Describe(ref), verdict.warning);
 				}
 			}
 			Registry().MarkDirty(*home);  // written when the container menu closes
@@ -2567,9 +2567,11 @@ namespace dova
 			if (role != core::DisplayRole::Fill) {
 				return;
 			}
-			// Keep pieces that already match the target set or custom outfit so we don't strip and re-equip them.
+			// Keep pieces that already match the target set, learned outfit or custom outfit so we don't strip and re-equip them.
 			std::set<core::FormRef> keepForms;
-			if (binding->set) {
+			if (binding->IsLearned()) {
+				keepForms.insert(binding->learned->begin(), binding->learned->end());
+			} else if (binding->set) {
 				const auto index = game::GetArmorIndex();
 				if (const auto s = game::SetOf(*index, *binding->set)) {
 					for (const auto p : index->sets[*s].pieces) {

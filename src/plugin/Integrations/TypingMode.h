@@ -6,12 +6,14 @@
 // aaaa_TypeMode.dll first, keeping the game's function, zzzz_TypeMode.dll last (at the first game load). While Typing
 // Mode is on (its key, a message box, or a menu named in its list is open), zzzz calls the game's function directly,
 // so every hook in between is skipped; input sinks, Dova Stash's included, still get the events.
-//   - Dova Stash's keys wait while it is on: Dova Stash hooks the same call in between, and HoldsKeys() is true for
-//     the events of a frame that skipped it.
+//   - Dova Stash's keys wait while it is on: Dova Stash hooks the same call in between (the input handler does, at
+//     kDataLoaded: input::DispatchHooked), and HoldsKeys() is true for the events of a frame that skipped it.
 //   - Typing Mode knows when Dova Stash is typing: while a text field on the page has the keys, the page says so
 //     (`typing`) and the empty menu kMenuName is open; Typing Mode holds the other mods' keys for it once the player
 //     adds that name to its list (Menu Input Exceptions).
-// Without Typing Mode (and on VR) nothing is hooked, registered or opened.
+// Typing Mode never holds input sinks (the game's controls, many mods' hotkeys): while the page has the keys, Dova
+// Stash holds those itself, Typing Mode or not (input::RegisterInputSink, the page's keys).
+// Without Typing Mode (and on VR) nothing is registered or opened.
 
 namespace dova::integrations::typingmode
 {

@@ -31,7 +31,8 @@ namespace dova::ui::prisma
 
 		// Shows `a_context` (the card for what the hotkey found, or the manager) and takes the input. The data it
 		// needs goes first (PushAll). The game pauses while it is open only with [UI] bPauseGame (off by default): either
-		// way the page takes the keys (Prisma UI's focus menu: no walking, attacking or Favorites), and the guard closes
+		// way the page takes the keys (Prisma UI's focus menu: no walking, attacking or Favorites; the input handler keeps
+		// every key pressed from the game and other mods, DESIGN §11.4), and the guard closes
 		// it when the running world takes over (Guard).
 		void Open(Json a_context);
 		void Close();

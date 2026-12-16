@@ -1,5 +1,6 @@
 #include "Game/ItemMover.h"
 
+#include "Game/Eligibility.h"
 #include "Game/FormUtil.h"
 
 namespace dova::game
@@ -241,6 +242,8 @@ namespace dova::game
 
 			const auto sourceBefore = LiveCount(source, stack->object);
 			const auto targetBefore = LiveCount(target, stack->object);
+
+			ClearSpuriousOwner(stack->extra, Describe(stack->object));
 
 			const auto reason = target->GetFormID() == kPlayerRefID ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
 			source->RemoveItem(stack->object, move.count, reason, stack->extra, target);

@@ -65,7 +65,7 @@ namespace dova::sort
 						logger::warn("Container {} unavailable: {}", a_ref.ToString(), verdict.LogReason());
 					}
 				} else if (!verdict.warning.empty()) {
-					logger::debug("{}", verdict.warning);
+					logger::debug("{}: {}", game::Describe(ref), verdict.warning);
 				}
 				_cache->emplace(a_ref, verdict.ok);
 				return verdict.ok;
@@ -338,9 +338,11 @@ namespace dova::sort
 		std::vector<core::Move> restock;  // Deposit: what Restock after Deposit takes (bRestockAfterDeposit)
 		display::Prepared displays;
 		const auto        sorting = Settings::GetSingleton().GetSorting();
-		// Which ones: display::Prepare. With every switch off, a learned display a template brought still goes back up.
+		// Which ones: display::Prepare. Even with auto-fill switches off, a learned display with items still puts them back.
 		const bool        fill = layout.FillDisplays(sorting.FillMode()) != core::DisplayFill::Off ||
-		                  std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) { return b.IsLearned() && b.putBack && !b.ignored; });
+		                  std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) {
+		                      return b.IsLearned() && !b.ignored && (b.putBack || !b.learned->empty());
+		                  });
 		std::int32_t      stranded = 0;  // Deposit: items no reachable container takes (their area is not loaded)
 
 		logger::info("{} in {} ({}){}", OpName(a_op), a_home.name, a_home.cell.ToString(),
@@ -816,6 +818,7 @@ namespace dova::sort
 					equipMgr->UnequipObject(actor, stack->object, stack->extra, 1, nullptr, true, false, false);
 				}
 				const auto before = game::LiveCount(dest, stack->object);
+				game::ClearSpuriousOwner(stack->extra, item.name);
 				const auto reason = dest == player ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
 				ref->RemoveItem(stack->object, stack->count, reason, stack->extra, dest);
 				const auto after = game::LiveCount(dest, stack->object);

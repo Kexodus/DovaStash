@@ -130,9 +130,9 @@ namespace dova::core
 		bool putBack{ false };  // a learned entry waiting to be put back (DisplayBinding::putBack: brought by a template)
 	};
 	// - Turned off: Leave.
-	// - Learned: the player dresses it, so no switch and no sort fills it: Reserve, keeping its own items for it, except
-	//   when it waits to be put back (`putBack`) or the player asks for it (`a_asked`: Put back on its card), then Fill
-	//   (with nothing but its learned items, LearnedTakes).
+	// - Learned: follows none of the auto-fill switches (`a_fill`), and puts back nothing but its learned items
+	//   (LearnedTakes): Fill unless its kind is set to Fill now only (`a_manual`), in which case it reserves its
+	//   learned items until `putBack` or the player asks (`a_asked`: Put back on its card).
 	// - Not in use (DisplayInUse): Leave.
 	// - Enabled and in use: Fill unless the kind is set to Fill now only. Those displays still reserve their
 	//   specific items during a sort. Asking never bypasses a disabled kind.

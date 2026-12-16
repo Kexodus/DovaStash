@@ -146,9 +146,9 @@ function audit() {
 			if (a.el === b.el || a.sticky || b.sticky || a.el.contains(b.el) || b.el.contains(a.el)) continue;
 			const ix = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1), iy = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
 			if (ix <= 2 || iy <= 2) continue;
-			// A title can be partly behind the opaque suggestions. Its centre is still visible, so
-			// check the intersection itself. Two labels inside the same list still need checking.
-			const listA = a.el.closest(".gs-list"), listB = b.el.closest(".gs-list");
+			// Text behind an opaque popup list can still have its centre uncovered, so check the
+			// intersection itself. Two labels inside the same list still need checking.
+			const listA = a.el.closest(".gs-list, .dropdown-list"), listB = b.el.closest(".gs-list, .dropdown-list");
 			if (listA !== listB) {
 				const top = document.elementFromPoint(Math.max(a.x1, b.x1) + ix / 2, Math.max(a.y1, b.y1) + iy / 2);
 				if ((listA ?? listB).contains(top)) continue;
@@ -1092,7 +1092,8 @@ async function selftest() {
 		const removeAsk = async () => { await turnOff(); await p.locator(".win button", { hasText: "Remove from setup" }).first().click(); };
 		await run("container off ask", async () => { await s.open("container"); await p.click(".win [role=switch]"); });
 		await run("learned placement ask", async () => { await s.open("mannequinLearned"); await p.locator(".win [role=switch]").first().click(); });
-		await run("learned item ask", async () => { await s.open("manager"); await p.locator("nav.tabs .tab", { hasText: "Learned" }).click(); await p.locator(".win .learned-list button").first().click(); });
+		await run("learned item ask", async () => { await s.open("manager"); await p.locator(".rail-list button", { hasText: "End Table" }).first().click();
+			await p.click(".win .detail [data-learned]"); await p.locator(".win .learned-items button").first().click(); });
 		await run("container remove ask", async () => { await s.open("container"); await removeAsk(); });
 		await run("container remove ask 18rem", async () => { await s.open("container"); await s.narrow(); await removeAsk(); });
 		await run("container clear ask", async () => { await s.open("container"); await p.click(".win .clear-categories"); });
@@ -1127,7 +1128,7 @@ async function selftest() {
 		await run("manager Home doors", async () => { await s.open("door"); await p.click('.card .dropdown-trigger[aria-label="Restock"]');
 			await p.click(".card .dropdown-list [role='option']:nth-child(2)"); await p.locator("button", { hasText: "Manage home" }).first().click();
 			await p.click('[data-fold="keep"]'); });
-		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
+		for (const t of ["Containers", "Displays", "Home", "Settings"])
 			await run("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
 		// Every container's and display's detail in the manager with its folds open (Learned, Routing, Holds): what one
 		// card shows at once, where two verbs could share an icon (Forget and Remove from setup did).
@@ -1221,8 +1222,9 @@ async function selftest() {
 		await run("manager search Displays filters", async () => { await managerSearch("", "Displays"); await p.click('.gs-field .search-filter[aria-label="Status"]'); });
 		await run("manager search everywhere res", async () => { await managerSearch("res"); await p.click(".gs-field .search-filter.scope"); });
 		await run("manager search long", () => managerSearch("a long query that runs on past the end of the field"));
-		await run("manager search Learned none", () => managerSearch("zzzq", "Learned"));
-		await run("manager search esc", async () => { await managerSearch("res", "Learned");
+		await run("manager search Containers learned filter", async () => { await managerSearch("", "Containers"); await p.click('.gs-field .search-filter[aria-label="Learned"]'); });
+		await run("manager search Containers none", () => managerSearch("zzzq", "Containers"));
+		await run("manager search esc", async () => { await managerSearch("res", "Containers");
 			for (let k = 0; k < 2; k++) { await p.evaluate(() => window.dovaReceive({ t: "escape" })); await p.waitForTimeout(150); } });
 		await run("spotlight res", async () => { await s.open("spotlight"); await p.keyboard.type("res"); });
 		await run("spotlight many", async () => { await s.open("spotlight"); await p.keyboard.type("e"); });
@@ -1252,7 +1254,7 @@ async function selftest() {
 		await dropdowns("container", () => s.open("container"));
 		await dropdowns("container 18rem", async () => { await s.open("container"); await s.narrow(); });
 		await dropdowns("settings", () => s.open("settings"));
-		for (const t of ["Containers", "Displays", "Learned", "Home", "Settings"])
+		for (const t of ["Containers", "Displays", "Home", "Settings"])
 			await dropdowns("manager " + t, async () => { await s.open("manager"); await p.locator("nav.tabs button", { hasText: t }).first().click(); });
 		// Every kind of notification, shown at once (mock.js PREVIEW_NOTICES): each has its icon.
 		await run("notices", async () => { await s.open("home"); await p.evaluate(() => window.previewNotices(0, window.PREVIEW_NOTICES.length)); });
@@ -1282,7 +1284,8 @@ async function selftest() {
 		await flow("inplace home sell ask", () => inPlace(p, "home sell ask", () => s.open("home"), p.locator(".win .verb-list button", { hasText: "Sell" })));
 		await flow("inplace manager rename", () => inPlace(p, "manager rename", railRow("End Table"), ".win .detail .name-edit[data-rename]"));
 		await flow("inplace manager remove ask", () => inPlace(p, "manager remove ask", railRow("End Table"), verb("Remove from setup")));
-		await flow("inplace learned forget ask", () => inPlace(p, "learned forget ask", tab("Learned"), verb("Forget")));
+		const learnedFold = async () => { await railRow("End Table")(); await p.click(".win .detail [data-learned]"); };
+		await flow("inplace learned forget ask", () => inPlace(p, "learned forget ask", learnedFold, p.locator(".win .learned-items button", { hasText: "Forget" })));
 		await flow("draft category picker", () => draftCheck(s, p));
 		await flow("carry picker to Advanced", () => carryCheck(s, p));
 		const gone = (sel) => new Function(`return !document.querySelector(${JSON.stringify(sel)})`);

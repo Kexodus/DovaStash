@@ -575,11 +575,9 @@ body.mouse .btn.disclosure.setting:focus { border-color: transparent; }
 
 .quota > .btn:last-child { margin-right: -0.75rem; }
 .card-body > .setup-template ~ .btn:not([data-key]) { margin-left: 0; }
-.learned-head { margin-bottom: 0.75rem; }
-/* Learned: the destination and its warning share one column, so a warning never moves a destination. */
-.learned-list > .list-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) max-content; }
-.learned-list > .list-row > .inline-ask { grid-column: 1 / -1; }
-.learned-list .dest { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; line-height: 1.25; overflow-wrap: break-word; }
+.learned-items > .list-row { display: flex; align-items: center; gap: 0.5rem; }
+.learned-items > .list-row > .inline-ask { flex: 1 1 100%; }
+.orphan-learned { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .held-list { display: flex; flex-direction: column; }
 .held-list > .held { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; border-bottom: 1px solid var(--bg3); overflow-wrap: break-word; }
 .held-list > .held > .grow { min-width: 0; }
@@ -960,9 +958,6 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .keybind .off-slot { visibility: hidden; pointer-events: none; }
 /* The settings pane's headings and About end on the rows' right keyline, not past it. */
 .settings > .section, .settings > .about, .settings > .diagnostics { max-width: 40rem; }
-/* A learned item's container and why it can't take it: one line while it fits. */
-.learned-list .dest { flex-direction: row; flex-wrap: wrap; column-gap: 0.375rem; align-items: baseline; }
-.learned-list .dest > .reason::before { content: "· "; color: var(--muted); }
 /* The Change master list's column heads on the rows' own keylines. */
 .change-list .list-head { padding-inline: 0; }
 /* The builder's foot line on the rows' columns: + under the fields, All / Any under the operators, the rest under the

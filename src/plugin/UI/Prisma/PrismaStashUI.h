@@ -39,7 +39,7 @@ namespace dova::ui
 		void OpenAreaPrompt(const home::HomeRegistry::AreaOffer& a_offer);
 		// The hotkey outside any home: the global settings.
 		void OpenSettings();
-		// The home manager on one of its tabs ("containers", "displays", "learned", "home", "settings"; empty: the tab
+		// The home manager on one of its tabs ("containers", "displays", "home", "settings"; empty: the tab
 		// the player left it on): the hotkey's long press and its letter chords (DESIGN §11.1). `a_part`: where the page lands
 		// ("keep" or "restock": the keep rules' Restock section, for the Restock quick key with nothing to restock).
 		void OpenManager(home::Home& a_home, std::string_view a_tab, std::string_view a_part = {});

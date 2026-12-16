@@ -125,6 +125,131 @@ namespace dova::input
 			}
 		}
 
+		// What the page itself takes from a key while it has the input: Esc (Prisma UI's focus menu keeps it from the page),
+		// the press a key binding waits for (Host::CaptureKey), and the hotkey and the modifier for the page's chords
+		// (Host::HeldKey). True when the key was taken (Esc, a binding's press): nothing else reads it.
+		bool PageJob(RE::INPUT_DEVICE a_device, std::int32_t a_code, const RE::ButtonEvent& a_button)
+		{
+			auto&       host = ui::prisma::Host::Get();
+			const auto& input = Settings::GetSingleton().GetInput();
+			if (a_code == kEscapeKey && a_device == RE::INPUT_DEVICE::kKeyboard && a_button.IsDown() && host.IsOpen()) {
+				SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
+				return true;
+			}
+			if (a_button.IsDown() && host.Capturing()) {
+				// A key binding on the page waits for a press: it gets it from here, Typing Mode or not.
+				SKSE::GetTaskInterface()->AddTask([a_device, a_code]() { ui::prisma::Host::Get().CaptureKey(a_device, a_code); });
+				return true;
+			}
+			if ((a_button.IsDown() || a_button.IsUp()) && a_device != RE::INPUT_DEVICE::kGamepad && host.IsOpen() &&
+				(a_code == input.hotkey || a_code == Settings::QuickModifierKey(input))) {
+				// The page's chords (the hotkey + Enter, the modifier + the search key) read these two from here: Ultralight's
+				// key events carry no code in game, and Typing Mode does not hold input sinks. The page gets the key as well.
+				SKSE::GetTaskInterface()->AddTask([a_code, down = a_button.IsDown()]() { ui::prisma::Host::Get().HeldKey(a_code, down); });
+			}
+			return false;
+		}
+
+		void Blank(RE::ButtonEvent* a_button)
+		{
+			a_button->GetRuntimeData().value = 0.0f;
+			a_button->GetRuntimeData().heldDownSecs = 0.0f;
+		}
+
+		// --- the page's keys --------------------------------------------------------------------------------
+		// While the page has the input (a card, the manager, the spotlight, a question; paused or not), a keyboard key
+		// pressed is the page's alone, until it is let go: its events are blanked (no value, no held time: not down, held
+		// or up) before anyone else reads them, so typing "map" in a search opens no Map, no other mod's menu, and fires no
+		// hotkey. Prisma UI's focus menu holds the game's own controls but not other mods' input sinks; Typing Mode holds
+		// the hooks on the input call but not input sinks either, and only while a field has the keys.
+		// The page does not miss them: Prisma UI reads the keyboard from the game window's messages; the page's own uses
+		// of a key (PageJob) run here, before the blanking. Mouse and gamepad are left alone (Prisma UI reads both from
+		// input sinks). A key already down when the page opened stays the game's, so its release still reaches the game.
+		// Two places run it, each before the others: the hook on the input call (before the hooks under it and every
+		// sink) and a sink first in the list (Typing Mode, while on, skips the hooks). The second finds the keys blanked.
+		constexpr std::uint32_t kPrintScreen = 0xB7;  // left to the game: screenshots work over the page
+
+		std::vector<std::uint32_t> g_pageKeys;  // keyboard keys pressed while the page had the input, not let go yet
+		bool                       g_holding = false;  // the last state logged
+
+		void HoldPageKeys(RE::InputEvent* const* a_events)
+		{
+			const bool open = ui::prisma::Host::Get().IsOpen();
+			if (const bool holding = open || !g_pageKeys.empty(); holding != g_holding) {
+				g_holding = holding;
+				logger::debug("Input: keyboard presses {}", holding ? "are the page's alone (the game and other mods see none)" : "reach the game and other mods again");
+			}
+			if (!g_holding || !a_events) {
+				return;
+			}
+			for (auto* event = *a_events; event; event = event->next) {
+				if (event->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || event->GetDevice() != RE::INPUT_DEVICE::kKeyboard) {
+					continue;
+				}
+				auto* button = event->AsButtonEvent();
+				if (!button || (button->Value() == 0.0f && button->HeldDuration() == 0.0f)) {
+					continue;  // blanked already (the other place ran first, or a quick key)
+				}
+				const auto id = button->GetIDCode();
+				auto       owned = std::ranges::find(g_pageKeys, id);
+				if (owned == g_pageKeys.end()) {
+					if (!open || !button->IsDown() || id == kPrintScreen) {
+						continue;  // pressed before the page had the input: the game's, to its release
+					}
+					g_pageKeys.push_back(id);
+					owned = g_pageKeys.end() - 1;
+				}
+				const bool released = button->IsUp();
+				PageJob(RE::INPUT_DEVICE::kKeyboard, static_cast<std::int32_t>(id), *button);
+				Blank(button);
+				if (released) {
+					g_pageKeys.erase(owned);
+				}
+			}
+		}
+
+		// The page's keys, first in BSInputDeviceManager's sinks (PrependEventSink; again at each open, should a mod have
+		// put its own first since).
+		class PageKeySink final : public RE::BSTEventSink<RE::InputEvent*>
+		{
+		public:
+			Control ProcessEvent(RE::InputEvent* const* a_events, RE::BSTEventSource<RE::InputEvent*>*) override
+			{
+				HoldPageKeys(a_events);
+				return Control::kContinue;
+			}
+		};
+
+		PageKeySink g_pageKeySink;
+		bool        g_pageKeysFirst = false;  // g_pageKeySink is registered
+
+		// BSInputDeviceManager::PollInputDevices' call that sends the frame's input events to their sinks: where Typing Mode
+		// and the hotkey mods hook (the same id and offsets as Typing Mode, DESIGN §11.3).
+		using Dispatch = void(RE::BSTEventSource<RE::InputEvent*>*, RE::InputEvent* const*);
+		Dispatch* g_dispatch = nullptr;
+		bool      g_dispatchHooked = false;
+		bool      g_inDispatch = false;  // main thread: this frame's events came through the hook
+
+		void DispatchThunk(RE::BSTEventSource<RE::InputEvent*>* a_source, RE::InputEvent* const* a_events)
+		{
+			HoldPageKeys(a_events);
+			const bool outer = std::exchange(g_inDispatch, true);
+			g_dispatch(a_source, a_events);
+			g_inDispatch = outer;
+		}
+
+		void HookDispatch()
+		{
+			const auto call = REL::RelocationID(67315, 68617).address() + REL::Relocate(0x7B, 0x7B, 0x81);
+			if (*reinterpret_cast<const std::uint8_t*>(call) != 0xE8) {
+				logger::warn("Input: the input call is not where expected; only the input sink holds the page's keys");
+				return;
+			}
+			SKSE::AllocTrampoline(14);
+			g_dispatch = reinterpret_cast<Dispatch*>(SKSE::GetTrampoline().write_call<5>(call, DispatchThunk));
+			g_dispatchHooked = true;
+		}
+
 		class InputSink final : public RE::BSTEventSink<RE::InputEvent*>
 		{
 		public:
@@ -143,21 +268,10 @@ namespace dova::input
 					if (!code) {
 						continue;
 					}
-					if (*code == kEscapeKey && event->GetDevice() == RE::INPUT_DEVICE::kKeyboard && button->IsDown() && ui::prisma::Host::Get().IsOpen()) {
-						SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
+					// A keyboard key the page holds reached PageJob before it was blanked; the rest (mouse, gamepad, a key
+					// down from before the page opened) does here.
+					if (PageJob(event->GetDevice(), *code, *button)) {
 						continue;
-					}
-					if (button->IsDown() && ui::prisma::Host::Get().Capturing()) {
-						// A key binding on the page waits for a press: it gets it from here (Host::CaptureKey), Typing Mode or not.
-						SKSE::GetTaskInterface()->AddTask([device = event->GetDevice(), taken = *code]() { ui::prisma::Host::Get().CaptureKey(device, taken); });
-						continue;
-					}
-					if ((button->IsDown() || button->IsUp()) && event->GetDevice() != RE::INPUT_DEVICE::kGamepad && ui::prisma::Host::Get().IsOpen() &&
-						(*code == input.hotkey || *code == Settings::QuickModifierKey(input))) {
-						// The page's chords (the hotkey + Enter, the modifier + the search key) read these two from here (Host::HeldKey):
-						// Ultralight's key events carry no code in game, and Typing Mode does not hold input sinks. The page gets
-						// the key as well.
-						SKSE::GetTaskInterface()->AddTask([taken = *code, down = button->IsDown()]() { ui::prisma::Host::Get().HeldKey(taken, down); });
 					}
 					if (integrations::typingmode::HoldsKeys()) {
 						// Typing Mode holds the hotkey mods' keys (a text box has them, or its own key): Dova Stash's wait too.
@@ -217,12 +331,6 @@ namespace dova::input
 		// The game's own controls (MenuControls: favorites 1-8, quick save...; PlayerControls: activate, movement...)
 		// are input sinks registered before ours, so a quick key is taken out before they run: their ProcessEvent is
 		// hooked, and the key's events are blanked (no value, no held time: not down, held or up to anyone after).
-
-		void Blank(RE::ButtonEvent* a_button)
-		{
-			a_button->GetRuntimeData().value = 0.0f;
-			a_button->GetRuntimeData().heldDownSecs = 0.0f;
-		}
 
 		// Keys whose press was a quick key: their held and up events are blanked too, until the key is let go.
 		std::vector<std::int32_t> g_taken;
@@ -407,10 +515,30 @@ namespace dova::input
 			logger::info("Input: hotkey sink registered (key {}, gamepad {})", Settings::GetSingleton().GetInput().hotkey,
 				Settings::GetSingleton().GetInput().gamepadHotkey);
 			InstallQuickKeys();
+			if (!REL::Module::IsVR()) {
+				manager->PrependEventSink(&g_pageKeySink);
+				g_pageKeysFirst = true;
+				HookDispatch();
+				logger::debug("Input: the page's keys held first ({})", g_dispatchHooked ? "input call hooked, first input sink" : "first input sink");
+			}
 		} else {
 			logger::error("Input: BSInputDeviceManager unavailable");
 		}
 	}
+
+	void HoldPageKeysFirst()
+	{
+		auto* manager = RE::BSInputDeviceManager::GetSingleton();
+		if (!g_pageKeysFirst || !manager) {
+			return;
+		}
+		// Not during a dispatch (main-thread tasks): the sink moves to the front at once.
+		manager->RemoveEventSink(&g_pageKeySink);
+		manager->PrependEventSink(&g_pageKeySink);
+	}
+
+	bool DispatchHooked() { return g_dispatchHooked; }
+	bool InDispatch() { return g_inDispatch; }
 
 	bool SendTestKey(std::int32_t a_code, bool a_down)
 	{

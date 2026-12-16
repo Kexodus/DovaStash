@@ -631,7 +631,7 @@ namespace dova::core
 			return DisplayRole::Leave;
 		}
 		if (a_use.listed && a_use.learned) {
-			return a_use.putBack || a_asked ? DisplayRole::Fill : DisplayRole::Reserve;
+			return a_use.putBack || a_asked || !DisplayFillTakes(a_manual, a_fillKind, a_unique) ? DisplayRole::Fill : DisplayRole::Reserve;
 		}
 		if (!DisplayInUse(a_fill, a_unique, a_use.listed, a_use.ignored)) {
 			return DisplayRole::Leave;

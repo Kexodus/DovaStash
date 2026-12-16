@@ -1517,9 +1517,10 @@ decorate however they see fit and the layout (or eventually a fully saved templa
 plaques learn what the player places or swaps by hand. Taking an item down leaves Auto-fill and any previous
 placement alone, so *Put back* still knows what belongs there. Mannequins, bookshelves and scripted case inventories
 learn the contents the player leaves in them, even when empty. A **learned** display's entry (made for it if
-the setup has none) gets `"learned"`, the base forms it was left with, one per copy, sorted, and no switch and no sort
-fills it any more (`core::DisplayRoleOf`): it keeps its own items for itself (`DisplayRole::Reserve`, no other display
-takes them while they are missing). Nothing else of the entry changes: its categories, preferred items, chosen set or
+the setup has none) gets `"learned"`, the base forms it was left with, one per copy, sorted. It follows none of the
+auto-fill switches (`core::DisplayRoleOf`), never takes any other item (`only`, `LearnedTakes`), and puts its learned
+items back with priority over generic displays and storage containers during Deposit and Sort all (unless its kind is
+set to *Fill now only*, in which case it reserves them until *Put back* or a template's `putBack`). Nothing else of the entry changes: its categories, preferred items, chosen set or
 outfit stay for when Auto-fill is turned on again. Learning (`[Sorting] bLearn`) off learns nothing; a display turned off
 (*Auto-fill* off, `ignored`) stays as it is, and storage containers and masters are never displays. HUD: *Dova Stash:
 &lt;name&gt; learned (2 items). &lt;hotkey&gt;: undo* (or *(empty)*), undo for `learnUndoSeconds` like learned items; log
@@ -2769,7 +2770,7 @@ gamepad (input sinks) keep working. Its settings are `Data/SKSE/Plugins/TypeMode
 `integrations::typingmode` (`Integrations/TypingMode.h`), only when both DLLs are loaded and not on VR, logged once at
 debug:
 - **Dova Stash's keys wait while it is on.** At kDataLoaded, between Typing Mode's two hooks, Dova Stash hooks the same
-  call. A frame whose events reach the input sink without passing that hook is one Typing Mode held
+  call (the input handler hooks it with or without Typing Mode, for the page's keys, §11.4). A frame whose events reach the input sink without passing that hook is one Typing Mode held
   (`HoldsKeys`): the hotkey (tap, long press, gamepad) and the quick keys, the search chord included, do nothing then,
   as the other hotkey mods do. Esc still reaches an open page. The changes are logged at debug.
 - **Typing Mode knows when Dova Stash is typing.** While a text field on the page has the keys (the spotlight, the
@@ -2783,11 +2784,37 @@ debug:
   Prisma UI page has focus, Dova Stash's or another mod's, typing or not: a menu mod's own key (SKSE Menu Framework's)
   and any Prisma UI mod that reads its keys through that call stop working over a page. Prisma UI's own keyboard,
   mouse and gamepad input, and Dova Stash's Esc and key binding (§11 *Binding*), do not go through that call.
-- **Without Typing Mode** nothing is hooked, registered or opened, and the page's `typing` changes nothing. Dova Stash's
+- **Without Typing Mode** nothing is registered or opened, and the page's `typing` changes nothing. Dova Stash's
   own keys already stand down while its page is open (§10.1b): the page reads tab letters, digits and F2 only outside
   a text field; only the search chord works inside one, and only on purpose: its key pressed and let go while the
   modifier is still held, so fast typing that rolls over ("breakfast") types (the modifier's own letter is taken back
   out of the field when it chords; PRISMA-UI §4.5).
+
+
+### 11.4 The page's keys
+
+While Dova Stash's page has the input (a card, the manager, the spotlight, a question; with `bPauseGame` on or off), a
+keyboard key pressed is the page's alone until it is let go (the user, 2026-12-16: "keybind input blocker for dovastash
+is broken menus keep popping up when typing in the spotlight search"). Prisma UI's focus menu holds the game's own
+controls, but other mods' input sinks still read every key, and Typing Mode (§11.3) holds only the hooks on the input
+call, and only while a field has the keys: typing a word fired other mods' hotkeys and opened their menus.
+- **Blanked before anyone reads them** (`Input/InputHandler.cpp`, the page's keys): a key that goes down while the page
+  has the input has its events blanked (no value, no held time: not down, held or up), down, held and up, until its
+  release, also when the page closes first. Two places run it, each before the others: a hook on the input call
+  (`BSInputDeviceManager::PollInputDevices`, the call Typing Mode hooks; before the hooks installed under it and every
+  sink) and an input sink first in the list (`PrependEventSink`, again at each open, should a mod have put its own
+  first since), which still runs when Typing Mode skips the hooks. The game's controls, other mods' sinks and the
+  quick-key hooks see nothing of those keys.
+- **The page misses nothing:** Prisma UI reads the keyboard from the game window's messages, not from these events. What
+  Dova Stash's sink takes from a key for the page (Esc, a key binding's press, the hotkey and the modifier as `held`)
+  runs before the blanking.
+- **Left alone:** a key already down when the page took the input (its release still reaches the game: no stuck
+  walking), mouse and gamepad (Prisma UI reads both from input sinks), Print Screen (screenshots). Not on VR.
+- **On the page:** typing that loses its field (a render takes it away or moves the focus) is still typing: a letter
+  or digit within 0.8 s of the last key typed into a text field is no tab letter or verb number; it goes on into that
+  field while the field is there (`strayTyping`, PRISMA-UI §2). A click, Tab, an arrow, Enter or Esc ends it.
+- The changes are logged at debug (*Input: keyboard presses are the page's alone*, *... reach the game and other mods
+  again*).
 
 ---
 

@@ -14,9 +14,10 @@
 //   The plugin reads them before and after the player acts; a reading it could not make (nullopt) never counts as a change.
 // - Dova Stash's own work is never learned: the plugin reads displays only after the player acted, and drops the reading
 //   while a fill, a Redress or any other move of its own runs.
-// - A learned display keeps its own items for itself (DisplayRole::Reserve): no other display takes them while they are
-//   missing. Put back (its card), or a template that brought it (`putBack`), fills it with nothing but its learned items
-//   (LearnedTakes), from the player or the stash; what is not there stays missing, shown on its card, and nothing is deleted.
+// - A learned display keeps its own items for itself (`only`, LearnedTakes) and takes priority over other displays and
+//   storage containers during Deposit / Sort all (DisplayRole::Fill unless its kind is set to Fill now only, in which case
+//   it reserves them until Put back or a template's `putBack`). Nothing else ever goes on it; what is not there stays
+//   missing, shown on its card, and nothing is deleted.
 // - Turning Auto-fill on again forgets the contents (ForgetLearnedDisplay); nothing is taken off the display.
 
 #include <optional>

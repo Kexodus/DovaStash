@@ -2,6 +2,7 @@
 
 #include "Controller.h"
 #include "Game/ArmorIndex.h"
+#include "Game/Eligibility.h"
 #include "Game/FormUtil.h"
 #include "Game/ItemMover.h"
 #include "Home/Store.h"
@@ -189,6 +190,7 @@ namespace dova::display
 					return;
 				}
 				const auto before = game::LiveCount(target, a_step.stack.object);
+				game::ClearSpuriousOwner(a_step.stack.extra, a_step.item);
 				hooks::quiet::Expect(target, a_step.stack.object);         // the mannequin's script equips it: no equip sound
 				hooks::quiet::Expect(game::Player(), a_step.stack.object);  // a case's script may hand it back
 				source->RemoveItem(a_step.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, a_step.stack.extra, target);
@@ -233,6 +235,7 @@ namespace dova::display
 					++_skipped;
 					return NextRack(a_index + 1);
 				}
+				auto* const origOwner = s.stack.extra ? s.stack.extra->GetOwner() : nullptr;
 				{
 					// Dropped on the rack's node, never in front of the player (from the player or a container alike).
 					game::ItemMover::SuppressScope suppress;
@@ -247,6 +250,7 @@ namespace dova::display
 						game::Describe(rack));
 					return NextRack(a_index + 1);
 				}
+				game::RestoreDroppedOwnership(dropped.get(), origOwner, s.item);
 				// Exactly on the node (where the move ends) whatever the drop did (an actor may drop at its feet),
 				// still in this task: no frame shows it anywhere else. Then hidden, held and out of reach until it is
 				// up (ConfirmRack shows it).
@@ -439,6 +443,7 @@ namespace dova::display
 				if (source != player) {
 					game::ItemMover::SuppressScope suppress;
 					const auto                     before = game::LiveCount(player, s.stack.object);
+					game::ClearSpuriousOwner(s.stack.extra, s.item);
 					game::ItemMover::NoteTaken(s.stack.object->GetFormID(), source->GetFormID());
 					source->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kRemove, s.stack.extra, player);
 					if (game::LiveCount(player, s.stack.object) != before + 1) {
@@ -533,6 +538,7 @@ namespace dova::display
 					}
 					game::ItemMover::SuppressScope suppress;
 					s.before = game::LiveCount(shelf, s.stack.object);
+					game::ClearSpuriousOwner(s.stack.extra, s.item);
 					hooks::quiet::Expect(player, s.stack.object);  // a book its script hands back
 					source->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, s.stack.extra, shelf);
 					if (game::LiveCount(shelf, s.stack.object) != s.before + 1) {
@@ -937,7 +943,9 @@ namespace dova::display
 		const auto  mode = a_force ? core::DisplayFill::All : layout.FillDisplays(sorting.FillMode());
 		const auto  manual = layout.manualFill.value_or(sorting.ManualFill());
 		const bool  uniques = core::DisplayFillHas(mode, core::DisplayFill::Uniques);
-		const bool  waiting = std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) { return b.IsLearned() && b.putBack && !b.ignored; });
+		const bool  waiting = std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) {
+			return b.IsLearned() && !b.ignored && (b.putBack || !b.learned->empty());
+		});
 		if (mode == core::DisplayFill::Off && !waiting && a_only.empty()) {
 			return out;
 		}

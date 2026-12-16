@@ -719,7 +719,7 @@ function InlineConfirm({ id, text, note, takeRow, ...answers }) {
 		const cs = host ? getComputedStyle(host) : null;
 		// A card's foot stacked as a verb list (Card's `stacked`) gives itself to the question whole, as its one row did.
 		const stackedFoot = !!host?.matches(".card-foot.stacked > .foot-verbs");
-		if (!cs || (!stackedFoot && !host.matches(".learned-list > .list-row") && (!/flex/.test(cs.display) || !cs.flexDirection.startsWith("row")))) return undefined;
+		if (!cs || (!stackedFoot && !host.matches(".learned-items > .list-row") && (!/flex/.test(cs.display) || !cs.flexDirection.startsWith("row")))) return undefined;
 		host.classList.add("ask-host");
 		// A card's foot is one row: its Manage home steps aside too, so the question has the foot's whole width.
 		const foot = host.matches(".foot-verbs") ? host.parentElement : null;
@@ -1885,9 +1885,11 @@ function ContainerCard({ row, inManager, railArea }) {
 		${row.learned && inManager && r ? html`<button ref=${learnedButton} class="btn disclosure" data-learned="" aria-expanded=${learnedOpen} data-tip=${TIPS.learned} onClick=${() => setLearnedOpen(!learnedOpen)}>
 			<span class="grow">Learned</span><span class="muted num">${plural(row.learned, "item", "items")}</span><span class="chevron" aria-hidden="true"></span></button>
 			${learnedOpen && learnedItems.length ? html`<div class="list learned-items">${learnedItems.map((l) => html`<div key=${l.item} class="list-row" data-item=${l.item}>
-				<span class="grow">${l.name}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</div>`)}</div>` : null}
+				<span class="grow">${hi(l.name)}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}
+				<${Btn} icon="forget" onClick=${() => confirmBox(`Forget where ${l.name} goes?\nSorting will use its category again.`, "Forget", () => act("removeLearned", { item: l.item }))}>Forget<//></div>`)}</div>` : null}
 			${learnedOpen ? html`<div class="line">${row.learnedText && !learnedItems.length ? html`<span class="grow value wrap muted">${row.learnedText}</span>` : html`<span class="grow"></span>`}
-				<${Btn} tip=${TIPS.forgetLearned} icon="forget" onClick=${forgetLearned}>Forget<//></div>` : null}` : null}
+				${learnedItems.some((l) => l.unused) ? html`<${Btn} icon="forget" onClick=${() => confirmBox("Forget unused learned items?\nThey go by category again.", "Forget unused", () => act("forgetStale", {}))}>Forget unused<//>` : null}
+				<${Btn} tip=${TIPS.forgetLearned} icon="forget" onClick=${forgetLearned}>${learnedItems.length > 1 ? "Forget all" : "Forget"}<//></div>` : null}` : null}
 		${inManager && r && row.forms && !row.declined?.length ? html`<${Line} label="Items"><span class="num">${row.forms}</span><//>` : null}
 		${inManager && r && row.declined?.length ? html`<button ref=${routingButton} class="btn disclosure" aria-expanded=${routingOpen} onClick=${() => setRoutingOpen(!routingOpen)}>
 			<span class="grow">Routing</span>${routingOpen ? null : html`<span class="muted num">${[row.forms ? plural(row.forms, "item", "items") : "", row.declined?.length ? `${row.declined.length} declined` : ""].filter(Boolean).join(" · ")}</span>`}<span class="chevron" aria-hidden="true"></span></button>` : null}
@@ -2881,7 +2883,41 @@ function visibleSelection(groups, current) {
 	return (rows.find((row) => row.ref === store.sel) ?? rows.find((row) => row.ref === current) ?? rows[0])?.ref;
 }
 
-function ContainersTab() {
+const LEARNED_FILTER = [
+	{ value: "all", label: "All", uiIcon: "learned" },
+	{ value: "learned", label: "Learned", uiIcon: "learned", tip: "Containers with learned items" },
+	{ value: "not-learned", label: "Not learned", uiIcon: "unused", tip: "Containers with no learned items" },
+];
+
+// The Containers tab's narrowing for the search bar scoped to it: text match plus Learned / Not learned.
+function containerFilters() {
+	const home = store.home;
+	const containers = home?.containers ?? [];
+	const q = scopedQuery("containers").trim().toLowerCase();
+	const on = scopedTo("containers");
+	const tree = q ? categoryTree() : null;
+	const textHit = (row) => {
+		if (!q) return true;
+		const nameList = [...row.patterns.map(patternName), ...(tree ? tree.nodes.filter((n) => row.patterns.some((p) => patternMatches(p, n.id))).map((n) => n.name) : [])];
+		return row.label.toLowerCase().includes(q) || nameList.join(", ").toLowerCase().includes(q) || barFinds("c:" + row.ref);
+	};
+	const matched = containers.filter(textHit);
+	const learnedNow = (on ? choiceSet(store.gs.learned) : NO_CHOICE).filter((v) => v === "learned" || v === "not-learned");
+	const learnedCount = matched.filter((r) => r.learned > 0).length;
+	const notLearnedCount = matched.length - learnedCount;
+	const counts = { all: matched.length, learned: learnedCount, "not-learned": notLearnedCount };
+	const visible = new Set();
+	for (const row of matched) {
+		const isLearned = row.learned > 0;
+		if (!learnedNow.length || (isLearned && learnedNow.includes("learned")) || (!isLearned && learnedNow.includes("not-learned"))) {
+			visible.add(row.ref);
+		}
+	}
+	const learnedOptions = LEARNED_FILTER.map((o) => ({ ...o, count: counts[o.value], disabled: !counts[o.value] && o.value !== "all" }));
+	return { matched, learnedNow, learnedOptions, visible };
+}
+
+function ContainersTab({ cf }) {
 	const home = store.home;
 	const changing = !!store.changingMaster;
 	const closeChange = () => {
@@ -2898,16 +2934,19 @@ function ContainersTab() {
 		requestAnimationFrame(focusFirst);
 	}, [masterRef]);
 	const filter = scopedQuery("containers");
+	const learnedKey = cf ? cf.learnedNow.join(",") : "";
+	const filterKey = filter + "|" + learnedKey;
 	const shown = useRef(null);
-	const track = useRef({ filter, sel: store.sel });
+	const track = useRef({ filter: filterKey, sel: store.sel });
 	const q = filter.trim().toLowerCase();
 	const groups = new Map();
 	const tree = q ? categoryTree() : null;
 	const aimed = home.containers[home.aimedRow]?.ref;
 	for (const row of home.containers) {
+		if (cf && !cf.visible.has(row.ref)) continue;
 		const nameList = [...row.patterns.map(patternName), ...(q && tree ? tree.nodes.filter((n) => row.patterns.some((p) => patternMatches(p, n.id))).map((n) => n.name) : [])];
 		const names = nameList.join(", ");
-		if (q && !(row.label.toLowerCase().includes(q) || names.toLowerCase().includes(q) || barFinds("c:" + row.ref))) continue;
+		if (!cf && q && !(row.label.toLowerCase().includes(q) || names.toLowerCase().includes(q) || barFinds("c:" + row.ref))) continue;
 		const area = row.area || home.hereArea || "";
 		if (!groups.has(area)) groups.set(area, []);
 		const role = roleOf(row);
@@ -2932,18 +2971,21 @@ function ContainersTab() {
 			sub: !row.available ? containerStatus(row)
 				: role === "master" ? "" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? [sellMarked ? "" : "Sell", via ? via.text : row.patterns.includes("*") ? "Everything" : ""].filter(Boolean).join(" · ") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length || row.forms ? "" : (row.learned ? `${row.learned}\u00a0learned` : "No categories") });
 	}
-	const sel = stableSelection(shown, track, groups, filter, (ref) => home.containers.some((r) => r.ref === ref));
+	const sel = stableSelection(shown, track, groups, filterKey, (ref) => home.containers.some((r) => r.ref === ref));
 	const row = home.containers.find((r) => r.ref === sel);
 	const master = row?.master ? row : null;
 	if (changing && master) return html`<div class="manager-main"><div class="detail change-master-pane"><${Card} title="Choose the new master" meta=${`Now ${master.label}`}
 		action=${html`<${BackBtn} kind="head-action" to=${master.label} onClick=${closeChange} />`}><${ChangeMaster} current=${master} onDone=${() => set({ changingMaster: false })} /><//></div></div>`;
-	if (!row && q) return html`<${NoMatches} what="containers" />`;
+	if (!row && (q || learnedKey)) return html`<${NoMatches} what="containers" />`;
+	const orphanUnused = (home.learned ?? []).filter((l) => l.unused && !home.containers.some((c) => c.ref === l.container)).length;
 	return html`<div class="manager-main">
 		${store.detailSolo ? null : html`<${Rail} groups=${[...groups].map(([name, items]) => ({ name: groups.size > 1 ? name : "", items }))} sel=${sel}
 			onSelect=${(ref) => { shown.current = ref; set({ sel: ref }); }} />`}
 		<div class=${"detail" + (store.detailSolo ? " solo" : "")}>${row ? html`<${ContainerCard} key=${row.ref} row=${row} inManager=${true}
 				railArea=${groups.size > 1 && (groups.get(row.area || home.hereArea || "") ?? []).some((it) => it.ref === row.ref) ? row.area : null} />`
-			: html`<div class="empty">No containers</div>`}</div></div>`;
+			: html`<div class="empty">No containers</div>`}
+			${orphanUnused ? html`<div class="line orphan-learned"><span class="grow muted">${plural(orphanUnused, "unused learned item", "unused learned items")} from removed or unmanaged containers</span>
+				<${Btn} icon="forget" onClick=${() => confirmBox(`Forget ${plural(orphanUnused, "unused learned item", "unused learned items")}?\nThey go by category again.`, "Forget unused", () => act("forgetStale", {}))}>Forget unused<//></div>` : null}</div></div>`;
 }
 
 // A display's states, in the Status filter's order: the value is its mark's name (UI_ICONS), the rail shows the same
@@ -2952,7 +2994,8 @@ const SHOW = [{ value: "all", label: "All", uiIcon: "status" },
 	{ value: "full", label: "Full", uiIcon: "full", tip: "In use, with everything it takes" },
 	{ value: "partial", label: "Partly filled", uiIcon: "partial", tip: "In use, with room for more" },
 	{ value: "empty", label: "Empty", uiIcon: "empty", tip: "In use, nothing on it yet" },
-	{ value: "learned", label: "Learned", uiIcon: "learned", tip: "Placed by hand: Auto-fill leaves it as you placed it" },
+	{ value: "learned", label: "Learned", uiIcon: "learned", tip: "Placed by hand: Dova Stash puts your items back and never puts anything else on it" },
+	{ value: "not-learned", label: "Not learned", uiIcon: "status", tip: "Not placed by hand (auto-fill, unused or off)" },
 	{ value: "unused", label: "Not used", uiIcon: "unused", tip: "Not in this home's setup, or a kind it doesn't fill" },
 	{ value: "off", label: "Off", uiIcon: "struck", tip: "Turned off on its card" },
 	{ value: "problem", label: "Can't fill", uiIcon: "blocked", tip: "In use, but not built yet or in another area" }];
@@ -3035,18 +3078,20 @@ function displayFilters() {
 	let pieces = false, displays = false;
 	for (const row of matched) {
 		const state = stateOf(row);
+		const notLearned = !row.learned;
+		if (notLearned) counts["not-learned"]++;
 		const hits = found?.get(row.ref);
 		if (!hits) {
 			displays = true;
 			counts[state]++;
-			if (!showNow.length || showNow.includes(state)) visible.add(row.ref);
+			if (!showNow.length || showNow.includes(state) || (notLearned && showNow.includes("not-learned"))) visible.add(row.ref);
 			continue;
 		}
 		pieces = true;
 		const flag = !ITEM_MARKS.some((m) => m.icon === state);
 		if (flag) counts[state]++;
 		for (const mark of new Set(hits.map((p) => p.ring?.icon))) if (mark) counts[mark]++;
-		const kept = !showNow.length || (flag && showNow.includes(state)) ? hits : hits.filter((p) => showNow.includes(p.ring?.icon));
+		const kept = !showNow.length || (flag && showNow.includes(state)) || (notLearned && showNow.includes("not-learned")) ? hits : hits.filter((p) => showNow.includes(p.ring?.icon));
 		if (kept.length) {
 			visible.add(row.ref);
 			itemHits.set(row.ref, kept);
@@ -3254,23 +3299,6 @@ function DisplaysTab({ df }) {
 			${slotCards && editable ? slotCards : null}
 			${ctx && editable ? (row.mannequin ? html`<${MannequinCard} key=${row.ref} ctx=${ctx} inManager=${true} />` : html`<${DisplayCard} key=${row.ref} ctx=${ctx} inManager=${true} />`) : null}
 		</div></div>`}</div>`;
-}
-
-function LearnedTab() {
-	const home = store.home;
-	const filter = scopedQuery("learned");
-	const q = filter.trim().toLowerCase();
-	const rows = home.learned.filter((l) => !q || l.name.toLowerCase().includes(q) || l.containerLabel.toLowerCase().includes(q) || barFinds("l:" + l.item));
-	if (q && !rows.length) return html`<${NoMatches} what="learned items" />`;
-	const unused = home.learned.filter((l) => l.unused).length;
-	const forgetUnused = () => confirmBox(`Forget ${plural(unused, "unused learned item", "unused learned items")}?\nThey go by category again.`,
-		"Forget unused", () => act("forgetStale", {}));
-	return html`<div class="manager-main"><div class="detail">
-		${unused > 1 && !q ? html`<div class="line learned-head"><${Btn} icon="forget" onClick=${forgetUnused}>Forget ${plural(unused, "unused item", "unused items")}<//></div>` : null}
-		<div class="list learned-list">${rows.map((l) => html`<div key=${l.item} class=${"list-row" + dimUnless("l:" + l.item)} data-gs=${"l:" + l.item}><span class="grow">${hi(l.name)}</span>
-			<span class="dest"><span class="muted">${l.containerLabel}${l.notManaged ? " · not set up" : ""}</span>${l.stale ? html`<span class="reason">${l.stale}</span>` : null}</span>
-			<${Btn} icon="forget" onClick=${() => confirmBox(`Forget where ${l.name} goes?\nSorting will use its category again.`, "Forget", () => act("removeLearned", { item: l.item }))}>Forget<//></div>`)}</div>
-		${!rows.length ? html`<div class="empty">Nothing learned</div>` : null}</div></div>`;
 }
 
 // ---- Keep rules (a home's and every home's) ----------------------------------------------------------------------
@@ -4088,7 +4116,7 @@ const TIPS = {
 	manualDress: "Use Redress to dress this mannequin. Deposit and Sort all leave it alone.",
 	includeWhenEnabled: "Use this display when its type is enabled in the home's Fill menu.",
 	fillNow: "Fills it now with what fits: what Deposit would move, and what you store.",
-	learnedDisplay: "Dova Stash remembers what you placed by hand and leaves it alone.",
+	learnedDisplay: "Dova Stash remembers what you placed by hand, puts it back with priority on Deposit and Sort all, and never puts anything else on it.",
 	autoFillLearned: "Turning this on forgets what you placed by hand and follows the home's fill settings.",
 	putBack: "Puts back what you placed on it that is gone, from what you carry and store. Nothing else goes on it.",
 	dressByCategory: "Choose categories for its best matching armor set. Leave them empty for any armor.",
@@ -4467,7 +4495,7 @@ function searchIndex() {
 			const routes = uncovered(row.patterns);
 			const covered = tree ? tree.nodes.filter((n) => takes(row, n.id)).map((n) => n.name) : [];
 			const learnedHere = (home.learned ?? []).filter((l) => l.container === row.ref).map((l) => l.name);  // past learnedText's four
-			add({ group: SEARCH_GROUPS.containers, tab: "containers", key: "c:" + row.ref, label: row.label,
+			add({ group: SEARCH_GROUPS.containers, tab: "containers", key: "c:" + row.ref, label: row.label, learned: row.learned > 0,
 				sub: !row.available ? containerStatus(row) ?? "" : role === null ? "Not set up" : [ROLE_WORDS[role], role === "master" ? "" : row.patterns.includes("*") ? "Everything" : routesText(row.patterns)].filter(Boolean).join(" · "),
 				terms: [row.gameName, ROLE_WORDS[role], role === "sell" ? "sell" : "", ...routes.map(patternName), ...covered, row.learnedText, ...learnedHere, row.area],
 				items: learnedHere.map((name) => ({ name })),
@@ -4487,7 +4515,7 @@ function searchIndex() {
 				const first = row.isCase ? row.slots[0] : row;
 				const kindWord = row.kindName ?? kind?.label ?? "";
 				const shownHeld = held.filter((h) => h.toLowerCase() !== name.toLowerCase());
-				add({ group: SEARCH_GROUPS.displays, tab: "displays", key: "d:" + row.ref, label: name, ring: displayRing(row),
+				add({ group: SEARCH_GROUPS.displays, tab: "displays", key: "d:" + row.ref, label: name, ring: displayRing(row), learned: !!row.learned,
 					sub: [name.toLowerCase().includes(kindWord.toLowerCase()) ? "" : kindWord,
 						shownHeld.length > 2 ? `${shownHeld.slice(0, 2).join(", ")} +${shownHeld.length - 2}` : shownHeld.join(", ")].filter(Boolean).join(" · "),
 					terms: [row.kindName, kind?.label, row.area, ...items.map((it) => it.name), ...(row.categories ?? []).map(patternName), row.categoriesText],
@@ -4513,8 +4541,8 @@ function searchIndex() {
 				nav: { tab: "containers", rail: f.name }, p: f.id, boost: 4 });
 		}
 		for (const l of home.learned ?? []) {
-			add({ group: SEARCH_GROUPS.learned, tab: "learned", key: "l:" + l.item, label: l.name, sub: l.containerLabel, terms: [l.containerLabel],
-				nav: { tab: "learned", item: l.item }, ui: "deposit", boost: 2 });
+			add({ group: SEARCH_GROUPS.learned, tab: "containers", key: "l:" + l.item, label: l.name, sub: l.containerLabel, terms: [l.containerLabel], learned: true,
+				nav: { tab: "containers", sel: l.container, learned: l.container, item: l.item }, ui: "deposit", boost: 2 });
 		}
 		const multi = (home.areas?.length ?? 0) > 1;
 		for (const [id, label, tip] of HOME_PARTS) {
@@ -4710,9 +4738,40 @@ function searchSuggestions(r) {
 	return out;
 }
 
+// Filters a search result by learned / not-learned choices (used by Everywhere search and Spotlight).
+function filterSearchByLearned(r, learnedSet) {
+	if (!r || !learnedSet?.length) return r;
+	const keep = (e) => (!!e.learned && learnedSet.includes("learned")) || (!e.learned && learnedSet.includes("not-learned"));
+	const list = r.list.filter(keep);
+	const keys = new Set(), tabs = {}, sections = new Set(), parts = new Set();
+	const displayHits = new Map();
+	for (const e of list) {
+		keys.add(e.key);
+		tabs[e.tab] = (tabs[e.tab] ?? 0) + 1;
+		if (e.nav.section) sections.add(e.nav.section);
+		if (e.nav.part) parts.add(e.nav.part);
+		if (e.pieces) displayHits.set(e.nav.sel, e.pieces.map((p) => ({ ...p, ring: pieceRing(p) })));
+	}
+	return { ...r, list, keys, tabs, sections, parts, displayHits };
+}
+
+function learnedFilterOptions(entries, tipLearned = "Learned placements and items", tipNotLearned = "Not learned") {
+	const learnedCount = entries.filter((e) => !!e.learned).length;
+	const notLearnedCount = entries.length - learnedCount;
+	const counts = { all: entries.length, learned: learnedCount, "not-learned": notLearnedCount };
+	return [
+		{ value: "all", label: "All", uiIcon: "learned", count: counts.all },
+		{ value: "learned", label: "Learned", uiIcon: "learned", tip: tipLearned, count: counts.learned, disabled: !counts.learned },
+		{ value: "not-learned", label: "Not learned", uiIcon: "unused", tip: tipNotLearned, count: counts["not-learned"], disabled: !counts["not-learned"] },
+	];
+}
+
 // The manager's search while it has a query (the panes dim what doesn't match and mark the hits), else null.
 function searchNow() {
-	return store.view === "manager" && store.gs?.q?.trim() ? searchResults(store.gs.q) : null;
+	if (store.view !== "manager" || !store.gs?.q?.trim()) return null;
+	const r = searchResults(store.gs.q);
+	const learnedSet = store.gs.wide ? choiceSet(store.gs.learned).filter((v) => v === "learned" || v === "not-learned") : NO_CHOICE;
+	return learnedSet.length ? filterSearchByLearned(r, learnedSet) : r;
 }
 
 // `text` with what the query matched marked (`r`: a result, else the manager's open search): each word typed where it
@@ -4787,7 +4846,7 @@ function searchGo(e) {
 	// A category lists the containers that take it. A scoped piece already passed the current filters,
 	// so keep the comparison intact. Other destinations drop the filters so the chosen row is visible.
 	if (n.rail) patch.gs = { q: n.rail, wide: false };
-	else if (store.gs && store.view === "manager" && !(e.pieces && scopedTo("displays"))) patch.gs = { ...store.gs, kind: [], show: [] };
+	else if (store.gs && store.view === "manager" && !(e.pieces && scopedTo("displays"))) patch.gs = { ...store.gs, kind: [], show: [], learned: [] };
 	if (n.learned) savePref(`card.learned.${n.learned}`, true, false);
 	if (n.section) savePref("settings.section", n.section, SECTIONS[0]);
 	if (n.catalogue) savePref("settings.catalogue", true, false);  // a template found in it: the catalogue opens
@@ -4820,7 +4879,7 @@ function searchFocus(e) {
 		if (row && n.mark) { landAt(row, el); return; }
 		el ??= focusables(pane)[0] ?? null;
 	} else if (n.part) el = document.querySelector(`.fold > [data-fold="${n.part}"]`);
-	else if (n.item) el = document.querySelector(`.learned-list [data-gs="l:${n.item}"] button`);
+	else if (n.item) el = document.querySelector(`.learned-items [data-item="${CSS.escape(n.item)}"] button`);
 	else if (n.section) el = document.querySelector(".sections .item.on");
 	else el = document.querySelector(".manager .rail-list .item.on");
 	if (el) { el.focus(); el.scrollIntoView?.({ block: "nearest" }); } else focusFirst();
@@ -4851,7 +4910,7 @@ function closeManagerSearch() {
 
 // The search field in place of the tab bar's search icon: Google's autocomplete (the best completion after the caret, Tab
 // or Right takes it; a few completions under it, arrows move, Enter goes). Esc clears it, then closes it.
-function ManagerSearch({ df }) {
+function ManagerSearch({ df, cf }) {
 	const gs = store.gs;
 	const field = useRef(null);
 	const [active, setActive] = useState(-1);
@@ -4897,8 +4956,8 @@ function ManagerSearch({ df }) {
 	// Esc: the query, then the tab's filters, then the bar (focus back on its icon).
 	useLayer(!!gs, () => {
 		const now = store.gs;
-		if (now?.q || now?.kind?.length || now?.show?.length) {
-			setSearch(now.q ? { q: "" } : { kind: [], show: [] });
+		if (now?.q || now?.kind?.length || now?.show?.length || now?.learned?.length) {
+			setSearch(now.q ? { q: "" } : { kind: [], show: [], learned: [] });
 			setPicked(false);
 			requestAnimationFrame(() => field.current?.focus());
 		} else closeManagerSearch();
@@ -4909,7 +4968,7 @@ function ManagerSearch({ df }) {
 	useEffect(() => {
 		if (tabWas.current === store.tab) return;
 		tabWas.current = store.tab;
-		if (store.gs && (store.gs.wide || store.gs.kind?.length || store.gs.show?.length)) setSearch({ wide: false, kind: [], show: [] });
+		if (store.gs && (store.gs.wide || store.gs.kind?.length || store.gs.show?.length || store.gs.learned?.length)) setSearch({ wide: false, kind: [], show: [], learned: [] });
 	});
 	const tabs = tabsNow();
 	const here = tabs.find((t) => t.id === store.tab) ?? tabs[0];
@@ -4919,11 +4978,13 @@ function ManagerSearch({ df }) {
 	if (!gs) return html`<div class="gs-field" style=${`--slots: ${slots}`}><${IconBtn} icon="search" label=${several ? `Search ${here.label}` : "Search"} cls="tab-search" onClick=${openManagerSearch} /></div>`;
 	const wide = !!gs.wide || !several;
 	const label = wide ? (several ? "Search everywhere" : `Search ${here.label}`) : `Search ${here.label}`;
-	const r = gs.q.trim() ? searchResults(gs.q) : null;
+	const rawR = gs.q.trim() ? searchResults(gs.q) : null;
+	const wideLearnedNow = wide && several ? choiceSet(gs.learned).filter((v) => v === "learned" || v === "not-learned") : NO_CHOICE;
+	const r = wide && wideLearnedNow.length ? filterSearchByLearned(rawR, wideLearnedNow) : rawR;
 	// Scoped: this tab's matches, then one row that widens it when other tabs have some.
 	const elsewhere = !wide && r ? r.list.filter((e) => e.tab !== here.id).length : 0;
 	// The same set drives the rail, count, suggestions and inline completion.
-	const scoped = wide || !r ? r : { ...r, list: r.list.filter((e) => e.tab === here.id && (!df || df.visible.has(e.nav.sel))).map((e) => {
+	const scoped = wide || !r ? r : { ...r, list: r.list.filter((e) => e.tab === here.id && (!df || df.visible.has(e.nav.sel)) && (!cf || cf.visible.has(e.nav.sel))).map((e) => {
 		const pieces = df?.itemHits.get(e.nav.sel);
 		if (!pieces || pieces.length === e.pieces.length) return e;
 		const first = pieces[0];
@@ -4938,7 +4999,7 @@ function ManagerSearch({ df }) {
 	const match = focused ? searchCompletion(gs.q, scoped, sugs[at]) : "";
 	const ghost = completionTail(gs.q, match);
 	const listOpen = focused && !picked && sugs.length > 0;
-	// Containers, Displays and Learned already show their own empty state when scoped.
+	// Containers and Displays already show their own empty state when scoped.
 	const noHits = focused && !picked && r && !sugs.length && (wide || here.id === "home" || here.id === "settings");
 	const setQ = (q) => { setSearch({ q }); setActive(-1); setLimit(SUGGESTION_PAGE); setPicked(false); };
 	const widen = (on) => { setSearch({ wide: on }); setActive(-1); setLimit(SUGGESTION_PAGE); requestAnimationFrame(() => field.current?.focus()); };
@@ -4950,9 +5011,13 @@ function ManagerSearch({ df }) {
 		if (!e.pieces) setSearch({ q: e.label });
 		searchGo(e);
 	};
-	// The tab's own filters, in the bar while it is scoped to that tab.
+	// The tab's own filters, in the bar while it is scoped to that tab (and Learned / Not learned in Everywhere mode).
+	const wideLearnedOpts = wide && several ? learnedFilterOptions(rawR ? rawR.list : searchIndex()) : null;
 	const filters = df ? [df.kindOptions.length ? { label: "Kind", tip: "Filter by display type or show only uniques", icon: "kind", value: df.kindNow, options: df.kindOptions, onChange: (v) => setSearch({ kind: v }) } : null,
-		{ label: "Status", tip: df.pieces ? "Filter matching pieces by availability" : "Filter by how full a display is or whether it’s in use", icon: "status", value: df.showNow, options: df.statusOptions, onChange: (v) => setSearch({ show: v }) }].filter(Boolean) : [];
+		{ label: "Status", tip: df.pieces ? "Filter matching pieces by availability" : "Filter by how full a display is, learned state, or whether it’s in use", icon: "status", value: df.showNow, options: df.statusOptions, onChange: (v) => setSearch({ show: v }) }].filter(Boolean)
+		: cf ? [{ label: "Learned", tip: "Filter containers by whether they have learned items", icon: "learned", value: cf.learnedNow, options: cf.learnedOptions, onChange: (v) => setSearch({ learned: v }) }]
+		: wideLearnedOpts ? [{ label: "Learned", tip: "Filter results by learned or not learned", icon: "learned", value: wideLearnedNow, options: wideLearnedOpts, onChange: (v) => setSearch({ learned: v }) }]
+		: [];
 	const onKey = (ev) => {
 		const end = ev.target.selectionStart === ev.target.value.length && ev.target.selectionEnd === ev.target.value.length;
 		if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
@@ -5019,7 +5084,8 @@ function landingOf(e) {
 	if (kind === "l") {
 		const l = home?.learned?.find((x) => x.item === id);
 		const row = l && home.containers.find((c) => c.ref === l.container);
-		if (!row) return n;  // learned for a container outside this home's list: its Learned tab row
+		if (!row) return { tab: "containers", rail: "", mark: true,
+			land: () => { const el = document.querySelector(".manager .orphan-learned"); return el && { el, focus: el.querySelector("button") }; } };
 		return { tab: "containers", sel: row.ref, rail: "", learned: row.ref, mark: true,
 			land: () => { const el = inDetail(".learned-items [data-item]", (x) => x.dataset.item === id); return el && { el, focus: document.querySelector(".manager .detail [data-learned]") }; } };
 	}
@@ -5236,11 +5302,11 @@ function Spotlight() {
 		${e.ring?.label ? html`<span class="spot-value">${e.ring.label}</span>` : e.value ? html`<span class="spot-value num">${e.value}</span>` : null}
 		${i === at ? html`<${SpotHint} e=${e} onRun=${() => run(i)} />` : null}${e.ring ? html`<${StateMark} ring=${e.ring} named=${!!e.ring.label} />` : null}</button>`;
 	return html`<div class="win spotlight-win"><div class="spotlight" role="dialog" aria-label="Search">
-		<label class="spot-field"><${UiIcon} name="search" />
-			<span class="spot-input"><span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${q}</span>${ghost}</span>
+		<div class="spot-field"><${UiIcon} name="search" />
+			<label class="spot-input"><span class="gs-ghost" aria-hidden="true"><span class="gs-typed">${q}</span>${ghost}</span>
 				<input ref=${field} data-first="" value=${q} aria-label="Search" role="combobox" aria-autocomplete="both" aria-expanded=${!!r} aria-controls="spot-results"
-					onInput=${(ev) => { setQ(ev.target.value); setActive(-1); }} onKeyDown=${onKey} /></span>
-			${inHome ? null : html`<span class="spot-scope" data-tip="Not in a home you set up: only Settings are searched">Settings</span>`}</label>
+					onInput=${(ev) => { setQ(ev.target.value); setActive(-1); }} onKeyDown=${onKey} /></label>
+			${inHome ? null : html`<span class="spot-scope" data-tip="Not in a home you set up: only Settings are searched">Settings</span>`}</div>
 		${r ? html`<div class="spot-list" id="spot-results" role="listbox" aria-label="Results">
 			<div class="spot-results" ref=${list}>${groups.map((gr) => html`<div key=${gr.name} class="spot-group" role="group" aria-label=${gr.name}>
 				<div class="spot-head"><span>${gr.name}</span><span class="num">${gr.count}</span></div>
@@ -5309,7 +5375,6 @@ window.addEventListener("keydown", (e) => {
 const TABS = [
 	{ id: "containers", label: "Containers", body: ContainersTab, home: true, tip: "Each container's role, categories and learned items" },
 	{ id: "displays", label: "Displays", body: DisplaysTab, home: true, tip: "What each display holds and fills with" },
-	{ id: "learned", label: "Learned", body: LearnedTab, home: true, tip: "Items you put away by hand, and where each goes" },
 	{ id: "home", label: "Home", body: HomeTab, home: true, tip: "Template, areas, keep rules, sales and backups" },
 	{ id: "settings", label: "Settings", body: SettingsTab, tip: "Every home's hotkeys, menus, sorting and selling" },
 ];
@@ -5338,15 +5403,16 @@ function Manager() {
 	// The manager's search (§4.5): the tabs without a match dim, the others count theirs.
 	const found = searchNow();
 	const df = scopedTo("displays") ? displayFilters() : null;
-	const counts = df && found ? { ...found.tabs, displays: df.visible.size } : found?.tabs;
+	const cf = scopedTo("containers") ? containerFilters() : null;
+	const counts = found ? { ...found.tabs, ...(df ? { displays: df.visible.size } : null), ...(cf ? { containers: cf.visible.size } : null) } : null;
 	return html`<div class="manager">
 		<div class="manager-head"><img class="brand" src="img/logo.png" alt="" /><h2 class="title">${store.ctx?.kind === "settings" ? "Settings" : home?.inHome && tab.id !== "settings" ? home.name : "Dova Stash"}${!home?.inHome && home?.notHomeReason ? html`<span class="head-note">${home.notHomeReason}</span>` : null}</h2>
 			${busy ? null : html`${tabs.length > 1 ? null : html`<${ManagerSearch} />`}<${CloseX} />`}</div>
 		${tabs.length > 1 && !busy ? html`<nav class="tabs" aria-label="Sections">${tabs.map((t) => html`<button key=${t.id}
 			class=${"tab" + (t.id === tab.id ? " on" : "") + (counts && !counts[t.id] ? " gs-dim" : "")}
 			aria-current=${t.id === tab.id} data-tip=${t.tip} onClick=${() => set({ tab: t.id })}><span class="tab-name"><span class="mnemonic">${t.label[0]}</span>${t.label.slice(1)}</span>${counts?.[t.id] ? html`<span class="tab-count num">${counts[t.id]}</span>` : null}</button>`)}
-			<${ManagerSearch} df=${df} /></nav>` : null}
-		<${Body} df=${df} key=${`${tab.id}:${store.nav ?? 0}`} /></div>`;
+			<${ManagerSearch} df=${df} cf=${cf} /></nav>` : null}
+		<${Body} df=${df} cf=${cf} key=${`${tab.id}:${store.nav ?? 0}`} /></div>`;
 }
 
 // ---- Question, toasts, app ------------------------------------------------------------------------------------
@@ -6181,6 +6247,7 @@ function hoverTip(el) {
 	if (target === tipFor) return;
 	hideTip();
 	if (!(target?.dataset.tip || target?.textContent) || pointerStill) return;
+	if (target.getAttribute("aria-haspopup") === "listbox" && target.getAttribute("aria-expanded") === "true") return;
 	tipFor = target;
 	tipTimer = setTimeout(() => {
 		if (!target.isConnected) return;
@@ -6218,6 +6285,29 @@ window.addEventListener("mousedown", (e) => {
 	capture.done(MOUSE_DX[e.button]);
 }, true);
 
+// Typing that lost its field (a render took the field away or moved the focus while the player typed) is still typing:
+// a letter or digit within a moment of the last key typed into a text field is not a shortcut (a tab's letter, a
+// verb's number), so a word typed on never switches tabs or runs verbs. It goes on into that field while the field is
+// there, else nowhere; each such key keeps the moment going. A deliberate move (a click, Tab, an arrow, Enter, Esc) ends it.
+const TYPING_GRACE_MS = 800;
+let typedIn = null;  // the text field the last key went to
+let typedAt = -Infinity;  // when (performance.now()); never yet
+window.addEventListener("keydown", (e) => {
+	if (inField(e.target)) { typedIn = e.target; typedAt = performance.now(); }
+	else if (e.key.length !== 1) typedAt = -Infinity;
+}, true);
+window.addEventListener("mousedown", () => { typedAt = -Infinity; }, true);
+function strayTyping(e) {
+	if (!/^[a-z0-9]$/i.test(e.key) || e.ctrlKey || e.altKey || e.metaKey || performance.now() - typedAt > TYPING_GRACE_MS) return false;
+	typedAt = performance.now();
+	const f = typedIn;
+	if (f?.isConnected && f.offsetParent && !f.disabled && !f.readOnly) {
+		f.focus();
+		if (!e.repeat) typeInto(f, e.key);
+	}
+	return true;
+}
+
 window.addEventListener("keydown", (e) => {
 	document.body.classList.remove("pad", "mouse");
 	focusOnTab = false;
@@ -6239,6 +6329,8 @@ window.addEventListener("keydown", (e) => {
 		if (pencil) { e.preventDefault(); pencil.click(); }
 		return;
 	}
+	// Typing that lost its field is still typing: no tab letter or number key fires mid-word (strayTyping).
+	if (!typing && strayTyping(e)) { e.preventDefault(); return; }
 	// A tab's letter (its underlined first letter) opens it, as K+letter does from the world.
 	if (!typing && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && store.view === "manager" && !managerBusy() && /^[a-z]$/i.test(e.key)) {
 		const t = tabsNow().find((x) => x.label[0].toLowerCase() === e.key.toLowerCase());

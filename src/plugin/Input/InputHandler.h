@@ -21,13 +21,27 @@
 // While Typing Mode holds the hotkey mods' keys (Integrations/TypingMode.h), the hotkey and quick keys wait; Esc still
 // reaches the page.
 //
+// The page's keys (DESIGN §11.4): while the page has the input, a keyboard key pressed is the page's alone until it is
+// let go. Its events are blanked before the game's controls, other mods' input sinks and the hooks under Dova Stash's
+// on the input call see them, so typing in a search opens no game menu and fires no other mod's hotkey. Prisma UI reads
+// the keyboard from the game window, so the page still gets every key. Not on VR.
+//
 // TODO(M4): hold-to-highlight managed containers (effect shaders, DESIGN §10.2).
 // TODO(VR): sneak + activate on a container (vtable hook on activation, DESIGN §11) — VR has no
 //           keyboard and no crosshair event; needs a VR tester.
 
 namespace dova::input
 {
+	// kDataLoaded (between Typing Mode's two hooks, DESIGN §11.3): the hotkey sink, the quick keys, and the page's keys
+	// (first in the input sinks, and a hook on the input call).
 	void RegisterInputSink();
+	// The page took the input (Host::TakeFocus): the page's keys go first in the input sinks again, should a mod have put
+	// its own sink first since. Main thread.
+	void HoldPageKeysFirst();
+	// The input call is hooked (not on VR), and this frame's events are going through that hook (main thread, inside
+	// the dispatch): a frame that skipped it is one Typing Mode held (typingmode::HoldsKeys).
+	[[nodiscard]] bool DispatchHooked();
+	[[nodiscard]] bool InDispatch();
 	// The in-game tests (AutoTest "key"): one button event for SKSE key code `a_code` (keyboard, mouse 256-265, gamepad
 	// 266-281) handed to Dova Stash's own input sink as the game sends it: `a_down` pressed this frame, else let go after
 	// being held. No other sink, and not the quick-key hook, sees it. Main thread. False for a code with no device.

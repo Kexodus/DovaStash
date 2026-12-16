@@ -1,6 +1,7 @@
 #include "Sort/SellChest.h"
 
 #include "Controller.h"
+#include "Game/Eligibility.h"
 #include "Game/FormUtil.h"
 #include "Game/ItemAdapter.h"
 #include "Game/ItemMover.h"
@@ -83,7 +84,9 @@ namespace dova::sort::selling
 				case RE::ExtraDataType::kUniqueID:
 					break;
 				case RE::ExtraDataType::kOwnership:
-					copy = cs::Copy::Stolen;
+					if (auto* owner = static_cast<const RE::ExtraOwnership&>(data).owner; owner && !game::IsPlayerOwner(owner)) {
+						copy = cs::Copy::Stolen;
+					}
 					break;
 				default:
 					return cs::Copy::Special;

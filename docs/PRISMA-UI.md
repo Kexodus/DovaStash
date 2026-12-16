@@ -90,6 +90,9 @@ standing objections, into a checklist with a lint finding or a manual check for 
 6. **Keyboard, mouse and gamepad are equal.**
    - Every card works with arrows, Enter and Esc.
    - Number keys run the verbs (Retrieve, in the manager, has none).
+   - Typing that loses its field (a render takes it away or moves the focus) is still typing (`strayTyping`): a letter
+     or digit within 0.8 s of the last key typed into a text field is no tab letter or verb number, and goes on into
+     that field while it is there. A click, Tab, an arrow, Enter or Esc ends it (DESIGN §11.4).
    - Esc (gamepad B) is the one key that closes menus; with the mouse, the **X** in the window's head does the same
      (the hotkey card's top right corner, the manager's head; a card inside the manager has none, and first focus
      never lands on it). The Dova Stash hotkey starts quick-key chords and long presses
@@ -195,7 +198,8 @@ Dova Stash never draws item lists of its own.
 - **Focus, no pause.** Every surface (a card, the manager, the spotlight, a question alone) takes the input with
   Prisma's `Focus(view, [UI] bPauseGame)` (`Host::TakeFocus`), off by default: the world keeps running while the page
   takes the keys and the cursor (Prisma's focus menu: no walking, attacking or Favorites; the hotkey, quick keys and the
-  world icons stand down). Unpaused, `Host::Guard` closes the page, as Esc does, when combat starts, the player dies
+  world icons stand down). A keyboard key pressed while the page has the input is the page's alone to its release: the
+  plugin blanks it for the game and every other mod (DESIGN §11.4), so typing fires no other mod's hotkey. Unpaused, `Host::Guard` closes the page, as Esc does, when combat starts, the player dies
   or changes cell, a load screen, dialogue or script message box opens, or the card's target unloads (DESIGN §10.1b);
   it also applies the switch to an open page.
 - **Required.** Prisma UI is the only menu interface. No PrismaUI.dll means no menus: the plugin logs an error and
@@ -840,7 +844,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   display bar and the top tabs until it closes; a question or a rename opens in place and leaves them shown, dimmed and
   inert (§4.4); a picker, Retrieve, a list (Holds, Wears)
   opens in place instead, under its row, with the rail and the rest of the card kept: its own Done, Back or Cancel is the one
-  exit, and Esc returns focus to what opened it (*Displays to fill* is a dropdown checklist: Esc or a click away closes it). **Manage home** focuses the selected row, and so does every opening of the manager (the hotkey, a tab's letter, a return): a tab with no row selected (Learned, Home, or a list still loading) puts focus on its own tab, never on the first one, and the row takes it when it comes; the manager's head has no Back (the user's ask): gamepad B
+  exit, and Esc returns focus to what opened it (*Displays to fill* is a dropdown checklist: Esc or a click away closes it). **Manage home** focuses the selected row, and so does every opening of the manager (the hotkey, a tab's letter, a return): a tab with no row selected (Home, or a list still loading) puts focus on its own tab, never on the first one, and the row takes it when it comes; the manager's head has no Back (the user's ask): gamepad B
   returns to the card with **Manage home** focused, Esc and the X close the menu. Settings opened on its own (outside a home's manager) is
   the Settings tab alone. Each tab underlines its first letter: the letter alone switches to it in the manager, and the
   hotkey held with it opens the manager there from the world (holding the hotkey alone opens Containers). The tab row ends
@@ -859,8 +863,10 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   inventory and starts on **Cancel**.
   A change in the count or eligibility dismisses the question. **Recover** keeps the container's
   assignments and leaves the manager on the same selection.
-  **Learned** is a folded row with its count ("Learned · 12 items ›"), opening a list of what it learned (a row per item,
-  with why one no longer resolves; eight rows, then it scrolls) and **Forget**;
+  **Learned** is a folded row with its count ("Learned · 12 items ›"), opening a list of what it learned (a row per item
+  with its own **Forget** button and why one no longer resolves; eight rows, then it scrolls), **Forget unused** when any
+  learned entry is unused, and **Forget** / **Forget all** (unused learned items belonging to removed or unmanaged
+  containers also offer **Forget unused** in the Containers tab);
   Declined suggestions fold under **Routing** with the specific items ("3 items · 2 declined"); with none declined the
   count is a plain line ("Items 3"). The rails mark the row the
   player looks at ("· looking at"), and the detail's meta leaves out an area the rail heads it with. Every display row
@@ -879,7 +885,7 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   plugin's `used`, `full`, `empty` and `ignored`; partly filled is used and neither full nor empty. A bookshelf keeps
   its book count beside the mark (the mark can't say how many). The words beside it say only what the mark can't
   ("Not built", "Elsewhere", "Marked", a search hit). A **Status** filter lists the same states with the same marks and
-  names (All, Full, Partly filled, Empty, Learned, Not used, Off, Can't fill). The list doubles as the legend.
+  names (All, Full, Partly filled, Empty, Learned, Not learned, Not used, Off, Can't fill). The list doubles as the legend.
   A saved "Used" choice selects all three fill states. When the search finds items, the three rings filter the
   matching pieces by **On it**, **Available** and **Missing**. A search that also matches displays by name shows
   both meanings beside each ring. The other states still apply to whole displays. Each count includes a display
@@ -945,11 +951,12 @@ pane. It replaced the SMF panel and the UIExtensions "Advanced" lists. Layout:
   so a display it leaves out shows no reason in the detail and its switch reads **Include when enabled**. The detail's title is
   the rail's name for the display, and an area that name carries is not repeated beside it.
   A display's chips use the picker's names (All books), and its picker shows marks only when they differ.
-- **Top tabs:** Containers · Displays · Learned · Home · Settings. Outside a home only Settings shows, and the
+- **Top tabs:** Containers · Displays · Home · Settings (the standalone Learned tab was retired: learned container items
+  live in each container's Learned fold, and learned displays live in Displays; Containers, Displays, and Everywhere
+  search filter by Learned / Not learned). Outside a home only Settings shows, and the
   hotkey there opens it (when there is no area to offer). LB / RB cycle the tabs, except while a one-task state
   has the manager. A tab's tooltip says what it holds, in one line (`TABS[].tip`): Containers "Each container's
-  role, categories and learned items", Displays "What each display holds and fills with", Learned "Items you put
-  away by hand, and where each goes", Home "Template, areas, keep rules, sales and backups", Settings "Every home's
+  role, categories and learned items", Displays "What each display holds and fills with", Home "Template, areas, keep rules, sales and backups", Settings "Every home's
   hotkeys, menus, sorting and selling". The shortcut is not in it (the user's ask, 2026-12-08): the underlined
   first letter shows it, and the letter keys are described above and in the changelog.
 - **Home tab:** one folded row per part, each with a short summary while all are folded, one open at a time: Templates (use, hide, and
@@ -1215,17 +1222,19 @@ finds Restock and Reset settings, not every tooltip that says "resized"). Every 
 inside a word ("res" in Ores) is listed only when nothing matches at a word's start.
 
 **In the manager: one search bar** (the user, 2026-12-10: "remove all other search bars for each main menu option.
-This is the search bar going forward"). No tab has a search field of its own (Containers', Displays' and Learned's are
+This is the search bar going forward"). No tab has a search field of its own (Containers' and Displays' are
 gone); a picker's search inside a card (categories, Retrieve, sets, keep rules) is a sub-task's and stays. A search icon
 ends the tab row (*Search Displays*, the tab it is on). The closed and open states reserve the same space.
 Clicking the icon or using the search chord focuses the field without moving the magnifier, tabs or pane. The focused
 field gets the same underline as the selected tab. Narrow windows tighten tab spacing. **Scope:** the bar searches
 the tab it is on (its placeholder says so, "Search Displays"): that tab's list narrows to what the query finds, as the
 tab's own field did (a container by its name or a category it takes, "ingredients via Alchemy"; a display by its name,
-what it holds, its kind, area or categories; a learned item by its name or container) and to what the bar finds there,
-and the tab's filters sit in the bar (Displays' **Kind** and **Status**). **Everywhere** is one press: the globe in the bar
+what it holds, its kind, area or categories) and to what the bar finds there,
+and the tab's filters sit in the bar (Containers' **Learned** — All, Learned, Not learned; Displays' **Kind** and
+**Status**, including Learned and Not learned). **Everywhere** is one press: the globe in the bar
 (lit while on; its tooltip says how to go back), or the suggestions' last row, *Search everywhere* with how many more
-matches the other tabs hold, one arrow press up from the field. Everywhere, nothing narrows: every tab's matches show,
+matches the other tabs hold, one arrow press up from the field; Everywhere also includes the **Learned**
+filter (All, Learned, Not learned). Everywhere, nothing narrows: every tab's matches show,
 the rest dims, each tab counts its matches, and the suggestions say where each lives. A tab switched to while searching
 takes the query, scoped to it again; nothing of the bar is kept for the next open. The spotlight's *Open in Dova Stash*
 opens it everywhere, as the spotlight searched. Outside a home there is one tab (Settings), so no globe. Why the globe:
@@ -1242,7 +1251,7 @@ the item and its location (*Ebony Mace · Weapon Rack 17*). Container and Spotli
 matches give their count in words (*2 more*). The item’s icon comes first when available, with the display kind
 as a fallback. A whole name ranks above a partial match. In the manager, long names wrap so even the display number stays visible. Spotlight shortens the place first.
 Arrows move the highlight. Enter selects that result, or the first one when none is highlighted. Everything that is not a match dims, still
-usable: tabs, rail rows and their group headings, display rows, learned rows, Home's folds, Settings' sections and rows;
+usable: tabs, rail rows and their group headings, display rows, Home's folds, Settings' sections and rows;
 what matches is marked (the accent, underlined). Displays opens the kinds that hold a match and leaves the others folded.
 Kind and Status constrain the tab count, inline completion, suggestions and display list together. When a detail
 card is visible, suggestions open below its heading. Selecting a matching piece keeps the query and other matches
@@ -1321,7 +1330,7 @@ The inventory (2026-12-04) is the checklist. ✓ = in the first slice. *Where* n
 | Container role (master, sell, ignore, remove) | Container setup list | *Use as storage?* switch; Make master, Make sell chest, Stop selling; Remove ✓ |
 | Categories (2-level picker, `*`) | lists, panel | Chips + picker ✓ |
 | Rename / restore name | UIExt text box, panel | Inline title edit ✓ |
-| Learned per container | lists, panel | Card Learned row ✓; manager Learned tab |
+| Learned per container | lists, panel | Container detail Learned fold (per-item Forget, Forget unused, Forget all) ✓ |
 | Suggestion accept / decline / ask again | message box, panel | Question when the container closes ✓ |
 | Use template / specific / hide | lists, panel only | Setup card ✓; manager Home tab ✓ |
 | Save as template (+ overwrite, warnings) | UIExt box, panel | Manager Home tab ✓ |

@@ -218,3 +218,75 @@ TEST_CASE("Templates carry learned displays and put them back; the player's own 
 	const auto again = ApplyTemplate(tpl, &setup);
 	CHECK(*again.FindDisplay(kRack)->learned == std::vector{ kAxe });
 }
+
+TEST_CASE("Learned display gets priority over generic racks and containers during Deposit", "[displays][learned][priority]")
+{
+	const FormRef kGenericRack = Sk(0x10010);
+	const FormRef kWeaponsBarrel = Sk(0x20001);
+
+	// Generic auto-fill rack listed first, learned rack listed second.
+	DisplaySpot genericRack;
+	genericRack.ref = kGenericRack;
+	genericRack.kind = DisplayKind::Rack;
+	genericRack.rack = RackType::Any;
+
+	DisplaySpot learnedRack;
+	learnedRack.ref = kRack;
+	learnedRack.kind = DisplayKind::Rack;
+	learnedRack.rack = RackType::Any;
+	learnedRack.items = LearnedTakes(DisplayKind::Rack, {}, std::vector{ kSword });
+	learnedRack.only = true;
+	learnedRack.reserveOnly = DisplayRoleOf(DisplayFill::All, DisplayKind::Rack, false, { true, false, true, false }) == DisplayRole::Reserve;
+	REQUIRE_FALSE(learnedRack.reserveOnly);
+
+	ItemInfo sword;
+	sword.stackId = 1;
+	sword.form = kSword;
+	sword.name = "Iron Shortspear";
+	sword.type = ItemType::Weapon;
+	sword.weaponType = WeaponType::OneHandSword;
+	sword.value = 32;
+	sword.count = 1;
+
+	ItemInfo axe;
+	axe.stackId = 2;
+	axe.form = kAxe;
+	axe.name = "Iron War Axe";
+	axe.type = ItemType::Weapon;
+	axe.weaponType = WeaponType::OneHandAxe;
+	axe.value = 50;
+	axe.count = 1;
+
+	const std::vector<DisplaySpot>  spots{ genericRack, learnedRack };
+	const std::vector<DisplayStock> stocks{
+		DisplayStock{ ContainerRef::Player(), sword, 1 },
+		DisplayStock{ ContainerRef::Player(), axe, 1 },
+	};
+	const auto plan = PlanDisplays(spots, stocks, {});
+	REQUIRE(plan.size() == 2);
+
+	// Learned rack claims its sword (not stolen by the generic rack), and generic rack takes the axe.
+	auto findSpot = [&](std::uint32_t a_stackId) -> std::optional<FormRef> {
+		for (const auto& a : plan) {
+			if (stocks[a.stock].item.stackId == a_stackId) {
+				return spots[a.spot].ref;
+			}
+		}
+		return std::nullopt;
+	};
+	CHECK(findSpot(1) == kRack);
+	CHECK(findSpot(2) == kGenericRack);
+
+	// ReserveForDisplays removes the learned weapon from Deposit's container moves so it does not go into the barrel.
+	std::vector<Move> moves{
+		Move{ 1, kSword, 1, ContainerRef::Player(), ContainerRef(kWeaponsBarrel) },
+		Move{ 2, kAxe, 1, ContainerRef::Player(), ContainerRef(kWeaponsBarrel) },
+	};
+	ReserveForDisplays(moves, stocks, plan);
+	CHECK(moves.empty());
+
+	// When the learned item is absent, the learned rack takes nothing (never filled with random weapons).
+	const std::vector<DisplayStock> onlyAxe{ DisplayStock{ ContainerRef::Player(), axe, 1 } };
+	const auto                      planWithoutLearned = PlanDisplays(std::vector{ learnedRack }, onlyAxe, {});
+	CHECK(planWithoutLearned.empty());
+}

@@ -66,20 +66,23 @@ async function check(s) {
 	for (const [card, a, verb] of [["container", "setIgnored", "Turn off"], ["mannequinLearned", "setDisplayUsed", "Forget"],
 		["shelfLearned", "setDisplayUsed", "Forget"], ["manager", "removeLearned", "Forget"]]) {
 		await s.open(card);
-		if (card === "manager") await tab("Learned");
-		const trigger = root.locator(card === "manager" ? ".learned-list button" : "[role=switch]").first();
+		if (card === "manager") {
+			await root.locator(".rail-list .item", { hasText: "End Table" }).click();
+			await root.locator(".detail [data-learned]").click();
+		}
+		const trigger = root.locator(card === "manager" ? ".learned-items button" : "[role=switch]").first();
 		const n = acts().length;
 		await trigger.click();
 		await checkConfirmation();
 		assert.equal(await root.locator(".win").count(), 1);
 		await esc();
-		await p.waitForFunction(() => document.activeElement.matches("#root [role=switch], #root .learned-list button"));
+		await p.waitForFunction(() => document.activeElement.matches("#root [role=switch], #root .learned-items button"));
 		assert.equal(acts().length, n, card + " canceled");
 		await trigger.click();
 		await click(dialog, verb);
 		await dialog.waitFor({ state: "detached" });
 		assert.deepEqual(acts().slice(n).map((m) => m.a), [a]);
-		if (card === "manager") assert.doesNotMatch(await root.locator(".learned-list").innerText(), /Deathbell/);
+		if (card === "manager") assert.doesNotMatch(await root.locator(".learned-items").innerText(), /Deathbell/);
 		else if (card === "container") assert.equal(await trigger.getAttribute("aria-checked"), "false");
 		else assert.equal(await root.locator("[data-learned]").count(), 0);
 	}

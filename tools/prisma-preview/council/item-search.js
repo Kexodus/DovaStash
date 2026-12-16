@@ -116,11 +116,67 @@ async function check(s, card) {
 	assert.deepEqual(s.errors(), []);
 }
 
+async function checkLearnedFilters(s) {
+	const p = s.page;
+	const opt = (name) => p.locator("#root .filter-list [role=option]").filter({ has: p.locator(".grow", { hasText: new RegExp(`^${name}$`) }) });
+	// 1. Containers tab: Learned / Not learned filter narrows the rail and suggestions.
+	await s.open("manager");
+	assert.equal(await p.locator("#root nav.tabs .tab", { hasText: "Learned" }).count(), 0, "Learned tab must be retired");
+	await p.click("#root .tab-search");
+	await p.click('#root .gs-field .search-filter[aria-label="Learned"]');
+	await opt("Learned").click();
+	const rail = p.locator("#root .rail-list .item");
+	assert.equal(await rail.count(), 1, "Only End Table has learned items");
+	assert.match(await rail.first().innerText(), /End Table/);
+	await opt("Not learned").click();
+	await opt("Learned").click();
+	assert.equal(await rail.filter({ hasText: "End Table" }).count(), 0, "Not learned hides End Table");
+	assert.ok(await rail.count() > 1, "Not learned keeps containers without learned items");
+
+	// 2. Displays tab: Status filter supports both Learned and Not learned (with and without a query).
+	await p.locator("#root nav.tabs .tab", { hasText: "Displays" }).click();
+	await p.locator("#root .gs-field input").fill("mannequin");
+	await p.click('#root .gs-field .search-filter[aria-label="Status"]');
+	await opt("Learned").click();
+	assert.ok(await rail.filter({ hasText: "Mannequin 5" }).count() >= 1, "Learned includes Mannequin 5");
+	assert.equal(await rail.filter({ hasText: "Mannequin 3" }).count(), 0, "Learned excludes non-learned Mannequin 3");
+	await opt("Not learned").click();
+	await opt("Learned").click();
+	assert.equal(await rail.filter({ hasText: "Mannequin 5" }).count(), 0, "Not learned excludes Mannequin 5");
+	assert.ok(await rail.filter({ hasText: "Mannequin 3" }).count() >= 1, "Not learned includes Mannequin 3");
+
+	// 3. Everywhere mode in manager search: Learned / Not learned filters results across tabs.
+	await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+	await p.click("#root .gs-field .search-filter.scope");
+	const gsInput = p.locator("#root .gs-field input");
+	await gsInput.fill("mannequin");
+	await p.click('#root .gs-field .search-filter[aria-label="Learned"]');
+	await opt("Learned").click();
+	await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+	await gsInput.focus();
+	const gsRows = p.locator("#root .gs-list [role=option]");
+	assert.ok(await gsRows.filter({ hasText: "Mannequin 5" }).count() >= 1, "Everywhere Learned keeps Mannequin 5");
+	assert.equal(await gsRows.filter({ hasText: "Mannequin 3" }).count(), 0, "Everywhere Learned hides Mannequin 3");
+	await p.click('#root .gs-field .search-filter[aria-label^="Learned"]');
+	await opt("Not learned").click();
+	await opt("Learned").click();
+	await p.evaluate(() => window.dovaReceive({ t: "escape" }));
+	await gsInput.focus();
+	assert.equal(await gsRows.filter({ hasText: "Mannequin 5" }).count(), 0, "Everywhere Not learned hides Mannequin 5");
+	assert.ok(await gsRows.filter({ hasText: "Mannequin 3" }).count() >= 1, "Everywhere Not learned keeps Mannequin 3");
+
+	// 4. Spotlight stays clean without a standalone filter button.
+	await s.open("spotlight");
+	assert.equal(await p.locator("#root .spot-filters").count(), 0, "Spotlight should not show a standalone filter button");
+	assert.deepEqual(s.errors(), []);
+}
+
 (async () => {
 	const s = await kit.start({ width: 1280, height: 720 });
 	try {
 		for (const card of ["spotlight", "manager"]) await check(s, card);
-		console.log("Item search passed in Spotlight and manager search.");
+		await checkLearnedFilters(s);
+		console.log("Item search and learned filters passed in Spotlight and manager search.");
 	} finally {
 		await s.close();
 	}

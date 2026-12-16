@@ -156,12 +156,16 @@ TEST_CASE("What Deposit and Fill now do with a display: its switch, its card, an
 	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, none) == DisplayRole::Fill);             // a unique, set up or not
 	CHECK(DisplayRoleOf(racks, DisplayKind::Item, true, none) == DisplayRole::Leave);
 	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, off) == DisplayRole::Leave);             // turned off on its card
-	// Learned: no switch fills it; it keeps its own items, and fills only when put back.
+	// Learned: ignores auto-fill switches; puts back its own learned items with priority unless its kind is Fill now only.
 	for (const auto fill : { DisplayFill::All, DisplayFill::Off, racks }) {
-		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned) == DisplayRole::Reserve);
+		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned) == DisplayRole::Fill);
 		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned, true) == DisplayRole::Fill);
 		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, putBack) == DisplayRole::Fill);
-		CHECK(DisplayRoleOf(fill, DisplayKind::Item, true, learned) == DisplayRole::Reserve);
+		CHECK(DisplayRoleOf(fill, DisplayKind::Item, true, learned) == DisplayRole::Fill);
+		// Fill now only holds a learned display to Reserve until Put back or a template's putBack.
+		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned, false, racks) == DisplayRole::Reserve);
+		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned, true, racks) == DisplayRole::Fill);
+		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, putBack, false, racks) == DisplayRole::Fill);
 	}
 	// Turned off wins over a learned entry (never both from the menus, but a hand-edited file may say so).
 	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Rack, false, DisplayUse{ true, true, true, true }) == DisplayRole::Leave);

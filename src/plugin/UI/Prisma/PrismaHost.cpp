@@ -420,6 +420,7 @@ namespace dova::ui::prisma
 		_paused = Settings::GetSingleton().GetUI().pauseGame;
 		const bool focused = Focus(_view, _paused);
 		if (focused) {
+			input::HoldPageKeysFirst();  // the page's keys reach no one else (DESIGN §11.4)
 			logger::debug("Prisma UI: open{}", _paused ? ", the game paused (bPauseGame)" : "");
 			StartGuard();
 		}
