@@ -105,14 +105,10 @@ namespace dova::home
 			entries.clear();
 		}
 		if (entries.empty()) {
-			// The shipped list is missing or unreadable: never let Dova Stash and these two sort the same items.
+			// The shipped list is missing or unreadable: never let Dova Stash and these two sort the same items, nor put
+			// anything into a container Legacy of the Dragonborn ships to the museum.
 			logger::warn("Homes that sort themselves: no list loaded; leaving Clockwork and Legacy of the Dragonborn alone");
-			for (const auto* plugin : { "Clockwork.esp", "LegacyoftheDragonborn.esm" }) {
-				core::SelfSortingHome home;
-				home.plugin = plugin;
-				home.source = "(built in)";
-				entries.push_back(std::move(home));
-			}
+			entries = core::BuiltInSelfSorting();
 		}
 		LogDiagnostics(diags, "Homes that sort themselves");
 		const auto listed = entries.size();

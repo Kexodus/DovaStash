@@ -410,9 +410,11 @@ to `DovaStash.log`; MO2 never puts it in `overwrite`. Layouts are in its `Layout
 Use a throwaway save. The `Default` profile has Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn and
 Wynter's Breezehome Redux; `Dova Stash Testing` adds LUFTSHIP K747, Skyfall Estate and Riverside Lodge.
 
-1. **Startup.** The log lists *Homes that sort themselves: 14 listed, k apply in this game* and one line per
+1. **Startup.** The log lists *Homes that sort themselves: 16 listed, k apply in this game* and one line per
    home whose plugin is loaded (Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn: *its cells are left
-   alone*). No `[error]` line.
+   alone*; *Legacy of the Dragonborn: museum shipments*: *0 cell(s) left alone, 2 container(s) not used*; *Legacy of
+   the Dragonborn: drop-off, sorting and sell containers*: *0 cell(s) left alone, 3 container(s) not used*). No
+   `[error]` line.
 2. **Left alone.** Enter Mirele Bismath (and Clockwork's castle, the Safehouse) and press K at a container and
    at nothing. HUD: *not a player home (Mirele Bismath Reborn.esp sorts items itself)*; no card, no template
    notice, no layout file written. Same message as before for Clockwork and Legacy of the Dragonborn.
@@ -450,7 +452,31 @@ Wynter's Breezehome Redux; `Dova Stash Testing` adds LUFTSHIP K747, Skyfall Esta
    50_Test.json ...*, Settings → Troubleshooting → Problems lists it under *Homes that sort themselves (SelfSorting)*,
    and the shipped entries still apply. Rename `00_Default.json` away as well: *[warning] Homes that sort
    themselves: no list loaded; leaving Clockwork and Legacy of the Dragonborn alone*, and step 2 still holds
-   for those two. Put the files back.
+   for those two, step 8 too (the built-in list has Legacy's containers). Put the files back.
+8. **Legacy of the Dragonborn's Museum Shipment Crate in a Dova Stash home.** Legacy of the Dragonborn enabled,
+   `iLogLevel = 0`, a home with a setup (Breezehome with its template). Get the item: `help "Museum Shipment
+   Crate" 4`, then `player.additem <id> 1` (LotD's MISC `0x000A8B56` with its load-order prefix), or the Shipment
+   Planner in the museum's Hall of Heroes. In the home, drop it from the inventory: LotD's crate appears in front
+   of you; choose to keep it there in LotD's message. Then:
+   - K at the crate: HUD *Dova Stash: can't use Museum Shipments (ships its contents to the museum)*, no menu;
+     log (debug) *Hotkey: ... refused: ships its contents to the museum (Legacy of the Dragonborn: museum
+     shipments)*.
+   - Open the crate by hand and put an iron dagger in: no *now goes to* HUD line, nothing learned (log, debug:
+     *Learn: ... not usable (ships its contents to the museum ...)*); the layout file does not change. Take the
+     dagger back out before five game hours pass, or it ships.
+   - Leave a few items in the crate. Deposit and *Sort all* never put anything in it, and Retrieve (Hotkey → *Retrieve*)
+     never takes from it: its items stay.
+   - Bind it on purpose: add it to the home's layout file by hand (`{"ref": "LegacyoftheDragonborn.esm|0x001772AB",
+     "categories": ["weapons.*"]}` in `containers`, if LotD moved *ShipmentCrate001*, the first free one; click the
+     crate in the console to see its form id). Restart: the panel's
+     *Containers* tab shows it grey with *ships its contents to the museum*; Deposit sends weapons elsewhere; the log
+     warns *Container LegacyoftheDragonborn.esm|0x001772AB unavailable: ships its contents to the museum (Legacy of the
+     Dragonborn: museum shipments)*. Remove the entry.
+   - Sneak-activate the crate: LotD hands its contents back and returns the item. With the Museum Shipment Crate
+     item in the inventory, Deposit treats it as a misc item (it goes to the container that takes misc items and
+     comes back with Retrieve) unless a keep rule lists `LegacyoftheDragonborn.esm|0x000A8B56`.
+   - In the museum, at the Display Drop-off and at the Safehouse sorting and sell containers, K still says *not a
+     player home (LegacyoftheDragonborn.esm sorts items itself)* (its cells come first).
 
 ### 3.7 Displays (DESIGN §8.4)
 

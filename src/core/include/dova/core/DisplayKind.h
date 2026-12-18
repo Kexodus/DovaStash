@@ -108,11 +108,11 @@ namespace dova::core
 	[[nodiscard]] bool DisplayFillHasKind(DisplayFill a_fill, DisplayKind a_kind) noexcept;
 	// The setting fills this display once it is in use (DisplayInUse): its one switch (FillSwitchOf) is on.
 	[[nodiscard]] bool DisplayFillTakes(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique) noexcept;
-	// The display is in use: the setup lists it and does not ignore it, or it is a unique (IsUniqueDisplay) with Uniques on
-	// and the setup does not list it as ignored (Auto-fill off on it stays off).
-	[[nodiscard]] bool DisplayInUse(DisplayFill a_fill, bool a_unique, bool a_listed, bool a_ignored) noexcept;
-	// Used by Uniques and not listed in the setup (the page says "Used by Uniques").
-	[[nodiscard]] bool DisplayAutoUsed(DisplayFill a_fill, bool a_unique, bool a_listed) noexcept;
+	// The display is in use: the setup lists it and does not ignore it, or it is not listed and its switch
+	// (FillSwitchOf) is on. An entry turned off on its card (ignored) stays off.
+	[[nodiscard]] bool DisplayInUse(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, bool a_listed, bool a_ignored) noexcept;
+	// Used automatically by its enabled switch without a setup entry.
+	[[nodiscard]] bool DisplayAutoUsed(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, bool a_listed) noexcept;
 
 	// What Deposit, Sort all and Fill now do with one display (DESIGN §8.4).
 	enum class DisplayRole : std::uint8_t

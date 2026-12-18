@@ -612,17 +612,17 @@ namespace dova::core
 		return DisplayFillHas(a_fill, FillSwitchOf(a_fillKind, a_unique));
 	}
 
-	bool DisplayInUse(DisplayFill a_fill, bool a_unique, bool a_listed, bool a_ignored) noexcept
+	bool DisplayInUse(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, bool a_listed, bool a_ignored) noexcept
 	{
 		if (a_listed) {
 			return !a_ignored;
 		}
-		return a_unique && DisplayFillHas(a_fill, DisplayFill::Uniques);
+		return DisplayFillTakes(a_fill, a_fillKind, a_unique);
 	}
 
-	bool DisplayAutoUsed(DisplayFill a_fill, bool a_unique, bool a_listed) noexcept
+	bool DisplayAutoUsed(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, bool a_listed) noexcept
 	{
-		return !a_listed && a_unique && DisplayFillHas(a_fill, DisplayFill::Uniques);
+		return !a_listed && DisplayFillTakes(a_fill, a_fillKind, a_unique);
 	}
 
 	DisplayRole DisplayRoleOf(DisplayFill a_fill, DisplayKind a_fillKind, bool a_unique, const DisplayUse& a_use, bool a_asked, DisplayFill a_manual) noexcept
@@ -633,7 +633,7 @@ namespace dova::core
 		if (a_use.listed && a_use.learned) {
 			return a_use.putBack || a_asked || !DisplayFillTakes(a_manual, a_fillKind, a_unique) ? DisplayRole::Fill : DisplayRole::Reserve;
 		}
-		if (!DisplayInUse(a_fill, a_unique, a_use.listed, a_use.ignored)) {
+		if (!DisplayInUse(a_fill, a_fillKind, a_unique, a_use.listed, a_use.ignored)) {
 			return DisplayRole::Leave;
 		}
 		if (!DisplayFillTakes(a_fill, a_fillKind, a_unique)) {

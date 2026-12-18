@@ -2429,8 +2429,9 @@ another cell that is not loaded also need a persistent reference, §6.7):
   and the count. It subtracts base stock and skips protected, unplayable and inconsistent stacks. ItemMover
   validates each stack and checks the source and destination counts. Both successful and partial transfers
   keep the layout and learned destinations intact. Skyrim may already have moved everything.
-- Reject containers another mod sorts itself (a §9.1 entry's `containers`): *&lt;plugin&gt; sorts this
-  container itself*. Like any container that fails these checks, a bound one stays in the layout and is
+- Reject containers another mod sorts itself or empties (a §9.1 entry's `containers`): *&lt;plugin&gt; sorts this
+  container itself*, or the entry's `reason` (Legacy of the Dragonborn's Museum Shipments crate: *ships its contents
+  to the museum*). Like any container that fails these checks, a bound one stays in the layout and is
   simply not used while that mod is loaded.
 
 Templates bypass none of these checks. A template binding to a now-respawning container (because of a
@@ -2458,7 +2459,9 @@ entries whose plugin is loaded apply (`core::SelfSortingHomes`); the log lists t
     {"plugin": "Clockwork.esp", "name": "Clockwork", "note": "..."},                    // every cell of the plugin
     {"plugin": "LSESD_TundraHomestead.esp",                                              // these cells, whoever owns them
      "cells": ["ccEEJSSE001-Hstead.esm|0x0000087F", "ccEEJSSE001-Hstead.esm|0x00000B06"]},
-    {"plugin": "Carpenter Chests.esp", "containers": ["HearthFires.esm|0x00003055"]}     // only these containers
+    {"plugin": "Carpenter Chests.esp", "containers": ["HearthFires.esm|0x00003055"]},    // only these containers
+    {"plugin": "LegacyoftheDragonborn.esm", "containers": ["LegacyoftheDragonborn.esm|0x001772A7"],
+     "reason": "ships its contents to the museum"}                                        // the refusal's text
   ]
 }
 ```
@@ -2470,11 +2473,16 @@ entries whose plugin is loaded apply (`core::SelfSortingHomes`); the log lists t
 - `containers`: those containers are never used (§9's container rule) and the home stays usable. An entry is a
   reference, or a base container: then every reference of it (Carpenter Storage Chests sorts the Hearthfire
   building-supply chests, `BYOHHouseCraftingChest`). With `cells` as well, both apply.
+- `reason` (optional): the short refusal for what the entry leaves alone, on the HUD and the panel (the log adds
+  the entry's name), when *&lt;plugin&gt; sorts items itself* / *sorts this container itself* says the wrong thing.
 - `name`, `note`: for the log and for people reading the file (the shipped entries say how the plugin name was
-  verified).
+  verified). Several entries may name the same plugin: a whole-plugin entry and a `containers` entry both apply.
 - A malformed entry is an error and skipped (a narrowed entry whose references are all bad never widens to the
   whole plugin); errors show in the log and under Settings › Troubleshooting › *Problems*. If no list loads at
-  all, Clockwork and Legacy of the Dragonborn are still left alone (built in, with a warning).
+  all, Clockwork and Legacy of the Dragonborn are still left alone, Legacy's containers below included (built in,
+  `core::BuiltInSelfSorting`, with a warning; a unit test keeps it a subset of the shipped list).
+- `esm_dump.py check` checks `cells` and `containers` against the load order when the plugin is loaded: a cell, and a
+  base container or a placed reference of one.
 
 The shipped list (`SelfSorting/00_Default.json`): Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn,
 LUFTSHIP K747 (`DA_Skyship.esp`), Skyfall Estate, Riverside Lodge (plugin names checked in an MO2 install),
@@ -2482,6 +2490,32 @@ The Hoarder's Chest - Rebuilt, The Dovah Den (four plugin variants), Tundra Home
 Homestead cells), Player houses overhaul (`PlayerHouse.esp`: the five city homes) and Carpenter Storage Chests
 for Hearthfire (the building-supply chests only) (names from the mods' Nexus file lists or pages). There is no
 opt-in: a player who wants Dova Stash in such a home removes the entry.
+
+**Legacy of the Dragonborn's containers in other homes.** Besides its own cells, two `containers` entries keep
+Legacy's containers that take their contents away out of every home, by base container (so every reference counts,
+the player's, LotD's and a patch's):
+
+- *ships its contents to the museum*: Museum Shipments (`DBMMuseumShipmentsCrateOutgoing`,
+  `LegacyoftheDragonborn.esm|0x001772A7`) and the Artificer's Dwarven Spider (`DBMArtificerSpiderCrate`, `0x000EFC72`).
+  `DBM_MuseumShipmentsScript` moves everything in one to the museum five game hours after the first item goes in.
+  Dropping the *Museum Shipment Crate* item (MISC `0x000A8B56`, `DBM_MuseumCratePlacementScript`) does not create a
+  temporary (0xFF) reference: it moves one of five persistent crates LotD keeps in `DBMQA` (`ShipmentCrate001`-`005`,
+  listed in `DBM_PlaceableShipmentCratesList`) next to the player, so it stands in a Dova Stash home's cell as a LotD
+  reference of that base. Sneak-activating it hands its contents to the player and turns it back into the item. LotD
+  also places such crates in towns, inns and field stations.
+- *Legacy of the Dragonborn takes its contents*: Display Drop-off (`DBM_AutoSortDropOff`, `0x0007EEFD`: activated,
+  it fills the museum's displays from it), Sorting Container (`DBM_SortContainer`, `0x00241099`: sorts into the
+  Safehouse storage) and Sell Storage (`DBM_SellStorage`, `0x0011CC99`: the Safehouse sell pile, sold over time). In
+  the museum they stand in LotD's own cells; storage patches (Legacy Storage Extension Util, Tundra Homestead - LotD
+  Storage) put such objects in other homes.
+
+Refused by the container check, such a container is never bound by the hotkey (*Dova Stash: can't use Museum
+Shipments (ships its contents to the museum)*) or a template, never learned (putting an item in by hand teaches
+nothing), and never used by Sort all, Deposit, Retrieve, Restock, crafting from storage or the sell chest; the panel
+shows a bound one as unavailable with the reason. LotD's plain storage (chests, crates, cabinets in the Safehouse)
+and its incoming shipments crate stay in LotD's cells, which the whole-plugin entry already covers. The *Museum Shipment
+Crate* item itself is an ordinary misc item to Deposit: it goes to the container that takes it and comes back with
+Retrieve; keep it on you with a keep rule (`"LegacyoftheDragonborn.esm|0x000A8B56"` in `keep.always`, §8.3).
 
 **Rebuilt homes.** A mod that rebuilds a home (Wynter's Breezehome Redux, Player houses overhaul) takes out or
 replaces the references a template for that home names. Two guards keep a template from being enabled there:

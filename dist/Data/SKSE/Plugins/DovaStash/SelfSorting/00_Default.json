@@ -1,6 +1,6 @@
 {
   "$schema": "dovastash-selfsorting-1",
-  "note": "Homes that sort items with their own scripts: Dova Stash leaves them alone, so two systems never move the same items. An entry applies while its plugin is loaded. Without cells or containers, every cell from the plugin is left alone; with cells, only those cells (from any plugin); with containers, only those containers are never used (a reference, or a base container: all its references). Add your own in another file in this folder (DESIGN 9.1).",
+  "note": "Homes that sort items with their own scripts: Dova Stash leaves them alone, so two systems never move the same items. An entry applies while its plugin is loaded. Without cells or containers, every cell from the plugin is left alone; with cells, only those cells (from any plugin); with containers, only those containers are never used (a reference, or a base container: all its references). An optional reason replaces the refusal's generic text. Add your own in another file in this folder (DESIGN 9.1).",
   "homes": [
     {
       "plugin": "Clockwork.esp",
@@ -11,6 +11,20 @@
       "plugin": "LegacyoftheDragonborn.esm",
       "name": "Legacy of the Dragonborn",
       "note": "Museum and Safehouse sorting, displays, craftloot. Plugin name checked in the MO2 mods folder."
+    },
+    {
+      "plugin": "LegacyoftheDragonborn.esm",
+      "name": "Legacy of the Dragonborn: museum shipments",
+      "note": "Whatever goes in leaves for the museum five game hours later (DBM_MuseumShipmentsScript): Museum Shipments (DBMMuseumShipmentsCrateOutgoing) and the Artificer's Dwarven Spider (DBMArtificerSpiderCrate). Dropping the Museum Shipment Crate item moves one of five persistent Museum Shipments crates next to the player, a Dova Stash home included (DBM_MuseumCratePlacementScript); towns, inns and patches place more. Base containers, so every one of them counts. Form ids and scripts checked in LegacyoftheDragonborn.esm and its BSA.",
+      "containers": ["LegacyoftheDragonborn.esm|0x001772A7", "LegacyoftheDragonborn.esm|0x000EFC72"],
+      "reason": "ships its contents to the museum"
+    },
+    {
+      "plugin": "LegacyoftheDragonborn.esm",
+      "name": "Legacy of the Dragonborn: drop-off, sorting and sell containers",
+      "note": "Their contents go to displays, storage or a buyer: Display Drop-off (DBM_AutoSortDropOff), Sorting Container (DBM_SortContainer) and Sell Storage (DBM_SellStorage, the Safehouse sell pile). In the museum they stand in LotD's own cells; storage patches (Legacy Storage Extension Util, Tundra Homestead - LotD Storage) put such objects in other homes. Form ids checked in LegacyoftheDragonborn.esm.",
+      "containers": ["LegacyoftheDragonborn.esm|0x0007EEFD", "LegacyoftheDragonborn.esm|0x00241099", "LegacyoftheDragonborn.esm|0x0011CC99"],
+      "reason": "Legacy of the Dragonborn takes its contents"
     },
     {
       "plugin": "Mirele Bismath Reborn.esp",

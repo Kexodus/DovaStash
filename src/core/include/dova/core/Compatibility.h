@@ -12,6 +12,9 @@
 //   - `containers`: those containers are never used (a reference, or a base container: every reference of it),
 //     the home itself is not left alone (Carpenter Storage Chests sorts only the Hearthfire building-supply
 //     chests). With `cells` as well, both apply.
+//   - `reason` (optional): the short refusal for what the entry leaves alone (HUD, panel, log), when "<plugin> sorts
+//     items itself" / "<plugin> sorts this container itself" says the wrong thing (Legacy of the Dragonborn's museum
+//     shipment crates ship their contents away rather than sort them).
 // Files load in file-name order (as Categories/); every entry of every file counts. A malformed entry is an
 // error and is skipped; a malformed form reference in it is an error and only that reference is skipped.
 //
@@ -47,6 +50,7 @@ namespace dova::core
 		std::string          note;        // for people reading the file (optional)
 		std::vector<FormRef> cells;       // cells left alone, any plugin's (optional)
 		std::vector<FormRef> containers;  // containers never used: references or base containers (optional)
+		std::string          reason;      // the refusal's short text (optional; empty: "<plugin> sorts ... itself")
 		std::string          source;      // "SelfSorting/00_Default.json"
 
 		// No `cells` and no `containers`: the plugin's own cells are left alone.
@@ -60,6 +64,10 @@ namespace dova::core
 	// Every *.json directly in `a_dir`, in file-name order; `source` is "SelfSorting/<file>". A missing directory
 	// is a warning and yields nothing.
 	[[nodiscard]] std::vector<SelfSortingHome> LoadSelfSortingDirectory(const std::filesystem::path& a_dir, Diagnostics& a_diags);
+	// What the plugin falls back to when no list loads at all (source "(built in)"): Clockwork's and Legacy of the
+	// Dragonborn's cells, and Legacy of the Dragonborn's containers that take their contents away (museum shipments,
+	// drop-off, sorting, sell storage) in any home. A subset of the shipped 00_Default.json.
+	[[nodiscard]] std::vector<SelfSortingHome> BuiltInSelfSorting();
 
 	// The entries that apply in this game: those whose plugin is loaded.
 	class SelfSortingHomes

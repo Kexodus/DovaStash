@@ -819,7 +819,13 @@ namespace dova
 					menu.fits.push_back(game::FitOf(d));
 				}
 				menu.fit = menu.fits.front();
-				menu.used = game::PlaqueBinding(slots, *a_home.layout) != nullptr;
+				const auto fill = a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+				const bool anyListed = std::ranges::any_of(slots, [&](const game::FoundDisplay& d) {
+					const auto sref = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+					return sref && a_home.layout->FindDisplay(*sref) != nullptr;
+				});
+				menu.used = game::PlaqueBinding(slots, *a_home.layout) != nullptr ||
+				            (!anyListed && core::DisplayInUse(fill, core::DisplayKind::Rack, false, false, false));
 				menu.learned = std::ranges::any_of(slots, [&](const game::FoundDisplay& d) {
 					const auto  slot = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
 					const auto* own = slot ? a_home.layout->FindDisplay(*slot) : nullptr;
@@ -854,9 +860,9 @@ namespace dova
 		menu.fit = game::FitOf(*found);
 		menu.unique = found->unique;
 		menu.learned = binding && binding->IsLearned();
-		// In use: its entry, or Uniques for a unique one the setup does not list (core::DisplayInUse).
-		menu.used = core::DisplayInUse(a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, binding != nullptr,
-			binding && binding->ignored);
+		// In use: its entry, or automatically when its switch is on (core::DisplayInUse).
+		menu.used = core::DisplayInUse(a_home.layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), game::FillKindOf(*found),
+			found->unique, binding != nullptr, binding && binding->ignored);
 		menu.full = game::DisplayFullFor(*found, binding);  // a mannequin with a chosen set: while it can take more
 		if (binding) {
 			menu.categories = binding->categories;
@@ -2353,8 +2359,9 @@ namespace dova
 				wasLearned = core::ForgetLearnedDisplay(*it);
 			}
 		} else if (it == displays.end() && found &&
-				   core::DisplayAutoUsed(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), found->unique, false)) {
-			// Uniques used it without an entry: listed as ignored now, so it stays off (core::DisplayInUse).
+				   core::DisplayAutoUsed(home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode()), game::FillKindOf(*found),
+					   found->unique, false)) {
+			// Used automatically without an entry: listed as ignored now, so it stays off (core::DisplayInUse).
 			core::DisplayBinding binding;
 			binding.ref = a_display;
 			binding.label = name;
@@ -2401,7 +2408,13 @@ namespace dova
 		// One Auto-fill for the plaque: every slot gets an entry, with the plaque's categories (from a setup that used only
 		// some of them, or listed only its shield rack).
 		const auto categories = PlaqueCategories(a_slots, layout);
-		const bool wasUsed = game::PlaqueBinding(a_slots, layout) != nullptr;
+		const auto fill = layout.FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const bool anyListed = std::ranges::any_of(a_slots, [&](const game::FoundDisplay& d) {
+			const auto sref = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+			return sref && layout.FindDisplay(*sref) != nullptr;
+		});
+		const bool wasUsed = game::PlaqueBinding(a_slots, layout) != nullptr ||
+		                     (!anyListed && core::DisplayAutoUsed(fill, core::DisplayKind::Rack, false, false));
 		if (!a_used && !wasUsed) {
 			logger::debug("Display {} in {}: shield plaque not in use, nothing to turn off", game::Describe(key), a_home.name);
 			return;
@@ -2470,9 +2483,14 @@ namespace dova
 		const auto  slots = game::PlaqueSlotsAt(game::LookupRef(a_display));
 		const auto* binding = slots.empty() ? home->layout->FindDisplay(a_display) : nullptr;
 		if (slots.empty() && !binding) {
-			return;
+			auto*      ref = game::LookupRef(a_display);
+			const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+			const auto fill = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+			if (!found || !core::DisplayAutoUsed(fill, game::FillKindOf(*found), found->unique, false)) {
+				return;
+			}
 		}
-		const auto current = slots.empty() ? binding->categories : PlaqueCategories(slots, *home->layout);
+		const auto current = slots.empty() ? (binding ? binding->categories : std::vector<std::string>{}) : PlaqueCategories(slots, *home->layout);
 		const bool has = std::ranges::any_of(current, [&](const std::string& p) { return core::IEquals(p, a_pattern); });
 		const std::span<const std::string> one{ &a_pattern, 1 };
 		ChangeDisplayCategories(a_cellId, a_display, has ? std::span<const std::string>{} : one, has ? one : std::span<const std::string>{});
@@ -2491,13 +2509,19 @@ namespace dova
 			if (!EditPatterns(patterns, a_add, a_remove)) {
 				return;
 			}
-			const bool used = game::PlaqueBinding(slots, layout) != nullptr;
+			const auto fill = layout.FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+			const bool anyListed = std::ranges::any_of(slots, [&](const game::FoundDisplay& d) {
+				const auto sref = game::ToFormRef(RE::TESForm::LookupByID(d.ref));
+				return sref && layout.FindDisplay(*sref) != nullptr;
+			});
+			const bool used = game::PlaqueBinding(slots, layout) != nullptr ||
+			                  (!anyListed && core::DisplayAutoUsed(fill, core::DisplayKind::Rack, false, false));
 			for (const auto& d : slots) {
 				auto*      slot = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref);
 				const auto ref = game::ToFormRef(slot);
 				auto*      binding = ref ? layout.FindDisplay(*ref) : nullptr;
 				if (!binding && ref && used) {
-					// An unlisted slot that followed the plaque's entry gets its own, with the plaque's set.
+					// An unlisted slot gets its own entry, with the plaque's set.
 					core::DisplayBinding b;
 					b.ref = *ref;
 					b.label = DisplayName(slot, core::DisplayKind::Rack);
@@ -2514,7 +2538,17 @@ namespace dova
 		}
 		auto* binding = home->layout->FindDisplay(a_display);
 		if (!binding) {
-			return;
+			auto*      ref = game::LookupRef(a_display);
+			const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+			const auto fill = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+			if (!found || !core::DisplayAutoUsed(fill, game::FillKindOf(*found), found->unique, false)) {
+				return;
+			}
+			core::DisplayBinding b;
+			b.ref = a_display;
+			b.label = DisplayName(ref, found->kind);
+			home->layout->displays.push_back(std::move(b));
+			binding = &home->layout->displays.back();
 		}
 		auto patterns = binding->categories;
 		if (!EditPatterns(patterns, a_add, a_remove)) {
@@ -2557,28 +2591,28 @@ namespace dova
 				return;
 			}
 			const auto* binding = home->layout->FindDisplay(a_mannequin);
-			if (!binding || binding->ignored) {
+			if (binding && binding->ignored) {
 				return;
 			}
 			// Decide before stashing anything. Saving a new outfit can leave the current one on display.
 			const auto sorting = Settings::GetSingleton().GetSorting();
 			const auto role = core::DisplayRoleOf(home->layout->FillDisplays(sorting.FillMode()), core::DisplayKind::Mannequin,
-				false, { true, false, binding->IsLearned(), false }, a_asked, home->layout->manualFill.value_or(sorting.ManualFill()));
+				false, { binding != nullptr, false, binding && binding->IsLearned(), false }, a_asked, home->layout->manualFill.value_or(sorting.ManualFill()));
 			if (role != core::DisplayRole::Fill) {
 				return;
 			}
 			// Keep pieces that already match the target set, learned outfit or custom outfit so we don't strip and re-equip them.
 			std::set<core::FormRef> keepForms;
-			if (binding->IsLearned()) {
+			if (binding && binding->IsLearned()) {
 				keepForms.insert(binding->learned->begin(), binding->learned->end());
-			} else if (binding->set) {
+			} else if (binding && binding->set) {
 				const auto index = game::GetArmorIndex();
 				if (const auto s = game::SetOf(*index, *binding->set)) {
 					for (const auto p : index->sets[*s].pieces) {
 						keepForms.insert(index->pieces[p].form);
 					}
 				}
-			} else if (binding->only && !binding->items.empty()) {
+			} else if (binding && binding->only && !binding->items.empty()) {
 				keepForms.insert(binding->items.begin(), binding->items.end());
 			}
 
@@ -2850,7 +2884,9 @@ namespace dova
 		auto*      ref = game::LookupRef(a_mannequin);
 		const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
 		auto*      binding = home->layout->FindDisplay(a_mannequin);
-		if (!found || found->kind != core::DisplayKind::Mannequin || !binding || binding->ignored) {
+		const auto fill = home->layout->FillDisplays(Settings::GetSingleton().GetSorting().FillMode());
+		const bool autoUsed = !binding && found && core::DisplayAutoUsed(fill, core::DisplayKind::Mannequin, false, false);
+		if (!found || found->kind != core::DisplayKind::Mannequin || (!binding && !autoUsed) || (binding && binding->ignored)) {
 			return;  // the card offers Save only on a mannequin in use
 		}
 		const auto name = DisplayName(ref, core::DisplayKind::Mannequin);
@@ -2860,7 +2896,7 @@ namespace dova
 				pieces.push_back(std::move(*f));
 			}
 		}
-		if (pieces.empty()) {
+		if (pieces.empty() && binding) {
 			// Wearing nothing (its pieces are not here yet): its own outfit, or what it learned, is what gets a name.
 			const auto& own = binding->IsLearned() ? *binding->learned : core::HasOwnOutfit(*binding) ? binding->items : pieces;
 			for (const auto& f : own) {
@@ -2890,6 +2926,13 @@ namespace dova
 		if (const auto why = store.SaveOutfits(std::move(list))) {
 			Notify("Dova Stash: outfit not saved: " + *why, true);
 			return;
+		}
+		if (!binding) {
+			core::DisplayBinding b;
+			b.ref = a_mannequin;
+			b.label = name;
+			home->layout->displays.push_back(std::move(b));
+			binding = &home->layout->displays.back();
 		}
 		core::WearOutfit(*binding, outfit);
 		SaveLayout(*home);

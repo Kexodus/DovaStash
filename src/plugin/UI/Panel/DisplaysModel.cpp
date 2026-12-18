@@ -95,6 +95,13 @@ namespace dova::ui::panel
 			return name.empty() ? a_form.ToString() : name;
 		}
 
+		void AddUniqueName(std::vector<std::string>& a_out, std::string a_name)
+		{
+			if (!a_name.empty() && std::ranges::none_of(a_out, [&](const std::string& o) { return core::IEquals(o, a_name); })) {
+				a_out.push_back(std::move(a_name));
+			}
+		}
+
 		// "Ebony Cuirass, Ebony Boots +2".
 		std::string Names(const std::vector<std::string>& a_names)
 		{
@@ -324,8 +331,9 @@ namespace dova::ui::panel
 			             a_binding && row.kind                  ? core::IsUniqueDisplay(*row.kind, a_binding->items.size()) :
 			                                                      false;
 			const auto fill = layout ? layout->FillDisplays(snap->globalFill) : snap->globalFill;
-			row.used = core::DisplayInUse(fill, row.unique, row.listed, row.ignored);
-			row.autoUsed = core::DisplayAutoUsed(fill, row.unique, row.listed);
+			const auto fillKind = row.kind ? core::FillKindOf(*row.kind, row.caseRef.has_value()) : core::DisplayKind::Item;
+			row.used = core::DisplayInUse(fill, fillKind, row.unique, row.listed, row.ignored);
+			row.autoUsed = core::DisplayAutoUsed(fill, fillKind, row.unique, row.listed);
 			row.mannequin = row.kind == core::DisplayKind::Mannequin;
 
 			// What it is made for (plaques, cases) or prefers (racks, mannequins): the entry's items win, as
@@ -341,7 +349,7 @@ namespace dova::ui::panel
 						state->items.clear();
 					}
 					for (const auto& f : a_binding->items) {
-						row.madeFor.push_back(FormName(f));
+						AddUniqueName(row.madeFor, FormName(f));
 						if (auto* form = state ? game::LookupForm(f) : nullptr; form && form->As<RE::TESBoundObject>()) {
 							state->items.push_back(form->As<RE::TESBoundObject>());
 						}
@@ -350,9 +358,7 @@ namespace dova::ui::panel
 			}
 			if (row.madeFor.empty() && a_found) {
 				for (const auto* item : a_found->items) {
-					if (auto name = ObjectName(item); !name.empty()) {
-						row.madeFor.push_back(std::move(name));
-					}
+					AddUniqueName(row.madeFor, ObjectName(item));
 				}
 			}
 			if (row.mannequin && a_binding) {
@@ -587,8 +593,11 @@ namespace dova::ui::panel
 			out.loaded = std::ranges::all_of(a_slots, &DisplayRow::loaded);
 			out.available = std::ranges::any_of(a_slots, &DisplayRow::available);
 			out.listed = std::ranges::any_of(a_slots, &DisplayRow::listed);
-			out.used = std::ranges::any_of(a_slots, &DisplayRow::used);
-			out.ignored = out.listed && !out.used;
+			const bool anyListedActive = std::ranges::any_of(a_slots, [](const DisplayRow& r) { return r.listed && !r.ignored; });
+			const bool plaqueOff = out.listed && !anyListedActive;
+			out.used = !plaqueOff && std::ranges::any_of(a_slots, &DisplayRow::used);
+			out.autoUsed = !out.listed && std::ranges::any_of(a_slots, &DisplayRow::autoUsed);
+			out.ignored = plaqueOff;
 			out.full = out.available && std::ranges::all_of(a_slots, [](const DisplayRow& r) { return !r.available || r.full; });
 			out.empty = std::ranges::all_of(a_slots, &DisplayRow::empty);
 			bool shield = false;
@@ -610,7 +619,7 @@ namespace dova::ui::panel
 					}
 				}
 				for (auto& m : r.madeFor) {
-					out.madeFor.push_back(std::move(m));
+					AddUniqueName(out.madeFor, std::move(m));
 				}
 				out.only = out.only || r.only;
 				holds.insert(holds.end(), r.holdsNames.begin(), r.holdsNames.end());

@@ -238,6 +238,15 @@ The Tundra patch matters most: our `SortsItself` check looks at the cell's own p
 file), so a player with that patch gets our shipped Tundra Homestead template auto-enabled on top of LOTD's
 sorting. Same for any LSEU-based patch of a home we have a template for.
 
+LOTD's containers outside its own cells (checked 2026-12-18 in `LegacyoftheDragonborn.esm`, its BSA's script
+sources and the 1,836-plugin test profile): the *Museum Shipment Crate* item (`DBM_MuseumCratePlacementScript`) moves one
+of five persistent Museum Shipments crates from `DBMQA` next to the player, so one can stand in any of our homes;
+whatever goes in ships to the museum 5 game hours later (`DBM_MuseumShipmentsScript`). LOTD and its city patches (COTN
+Falkreath, JK's outskirts, TGC Winterhold) place more in town exteriors and inns. No installed patch puts a Display
+Drop-off, Sorting Container or Sell Storage outside LOTD's cells, but LSEU-style patches turn other homes' objects into
+those. `SelfSorting/00_Default.json` refuses all of them by base container in every home (DESIGN §9.1). A patch that
+attaches LOTD's scripts to a base of its own is not covered: the container check only logs it as scripted.
+
 ## Displays
 
 ### Bookshelves

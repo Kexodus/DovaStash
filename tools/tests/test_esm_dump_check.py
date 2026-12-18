@@ -331,5 +331,49 @@ class RemovedRefTests(unittest.TestCase):
         self.assertFalse(removed(opposite=0, z=-30000, disabled=False))
 
 
+class SelfSortingContainers(unittest.TestCase):
+    """SelfSorting `containers`: a base container, or a placed reference of one (DESIGN 9.1)."""
+
+    BASE, REF, MISC = ("Shipper.esm", 0x100), ("Shipper.esm", 0x200), ("Shipper.esm", 0x300)
+
+    class Plugin:
+        name = "Shipper.esm"
+
+        @staticmethod
+        def resolve(fid):
+            return ("Shipper.esm", fid)
+
+    class Placed:
+        def __init__(self, base):
+            self.plugin = SelfSortingContainers.Plugin()
+            self.base = base
+
+        def get(self, sig):
+            return E.struct.pack("<I", self.base) if sig == "NAME" else None
+
+    def run_check(self, containers, reason="ships its contents away"):
+        lo = type("LO", (), {})()
+        lo.plugins = [self.Plugin()]
+        lo.lookup = lambda key, types: object() if "CONT" in types and E.kl(key) == E.kl(self.BASE) else None
+        lo.ref_cells = lambda: {E.kl(self.REF): (("Shipper.esm", 0x10), self.Placed(self.BASE[1])),
+                                E.kl(("Shipper.esm", 0x400)): (("Shipper.esm", 0x10), self.Placed(self.MISC[1]))}
+        doc = {"homes": [{"plugin": "Shipper.esm", "containers": containers, "reason": reason}]}
+        errors, warnings = [], []
+        E.check_self_sorting(lo, doc, errors, warnings)
+        return errors, warnings
+
+    def test_base_container_and_its_reference(self):
+        self.assertEqual(self.run_check(["Shipper.esm|0x00000100", "Shipper.esm|0x00000200"]), ([], []))
+
+    def test_not_a_container(self):
+        errors, _warnings = self.run_check(["Shipper.esm|0x00000300", "Shipper.esm|0x00000400"])
+        self.assertEqual(len(errors), 2)
+        self.assertIn("is not a container or a reference of one", errors[0])
+
+    def test_reason_must_be_text(self):
+        errors, _warnings = self.run_check(["Shipper.esm|0x00000100"], reason=3)
+        self.assertEqual(errors, ["homes[0] (Shipper.esm): 'reason' must be a string"])
+
+
 if __name__ == "__main__":
     unittest.main()

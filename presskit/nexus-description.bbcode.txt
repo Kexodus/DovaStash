@@ -109,7 +109,7 @@ Press [b]K[/b] and choose [b]Manage home[/b] (outside a home, [b]K[/b] opens Set
 
 [spoiler=Detected home & crafting mods]
 [list]
-[*][b]Self-sorting homes skipped (JSON-configurable):[/b] Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn, LUFTSHIP K747, Skyfall Estate, Riverside Lodge, The Hoarder's Chest - Rebuilt, The Dovah Den, Player houses overhaul, Tundra Homestead - LotD Storage. With Carpenter Storage Chests, only building-supply chests are excluded.
+[*][b]Self-sorting homes skipped (JSON-configurable):[/b] Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn, LUFTSHIP K747, Skyfall Estate, Riverside Lodge, The Hoarder's Chest - Rebuilt, The Dovah Den, Player houses overhaul, Tundra Homestead - LotD Storage. With Carpenter Storage Chests, only building-supply chests are excluded. Legacy of the Dragonborn's Museum Shipments crates, Display Drop-off, sorting and sell containers are never used, in any home: what goes into them leaves for the museum.
 [*][b]Rebuilt homes:[/b] Wynter's Breezehome Redux and Player houses overhaul suppress the conflicting shipped template. For other rebuilds, a template missing most of its containers is never auto-enabled.
 [*][b]Crafting-from-storage mods:[/b] Crafting Pulls Resources From Containers, Skyrim Crafting Inventory Extender, Smart Crafting Storage, Linked Crafting Storage, Workbench Containers (Dova Stash disables its workbench feature automatically; override in Settings if you remove the other mod).
 [/list]

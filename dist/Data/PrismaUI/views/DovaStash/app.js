@@ -3006,7 +3006,7 @@ const showValues = (v) => v.flatMap((c) => (c === "used" ? ["full", "partial", "
 
 // A display's state, its mark and its tooltip ("Used · 2 of 3 filled"). `why`: why it can't fill, or "".
 function displayState(row, why) {
-	const used = (text) => (row.auto ? "Used by Uniques" : "Used") + " · " + text;
+	const used = (text) => "Used · " + text;
 	if (row.learned) {
 		const missing = (row.pieces ?? []).filter((p) => p.state !== "on").length;
 		return { state: "learned", tip: "Learned · " + (row.putBack ? "from a template, put back at the next fill" : missing ? `${missing} missing` : "as you placed it") };

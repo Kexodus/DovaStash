@@ -66,11 +66,12 @@ namespace dova::core
 				if (key == "plugin") {
 					continue;
 				}
-				if ((key == "name" || key == "note") && value.is_string()) {
-					(key == "name" ? home.name : home.note) = value.get<std::string>();
+				const bool text = key == "name" || key == "note" || key == "reason";
+				if (text && value.is_string()) {
+					(key == "name" ? home.name : key == "note" ? home.note : home.reason) = value.get<std::string>();
 				} else if (key == "cells" || key == "containers") {
 					(key == "cells" ? home.cells : home.containers) = ReadRefs(value, a_source, where, a_diags);
-				} else if (key == "name" || key == "note") {
+				} else if (text) {
 					a_diags.Error(a_source, where + ": expected a string (ignored)");
 				} else {
 					a_diags.Warn(a_source, where + ": unknown field (ignored)");
@@ -155,6 +156,31 @@ namespace dova::core
 			auto homes = ParseSelfSortingText(*text, source, a_diags);
 			std::ranges::move(homes, std::back_inserter(out));
 		}
+		return out;
+	}
+
+	std::vector<SelfSortingHome> BuiltInSelfSorting()
+	{
+		constexpr std::string_view kLotd = "LegacyoftheDragonborn.esm";
+		const auto                 entry = [](std::string_view a_plugin, std::string_view a_name) {
+			SelfSortingHome home;
+			home.plugin = a_plugin;
+			home.name = a_name;
+			home.source = "(built in)";
+			return home;
+		};
+		const auto lotd = [&](std::uint32_t a_id) { return FormRef{ std::string(kLotd), a_id }; };
+		std::vector<SelfSortingHome> out;
+		out.push_back(entry("Clockwork.esp", "Clockwork"));
+		out.push_back(entry(kLotd, "Legacy of the Dragonborn"));
+		auto shipments = entry(kLotd, "Legacy of the Dragonborn: museum shipments");
+		shipments.containers = { lotd(0x001772A7), lotd(0x000EFC72) };  // DBMMuseumShipmentsCrateOutgoing, DBMArtificerSpiderCrate
+		shipments.reason = "ships its contents to the museum";
+		out.push_back(std::move(shipments));
+		auto sorting = entry(kLotd, "Legacy of the Dragonborn: drop-off, sorting and sell containers");
+		sorting.containers = { lotd(0x0007EEFD), lotd(0x00241099), lotd(0x0011CC99) };  // DBM_AutoSortDropOff, DBM_SortContainer, DBM_SellStorage
+		sorting.reason = "Legacy of the Dragonborn takes its contents";
+		out.push_back(std::move(sorting));
 		return out;
 	}
 

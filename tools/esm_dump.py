@@ -1506,7 +1506,7 @@ KEEP_KEYS = {"inherit", "always", "never", "restock", "quotas", "rules"}
 COUNTED_KEYS = {"category", "keywordsAny", "forms", "count", "note"}  # a counted keep entry or a restock target
 QUOTA_KEYS = {"category", "keywordsAny", "forms", "quota", "count", "restock", "note"}  # older files' "quotas"/"rules"
 KEEP_TOKENS = {"equipped", "favorited", "quest"}
-SELF_SORTING_KEYS = {"plugin", "name", "note", "cells", "containers"}
+SELF_SORTING_KEYS = {"plugin", "name", "note", "cells", "containers", "reason"}
 PLUGIN_EXTS = (".esp", ".esm", ".esl")
 
 
@@ -1672,8 +1672,8 @@ def check_categories(lo, doc, errors, warnings, kid_keywords=frozenset(), info=N
 
 
 def check_self_sorting(lo, doc, errors, warnings):
-    """Homes that sort themselves (SelfSorting/*.json, DESIGN 9.1). Cells are checked against the load order when
-    their plugin is loaded; containers (references or base containers) only for their syntax."""
+    """Homes that sort themselves (SelfSorting/*.json, DESIGN 9.1). Cells and containers (base containers, or references
+    of one) are checked against the load order when their plugin is loaded."""
     homes = doc.get("homes")
     if not isinstance(homes, list):
         errors.append("'homes' must be a list")
@@ -1694,7 +1694,7 @@ def check_self_sorting(lo, doc, errors, warnings):
         for k in h:
             if k not in SELF_SORTING_KEYS:
                 warnings.append(f"{where}: unknown key {k!r}")
-        for k in ("name", "note"):
+        for k in ("name", "note", "reason"):
             if k in h and not isinstance(h[k], str):
                 errors.append(f"{where}: {k!r} must be a string")
         for k in ("cells", "containers"):
@@ -1704,6 +1704,13 @@ def check_self_sorting(lo, doc, errors, warnings):
                     continue
                 if k == "cells" and lo.cell_record(key)[0] is None:
                     errors.append(f"{where}.cells[{j}]: {s} is not a cell")
+                if k == "containers" and lo.lookup(key, ["CONT"]) is None:
+                    # Not a base container: a placed reference of one (the slow path: indexes every reference once).
+                    placed = lo.ref_cells().get(kl(key))
+                    name = placed[1].get("NAME") if placed else None
+                    base = placed[1].plugin.resolve(struct.unpack("<I", name)[0]) if name else None
+                    if base is None or lo.lookup(base, ["CONT"]) is None:
+                        errors.append(f"{where}.containers[{j}]: {s} is not a container or a reference of one")
         if ("cells" in h or "containers" in h) and not _as_list(h.get("cells", [])) and not _as_list(h.get("containers", [])):
             errors.append(f"{where}: empty 'cells' and 'containers' (the DLL skips the entry)")
     return {"homes": len(homes)}

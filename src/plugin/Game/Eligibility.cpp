@@ -238,7 +238,7 @@ namespace dova::game
 		}
 		if (const auto ref = ToFormRef(a_cell)) {
 			if (const auto* own = SortsItself(*ref)) {
-				return Verdict::Reject(std::format("{} sorts items itself", own->plugin));
+				return Verdict::Reject(!own->reason.empty() ? own->reason : std::format("{} sorts items itself", own->plugin));
 			}
 		}
 
@@ -271,7 +271,11 @@ namespace dova::game
 		if (const auto ref = ToFormRef(a_ref)) {
 			const auto baseRef = ToFormRef(cont);
 			if (const auto* own = home::Store::Get().SelfSorting().ForContainer(*ref, baseRef ? &*baseRef : nullptr)) {
-				return Verdict::Reject(std::format("{} sorts this container itself", own->plugin));
+				// Legacy of the Dragonborn's museum shipment crate, wherever the player placed it, and the like (DESIGN §9.1).
+				if (own->reason.empty()) {
+					return Verdict::Reject(std::format("{} sorts this container itself", own->plugin));
+				}
+				return Verdict::Reject(own->reason, std::format("{} ({})", own->reason, own->name.empty() ? own->plugin : own->name));
 			}
 		}
 		if (a_ref->GetParentCell() != a_homeCell) {

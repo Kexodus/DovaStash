@@ -191,7 +191,8 @@ format.) To write one from scratch:
    - It warns about `conflicts` entries that are not plugin file names, that `requires` also lists, that are the
      cell's own plugin (the template could never be offered), or that are in the load order it checks against.
    - A `SelfSorting/*.json` file (homes that sort themselves, DESIGN §9.1) fails on entries without a plugin file
-     name, malformed refs, `cells` that are not cells (when their plugin is loaded), and empty `cells` and
+     name, malformed refs, `cells` that are not cells and `containers` that are neither a base container nor a
+     reference of one (when their plugin is loaded), a `reason` that is not text, and empty `cells` and
      `containers`; unknown keys are warnings.
    - `//` and `/* */` comments are allowed, as in game.
    - A category keyword no loaded plugin has is a warning (`not in any loaded plugin (KID?)`): it never matches,
@@ -222,11 +223,15 @@ are case-insensitive.
 
 ## `stress_loot.py` (testing)
 
-Writes console batch files (`ds_bulk`, `ds_vanilla`, `ds_cc`, `ds_mods1..N`, `ds_weird`) into the MO2 mod
+Writes console batch files (`ds_bulk`, `ds_vanilla`, `ds_cc`, `ds_mods1..N`, `ds_weird`, and `ds_all`) into the MO2 mod
 `dovastash inventory testing/root/`. Root Builder deploys that folder to the game folder, where `bat` looks.
-Each one fills the player's inventory with items picked from your real MO2 load order: every type and subtype
-the category engine knows, vanilla uniques, and a few items from each mod plugin. `ds_weird` holds the
-oddballs (unnamed, no keywords, scripted, vanilla-name clones). `ds_manifest.csv` lists what each line adds.
+Each one fills the player's inventory with clean, playable items picked from your real MO2 load order: every type and subtype
+the category engine knows, vanilla uniques (1 each), and a few items from each mod plugin. Scripted items, NPC/creature skins,
+QA/dummy/debug/NoDrop/cut props, `<Alias=...>` / HTML notes, `cantTake` wall plaques, `noSlots` armors and unnamed records are
+excluded from every file (including `ds_weird`, which only holds safe edge-case metadata: no keywords, zero weight, vanilla-name
+clones, very heavy/valuable, long/non-ASCII names). `ds_all` is `ds_bulk` + `ds_vanilla` after
+`player.modav carryweight 100000`, for a mass Deposit (~350 rows, every category, no duplicate FormIDs). Don't add every file at
+once: 2,000+ different items hang the inventory menu when icon-injector UI mods are installed. `ds_manifest.csv` lists what each line adds.
 Console form IDs depend on the load order, so regenerate after changing plugins.
 
 ```
@@ -236,7 +241,7 @@ python -I tools/stress_loot.py [--mo2 "E:\modding\Kexodus Skyrim"] [--profile De
 `--mo2` defaults to the environment variable DOVASTASH_MO2 (the one `tools/autotest/run.ps1` reads), else the
 developer's instance.
 
-In game: `bat ds_vanilla`, and so on. Use a throwaway save, because scripted items run their scripts when added.
+In game: `bat ds_all` and Deposit, then the other files one at a time (`bat ds_mods1`, Deposit, ...).
 
 ## Self-tests
 

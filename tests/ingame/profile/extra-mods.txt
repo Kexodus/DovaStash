@@ -18,3 +18,13 @@ White Lighthouse|WhiteLighthouseSE.esp
 Winter Cove|Winter Cove.esp
 Wuth Rein - An ancient nordic hideout|WuthRein.esp
 Whitepeak Tower - Dawnguard Themed Home - Vanilla Textures|Whitepeak Tower.esp
+# Stress-test homes from Nexus (2026-12-17), no plans yet: display scale, scripted displays, multi-cell,
+# buildable town, pocket dimension.
+Silverpeak Lodge|Silverpeak Lodge.esp
+Rayek's End - SSE Expanded Edition|Rayeks_End_SSE_1.0.esp
+# Rayek's End - Mirror Hot Fix (Rayeks End Patch.esp) is intentionally excluded: it carries 8 dirty edits
+# reverting the vanilla Dragon Priest mask bust ACTIs to dunLabyrinthianMaskBustSCRIPT, which Rayek's End's
+# placed references remove (status=3), leaving all 8 busts scriptless and non-functional.
+Elysium Estate SSE|ElysiumEstate.esp
+Blackthorn - A Buildable Town in The Rift|BlackthornManor.esp
+Home in a Hat|Eli_HomeinaHat.esp

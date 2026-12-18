@@ -122,22 +122,32 @@ TEST_CASE("Older fill settings map to the same displays filled", "[displays][fil
 	}
 }
 
-TEST_CASE("Uniques uses every item-bound display, but never one the player turned off", "[displays][fill][uniques]")
+TEST_CASE("Every enabled display kind is used automatically, never one the player turned off", "[displays][fill][uniques]")
 {
 	// In use: listed and not ignored, whatever the switches.
 	for (const auto fill : { DisplayFill::All, DisplayFill::Off, DisplayFill::Uniques }) {
-		CHECK(DisplayInUse(fill, false, true, false));
-		CHECK(DisplayInUse(fill, true, true, false));
-		CHECK_FALSE(DisplayInUse(fill, true, true, true));  // Auto-fill off (ignored) stays off, unique or not
-		CHECK_FALSE(DisplayAutoUsed(fill, true, true));     // listed: the setup's entry decides
+		CHECK(DisplayInUse(fill, DisplayKind::Rack, false, true, false));
+		CHECK(DisplayInUse(fill, DisplayKind::Item, true, true, false));
+		CHECK_FALSE(DisplayInUse(fill, DisplayKind::Item, true, true, true));     // Auto-fill off (ignored) stays off, unique or not
+		CHECK_FALSE(DisplayInUse(fill, DisplayKind::Rack, false, true, true));    // Auto-fill off (ignored) stays off for racks too
+		CHECK_FALSE(DisplayAutoUsed(fill, DisplayKind::Item, true, true));        // listed: the setup's entry decides
+		CHECK_FALSE(DisplayAutoUsed(fill, DisplayKind::Rack, false, true));       // listed: the setup's entry decides
 	}
-	// Not listed: Uniques on uses it, only when it is unique, whatever else is on.
-	CHECK(DisplayInUse(DisplayFill::Uniques, true, false, false));
-	CHECK(DisplayInUse(DisplayFill::All, true, false, false));
-	CHECK(DisplayAutoUsed(DisplayFill::All, true, false));
-	CHECK_FALSE(DisplayInUse(DisplayFill::Uniques, false, false, false));
-	CHECK_FALSE(DisplayAutoUsed(DisplayFill::Uniques, false, false));
-	CHECK_FALSE(DisplayInUse(DisplayFillOf(DisplayKind::Item) | DisplayFillOf(DisplayKind::Case), true, false, false));
+	// Not listed: every kind whose switch is on is used automatically.
+	CHECK(DisplayInUse(DisplayFill::Uniques, DisplayKind::Item, true, false, false));
+	CHECK(DisplayInUse(DisplayFill::All, DisplayKind::Item, true, false, false));
+	CHECK(DisplayAutoUsed(DisplayFill::All, DisplayKind::Item, true, false));
+	for (const auto kind : { DisplayKind::Rack, DisplayKind::Mannequin, DisplayKind::Item, DisplayKind::Case, DisplayKind::Bookshelf }) {
+		CHECK(DisplayInUse(DisplayFill::All, kind, false, false, false));
+		CHECK(DisplayAutoUsed(DisplayFill::All, kind, false, false));
+		CHECK(DisplayInUse(DisplayFillOf(kind), kind, false, false, false));
+		CHECK(DisplayAutoUsed(DisplayFillOf(kind), kind, false, false));
+		CHECK_FALSE(DisplayInUse(DisplayFill::Off, kind, false, false, false));
+		CHECK_FALSE(DisplayAutoUsed(DisplayFill::Off, kind, false, false));
+		CHECK_FALSE(DisplayInUse(DisplayFill::Uniques, kind, false, false, false));
+		CHECK_FALSE(DisplayAutoUsed(DisplayFill::Uniques, kind, false, false));
+	}
+	CHECK_FALSE(DisplayInUse(DisplayFillOf(DisplayKind::Item) | DisplayFillOf(DisplayKind::Case), DisplayKind::Item, true, false, false));
 }
 
 TEST_CASE("What Deposit and Fill now do with a display: its switch, its card, and what the player placed", "[displays][fill][learned]")
@@ -148,14 +158,17 @@ TEST_CASE("What Deposit and Fill now do with a display: its switch, its card, an
 	const DisplayUse learned{ true, false, true, false };
 	const DisplayUse putBack{ true, false, true, true };
 	const DisplayUse none{};
-	// Auto-fill: the switch decides.
+	// Auto-fill: the switch decides (listed or not; ignored stays off).
 	CHECK(DisplayRoleOf(racks, DisplayKind::Rack, false, listed) == DisplayRole::Fill);
 	CHECK(DisplayRoleOf(DisplayFill::Off, DisplayKind::Rack, false, listed) == DisplayRole::Leave);
 	CHECK(DisplayRoleOf(DisplayFill::Off, DisplayKind::Rack, false, listed, true) == DisplayRole::Leave);  // Fill now says why instead
-	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Rack, false, none) == DisplayRole::Leave);          // not used
-	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, none) == DisplayRole::Fill);             // a unique, set up or not
+	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Rack, false, none) == DisplayRole::Fill);           // unlisted rack: used by default when Racks is on
+	CHECK(DisplayRoleOf(racks, DisplayKind::Rack, false, none) == DisplayRole::Fill);
+	CHECK(DisplayRoleOf(DisplayFill::Uniques, DisplayKind::Rack, false, none) == DisplayRole::Leave);      // Racks switch is off
+	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Rack, false, off) == DisplayRole::Leave);           // turned off on its card
+	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, none) == DisplayRole::Fill);            // a unique, set up or not
 	CHECK(DisplayRoleOf(racks, DisplayKind::Item, true, none) == DisplayRole::Leave);
-	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, off) == DisplayRole::Leave);             // turned off on its card
+	CHECK(DisplayRoleOf(DisplayFill::All, DisplayKind::Item, true, off) == DisplayRole::Leave);            // turned off on its card
 	// Learned: ignores auto-fill switches; puts back its own learned items with priority unless its kind is Fill now only.
 	for (const auto fill : { DisplayFill::All, DisplayFill::Off, racks }) {
 		CHECK(DisplayRoleOf(fill, DisplayKind::Rack, false, learned) == DisplayRole::Fill);

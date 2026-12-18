@@ -7,14 +7,17 @@ Writes into the MO2 mod `<mods>/dovastash inventory testing/root/`, which Root B
 folder (where SkyrimSE.exe is, which is where the `bat` console command looks):
 
     ds_bulk.txt     big stacks: gold, lockpicks, ammo, potions, soul gems (keep rules, stack counts)
-    ds_vanilla.txt  Skyrim + DLC: a few items of every type/subtype the category engine knows, uniques
-                    and Daedric artifacts, scripted items
-    ds_cc.txt       Creation Club: a few items per plugin
+    ds_vanilla.txt  Skyrim + DLC: clean playable items of every type/subtype the category engine knows, plus
+                    uniques and Daedric artifacts (1 each, no scripts, no cut/QA/dummy/NPC props)
+    ds_cc.txt       Creation Club: clean playable items per plugin (no scripts, dummies, or <Alias=...> notes)
     ds_modsN.txt    every other plugin that adds items: up to --per-plugin each, in load order (chunked)
-    ds_weird.txt    oddballs from mods: no keywords, unnamed, zero weight, vanilla-name clones, scripted...
+    ds_weird.txt    safe edge-case items: no keywords, zero weight, vanilla-name clones, templates, very heavy,
+                    very valuable, long/non-ASCII names (never scripted, dummy, unnamed, or NPC-only)
+    ds_all.txt      ds_bulk + ds_vanilla after `player.modav carryweight 100000`: a mass Deposit (~350 rows;
+                    every file at once, 2000+ rows, hangs the inventory menu with icon-injector UI mods)
     ds_manifest.csv what every line adds (runtime id, form ref, type, EditorID, name, why it was picked)
 
-In game: `bat ds_vanilla` (and so on). Console form ids depend on the load order, so run this again after
+In game: `bat ds_all`, Deposit, then one file at a time (`bat ds_mods1`, Deposit, ...). Console form ids depend on the load order, so run this again after
 changing plugins. Uses only the standard library and esm_dump.py; never writes outside --out.
 """
 from __future__ import annotations
@@ -42,8 +45,8 @@ WEAP_ANIM = {1: "OneHandSword", 2: "OneHandDagger", 3: "OneHandAxe", 4: "OneHand
 ARMOR_TYPE = {0: "Light", 1: "Heavy", 2: "Clothing"}
 SLOT_AMULET, SLOT_RING, SLOT_SHIELD, SLOT_CIRCLET = 0x20, 0x40, 0x200, 0x1000
 
-COUNTS = {"WEAP": 1, "ARMO": 1, "AMMO": 37, "ALCH": 3, "INGR": 5, "BOOK": 1, "SCRL": 2, "SLGM": 2,
-          "MISC": 2, "KEYM": 1, "LIGH": 2}
+COUNTS = {"WEAP": 1, "ARMO": 1, "AMMO": 37, "ALCH": 3, "INGR": 5, "BOOK": 1, "SCRL": 2, "SLGM": 1,
+          "MISC": 1, "KEYM": 1, "LIGH": 1}
 
 # MISC keywords the default category set keys on (00_Default.json); one bucket each.
 MISC_KEYWORDS = ["VendorItemGem", "VendorItemOreIngot", "VendorItemAnimalHide", "VendorItemAnimalPart",
@@ -67,9 +70,19 @@ UNIQUE_NAMES = [
     "Clay", "Quarried Stone", "Lockpick", "Torch", "Gold", "Iron Fittings", "Hinge", "Nails", "Lock",
     "Sweet Roll", "Skooma", "Daedra Heart", "Human Flesh", "Wedding Ring", "Mammoth Tusk", "Bone Meal",
 ]
-# Vanilla records that change game state when read or carried; leave them out of the test.
-VANILLA_SKIP_EDID = re.compile(r"(?i:BlackBook|^zz|DELETED|Dummy|^Test)|TEST")
-JUNK = {"unnamed", "missingString"}  # records players never see; only ds_weird gets them
+# Records that never belong in any stress-test bat file: scripts (can fire quest stages/cutscenes on pickup),
+# NPC/creature skins, cut/QA/dummy/debug/NoDrop/bound/follower/NPC-only/child items, unfilled <Alias=...> or
+# HTML markup names, cantTake wall plaques, noSlots invisible armors, unnamed/missing-string/negative-value records.
+SKIP_EDID = re.compile(
+    r"(?i:BlackBook|^zz|DELETED|Dummy|Debug|Unused|Placeholder|^Test|_Test|Test[A-Z]|Test$|^QA|^E3|Furled$|"
+    r"DUPLICATE\d+|IgnoreToken|_NoDrop|NoDrop$|^Skin|^Follower|_NPC$|_NPC_|^NPC_|"
+    r"^Bound(Arrow|Sword|Bow|Battleaxe|Dagger)|"
+    r"^DLC2MiraakMaskNew$|^DLC2MiraakStaff$|^Torch01Shadow$|^SovngardeWarmLight$)|TEST"
+)
+SKIP_NAME = re.compile(r"(?i:dummy|debug|do not use|unused|placeholder|\btest\b|^tst)|<[^>]+>")
+SKIP_CHILD_ARMO = re.compile(r"(?i:Child(ren)?)")
+ALL_CARRY_WEIGHT = 100000  # ds_all adds this first: the pile weighs thousands
+UNUSABLE_REASONS = {"scripted", "unnamed", "missingString", "cantTake", "noSlots", "negativeValue"}
 
 
 @dataclass
@@ -99,8 +112,16 @@ class Item:
     def score(self) -> int:
         return sum(2 if r == "scripted" else 1 for r in self.reasons)
 
-    def junk(self) -> bool:
-        return any(r in JUNK for r in self.reasons)
+    def usable(self) -> bool:
+        if self.scripts or any(r in UNUSABLE_REASONS for r in self.reasons):
+            return False
+        if not self.name.strip():
+            return False
+        if SKIP_EDID.search(self.edid) or SKIP_NAME.search(self.name):
+            return False
+        if self.type == "ARMO" and SKIP_CHILD_ARMO.search(self.edid):
+            return False
+        return True
 
 
 # ------------------------------------------------------------------------------------------------
@@ -355,21 +376,29 @@ def make_item(rec: E.Record, plugin: str, runtime: int, kw) -> Item | None:
 # Selection
 # ------------------------------------------------------------------------------------------------
 def spread(items: list[Item], per_bucket: int) -> list[Item]:
-    """Up to per_bucket items per (type, subtype), alternating plugins, oddest first."""
+    """Up to per_bucket items per (type, subtype), alternating plugins, cleanest playable items first."""
     by: dict[tuple[str, str], list[Item]] = {}
     for it in items:
-        if not it.junk():
+        if it.usable():
             by.setdefault(it.bucket, []).append(it)
     out = []
     for bucket in sorted(by):
-        cands = sorted(by[bucket], key=lambda i: (-i.score(), i.local))
+        cands = sorted(by[bucket], key=lambda i: (i.score(), i.local))
         seen_plugins: set[str] = set()
+        seen_names: set[str] = set()
         picked: list[Item] = []
-        for c in cands:  # first pass: one per plugin
-            if len(picked) < per_bucket and c.plugin not in seen_plugins:
+        for c in cands:  # first pass: one per plugin, distinct display names
+            nl = c.name.lower()
+            if len(picked) < per_bucket and c.plugin not in seen_plugins and nl not in seen_names:
                 picked.append(c)
                 seen_plugins.add(c.plugin)
-        for c in cands:
+                seen_names.add(nl)
+        for c in cands:  # second pass: fill bucket with distinct display names
+            nl = c.name.lower()
+            if len(picked) < per_bucket and c not in picked and nl not in seen_names:
+                picked.append(c)
+                seen_names.add(nl)
+        for c in cands:  # fallback if bucket has fewer distinct names than per_bucket
             if len(picked) < per_bucket and c not in picked:
                 picked.append(c)
         out += picked
@@ -377,17 +406,17 @@ def spread(items: list[Item], per_bucket: int) -> list[Item]:
 
 
 def per_plugin(items: list[Item], cap: int) -> list[Item]:
-    """Each plugin's items, one per bucket round-robin (oddest first), up to cap; big plugins get more."""
+    """Each plugin's items, one per bucket round-robin (cleanest first), up to cap; big plugins get more."""
     out, by_plugin = [], {}
     for it in items:
-        if not it.junk():
+        if it.usable():
             by_plugin.setdefault(it.plugin, []).append(it)
     for its in by_plugin.values():
         n = cap + min(2 * cap, len(its) // 100)
         buckets: dict[tuple[str, str], list[Item]] = {}
-        for it in sorted(its, key=lambda i: (-i.score(), i.local)):
+        for it in sorted(its, key=lambda i: (i.score(), i.local)):
             buckets.setdefault(it.bucket, []).append(it)
-        queues = sorted(buckets.values(), key=lambda q: (-q[0].score(), q[0].bucket))
+        queues = sorted(buckets.values(), key=lambda q: (q[0].score(), q[0].bucket))
         picked: list[Item] = []
         while len(picked) < n and any(queues):
             for q in queues:
@@ -430,9 +459,9 @@ def main(argv=None):
     base = {n.lower() for n in E.BASE_MASTERS}
     ccc = game / "Skyrim.ccc"
     cc = {l.strip().lower() for l in ccc.read_text(errors="replace").splitlines()} if ccc.exists() else set()
-    vanilla = [i for i in items if i.plugin.lower() in base and not VANILLA_SKIP_EDID.search(i.edid)]
-    ccs = [i for i in items if i.plugin.lower() in cc]
-    mods = [i for i in items if i.plugin.lower() not in base | cc]
+    vanilla = [i for i in items if i.plugin.lower() in base and i.usable()]
+    ccs = [i for i in items if i.plugin.lower() in cc and i.usable()]
+    mods = [i for i in items if i.plugin.lower() not in base | cc and i.usable()]
 
     vanilla_names = {n.lower() for i in vanilla for n in (i.name, i.base_name) if n}
     for it in mods:
@@ -441,6 +470,8 @@ def main(argv=None):
 
     manifest: list[list] = []
     print(f"writing to {out}", file=sys.stderr)
+    for old in out.glob("ds_mods*.txt"):
+        old.unlink()
 
     # bulk stacks: exercise counts and the default keep rules (gold, lockpicks, torches)
     by_edid = {i.edid.lower(): i for i in vanilla}
@@ -456,23 +487,26 @@ def main(argv=None):
             print(f"  note: bulk {edid} not found, skipped", file=sys.stderr)
     write_bat(out, "ds_bulk.txt", bulk_lines, manifest)
 
-    # vanilla: every bucket, named uniques, scripted records
-    picked = [(i, "bucket") for i in spread(vanilla, 6)]
+    # Exclude records already in ds_bulk.txt so ds_all.txt never adds the same FormID twice.
+    bulk_ids = {id(it) for it, _, _ in bulk_lines}
+    quiet = [i for i in vanilla if id(i) not in bulk_ids]
+
+    # vanilla: every bucket, named uniques (one FormID per unique name, no scripts or dummy props)
+    picked = [(i, "bucket") for i in spread(quiet, 6)]
     have = {id(i) for i, _ in picked}
     wanted = {n.lower() for n in UNIQUE_NAMES}
+    # Prefer the item's matching type (skip e.g. the book titled "Wabbajack" when picking the staff).
     per_name: dict[str, int] = {}
-    for it in sorted(vanilla, key=lambda i: i.local):
+    for it in sorted(quiet, key=lambda i: (i.type == "BOOK", i.score(), i.local)):
         n = it.base_name.lower() if it.base_name.lower() in wanted else it.name.lower()
         if n in wanted:
             per_name[n] = per_name.get(n, 0) + 1
-            if per_name[n] <= 2 and id(it) not in have:
+            if per_name[n] == 1 and id(it) not in have:
                 have.add(id(it))
                 picked.append((it, "unique"))
     missing = sorted(wanted - set(per_name))
     if missing:
         print(f"  note: no vanilla item named {', '.join(missing)}", file=sys.stderr)
-    scripted = [i for i in vanilla if i.scripts and id(i) not in have and i.type in ("WEAP", "ARMO", "MISC", "SLGM")]
-    picked += [(i, "scripted") for i in spread(scripted, 8)]
     write_bat(out, "ds_vanilla.txt", [(i, COUNTS[i.type], why) for i, why in picked], manifest)
 
     write_bat(out, "ds_cc.txt", [(i, COUNTS[i.type], "") for i in per_plugin(ccs, a.per_plugin)], manifest)
@@ -483,10 +517,10 @@ def main(argv=None):
         chunk = mod_pick[start:start + a.chunk]
         write_bat(out, f"ds_mods{n}.txt", [(i, COUNTS[i.type], "") for i in chunk], manifest)
 
+    # ds_weird: safe, non-scripted edge-case items from mods (unusual metadata, never scripts/dummies/skins)
     weird: list[Item] = []
-    for why in ("noKeywords", "unnamed", "zeroWeight", "vanillaNameClone", "scripted", "noSlots", "cantTake",
-                "template", "missingString", "negativeValue", "veryValuable", "veryHeavy", "longName",
-                "nonAsciiName", "noVendorKeyword"):
+    for why in ("noKeywords", "zeroWeight", "vanillaNameClone", "template", "veryValuable", "veryHeavy",
+                "longName", "nonAsciiName", "noVendorKeyword"):
         pool = [i for i in mods if id(i) not in chosen and (why in i.reasons or i.sub == why)]
         seen: set[str] = set()
         for it in sorted(pool, key=lambda i: (-i.score(), i.plugin, i.local)):
@@ -501,6 +535,18 @@ def main(argv=None):
         w.writerow(["file", "line", "consoleId", "count", "formRef", "type", "subtype", "editorId", "name", "why"])
         w.writerows(manifest)
     print(f"  ds_manifest.csv: {len(manifest)} rows", file=sys.stderr)
+
+    # ds_all: one `bat` for a mass Deposit, after a carry weight boost. Only the bulk stacks and the vanilla
+    # spread (every category, about 400 rows): all the files at once (2000+ rows) hang the inventory menu
+    # with icon-injector UI mods. The other files are batches to add one at a time, depositing between them.
+    parts = ["ds_bulk.txt", "ds_vanilla.txt"]
+    with open(out / "ds_all.txt", "w", encoding="ascii", newline="\r\n") as f:
+        f.write(f"player.modav carryweight {ALL_CARRY_WEIGHT}\n")
+        for part in parts:
+            f.write((out / part).read_text(encoding="ascii"))
+    rows = sum(1 for m in manifest if m[0] in parts)
+    print(f"  ds_all.txt: {rows + 1} lines (carry weight +{ALL_CARRY_WEIGHT}, then {', '.join(parts)})",
+          file=sys.stderr)
 
 
 if __name__ == "__main__":

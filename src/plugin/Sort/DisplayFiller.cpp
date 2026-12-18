@@ -934,15 +934,14 @@ namespace dova::display
 			return out;
 		}
 		// Which displays fill (DESIGN §8.4): the home's own switches, else the global ones; every display goes by one switch
-		// (core::FillSwitchOf). Uniques: every display bound to its own items (game::FoundDisplay::unique), in the setup or
-		// not, unless the setup turned it off. Learned displays (hand-placed, core/DisplayLearn.h) follow no switch: they
+		// (core::FillSwitchOf). Every available display of an enabled kind is used automatically, in the setup or not, unless
+		// the setup turned it off (ignored). Learned displays (hand-placed, core/DisplayLearn.h) follow no switch: they
 		// keep their own items reserved, and fill only to be put back (core::DisplayRoleOf).
 		// Explicit mannequin actions (`a_force`) always run regardless of global/home fill mode.
 		const auto& layout = *a_home.layout;
 		const auto  sorting = Settings::GetSingleton().GetSorting();
 		const auto  mode = a_force ? core::DisplayFill::All : layout.FillDisplays(sorting.FillMode());
 		const auto  manual = layout.manualFill.value_or(sorting.ManualFill());
-		const bool  uniques = core::DisplayFillHas(mode, core::DisplayFill::Uniques);
 		const bool  waiting = std::ranges::any_of(layout.displays, [](const core::DisplayBinding& b) {
 			return b.IsLearned() && !b.ignored && (b.putBack || !b.learned->empty());
 		});
@@ -953,44 +952,53 @@ namespace dova::display
 			logger::info("Displays: still putting items up from the last sort; skipped this time");
 			return out;
 		}
-		if (!uniques && std::ranges::none_of(layout.displays, [](const core::DisplayBinding& b) { return !b.ignored; })) {
-			return out;  // no display turned on: nothing to look for
-		}
 		// "Fill now" (a_only) fills that one display, but the others still reserve what they are made for and
 		// their "only" items (DisplaySpot::reserveOnly), so it never takes a plaque's or another rack's item.
 		const auto planned = [&](const game::FoundDisplay& d) { return a_only.empty() || std::ranges::find(a_only, d.ref) != a_only.end(); };
 		const auto inCell = game::FindDisplays(a_cell);
 		auto       found = UsedDisplays(layout, inCell);
-		if (uniques) {
-			// Uniques: every unique display of the cell the setup does not list is used too (core::DisplayInUse; a listed
-			// one goes by its entry, so Auto-fill off stays off). Read from the scan above: no extra look at the cell.
+		// A shield plaque's slots the layout does not list follow its used one (game::PlaqueBinding): a template that
+		// lists only the shield rack, a setup from before plaques were one display.
+		std::map<RE::FormID, const core::DisplayBinding*> follows;
+		std::set<RE::FormID>                              ignoredPlaques;
+		for (const auto& d : inCell) {
+			if (!d.plaqueRef || ignoredPlaques.contains(d.plaqueRef)) {
+				continue;
+			}
+			std::vector<game::FoundDisplay> slots;
+			std::ranges::copy_if(inCell, std::back_inserter(slots), [&](const game::FoundDisplay& s) { return s.plaqueRef == d.plaqueRef; });
+			const bool anyListed = std::ranges::any_of(slots, [&](const game::FoundDisplay& s) {
+				const auto ref = RefOf(s.ref);
+				return ref && layout.FindDisplay(*ref) != nullptr;
+			});
+			if (const auto* binding = game::PlaqueBinding(slots, layout)) {
+				const auto ref = RefOf(d.ref);
+				if (ref && !layout.FindDisplay(*ref) && std::ranges::find(found, d.ref, &game::FoundDisplay::ref) == found.end()) {
+					logger::debug("Display: {} follows its shield plaque's entry {}", game::Describe(RE::TESForm::LookupByID(d.ref)), binding->ref.ToString());
+					follows[d.ref] = binding;
+					found.push_back(d);
+				}
+			} else if (anyListed) {
+				ignoredPlaques.insert(d.plaqueRef);  // turned off in the setup: never auto-use its unlisted slots
+			}
+		}
+		if (mode != core::DisplayFill::Off) {
+			// Every display of the cell not listed in the setup is used automatically when its switch is on
+			// (core::DisplayInUse; a listed one goes by its entry, so Auto-fill off stays off).
 			std::size_t added = 0;
 			for (const auto& d : inCell) {
-				const auto ref = d.unique ? RefOf(d.ref) : std::nullopt;
-				if (ref && core::DisplayAutoUsed(mode, d.unique, layout.FindDisplay(*ref) != nullptr) &&
+				if (d.plaqueRef && ignoredPlaques.contains(d.plaqueRef)) {
+					continue;
+				}
+				const auto ref = RefOf(d.ref);
+				if (ref && core::DisplayAutoUsed(mode, game::FillKindOf(d), d.unique, layout.FindDisplay(*ref) != nullptr) &&
 					std::ranges::find(found, d.ref, &game::FoundDisplay::ref) == found.end()) {
 					found.push_back(d);
 					++added;
 				}
 			}
 			if (added) {
-				logger::debug("Displays: {} unique display{} not in the setup used (Uniques)", added, added == 1 ? "" : "s");
-			}
-		}
-		// A shield plaque's slots the layout does not list follow its used one (game::PlaqueBinding): a template that
-		// lists only the shield rack, a setup from before plaques were one display.
-		std::map<RE::FormID, const core::DisplayBinding*> follows;
-		for (const auto& d : inCell) {
-			const auto ref = d.plaqueRef ? RefOf(d.ref) : std::nullopt;
-			if (!ref || layout.FindDisplay(*ref) || std::ranges::find(found, d.ref, &game::FoundDisplay::ref) != found.end()) {
-				continue;
-			}
-			std::vector<game::FoundDisplay> slots;
-			std::ranges::copy_if(inCell, std::back_inserter(slots), [&](const game::FoundDisplay& s) { return s.plaqueRef == d.plaqueRef; });
-			if (const auto* binding = game::PlaqueBinding(slots, layout)) {
-				logger::debug("Display: {} follows its shield plaque's entry {}", game::Describe(RE::TESForm::LookupByID(d.ref)), binding->ref.ToString());
-				follows[d.ref] = binding;
-				found.push_back(d);
+				logger::debug("Displays: {} display{} not in the setup used automatically", added, added == 1 ? "" : "s");
 			}
 		}
 		const auto bindingOf = [&](const game::FoundDisplay& d, const core::FormRef& a_ref) -> const core::DisplayBinding* {

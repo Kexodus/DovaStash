@@ -129,6 +129,25 @@ TEST_CASE("Self-sorting list: bad entries are skipped, never widened", "[compat]
 	CHECK(diags.HasErrors());
 }
 
+TEST_CASE("Self-sorting list: an entry's reason replaces the generic refusal", "[compat]")
+{
+	Diagnostics diags;
+	const auto  homes = ParseSelfSortingText(R"({
+		"$schema": "dovastash-selfsorting-1",
+		"homes": [
+			{"plugin": "Shipper.esm", "containers": ["Shipper.esm|0x00001234"], "reason": "ships its contents away"},
+			{"plugin": "Sorter.esp"},
+			{"plugin": "Bad.esp", "reason": 3}
+		]
+	})",
+		"test", diags);
+	REQUIRE(homes.size() == 3);
+	CHECK(homes[0].reason == "ships its contents away");
+	CHECK(homes[1].reason.empty());  // the plugin says "<plugin> sorts ... itself"
+	CHECK(homes[2].reason.empty());
+	CHECK(Mentions(diags, "homes[2].reason: expected a string"));
+}
+
 TEST_CASE("Self-sorting list: unusable documents yield nothing", "[compat]")
 {
 	Diagnostics wrongSchema;
@@ -181,6 +200,63 @@ TEST_CASE("Shipped self-sorting list parses and keeps the homes that sorted them
 	CHECK(list.ForContainer(F("HearthFires.esm|0x00004000"), &supplies));
 	CHECK_FALSE(list.ForCell(F("HearthFires.esm|0x00002FEC")));
 	CHECK_FALSE(list.ForCell(F("Skyrim.esm|0x000165A8")));  // PlayerHouse.esp is not loaded
+}
+
+TEST_CASE("Shipped self-sorting list: Legacy of the Dragonborn's shipping and sorting containers are refused in any home", "[compat][dist]")
+{
+	Diagnostics diags;
+	const SelfSortingHomes list(LoadSelfSortingDirectory(std::filesystem::path(DOVA_DIST_DIR) / "SelfSorting", diags),
+		std::vector<std::string>{ "LegacyoftheDragonborn.esm" });
+	CHECK(diags.Empty());
+	// The museum's own cells stay left alone as a whole: the container entries do not narrow the plugin's entry.
+	CHECK(list.ForCell(F("LegacyoftheDragonborn.esm|0x00125EE6")));  // DBMDGHallofHeroes
+	// A Dova Stash home (Breezehome) is not left alone because of them...
+	CHECK_FALSE(list.ForCell(F("Skyrim.esm|0x000165A8")));
+	// ...but a crate standing in it is refused. The Museum Shipment Crate item moves one of LotD's five persistent
+	// crates (ShipmentCrate001-005, in DBMQA) next to the player: a LotD reference of the base container, not a 0xFF one.
+	const auto refused = [&](std::uint32_t a_ref, std::uint32_t a_base) {
+		const FormRef base{ "LegacyoftheDragonborn.esm", a_base };
+		return list.ForContainer(FormRef{ "LegacyoftheDragonborn.esm", a_ref }, &base);
+	};
+	const auto* shipment = refused(0x001772AB, 0x001772A7);  // ShipmentCrate001, DBMMuseumShipmentsCrateOutgoing
+	REQUIRE(shipment);
+	CHECK(shipment->reason == "ships its contents to the museum");
+	CHECK(refused(0x000F30D7, 0x000EFC72));  // ArtificerDeliveryCrate, DBMArtificerSpiderCrate
+	// A patch's copy of a LotD base in another home: refused by its base container.
+	const FormRef dropOff{ "LegacyoftheDragonborn.esm", 0x0007EEFD };  // DBM_AutoSortDropOff
+	const auto*   sorting = list.ForContainer(F("Patch.esp|0x00000801"), &dropOff);
+	REQUIRE(sorting);
+	CHECK(sorting->reason == "Legacy of the Dragonborn takes its contents");
+	CHECK(refused(0x00614C15, 0x00241099));  // DBM_SortContainer
+	CHECK(refused(0x0011CC97, 0x0011CC99));  // DBM_SellStorage
+	// LotD's plain storage (Safehouse chests) is not listed: only its museum cells keep it out.
+	CHECK_FALSE(refused(0x00012345, 0x000E9076));  // DBM_StorageChest
+	// Without Legacy of the Dragonborn none of this applies.
+	const SelfSortingHomes without(LoadSelfSortingDirectory(std::filesystem::path(DOVA_DIST_DIR) / "SelfSorting", diags),
+		std::vector<std::string>{ "Skyrim.esm" });
+	const FormRef outgoing{ "LegacyoftheDragonborn.esm", 0x001772A7 };
+	CHECK_FALSE(without.ForContainer(F("LegacyoftheDragonborn.esm|0x001772AB"), &outgoing));
+}
+
+TEST_CASE("Built-in self-sorting list: the fallback is a subset of the shipped list", "[compat][dist]")
+{
+	Diagnostics diags;
+	const auto  shipped = LoadSelfSortingDirectory(std::filesystem::path(DOVA_DIST_DIR) / "SelfSorting", diags);
+	const auto  builtIn = BuiltInSelfSorting();
+	REQUIRE(builtIn.size() == 4);
+	for (const auto& b : builtIn) {
+		INFO(b.name);
+		CHECK(b.source == "(built in)");
+		const auto same = std::ranges::find_if(shipped, [&](const SelfSortingHome& s) {
+			return IEquals(s.plugin, b.plugin) && s.cells == b.cells && s.containers == b.containers && s.reason == b.reason;
+		});
+		CHECK(same != shipped.end());
+	}
+	const SelfSortingHomes list(builtIn, std::vector<std::string>{ "Clockwork.esp", "LegacyoftheDragonborn.esm" });
+	CHECK(list.ForCell(F("Clockwork.esp|0x00000D62")));
+	CHECK(list.ForCell(F("LegacyoftheDragonborn.esm|0x00000D62")));
+	const FormRef outgoing{ "LegacyoftheDragonborn.esm", 0x001772A7 };
+	CHECK(list.ForContainer(F("LegacyoftheDragonborn.esm|0x001772AB"), &outgoing));
 }
 
 // --- conflicts -------------------------------------------------------------------------------------------------------

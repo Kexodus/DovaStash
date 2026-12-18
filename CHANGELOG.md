@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Legacy of the Dragonborn: its Museum Shipments crates (including the one the Museum Shipment Crate item places in your home), the Artificer's Dwarven Spider, the Display Drop-off and its sorting and sell containers are never used in any home, whichever mod put them there: Deposit, Sort all and Retrieve skip them, putting an item in one teaches nothing, and the hotkey says "Dova Stash: can't use Museum Shipments (ships its contents to the museum)". What goes into them leaves for the museum. Before, the hotkey could bind a placed crate (with only a log warning). `SelfSorting` entries take an optional `reason`, the refusal's text.
+
 ### Dova Stash Editor (in development, not in a release yet)
 
 - Dova Stash Editor (in development): a template editor that runs outside the game. It is not in a release yet: build it from the repository (`cmake --preset editor && cmake --build --preset editor-release`), which puts `Tools/DovaStashEditor.exe` in the mod folder; under MO2, add it as an executable. It reads your MO2 instance (none found: the start panel lists the Skyrim instances MO2 registered, one click opens one), or a Skyrim Data folder for Vortex and plain installs, and lists every player home of your load order under the mod that adds it. The panel's About page says where a build installed it.
