@@ -24,6 +24,8 @@ const store = {
 	tab: "containers",
 	sel: null,      // the manager's selected ref
 	toasts: [],
+	banner: null,      // persistent unfocused HUD warning banner ({signature, home, lines[], hotkey, gamepadHotkey})
+	bannerGone: null,  // previous banner kept briefly while it fades out
 	asks: [],
 	askGone: null,  // the question just answered, drawn while it fades out
 	layout: {},     // where the player moved and sized each window kind (PrismaLayout.json, through the plugin)
@@ -144,6 +146,25 @@ function toast(text, failed, icon, idle) {
 	setTimeout(() => set({ toasts: store.toasts.filter((t) => t.id !== id) }), 4000);
 }
 
+let bannerFadeTimer = 0;
+function setBanner(data) {
+	const next = data && Array.isArray(data.lines) && data.lines.length ? data : null;
+	clearTimeout(bannerFadeTimer);
+	if (next) {
+		set({ banner: next, bannerGone: null });
+		return;
+	}
+	if (!store.banner) {
+		if (store.bannerGone) set({ bannerGone: null });
+		return;
+	}
+	const prev = store.banner;
+	set({ banner: null, bannerGone: prev });
+	bannerFadeTimer = setTimeout(() => {
+		if (store.bannerGone === prev) set({ bannerGone: null });
+	}, 200);
+}
+
 // ---- Adaptive UI skin theme & font (PRISMA-UI §3.3) ---------------------------------------------------------
 
 const THEME_PROPS = [
@@ -186,10 +207,10 @@ function applyTheme(data) {
 				document.head.appendChild(fontStyle);
 			}
 			const regUrl = `data:font/ttf;base64,${font.regular}`;
-			const medUrl = font.medium ? `data:font/ttf;base64,${font.medium}` : regUrl;
-			fontStyle.textContent =
-				`@font-face { font-family: "DovaSkin"; src: url("${regUrl}") format("truetype"); font-weight: 400; font-style: normal; }\n` +
-				`@font-face { font-family: "DovaSkin"; src: url("${medUrl}") format("truetype"); font-weight: 500; font-style: normal; }`;
+			fontStyle.textContent = font.medium
+				? `@font-face { font-family: "DovaSkin"; src: url("${regUrl}") format("truetype"); font-weight: 400; font-style: normal; }\n` +
+					`@font-face { font-family: "DovaSkin"; src: url("data:font/ttf;base64,${font.medium}") format("truetype"); font-weight: 500; font-style: normal; }`
+				: `@font-face { font-family: "DovaSkin"; src: url("${regUrl}") format("truetype"); font-weight: 400 500; font-style: normal; }`;
 			root.style.setProperty("--font-ui", '"DovaSkin", "Jost", sans-serif');
 		} else if (font.family) {
 			if (fontStyle) fontStyle.textContent = "";
@@ -255,6 +276,7 @@ window.dovaReceive = (json) => {
 		set({ open: false, asks: [] });
 		break;
 	case "toast": toast(m.text, m.failed, m.icon, m.idle); break;
+	case "banner": setBanner(m.data); break;
 	case "ask":
 		if (!store.asks.length) askReturn = document.activeElement?.closest?.("button") ?? null;
 		// Asked with a menu open, right after a verb (Sell, Save as template): it opens at that verb (InlineAsk).
@@ -315,6 +337,9 @@ const filterMark = (p) => { const id = p.replace(/\.\*$/, ""); return (id === "u
 // icon, wherever a mark shows: chips, picker rows, keep rules, display choices, search results, Settings › Custom filters.
 // A filter that no longer exists keeps its own look instead ("(missing filter)", dimmed): no badge.
 function Mark({ p, quiet }) {
+	if (p && !quiet && unresolvedOf(p) && !missingFilter(p)) {
+		return html`<span class="icon-slot chip-warn-mark" aria-hidden="true"><${UiIcon} name="warn" /></span>`;
+	}
 	const badged = !!p && !quiet && !!filterOf(p.replace(/\.\*$/, ""));
 	const badge = badged ? html`<${FilterBadge} />` : null;
 	const tip = badged ? "Custom filter" : undefined;
@@ -368,12 +393,13 @@ function categoryTree() {
 // (itself and all it holds), a leaf its own id. With a query: the nodes that match, all they hold, and the path down
 // to them. `counted`: only nodes with items (Retrieve). `open`: the groups shown unfolded; without a query the rest
 // list only their own row.
-function categoryRows(tree, query, counted = false, open = null) {
+function categoryRows(tree, query, counted = false, open = null, skip = null) {
 	const q = query.trim().toLowerCase();
 	const rows = [];
 	const visit = (node, depth, shown) => {
+		if (skip?.(node)) return false;
 		if (counted && !(node.count > 0)) return false;
-		const kids = (node.children ?? []).map((i) => tree.nodes[i]).filter((k) => !counted || k.count > 0);
+		const kids = (node.children ?? []).map((i) => tree.nodes[i]).filter((k) => !skip?.(k) && (!counted || k.count > 0));
 		const self = !q || node.name.toLowerCase().includes(q);
 		const at = rows.length;
 		const folded = !q && open && kids.length > 0 && !open.has(node.id);
@@ -424,10 +450,25 @@ function choiceLabel(c) {
 	return c.pattern.endsWith(".*") && categoryTree()?.byId.get(c.pattern.slice(0, -2)) ? `All ${patternName(c.pattern).toLowerCase()}` : c.label;
 }
 
+function unresolvedOf(pattern) {
+	if (typeof pattern !== "string" || !pattern) return null;
+	const map = store.home?.unresolved;
+	return map ? map[pattern.toLowerCase()] ?? null : null;
+}
+
+function unresolvedTip(pattern) {
+	if (typeof pattern !== "string" || !pattern) return undefined;
+	const info = unresolvedOf(pattern);
+	if (info?.reason) return info.reason;
+	return missingFilter(pattern) ? TIPS.missingFilter : undefined;
+}
+
 function patternName(pattern) {
 	if (pattern === "*") return "Everything";
 	const id = pattern.replace(/\.\*$/, "");
 	if (missingFilter(id)) return `${filterWords(id)} (missing filter)`;
+	const info = unresolvedOf(pattern);
+	if (info?.name) return info.name;
 	return categoryTree()?.byId.get(id)?.name ?? id;
 }
 
@@ -1038,10 +1079,10 @@ const FILTER_TIPS = {
 	category: "Category, with what lies below it",
 };
 
-// The categories a new filter starts from: what the picker has ticked, its draft included (Notes & recipes; a group as the
-// group, "books.*" as Books). Never Everything or a filter (a filter tests shipped categories only). None: Books.
+// The categories a new filter starts from: only unapplied ticks from the picker (a group as the group, "books.*" as
+// Books). Never Everything or a filter (a filter tests shipped categories only). Blank when none.
 function seedCategories(patterns) {
-	return [...new Set(patterns.filter((p) => p !== "*" && !isFilterId(p)).map((p) => p.replace(/\.\*$/, "")))];
+	return [...new Set((patterns ?? []).filter((p) => p !== "*" && !isFilterId(p)).map((p) => p.replace(/\.\*$/, "")))];
 }
 
 // The builder's draft: one list of rows, All or Any, a text row's commas standing for several values. `extra`: the
@@ -1050,7 +1091,7 @@ function seedCategories(patterns) {
 function newDraft(patterns) {
 	const seeded = seedCategories(patterns);
 	return { id: "", name: "", overLearned: false, any: false, seeded,
-		rows: [{ field: "category", op: "is", value: (seeded.length ? seeded : ["books"]).join(", ") }, { field: "name", op: "is", value: "" }], extra: [] };
+		rows: [{ field: "category", op: "is", value: seeded.join(", ") }, { field: "name", op: "is", value: "" }], extra: [] };
 }
 function draftOf(spec) {
 	const [first = { any: false, conditions: [] }, ...rest] = spec.groups;
@@ -1124,16 +1165,19 @@ function FilterPreviewList({ preview, pinned }) {
 		${preview.more ? html`<div class="filter-preview-more muted">and ${grouped(preview.more)} more</div>` : null}</div>`;
 }
 
-// A Category row's value: the shipped tree (never the filters), indented, each with its mark; several can be ticked and
-// the list stays open while ticking (any of them). The trigger names them. Esc or a click away closes it.
+// A Category row's value: the shipped tree (never the filters), collapsed by default with live search like CategoryPicker;
+// several can be ticked and the list stays open while ticking. The trigger names them. Esc or a click away closes it.
 function CategoryValue({ value, onChange, flagged }) {
 	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const [folds, toggleOne, resetFolds] = useFolds();
+	const toggleFold = foldOne(folds, toggleOne);
 	const trigger = useRef(null);
 	const list = useRef(null);
 	const close = () => { setOpen(false); focusAfterRender(trigger); };
 	useLayer(open, close);
-	useLayoutEffect(() => roomFor(open && list.current), [open]);
-	useLayoutEffect(() => { if (open) (list.current?.querySelector("[aria-selected='true']") ?? list.current?.querySelector("button"))?.focus(); }, [open]);
+	useEffect(() => { if (!open) { setQuery(""); resetFolds(); } }, [open]);
+	useLayoutEffect(() => roomFor(open && list.current), [open, folds, query]);
 	useEffect(() => {
 		if (!open) return undefined;
 		const away = (e) => { if (!list.current?.contains(e.target) && !trigger.current?.contains(e.target)) setOpen(false); };
@@ -1142,21 +1186,73 @@ function CategoryValue({ value, onChange, flagged }) {
 	}, [open]);
 	const tree = categoryTree();
 	const chosen = listValues(value);
-	const rows = [];
-	const visit = (node, depth) => {
-		if (isFilterId(node.id) || node.id === "user") return;
-		rows.push({ id: node.id, name: node.name, depth });
-		for (const i of node.children ?? []) visit(tree.nodes[i], depth + 1);
+	const skip = (n) => isFilterId(n.id) || n.id === "user";
+	const kidsOf = (id) => (tree?.byId.get(id)?.children ?? []).map((i) => tree.nodes[i]).filter((k) => !skip(k));
+	const stateOf = (r) => chosen.includes(r.id) ? "on"
+		: chosen.some((id) => r.id.startsWith(id + ".")) ? "part"
+		: r.group && chosen.some((id) => id.startsWith(r.id + ".")) ? "some" : "";
+	const q = query.trim().toLowerCase();
+	let rows = open && tree ? categoryRows(tree, query, false, folds, skip) : [];
+	const hits = q ? rows.filter((r) => r.match !== false) : [];
+	if (hits.length === 1 && stateOf(hits[0]) !== "part") rows = [{ ...hits[0], depth: 0, flat: true }];
+	const focusOn = (id) => {
+		if (document.activeElement?.matches?.(".category-value input.search")) return;
+		requestAnimationFrame(() => list.current?.querySelector(`.opt[data-id="${CSS.escape(id)}"]`)?.focus());
 	};
-	for (const root of tree?.roots ?? []) visit(root, 0);
-	const toggle = (id) => onChange((chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]).join(", "));
+	const commit = (next, focusId) => {
+		onChange([...new Set(next)].join(", "));
+		if (focusId) focusOn(focusId);
+	};
+	const exclude = (wide, tid) => {
+		const adds = [];
+		for (let node = tree?.byId.get(wide); node && node.id !== tid;) {
+			const kids = kidsOf(node.id);
+			const next = kids.find((k) => tid === k.id || tid.startsWith(k.id + "."));
+			if (!next) return;
+			for (const k of kids) if (k !== next) adds.push(k.id);
+			node = next;
+		}
+		commit([...chosen.filter((x) => x !== wide && x !== tid && !x.startsWith(tid + ".")), ...adds], tid);
+	};
+	const include = (r) => {
+		const next = [...chosen.filter((x) => !x.startsWith(r.id + ".")), r.id];
+		const parentId = r.id.includes(".") ? r.id.slice(0, r.id.lastIndexOf(".")) : null;
+		const siblings = parentId ? kidsOf(parentId) : [];
+		if (parentId && siblings.length && siblings.every((k) => next.includes(k.id))) {
+			commit([...next.filter((x) => !x.startsWith(parentId + ".")), parentId], parentId);
+			return;
+		}
+		commit(next, r.id);
+	};
+	const toggle = (r) => {
+		const st = stateOf(r);
+		if (st === "part") {
+			const wide = chosen.filter((id) => r.id.startsWith(id + ".")).sort((a, b) => a.length - b.length)[0];
+			if (wide) exclude(wide, r.id);
+		} else if (st === "on") {
+			commit(chosen.filter((x) => x !== r.id), r.id);
+		} else {
+			include(r);
+		}
+	};
+	const quietDot = (r) => !q && r.depth > 0 && !iconOf(r.id) && markOf(r.id) === markOf(r.id.split(".")[0]);
 	const names = chosen.map((id) => tree?.byId.get(id)?.name ?? id).join(", ");
 	return html`<div class="dropdown category-value">
 		<button ref=${trigger} class=${"dropdown-trigger" + (flagged ? " flagged" : "")} aria-haspopup="listbox" aria-expanded=${open} aria-label="Category" data-tip=${names ? `Includes subcategories of ${names}` : FILTER_TIPS.category}
 			onClick=${() => setOpen(!open)}><span class="grow">${names || html`<span class="muted">Choose</span>`}</span><span class="chevron" aria-hidden="true"></span></button>
-		${open ? html`<div class="dropdown-list filter-list" role="listbox" aria-multiselectable="true" aria-label="Category" ref=${list}>${rows.map((r) => html`<button key=${r.id} role="option"
-			aria-selected=${chosen.includes(r.id)} class=${chosen.includes(r.id) ? "on" : ""} style=${r.depth ? { paddingLeft: `${0.75 + r.depth * 1.25}rem` } : null} onClick=${() => toggle(r.id)}>
-			<span class=${"box" + (chosen.includes(r.id) ? " on" : "")} aria-hidden="true"></span><${Mark} p=${r.id} /><span class="grow">${r.name}</span></button>`)}</div>` : null}</div>`;
+		${open ? html`<div class="dropdown-list filter-list" role="group" aria-label="Category" ref=${list}>
+			<${Search} value=${query} onInput=${setQuery} placeholder="Category" />
+			<div class="options">${rows.map((r) => {
+				const st = stateOf(r);
+				if (r.match === false && st !== "on" && st !== "part") return html`<${TreeRow} key=${r.id} row=${r} searching=${true} inline=${true}><div class="opt path">${r.name}</div><//>`;
+				if (q && r.match === false) return html`<${TreeRow} key=${r.id} row=${r} searching=${true} inline=${true}><div class="opt covered-row">
+					<${Mark} p=${r.id} /><span class="name">${r.name}<span class="muted"> · chosen</span></span></div><//>`;
+				const checked = st === "on" || st === "part";
+				return html`<${TreeRow} key=${r.id} row=${r} toggle=${toggleFold} searching=${!!q} inline=${r.flat || !!q}><button class="opt" role="checkbox" data-id=${r.id}
+					aria-checked=${st === "some" ? "mixed" : checked} onClick=${() => toggle(r)}>
+					<span class=${"box " + (checked ? "on" : st)} aria-hidden="true"></span><${Mark} p=${r.id} quiet=${quietDot(r)} />
+					<span class="name">${r.name}</span></button><//>`;
+			})}${!rows.length ? html`<div class="picker-empty muted">No matching categories</div>` : null}</div></div>` : null}</div>`;
 }
 
 // One condition as a phrase: field and operator as quiet words, the value in its box, a minus to take it out. Four grid cells.
@@ -1265,7 +1361,7 @@ function FilterBuilder({ id, patterns, filterRef, enableStorage, onClose, onDone
 	const extraRows = (gi, g) => g.conditions.map((c, ci) => html`<${FilterRow} key=${`${gi}-${ci}`} c=${c}
 		onChange=${(patch) => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.map((y, l) => (l === ci ? { ...y, ...patch } : y)) })) }))}
 		onRemove=${() => setDraft((d) => ({ ...d, extra: d.extra.map((x, k) => (k !== gi ? x : { ...x, conditions: x.conditions.filter((_, l) => l !== ci) })).filter((x) => x.conditions.length) }))} />`);
-	return html`<div class="filter-builder" ref=${box} onKeyDown=${(e) => { if (e.target.tagName === "INPUT" && e.key === "Enter" && !e.repeat) save(); }}>
+	return html`<div class="filter-builder" ref=${box} onKeyDown=${(e) => { if (e.target.tagName === "INPUT" && e.key === "Enter" && !e.repeat && !e.target.closest(".category-value")) save(); }}>
 		<div class="line builder-head"><div class="search-box"><label class=${flag?.key === "name" ? "flagged" : ""} data-tip=${FILTER_TIPS.name}><${UiIcon} name="tag" /><input ref=${nameField} class="search" value=${draft.name} aria-label=${FILTER_TIPS.name} placeholder="Name"
 			onInput=${(e) => { const name = e.target.value; setDraft((d) => ({ ...d, name })); }} />
 			${preview ? (preview.lines ? html`<button class="filter-count num" aria-expanded=${showing} data-tip=${showing ? "Hide what would move" : "What would move here"}
@@ -1292,7 +1388,7 @@ function FilterBuilder({ id, patterns, filterRef, enableStorage, onClose, onDone
 
 // The category tree with checks: roots as "<root>.*", children by id, "*" first.
 // `focus`: a chip's pencil opened it on this category (its pattern): the groups above it unfold, it takes the focus.
-function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = true, learnedBy, filterRef, enableStorage, edit, exit, focus }) {
+function CategoryPicker({ patterns, seed, onToggle, onClose, onCommit, everything = true, learnedBy, filterRef, enableStorage, edit, exit, focus }) {
 	const [query, setQuery] = useState("");
 	const [open, toggleOne] = useFolds(focus ? focus.replace(/\.\*$/, "").split(".").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join(".")) : undefined);
 	const toggle = foldOne(open, toggleOne);
@@ -1324,7 +1420,7 @@ function CategoryPicker({ patterns, onToggle, onClose, onCommit, everything = tr
 	}, []);
 	const tree = categoryTree();
 	if (!tree) return null;
-	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${patterns} filterRef=${filterRef} here=${filterRef}
+	if (advanced) return html`<div key="builder" class="picker" ref=${box}><${FilterBuilder} key=${advanced.id ?? ""} id=${advanced.id} patterns=${seed ?? []} filterRef=${filterRef} here=${filterRef}
 		kept=${kept.current} enableStorage=${enableStorage} onClose=${closeAdvanced} onDone=${onCommit ?? onClose} /></div>`;
 	if (all) return html`<div class="picker"><div class="options"><button ref=${only} class="opt" role="checkbox" aria-checked=${true} onClick=${() => { setQuery(""); onToggle("*"); }}>
 		<span class="box on"></span><span class="name">Everything</span></button></div>${exit ?? null}</div>`;
@@ -1520,8 +1616,8 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 		setBuilding(null);
 		requestAnimationFrame(() => ((from ? control.current?.querySelector(`.row-edit[data-filter="${CSS.escape(from)}"]`) : null) ?? advButton.current)?.focus());
 	};
-	// A new filter starts from the display's ticks, else from what it can hold (its first choice's category).
-	const seed = picked.filter((p) => !isFilterId(p)).length ? picked : (choices ?? []).slice(0, 1).map((c) => c.pattern);
+	// A new filter starts from unapplied ticks made in this open picker, else blank.
+	const seed = draft.add.filter((p) => !isFilterId(p));
 	const chipCount = patterns.filter((p) => !patterns.some((q) => covers(q, p))).length;
 	const clearable = !!onClear && !disabled && !shown && chipCount >= 2;
 	useEffect(() => { if (clearing && !clearable) setClearing(false); });
@@ -1535,19 +1631,21 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 			// The chip itself edits (the user, 2026-12-10: no pencil, a "Click to edit" tip): a filter's builder, else the picker
 			// on this category; × still takes it off the container.
 			const filterChip = !choices && !!filterRef && !!filterOf(pattern)?.spec;
+			const warnReason = unresolvedTip(pattern);
+			const warnCls = warnReason ? " chip-warn" : "";
 			const edit = () => { if (filterChip) setEditing(pattern); else if (!choices && pattern !== "*") setFocusing(pattern); setOpen(true); };
 			const x = html`<button class="x" aria-label=${`Remove ${name} category`} onClick=${() => removeAt(pattern, i)}>×</button>`;
-			if (!disabled && full && !shown) return html`<span key=${pattern} class="chip split"><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
-				data-tip="Click to change" onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button>${x}</span>`;
-			return disabled ? html`<span key=${pattern} class="chip static">${content}</span>`
-				: html`<span key=${pattern} class="chip split" data-pattern=${pattern}><button class="chip-open" aria-label=${`Edit ${name}`} data-tip="Click to edit" onClick=${edit}>${content}</button>${x}</span>`;
+			if (!disabled && full && !shown) return html`<span key=${pattern} class=${"chip split" + warnCls}><button ref=${trigger} class="chip-open" aria-label=${`Change ${name}`} aria-expanded=${false}
+				data-tip=${warnReason ? `${warnReason} · Click to change` : "Click to change"} onClick=${() => setOpen(true)}>${content}<span class="chevron" aria-hidden="true"></span></button>${x}</span>`;
+			return disabled ? html`<span key=${pattern} class=${"chip static" + warnCls} data-tip=${warnReason}>${content}</span>`
+				: html`<span key=${pattern} class=${"chip split" + warnCls} data-pattern=${pattern}><button class="chip-open" aria-label=${`Edit ${name}`} data-tip=${warnReason ? `${warnReason} · Click to edit` : "Click to edit"} onClick=${edit}>${content}</button>${x}</span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
 		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
 		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</div>`}
 		${shown && building ? html`<div key="builder" class="picker"><${FilterBuilder} key=${building.id ?? ""} id=${building.id} patterns=${seed} kept=${builderKept.current} here=${place ?? filterRef}
 			onClose=${closeBuilder} onDone=${(gone, seeded, made) => { setBuilding(null); if (made) expectFilter(made); apply(gone, seeded); }} /></div>`
-		: shown ? html`<${Picker} patterns=${picked} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} enableStorage=${enableStorage} edit=${editing} focus=${focusing} exit=${exit}
+		: shown ? html`<${Picker} patterns=${picked} seed=${seed} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} enableStorage=${enableStorage} edit=${editing} focus=${focusing} exit=${exit}
 			onEdit=${choices && filters ? (id) => setBuilding({ id, from: id }) : undefined} />` : null}
 	</div>`;
 }
@@ -2179,9 +2277,15 @@ function SetupCard() {
 	// (templates, starting from a chest) are the other ways in, one click deeper.
 	const lead = backup ? null : best;
 	const rest = backup ? templates : others;
-	// The best template where it may not fit asks at its verb first.
-	const useOne = (t) => (t === best && ctx?.mayNotFit ? confirmBox(`Use ${best.name}?\nIt may not fit this home.`, "Use anyway", useBest, null, false, { icon: "template" })
-		: act("useTemplate", { source: t.source }, true));
+	// The best template where it may not fit, or any template using missing category mods, asks at its verb first.
+	const useOne = (t) => {
+		const notes = [];
+		if (t === best && ctx?.mayNotFit) notes.push("It may not fit this home.");
+		if (t.warningDetail) notes.push(t.warningDetail);
+		return notes.length ? confirmBox(`Use ${t.name}?\n${notes.join("\n")}`, "Use anyway",
+			() => act("useTemplate", { source: t.source }, true), null, false, { icon: "template" })
+			: act("useTemplate", { source: t.source }, true);
+	};
 	const restore = () => act("restoreBackup", { path: backup.path }, true);
 	const hasMore = !!(lead || backup) && !!(rest.length || canMaster || home.addArea);
 	const folded = hasMore && !more;
@@ -2194,14 +2298,16 @@ function SetupCard() {
 	return html`<${Card} title=${home.name} meta=${more ? "" : home.hereArea} action=${back}>
 		${fitAsk ? html`<div class="setup-template"><div class="ask-row"><span class="muted grow">May not fit this home</span><${ConfirmActions} label=${`Use ${best?.name ?? "template"} anyway`} icon="template" danger=${false} onYes=${useBest} onCancel=${() => { setFitAsk(false); focusAfterRender(bestButton); }} /></div></div>`
 			: more ? null : lead ? html`<div class="setup-template"><${Btn} buttonRef=${bestButton} kind="primary wrap credited" hotkey=${next()} icon="template" onClick=${() => useOne(lead)}><span class="grow">${lead.name === home.name ? "Use template" : `Use ${lead.name}`}
-					${credit ? html`<span class="sub-line">${credit}</span>` : null}</span><//></div>`
+					${credit ? html`<span class="sub-line">${credit}</span>` : null}
+					${lead.warnings?.length ? html`<span class="sub-line warn">${lead.warnings.join(" · ")}</span>` : null}</span><//></div>`
 			: backup ? html`<div class="setup-template"><${Btn} kind="primary wrap credited" hotkey=${next()} icon="restore" onClick=${restore}><span class="grow">Restore last setup
 					<span class="sub-line num">${backup.date}</span></span><//></div>` : null}
 		${hasMore && !fitAsk && !more ? html`<${Btn} buttonRef=${moreButton} hotkey=${next()} expanded=${false} onClick=${(e) => { markOpener(e); setMore(true); requestAnimationFrame(() => document.querySelector(".card .card-body .btn")?.focus()); }} icon="more">Other ways<//>` : null}
 		${folded || fitAsk ? null : html`<div class="setup-ways">${rest.map((t) => {
 			const by = t.author && t.author !== "Dova Stash" ? t.author : "";
 			return html`<${Btn} key=${t.source} buttonRef=${t === best ? bestButton : undefined} kind="wrap credited" hotkey=${next()} icon="template" onClick=${(e) => stray(e) || useOne(t)}><span class="grow">Use ${t.name}
-				${by ? html`<span class="sub-line muted">${by}</span>` : null}</span><//>`;
+				${by ? html`<span class="sub-line muted">${by}</span>` : null}
+				${t.warnings?.length ? html`<span class="sub-line warn">${t.warnings.join(" · ")}</span>` : null}</span><//>`;
 		})}
 		${ctx?.ref ? (target && !target.available ? html`<div class="reason">${target.label}: ${containerIssue(target)}</div>`
 			: html`<${Btn} kind="wrap" hotkey=${next()} icon="master" onClick=${(e) => stray(e) || act("makeMaster", { ref: ctx.ref }, true)}>Make ${ctx.name} the master<//>`) : null}
@@ -2266,13 +2372,46 @@ function DoorRow({ door }) {
 // ---- Displays ---------------------------------------------------------------------------------------------------
 
 // A display's name as the manager lists it: two of one name get their area, else a number ("Weapon Rack 2").
+// Precomputes all names in O(D) once per rows array instead of O(D^2) per call.
+const _displayNameCache = new WeakMap();
+function displayNameMap(rows, areaShown = false) {
+	let pair = _displayNameCache.get(rows);
+	if (!pair) {
+		const byName = new Map();
+		for (const r of rows) {
+			const k = r.caseRef ?? r.ref;
+			let group = byName.get(r.name);
+			if (!group) { group = new Map(); byName.set(r.name, group); }
+			if (!group.has(k)) group.set(k, r);
+		}
+		const plain = new Map(), withArea = new Map();
+		for (const [name, group] of byName) {
+			const list = [...group.values()];
+			if (list.length < 2) {
+				for (const [k] of group) { plain.set(k, name); withArea.set(k, name); }
+				continue;
+			}
+			const areaCount = new Map();
+			for (const r of list) if (r.area) areaCount.set(r.area, (areaCount.get(r.area) ?? 0) + 1);
+			list.forEach((r, idx) => {
+				const k = r.caseRef ?? r.ref;
+				if (r.area && areaCount.get(r.area) === 1) {
+					plain.set(k, `${name} · ${r.area}`);
+					withArea.set(k, name);
+				} else {
+					const numbered = `${name} ${idx + 1}`;
+					plain.set(k, numbered);
+					withArea.set(k, numbered);
+				}
+			});
+		}
+		pair = { plain, withArea };
+		_displayNameCache.set(rows, pair);
+	}
+	return areaShown ? pair.withArea : pair.plain;
+}
 function displayName(row, rows, areaShown = false) {
-	// The slots of a display case share its name: the cases are numbered, not their slots.
-	const key = (r) => r.caseRef ?? r.ref;
-	const same = [...new Map(rows.filter((r) => r.name === row.name).map((r) => [key(r), r])).values()];
-	if (same.length < 2) return row.name;
-	if (row.area && same.filter((r) => r.area === row.area).length === 1) return areaShown ? row.name : `${row.name} · ${row.area}`;
-	return `${row.name} ${same.findIndex((r) => key(r) === key(row)) + 1}`;
+	return displayNameMap(rows, areaShown).get(row.caseRef ?? row.ref) ?? row.name;
 }
 
 // Index each case slot before grouping by display. Held items take precedence over a target
@@ -2326,7 +2465,7 @@ function displayOf(ctx) {
 	const choices = row?.choices ?? (row?.fit && store.displays?.choices?.[row.fit]) ?? ctx.choices ?? [];
 	return {
 		plaque: row ? !!row.plaque : !!ctx.plaque,
-		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? "", area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
+		ref: ctx.ref, name: row && (ctx.label ?? row.name) === row.name ? displayName(row, store.displays.rows, true) : ctx.label ?? row?.name ?? ctx.name, kindName: row?.kindName ?? (ctx.unique ? "Unique" : ""), area: row?.area ?? "", kind: row?.kind ?? ctx.displayKind,
 		used: row ? row.used : (ctx.used ?? ctx.picker), full: row ? row.full : ctx.full, holds: row?.holds ?? "", holdsNames: row?.holdsNames, holdsCategories: row?.holdsCategories, holdsIcons: row?.holdsIcons,
 		available: row?.available ?? true, madeFor: row?.madeFor ?? [], targets: row?.targets ?? [], here: row?.here ?? true, loaded: row?.loaded ?? true,
 		ignored: !!row?.ignored, takes: row?.takes ?? "", empty: row ? !!row.empty : false, marked: !!row?.marked, markIcon: row?.markIcon, inCase: row ? !!row.caseRef : !!ctx.inCase, unique: row ? !!row.unique : !!ctx.unique, auto: !!row?.auto,
@@ -2584,7 +2723,7 @@ function SetPicker({ current, currentName, onChoose, onClose }) {
 	const [query, setQuery] = useState("");
 	useLayer(true, onClose);
 	const [every, setEvery] = useState(false);
-	useEffect(() => { if (store.sets?.all) send({ t: "refresh", what: "sets", all: false }); }, []);
+	useEffect(() => { if (!store.sets || store.sets.all) send({ t: "refresh", what: "sets", all: false }); }, []);
 	const all = every && !!store.sets?.all;
 	const sets = (store.sets?.sets ?? []).filter((s) => all || s.have > 0 || s.id === current);
 	const q = query.trim().toLowerCase();
@@ -3053,21 +3192,28 @@ function displayFilters() {
 	const q = scopedQuery("displays").trim().toLowerCase();
 	const on = scopedTo("displays");
 	const stateOf = (row) => displayRing(row).state;
-	const nameOf = (row) => displayName(row, entries);
-	const textHit = (row) => !q || barFinds("d:" + row.ref)
-		|| [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q));
+	const names = displayNameMap(entries);
+	const nameOf = (row) => names.get(row.caseRef ?? row.ref) ?? row.name;
+	const textMatched = !q ? entries : entries.filter((row) => barFinds("d:" + row.ref)
+		|| [nameOf(row), row.holds, row.kindName, row.area ?? "", row.categoriesText ?? "", ...(row.madeFor ?? [])].some((term) => (term ?? "").toLowerCase().includes(q)));
 	// The kinds this home has, in fill order; Uniques (made for their own items: the plugin's `unique`, what the Uniques
 	// switch fills) only beside another kind.
 	const kindsHere = FILL_KINDS.filter((k) => entries.some((r) => r.kind === k.kind));
 	const unique = (row) => !!row.unique;
 	const uniquesHere = entries.some(unique) && entries.some((r) => !unique(r));
-	const kindOptions = kindsHere.length > 1 || uniquesHere ? [{ value: "all", label: "All", uiIcon: "kind", count: entries.filter(textHit).length },
-		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: entries.filter((r) => textHit(r) && unique(r)).length, tip: FILL_UNIQUE.tip }] : []),
-		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: entries.filter((r) => textHit(r) && r.kind === k.kind).length }))] : [];
+	const kindCounts = new Map();
+	let uniqueCount = 0;
+	for (const r of textMatched) {
+		if (unique(r)) uniqueCount++;
+		kindCounts.set(r.kind, (kindCounts.get(r.kind) ?? 0) + 1);
+	}
+	const kindOptions = kindsHere.length > 1 || uniquesHere ? [{ value: "all", label: "All", uiIcon: "kind", count: textMatched.length },
+		...(uniquesHere ? [{ value: "uniques", label: "Uniques", icon: "uniques", count: uniqueCount, tip: FILL_UNIQUE.tip }] : []),
+		...kindsHere.map((k) => ({ value: k.kind, label: k.label, icon: k.kind, count: kindCounts.get(k.kind) ?? 0 }))] : [];
 	// The choices that apply here (a kind the home no longer has drops out); none is All, several show any of them.
 	const kindNow = (on ? choiceSet(store.gs.kind) : NO_CHOICE).filter((v) => v !== "all" && kindOptions.some((o) => o.value === v));
 	const kindHit = (row) => !kindNow.length || kindNow.some((k) => (k === "uniques" ? unique(row) : row.kind === k));
-	const matched = entries.filter((row) => textHit(row) && kindHit(row));
+	const matched = kindNow.length ? textMatched.filter(kindHit) : textMatched;
 	const showNow = showValues(on ? choiceSet(store.gs.show) : NO_CHOICE).filter((v) => v !== "all" && SHOW.some((o) => o.value === v));
 	const counts = Object.fromEntries(SHOW.map((o) => [o.value, 0]));
 	counts.all = matched.length;
@@ -3463,8 +3609,8 @@ function useAdoptFilter(adopt, fits, watch) {
 	return (name) => { pending.current = { name: name.trim().toLowerCase(), at: Date.now() }; look(); };
 }
 
-// A keep chip of a filter that is gone: dimmed, its tip says what that means (missingFilter).
-const missingTip = (sel) => (typeof sel === "string" && missingFilter(sel) ? TIPS.missingFilter : undefined);
+// A keep chip whose filter is gone or whose category mod is not installed: warned/dimmed with its reason.
+const missingTip = (sel) => (typeof sel === "string" ? unresolvedTip(sel) : undefined);
 
 // The Never row: things Deposit always takes. `onChange(list, removed)`.
 function SelectorList({ label, list, onChange, adding, setAdding, kept = [], wins = [], everyHome = [], tip }) {
@@ -3483,9 +3629,13 @@ function SelectorList({ label, list, onChange, adding, setAdding, kept = [], win
 	if (!list.length) return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips">
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} onClick=${() => setAdding(true)} /></div></div></div>`;
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
-		${adding ? null : list.map((sel, i) => html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) || missingTip(sel) ? " inactive" : "")} data-tip=${missingTip(sel)}>
+		${adding ? null : list.map((sel, i) => {
+			const tipText = missingTip(sel);
+			const warnCls = tipText && !missingFilter(sel) ? " chip-warn" : tipText ? " inactive" : "";
+			return html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : warnCls)} data-tip=${tipText}>
 			<${KeepMark} sel=${sel} />
-			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Keep wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`)}
+			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Keep wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`;
+		})}
 		<${AddTrigger} buttonRef=${trigger} label=${`Add ${label.toLowerCase()}-keep rule`} expanded=${adding} onClick=${adding ? close : () => setAdding(true)} /></div></div>
 		${adding ? html`<${SelectorPicker} exclude=${list} onPick=${(id) => { if (!list.some((x) => refKey(x) === refKey(id))) onChange([...list, id]); close(); }} onClose=${close} />` : null}</div>`;
 }
@@ -3575,8 +3725,10 @@ function CountChip({ entry, all, editing, onEdit, onCount, onRemove }) {
 			else if (e.key === "Enter" && !e.repeat) { e.preventDefault(); finish(true, true); }
 		}}
 		onBlur=${() => finish(true, false)} /><span>${name}</span></span>${x}</span>`;
-	const gone = missingTip(entryThing(entry) ?? entry.category);
-	return html`<span class=${"chip split" + (gone ? " inactive" : "")}><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${gone ?? TIPS.countChip} onClick=${() => onEdit(true)}>
+	const selKey = entryThing(entry) ?? entry.category;
+	const gone = missingTip(selKey);
+	const warnCls = gone ? (missingFilter(selKey) ? " inactive" : " chip-warn") : "";
+	return html`<span class=${"chip split" + warnCls}><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${gone ?? TIPS.countChip} onClick=${() => onEdit(true)}>
 		<${EntryMark} e=${entry} />${count != null ? html`<span class="num">${grouped(count)}</span>` : null}<span>${name}</span></button>${x}</span>`;
 }
 
@@ -3818,13 +3970,21 @@ function HomeTab() {
 	const solo = keepPicking;
 	useSolo(solo);
 	const f = { open: part, setOpen: openPart, solo, bare: keepPicking };
-	const useTemplate = (t) => (home.ownChanges ? confirmBox(`${t.applied ? "Reapply" : "Use"} ${t.name}?\nReplaces your changes.`, t.applied ? "Reapply" : "Use",
-		() => act("useTemplate", { source: t.source }), null, true, { icon: "template" }) : act("useTemplate", { source: t.source }));
+	const useTemplate = (t) => {
+		const verb = t.applied ? "Reapply" : "Use";
+		const notes = [];
+		if (t.warningDetail) notes.push(t.warningDetail);
+		if (home.ownChanges) notes.push("Replaces your changes.");
+		return notes.length ? confirmBox(`${verb} ${t.name}?\n${notes.join("\n")}`, t.warningDetail && !home.ownChanges ? `${verb} anyway` : verb,
+			() => act("useTemplate", { source: t.source }), null, home.ownChanges, { icon: "template" })
+			: act("useTemplate", { source: t.source });
+	};
+	const headIssues = home.categoryIssues?.length ? home.categoryIssues.map((i) => i.message) : (home.warnings ?? []);
 	return html`<div class="manager-main"><div ref=${detail} class=${"detail home-detail" + (solo ? " solo" : "")}>
-		${home.enabled && !solo && (!master || !master.available || home.warnings?.length) ? html`<div class="home-head">
+		${home.enabled && !solo && (!master || !master.available || headIssues.length) ? html`<div class="home-head">
 			${!master ? html`<div class="reason">No master · items with nowhere to go stay with you</div>`
 				: !master.available ? html`<div class="reason">Master ${master.label}: ${containerIssue(master)}</div>` : null}
-			${(home.warnings ?? []).map((w) => html`<div class="reason">${w}</div>`)}</div>` : null}
+			${headIssues.map((w) => html`<div class="reason warn-line"><${UiIcon} name="warn" /><span>${w}</span></div>`)}</div>` : null}
 		${home.broken && !solo ? html`<div class="reason err">Setup file broken</div>` : null}
 
 		${home.templates.length || home.enabled ? html`<${Fold} id="templates" title="Templates" tip=${TIPS.foldTemplates} summary=${inUse ? (inUse.name === home.name ? "In use" : inUse.name) : home.templates.length ? String(home.templates.length) : ""} ...${f}>
@@ -3833,7 +3993,8 @@ function HomeTab() {
 			${home.templates.length ? html`<div class="list">${home.templates.map((t) => {
 				const credit = templateCredit(t, [t.best && !t.applied ? "best fit" : "", t.autoDraft ? "draft" : ""]);
 				return html`<div class="list-row">
-				<span class="grow">${t.name}${credit ? html`<span class="muted"> · ${credit}</span>` : null}</span>
+				<span class="grow">${t.name}${credit ? html`<span class="muted"> · ${credit}</span>` : null}
+					${t.warnings?.length ? html`<span class="sub-line warn">${t.warnings.join(" · ")}</span>` : null}</span>
 				${t.applied && !(!t.hidden && !home.broken && home.ownChanges) ? html`<span class="muted status">In use</span>` : null}
 				${!t.hidden && !home.broken && (!t.applied || home.ownChanges) ? html`<${Btn} tip=${t.applied ? TIPS.reapplyTemplate : TIPS.useTemplate} icon="template"
 						onClick=${() => useTemplate(t)}>${t.applied ? "Reapply" : "Use"}<//>` : null}
@@ -4038,7 +4199,7 @@ const TIPS = {
 	maxIcons: "Only the nearest ones show, up to this many.",
 	iconSize: "Their size up close; icons shrink with distance.",
 	// Settings › Sorting
-	sortOnArrival: "What you put into the master moves on to its container about half a second later, even with the menu open.",
+	sortOnArrival: "Anything put into the master sorts automatically once neither QuickLoot IE nor the container menu is active on it.",
 	sortOnClose: "Closing the master sorts what is left in it.",
 	restockAfterDeposit: "After a Deposit, tops you up from your containers to every restock target. Without one, nothing happens.",
 	restockOnLeave: "When you leave a home, tops you up from its containers to every restock target. Without one, nothing happens. A door can be marked to always or never do it: press the hotkey at the door.",
@@ -4302,7 +4463,7 @@ function About({ g, v }) {
 			<div>${g.categoryCount} categories · ${(g.templates ?? []).length} templates</div>
 			${store.home?.cellText ? html`<div>Cell ${store.home.cellText}</div>` : null}
 			${g.editor ? html`<div class="muted">Editor: ${g.editor}</div>` : null}
-			<div class="muted">Log: Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log · your setups and templates in SKSE/DovaStash</div>
+			<div class="muted">Log: Documents/My Games/${g.vr ? "Skyrim VR" : "Skyrim Special Edition"}/SKSE/DovaStash.log · your setups and templates in SKSE/DovaStash</div>
 			<div>By Kexodus · github.com/Kexodus/DovaStash</div>
 			<div class="muted">License GPL-3.0-or-later</div>
 			<div>Credits</div>
@@ -4447,7 +4608,7 @@ const SETTING_ROWS = [
 	["World", "Only in line of sight", TIPS.lineOfSight, "Icons over containers"], ["World", "Range", TIPS.range, "Icons over containers"],
 	["World", "Icons at most", TIPS.maxIcons, "Icons over containers"], ["World", "Icon size", TIPS.iconSize, "Icons over containers"],
 	["Sorting", "Sort what reaches the master", TIPS.sortOnArrival], ["Sorting", "Sort when the master closes", TIPS.sortOnClose],
-	...FILL_SWITCHES.map((k) => ["Displays", k.label, k.tip, "Default fill timing"]),
+	...FILL_SWITCHES.map((k) => ["Displays", k.label, k.tip, "Defaults for all homes"]),
 	["Learning", "Learn where you put things", TIPS.learn], ["Learning", "Suggest a category after", TIPS.suggest],
 	["Crafting", "Materials", TIPS.materials], ["Crafting", "Include weapons, armor and ammo", TIPS.craftingGear],
 	["Selling", "Price", TIPS.price], ["Selling", "Auto-sell delay", TIPS.autoSell], ["Selling", "Ask before selling", TIPS.confirmSell],
@@ -5514,6 +5675,7 @@ function edgeAt(el, kind, x, y, target) {
 	const r = el.getBoundingClientRect();
 	if (x < r.left || x > r.right || y < r.top || y > r.bottom) return "";
 	const W = x - r.left < EDGE_PX, E = r.right - x < EDGE_PX, N = y - r.top < EDGE_PX, S = r.bottom - y < EDGE_PX;
+	if (!W && !E && !N && !S) return "";
 	let dir = W ? "w" : E ? "e" : "";
 	if (RESIZE_H[kind]) {
 		const c = rootRem();
@@ -5764,7 +5926,7 @@ function Win({ kind, leaving, behind, children }) {
 		}) : null;
 		if (ref.current) observer?.observe(ref.current, { childList: true, subtree: true });
 		return () => { removeEventListener("resize", refit); observer?.disconnect(); };
-	});
+	}, [kind, leaving, store.layout[kind], store.ctx, store.global?.settings?.ui?.scale]);
 	// Hover on an edge shows its cursor. A press there sizes at once on the window's own surface (its head, a pane); on a
 	// row, a button or a switch it waits for the mouse to move 3 px, so a click still clicks (a rail row's outer pixels
 	// stay the row's) and only a drag sizes, its click then dropped.
@@ -6017,7 +6179,7 @@ function App() {
 	const fading = !store.open && performance.now() < fadeUntil.current;
 	// While the page fades out it keeps drawing what it showed: the last view and the last question.
 	const last = useRef({ ask: null, alone: false });
-	useLayoutEffect(() => placeToasts());  // a window opened, closed, dropped or sized, or a line came or went
+	useLayoutEffect(() => placeToasts(), [store.open, store.view, store.tab, store.toasts.length, store.asks.length, store.layout]);  // a window opened, closed, dropped or sized, or a line came or went
 	// A question opens at the verb that asked it (InlineAsk); only one with no verb on screen to sit at gets its own window.
 	const inline = inlineAsk();
 	const ask = inline ? null : store.asks[0];
@@ -6035,7 +6197,19 @@ function App() {
 	const ctx = store.ctx;
 	// The frame is keyed by what it shows, so moving between a card and the manager (or to another thing) rises anew.
 	const winKey = store.view === "manager" ? "manager" : `card:${ctx?.kind}:${ctx?.ref ?? ctx?.cell}`;
+	const banner = store.banner ?? store.bannerGone;
+	const bannerLeaving = !store.banner && !!store.bannerGone;
+	const padMode = document.body.classList.contains("pad");
+	const padCode = store.global?.settings?.input?.gamepadHotkey ?? banner?.gamepadHotkey ?? store.init?.gamepadHotkey ?? 0;
+	const keyCode = store.global?.settings?.input?.hotkey ?? banner?.hotkey?.code ?? store.init?.hotkey?.code ?? 0;
+	const ackCode = padMode && padCode ? padCode : keyCode;
 	return html`
+		${banner && !drawn ? html`<div class=${"hud-banner" + (bannerLeaving ? " leaving" : "")} role="status" aria-live="polite">
+			<${UiIcon} name="warn" />
+			<div class="hud-banner-body">
+				${(banner.lines ?? []).map((line) => html`<div class="hud-banner-line">${line}</div>`)}
+				<div class="hud-banner-ack">Press ${ackCode ? html`<${KeyArt} code=${ackCode} />` : html`<span class="key-name">${banner.hotkey?.name || "hotkey"}</span>`} to acknowledge</div>
+			</div></div>` : null}
 		<div class="toasts" role="status">${store.toasts.map((t) => html`<div key=${t.id}
 			class=${"toast" + (t.failed ? " failed" : t.idle ? " idle" : "") + (t.leaving ? " leaving" : "")}><${UiIcon} name=${toastIcon(t)} /><span>${t.text}</span></div>`)}</div>
 		${drawn ? html`<div class=${"stage" + (store.open ? " in" : " out")}>
@@ -6157,7 +6331,7 @@ function move(dir, sideways, rows) {
 	let list = focusables(root);
 	const active = document.activeElement;
 	// Down enters the results, never an Apply or Advanced icon. Tab still visits every control.
-	const picker = rows && active?.closest(".picker");
+	const picker = rows && active?.closest(".category-value .dropdown-list, .picker");
 	if (picker) {
 		const field = picker.querySelector(".search-box input.search");
 		const first = picker.querySelector(".options button.opt:not(:disabled)");
@@ -6337,7 +6511,7 @@ window.addEventListener("keydown", (e) => {
 		// Focus on a tab follows to the new one; focus in the content leaves with it and lands on the new tab's row.
 		if (t && tabsNow().length > 1) { e.preventDefault(); const onTabs = !!document.activeElement?.closest?.(".tabs"); set({ tab: t.id }); if (onTabs) requestAnimationFrame(() => document.querySelector(".tab.on")?.focus()); return; }
 	}
-	if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); move(1, false, e.key === "ArrowDown" && (!typing || e.target.matches(".picker input.search"))); return; }
+	if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); move(1, false, e.key === "ArrowDown" && (!typing || e.target.matches(".picker input.search, .category-value input.search"))); return; }
 	if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) { e.preventDefault(); move(-1, false, e.key === "ArrowUp" && !typing); return; }
 	if (!typing && (e.key === "ArrowRight" || e.key === "ArrowLeft") && twistFocused(e.key === "ArrowRight")) { e.preventDefault(); return; }
 	if (!typing && (e.key === "ArrowRight" || e.key === "ArrowLeft") && crossPanes(e.target, e.key === "ArrowRight")) { e.preventDefault(); return; }
@@ -6348,8 +6522,9 @@ window.addEventListener("keydown", (e) => {
 		const commit = e.target.closest(".category-control").querySelector(".picker-exit.commit");
 		if (commit) { e.preventDefault(); commit.click(); return; }
 	}
-	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".picker")) {
-		const hits = [...e.target.closest(".picker").querySelectorAll(".opt:not(:disabled)")].filter((o) => o.offsetParent);
+	if (typing && e.key === "Enter" && !e.repeat && e.target.closest(".category-value .dropdown-list, .picker")) {
+		const host = e.target.closest(".category-value .dropdown-list, .picker");
+		const hits = [...host.querySelectorAll("button.opt:not(:disabled)")].filter((o) => o.offsetParent);
 		if (hits.length === 1) { e.preventDefault(); hits[0].click(); return; }
 	}
 	if (!typing && !e.repeat && /^[0-9]$/.test(e.key)) {

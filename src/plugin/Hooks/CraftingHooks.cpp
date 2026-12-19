@@ -35,10 +35,10 @@ namespace dova::hooks::crafting
 		std::int32_t ItemCount(RE::InventoryChanges* a_changes, RE::TESBoundObject* a_object, void* a_filter)
 		{
 			const auto count = g_itemCount(a_changes, a_object, a_filter);
-			if (!a_changes || !IsPlayer(a_changes->owner)) {
+			if (!a_object || !storage::Hooked() || !a_changes || !IsPlayer(a_changes->owner)) {
 				return count;
 			}
-			return count + Added(a_object);
+			return count + storage::Stored(a_object);
 		}
 
 		// TESObjectREFR::GetInventoryItemCount (SE 19274 / AE 19700).
@@ -54,13 +54,18 @@ namespace dova::hooks::crafting
 		// TESObjectREFR::GetInventoryItemAt (SE 19273 / AE 19699). The caller owns what it gets.
 		RE::InventoryEntryData* ListAt(RE::TESObjectREFR* a_ref, std::int32_t a_index, bool a_viewing)
 		{
-			if (!IsPlayer(a_ref) || !storage::ListsHooked() || a_index < 0) {
+			if (!storage::ListsHooked() || !IsPlayer(a_ref) || a_index < 0) {
 				return g_listAt(a_ref, a_index, a_viewing);
 			}
-			// The player's own entries come first. Counted now, with the arguments the list was counted with,
-			// so an index is never mapped with a stale count.
+			// Fast path: reuse ownCount cached by the preceding ListCount call instead of O(N) g_listCount per index.
+			auto own = storage::CachedOwnCount();
+			if (own >= 0 && a_index < own) {
+				if (auto* entry = g_listAt(a_ref, a_index, a_viewing)) {
+					return storage::ListMerge(entry);
+				}
+			}
+			// Re-verify live own count only when reaching into extra entries or if the cached count went stale.
 			const auto [viewing, playable] = storage::PlayerListArgs();
-			std::int32_t own = 0;
 			{
 				const storage::Busy busy;
 				own = g_listCount(a_ref, viewing, playable);

@@ -3,10 +3,12 @@
 #include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Home/Store.h"
+#include "Icons/IconService.h"
 #include "Input/InputHandler.h"
 #include "Integrations/TypingMode.h"
 #include "Settings.h"
 #include "Sort/SortEngine.h"
+#include "Timer.h"
 #include "UI/Panel/ArmorSetsModel.h"
 #include "UI/Panel/DisplaysModel.h"
 #include "UI/Panel/ModelEvents.h"
@@ -192,7 +194,15 @@ namespace dova::ui::prisma
 		host._themeSentEnabled.reset();
 		host.Send(InitMessage());
 		host.PushTheme(true);
+		if (host._banner) {
+			host.ShowView();
+			host.Send({ { "t", "banner" }, { "data", *host._banner } });
+		}
 		host.Flush();
+		if (!host._open && !host._banner && host._idleSerial == 0) {
+			Hide(host._view);
+			host._visible = false;
+		}
 	}
 
 	void Host::OnMessage(const char* a_json)
@@ -220,6 +230,7 @@ namespace dova::ui::prisma
 				Unfocus(_view);
 				_open = false;
 				logger::debug("Prisma UI: closed");
+				ScheduleHideIfIdle();
 			}
 			// A question closed with the page counts as dismissed.
 			for (auto& [id, answer] : std::exchange(_asks, {})) {
@@ -284,7 +295,10 @@ namespace dova::ui::prisma
 			_themeSentEnabled.reset();
 			Send(InitMessage());
 			PushTheme(true);
-			PushAll();
+			PushAll(true);
+			if (_banner) {
+				Send({ { "t", "banner" }, { "data", *_banner } });
+			}
 		} else {
 			logger::debug("Prisma UI: unknown message {}", type);
 		}
@@ -298,11 +312,13 @@ namespace dova::ui::prisma
 		if (!panel::PanelModel::Get().Global()) {
 			panel::PanelModel::Get().BuildGlobal();  // the Settings tab's data, built once (then on every settings change)
 		}
+		ShowView();
 		// A filter's icon is what most of its items wear (DESIGN §7.3): worked out on open, never per frame.
 		if (sort::RefreshFilterIcons(home::HomeRegistry::Get().Current())) {
 			_iconsSent = false;
 		}
-		PushAll();
+		PushAll(false);
+		const auto kind = a_context.is_object() ? a_context.value("kind", ""s) : ""s;
 		_lastOpen = a_context;
 		Arm(a_context);
 		Send({ { "t", "open" }, { "ctx", std::move(a_context) } });
@@ -312,13 +328,10 @@ namespace dova::ui::prisma
 				logger::warn("Prisma UI: the view did not take the focus");
 			}
 		}
-		// Every card can open the manager, so every open brings the home's models up to date: the displays model
-		// was built only by a display's own card, and the manager's Displays tab came up empty from the master.
-		// Each rebuild pushes itself (OnRebuilt); the sets index is built once, then by the mannequin cards.
-		panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
-		panel::DisplaysModel::Get().RequestRefresh(true);
-		if (!panel::ArmorSetsModel::Get().Snapshot()) {
-			panel::ArmorSetsModel::Get().RequestRefresh(true);
+		// Only refresh DisplaysModel when opening the manager, search, or a display card (not container/home/setup/door
+		// cards), and let SetPicker request ArmorSetsModel on demand instead of scanning all ARMO/COBJ on first hotkey tap.
+		if (kind == "manager" || kind == "search" || kind == "display") {
+			panel::DisplaysModel::Get().RequestRefresh(true);
 		}
 	}
 
@@ -332,6 +345,32 @@ namespace dova::ui::prisma
 		integrations::typingmode::SetTyping(false);
 		_capture.reset();
 		Send({ { "t", "close" } });
+		ScheduleHideIfIdle();
+	}
+
+	void Host::ShowView()
+	{
+		++_idleSerial;
+		if (_view && !_visible) {
+			Show(_view);
+			_visible = true;
+		}
+	}
+
+	void Host::ScheduleHideIfIdle()
+	{
+		if (!_view || _open || _banner) {
+			return;
+		}
+		const auto serial = ++_idleSerial;
+		// Wait past toast fade-out (~4.1s) before hiding the transparent WebView surface.
+		timer::After(std::chrono::milliseconds(4600), [serial]() {
+			auto& host = Get();
+			if (host._view && host._visible && !host._open && !host._banner && host._idleSerial == serial) {
+				Hide(host._view);
+				host._visible = false;
+			}
+		});
 	}
 
 	Host::Question Host::LastQuestion() const
@@ -382,6 +421,7 @@ namespace dova::ui::prisma
 		if (a_text.empty()) {
 			return;
 		}
+		ShowView();
 		// "Dova Stash: " opens every HUD line; the page is Dova Stash's own, so it goes.
 		auto text = std::string(a_text);
 		if (text.starts_with("Dova Stash: ")) {
@@ -390,6 +430,27 @@ namespace dova::ui::prisma
 		}
 		Send({ { "t", "toast" }, { "text", std::move(text) }, { "icon", NoticeIcon(a_icon) }, { "failed", a_outcome == Outcome::Failed },
 			{ "idle", a_outcome == Outcome::Nothing } });
+		if (!_open) {
+			ScheduleHideIfIdle();
+		}
+	}
+
+	void Host::SetBanner(std::optional<Json> a_banner)
+	{
+		if (a_banner == _banner) {
+			return;
+		}
+		_banner = std::move(a_banner);
+		if (!_view) {
+			return;
+		}
+		if (_banner) {
+			ShowView();
+		}
+		Send({ { "t", "banner" }, { "data", _banner ? *_banner : Json(nullptr) } });
+		if (!_banner && !_open) {
+			ScheduleHideIfIdle();
+		}
 	}
 
 	bool Host::Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer)
@@ -397,6 +458,7 @@ namespace dova::ui::prisma
 		if (!_view || a_buttons.empty()) {
 			return false;
 		}
+		ShowView();
 		if (a_text.starts_with("Dova Stash: ")) {
 			a_text.erase(0, 12);
 			Capitalise(a_text);
@@ -446,22 +508,19 @@ namespace dova::ui::prisma
 	void Host::StartGuard()
 	{
 		const auto serial = ++_guardSerial;
-		std::thread([serial]() {
-			auto& host = Get();
-			while (host._guardSerial.load() == serial && host._open.load()) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(250));
-				if (host._guardQueued.exchange(true)) {
-					continue;  // the last check has not run yet (a load screen holds the queue)
+		const auto scheduleNext = [](const auto& a_self, std::uint64_t a_serial) -> void {
+			timer::After(std::chrono::milliseconds(250), [a_self, a_serial]() {
+				auto& host = Get();
+				if (host._guardSerial.load() != a_serial || !host._open.load()) {
+					return;
 				}
-				SKSE::GetTaskInterface()->AddTask([serial]() {
-					auto& host = Get();
-					host._guardQueued = false;
-					if (host._guardSerial.load() == serial) {
-						host.Guard();
-					}
-				});
-			}
-		}).detach();
+				host.Guard();
+				if (host._guardSerial.load() == a_serial && host._open.load()) {
+					a_self(a_self, a_serial);
+				}
+			});
+		};
+		scheduleNext(scheduleNext, serial);
 	}
 
 	void Host::Guard()
@@ -544,6 +603,7 @@ namespace dova::ui::prisma
 		}
 		_displaysSerial = displays->serial;
 		Send({ { "t", "displays" }, { "data", DisplaysJson(*displays) } });
+		icons::ReleaseSwfMovies();
 	}
 
 	void Host::PushSets(bool a_force)
@@ -565,9 +625,13 @@ namespace dova::ui::prisma
 			return;
 		}
 		PushTheme();
-		if (const auto global = panel::PanelModel::Get().Global()) {
-			Send({ { "t", "global" }, { "data", GlobalJson(*global) } });
+		const auto global = panel::PanelModel::Get().Global();
+		if (!global || (global->serial == _globalSerial && !a_force)) {
+			return;
 		}
+		_globalSerial = global->serial;
+		Send({ { "t", "global" }, { "data", GlobalJson(*global) } });
+		icons::ReleaseSwfMovies();
 	}
 
 	void Host::PushTheme(bool a_force)
@@ -590,6 +654,7 @@ namespace dova::ui::prisma
 		}
 		_iconsSent = true;
 		Send({ { "t", "icons" }, { "data", IconsJson() } });
+		icons::ReleaseSwfMovies();
 	}
 
 	void Host::IconsChanged()
@@ -600,14 +665,14 @@ namespace dova::ui::prisma
 		}
 	}
 
-	void Host::PushAll()
+	void Host::PushAll(bool a_force)
 	{
-		PushTheme();
+		PushTheme(a_force);
 		PushIcons();
-		PushHome(true);
-		PushDisplays(true);
-		PushSets(true);
-		PushGlobal(true);
+		PushHome(a_force);
+		PushDisplays(a_force);
+		PushSets(a_force);
+		PushGlobal(a_force);
 	}
 
 	void Host::Send(const Json& a_message)

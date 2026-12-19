@@ -27,7 +27,7 @@ for the mod tile in search and browse.
 | [`dovastash-thumbnail-1280x720.png`](nexus/dovastash-thumbnail-1280x720.png) | 1280×720 | **Nexus thumbnail** (set as Primary image). Emblem and name only, readable at tile size and safe under the tile's crop. |
 | [`dovastash-primary-1920x1080.png`](nexus/dovastash-primary-1920x1080.png) | 1920×1080 | Gallery: emblem, name and tagline |
 | [`dovastash-gallery-how-it-works-1920x1080.png`](nexus/dovastash-gallery-how-it-works-1920x1080.png) | 1920×1080 | Gallery: the three steps |
-| [`dovastash-gallery-menu-1920x1080.png`](nexus/dovastash-gallery-menu-1920x1080.png) | 1920×1080 | Gallery: one key, the hotkey lists for the home, a container and a rack (their entries as the plugin shows them) |
+| [`dovastash-gallery-menu-1920x1080.png`](nexus/dovastash-gallery-menu-1920x1080.png) | 1920×1080 | Gallery: one key, the 2.0 Prisma UI hotkey cards for the home, a container and a display |
 | [`dovastash-gallery-templates-1920x1080.png`](nexus/dovastash-gallery-templates-1920x1080.png) | 1920×1080 | Gallery: a template applied to a home's chests (Breezehome's counts from `dist/`) |
 | [`dovastash-gallery-homes-1920x1080.png`](nexus/dovastash-gallery-homes-1920x1080.png) | 1920×1080 | Gallery: the 32 included templates, one per home (generated from `dist/`) |
 | [`dovastash-gallery-displays-1920x1080.png`](nexus/dovastash-gallery-displays-1920x1080.png) | 1920×1080 | Gallery: displays, mannequins and the workbench |
@@ -150,9 +150,9 @@ size cap is Nexus's 8 MB instead of 1.5 MB. The overlay itself keeps to the pale
 
 ## Not on the page yet: the editor guide
 
-The Dova Stash Editor is not part of the 1.0.0 release, so nothing on the Nexus page (text, images, the zip)
-mentions it. [`guide/`](guide/README.md) keeps its user guide in this art set's look for the release that ships the
-editor; don't upload or link it before then.
+The Dova Stash Editor is paused and not part of the 2.0.0 release, so nothing on the Nexus page (text, images, the zip)
+mentions it. [`guide/`](guide/README.md) keeps its user guide in this art set's look for a future release if the
+editor resumes; don't upload or link it before then.
 
 ## Style
 

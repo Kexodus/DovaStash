@@ -45,7 +45,10 @@ namespace dova::home
 		// in the plan that declares it. Call ReloadTemplates() after.
 		void ScopeTestTemplates(std::vector<std::string> a_keep);
 
-		[[nodiscard]] const core::CategorySet&                 Categories() const noexcept { return _categories; }
+		[[nodiscard]] const core::CategorySet&                 Categories() const noexcept { return *_categories; }
+		[[nodiscard]] std::span<const core::DroppedCategory>   DroppedCategories() const noexcept { return _droppedCategories; }
+		// Thread-safe immutable snapshot for UI-thread readers (ActivatePrompt, QuickLoot, Overlay, IconService).
+		[[nodiscard]] std::shared_ptr<const core::CategorySet> CategoriesSnapshot() const noexcept { return _categoriesShared.load(std::memory_order_acquire); }
 		[[nodiscard]] std::span<const core::TemplateCandidate> Templates() const noexcept { return _templates; }
 		[[nodiscard]] const core::KeepConfig&                  GlobalKeep() const noexcept { return _globalKeep; }
 		// Homes that sort themselves (DESIGN §9.1): the entries whose plugin is loaded. Never changes after Load(),
@@ -200,6 +203,13 @@ namespace dova::home
 		// The newest copy in its history back over Outfits.json (the file there, broken or not, goes to history first).
 		bool RestoreOutfits();
 
+		// --- persisted warning acknowledgements (WarningAcks.json) ---------------------------------------------
+		// Keyed by home cell FormRef -> signature of the acknowledged category issue set (core/CategoryIssues.h).
+		[[nodiscard]] bool IsWarningAcknowledged(const core::FormRef& a_cell, std::string_view a_signature) const;
+		[[nodiscard]] bool HasWarningAck(const core::FormRef& a_cell) const;
+		void               AcknowledgeWarning(const core::FormRef& a_cell, std::string_view a_signature);
+		void               ClearWarningAck(const core::FormRef& a_cell);
+
 	private:
 		Store() = default;
 
@@ -212,6 +222,8 @@ namespace dova::home
 		void LoadTemplates();
 		void LoadGlobalKeep();
 		void LoadSelfSorting();
+		void LoadWarningAcks();
+		void SaveWarningAcks();
 		// Load(): reads every Layouts/*.json once for its `cells` (Home/Areas.cpp).
 		void LoadHomeCellIndex();
 		// Records the cells a player layout lists (nullptr: the cell has no layout any more).
@@ -233,8 +245,10 @@ namespace dova::home
 		mutable std::map<core::FormRef, HomeFilterUses> _filterUses;  // main thread
 
 		mutable std::vector<core::HomeCellsEntry> _homeCells;  // player layouts that list extra cells (main thread)
-		core::CategorySet                    _categories;
+		std::shared_ptr<const core::CategorySet>              _categories{ std::make_shared<core::CategorySet>() };
+		std::atomic<std::shared_ptr<const core::CategorySet>> _categoriesShared{ _categories };
 		std::vector<core::CategoryDef>       _shippedCategories;  // Categories/*.json, merged
+		std::vector<core::DroppedCategory>   _droppedCategories;  // dropped by DropUnmetRequirements (missing required plugin)
 		std::vector<core::CategoryDef>       _filters;            // Filters.json
 		FiltersState                         _filtersState{ FiltersState::Ok };
 		bool                                 _filtersBackedUp{ false };  // this session's first write kept the old copy
@@ -251,5 +265,6 @@ namespace dova::home
 		core::Diagnostics                    _settingsDiags;
 		core::SelfSortingHomes               _selfSorting;
 		core::Diagnostics                    _selfSortingDiags;
+		std::map<std::string, std::string>   _warningAcks;  // lower-cased cell FormRef -> acknowledged issue signature
 	};
 }

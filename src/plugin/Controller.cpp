@@ -1,3 +1,4 @@
+#include "dova/core/CategoryIssues.h"
 #include "Controller.h"
 
 #include "Events/EventSinks.h"
@@ -14,6 +15,7 @@
 #include "Integrations/QuickLoot.h"
 #include "Log.h"
 #include "Settings.h"
+#include "Timer.h"
 #include "Sort/DisplayFiller.h"
 #include "Sort/DisplayWatch.h"
 #include "Sort/HomeStock.h"
@@ -30,9 +32,10 @@ namespace dova
 {
 	namespace
 	{
-		// How far in front of the player a display looked at counts when the crosshair names nothing (~3.5 m;
-		// the game's own activation reach is about 2.5 m).
+		// How far in front of the player a display or auto-load door looked at counts when the crosshair names nothing
+		// (~3.5 m for displays; ~5 m for auto-load exterior portals whose marker sits back in the passage).
 		constexpr float kDisplayReach = 250.0f;
+		constexpr float kDoorReach = 384.0f;
 
 		std::string DisplayName(RE::TESObjectREFR* a_ref, core::DisplayKind a_kind)
 		{
@@ -126,10 +129,7 @@ namespace dova
 		// delay needs a helper thread).
 		void Later(std::chrono::milliseconds a_delay, std::function<void()> a_fn)
 		{
-			std::thread([a_delay, fn = std::move(a_fn)]() mutable {
-				std::this_thread::sleep_for(a_delay);
-				SKSE::GetTaskInterface()->AddTask(std::move(fn));
-			}).detach();
+			timer::After(a_delay, std::move(a_fn));
 		}
 
 		// A chest can still be playing Close when the menu has gone, or Open before the menu is
@@ -429,6 +429,9 @@ namespace dova
 		}
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
+		if (_activeWarning) {
+			SyncHomeWarningBanner();
+		}
 	}
 
 	ui::PrismaStashUI& Controller::UI()
@@ -487,7 +490,69 @@ namespace dova
 	{
 		const bool ok = Registry().Save(a_home);
 		integrations::quickloot::Refresh();
+		SyncHomeWarningBanner();
 		return ok;
+	}
+
+	void Controller::SyncHomeWarningBanner()
+	{
+		if (!UI().Available()) {
+			_activeWarning.reset();
+			return;
+		}
+		auto* home = Registry().Current();
+		if (!home || !home->layout || home->layoutBroken) {
+			_activeWarning.reset();
+			ui::prisma::Host::Get().SetBanner(std::nullopt);
+			return;
+		}
+		auto&      store = home::Store::Get();
+		const auto analysis = core::AnalyzeLayoutCategories(*home->layout, store.Categories(), store.DroppedCategories(), home->layout->basedOn.has_value());
+		if (analysis.issues.empty()) {
+			_activeWarning.reset();
+			ui::prisma::Host::Get().SetBanner(std::nullopt);
+			if (store.HasWarningAck(home->cell)) {
+				store.ClearWarningAck(home->cell);
+			}
+			return;
+		}
+		if (store.IsWarningAcknowledged(home->cell, analysis.signature)) {
+			_activeWarning.reset();
+			ui::prisma::Host::Get().SetBanner(std::nullopt);
+			return;
+		}
+		const auto     input = Settings::GetSingleton().GetInput();
+		nlohmann::json lines = nlohmann::json::array();
+		for (const auto& issue : analysis.issues) {
+			lines.push_back(issue.message);
+		}
+		nlohmann::json banner{
+			{ "signature", analysis.signature },
+			{ "home", home->name },
+			{ "lines", std::move(lines) },
+			{ "hotkey", { { "code", input.hotkey }, { "name", input::KeyName(input.hotkey) } } },
+			{ "gamepadHotkey", input.gamepadHotkey }
+		};
+		_activeWarning = ActiveWarning{ home->cell, analysis.signature };
+		ui::prisma::Host::Get().SetBanner(std::move(banner));
+	}
+
+	bool Controller::TryAcknowledgeWarning()
+	{
+		if (!_activeWarning || !UI().Available()) {
+			return false;
+		}
+		auto* home = Registry().Current();
+		if (!home || home->cell != _activeWarning->cell) {
+			_activeWarning.reset();
+			ui::prisma::Host::Get().SetBanner(std::nullopt);
+			return false;
+		}
+		home::Store::Get().AcknowledgeWarning(home->cell, _activeWarning->signature);
+		logger::info("Warning acknowledged for {} ({})", home->name, _activeWarning->signature);
+		_activeWarning.reset();
+		ui::prisma::Host::Get().SetBanner(std::nullopt);
+		return true;
 	}
 
 	std::string Controller::HotkeyName()
@@ -504,6 +569,9 @@ namespace dova
 		}
 		if (NeedsPrismaUI()) {
 			return;  // every menu is on Prisma UI's page
+		}
+		if (TryAcknowledgeWarning()) {
+			return;  // active HUD warning banner: the hotkey acknowledges and dismisses it
 		}
 		std::string reason;
 		auto*       home = Registry().Current(&reason);
@@ -571,6 +639,15 @@ namespace dova
 			if (auto* seen = game::DisplayInView(cell, kDisplayReach)) {
 				logger::debug("Hotkey: looking at {}", game::Describe(seen));
 				if (OpenDisplayMenu(*home, seen)) {
+					return;
+				}
+			}
+			// Auto-load doors (cave/waterfall exits with kAutomatic) never raise a crosshair ref event: find a load door
+			// right in front of the camera so it can still be marked for restocking (DESIGN §8.7).
+			if (home->layout && !home->layoutBroken) {
+				if (auto* seenDoor = game::DoorInView(cell, kDoorReach)) {
+					logger::debug("Hotkey -> door card (in view: {})", game::Describe(seenDoor));
+					UI().OpenDoorMenu(*home, seenDoor);
 					return;
 				}
 			}
@@ -733,6 +810,9 @@ namespace dova
 		}
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
+		if (_activeWarning) {
+			SyncHomeWarningBanner();
+		}
 	}
 
 	void Controller::RenameArea(RE::FormID a_cellId, const core::FormRef& a_area, std::string a_label)
@@ -753,6 +833,9 @@ namespace dova
 		}
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
+		if (_activeWarning) {
+			SyncHomeWarningBanner();
+		}
 	}
 
 	void Controller::RemoveArea(RE::FormID a_cellId, const core::FormRef& a_area)
@@ -774,6 +857,9 @@ namespace dova
 		// `home` may be loaded again from here on (the player's cell may have left the home): not used below.
 		integrations::quickloot::Refresh();
 		UI().OnHomeChanged();
+		if (_activeWarning) {
+			SyncHomeWarningBanner();
+		}
 	}
 
 	bool Controller::OpenDisplayMenu(home::Home& a_home, RE::TESObjectREFR* a_target)
@@ -925,6 +1011,7 @@ namespace dova
 				ui::prisma::Host::Get().IconsChanged();
 			}
 		}
+		SyncHomeWarningBanner();
 		if (!home || home->layout || home->layoutBroken) {
 			return;
 		}
@@ -971,6 +1058,7 @@ namespace dova
 				if (!home->dirty) {
 					Notify(ui::Notice::Template, SetupEnabledText(name, CheckSetupContainers(*home), HotkeyName()));
 				}
+				SyncHomeWarningBanner();
 				SortHomeStock(home->cellId);  // what the home came with goes where it belongs (DESIGN §8.1a)
 			}
 			return;
@@ -1005,7 +1093,38 @@ namespace dova
 			logger::debug("Left {} through a door marked {}: no restock after the move", home->DisplayName(), core::DoorRestockName(door->mark));
 			return;
 		}
-		if (!Settings::GetSingleton().GetSorting().restockOnLeave) {
+		// Auto-load doors (kAutomatic) move the player on collision without raising TESActivateEvent: match the arrival
+		// door's linked door back into the home so Always / Never marks on auto-load exits still take effect.
+		core::DoorRestock autoDoorMark = core::DoorRestock::Auto;
+		if (!door && a_cell && !home->layout->doors.empty()) {
+			if (auto* player = game::Player()) {
+				const auto at = player->GetPosition();
+				float      bestDist = 512.0f;
+				a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+					if (!a_ref || a_ref->IsDeleted() || !game::IsDoor(a_ref)) {
+						return RE::BSContainer::ForEachResult::kContinue;
+					}
+					const float dist = a_ref->GetPosition().GetDistance(at);
+					if (dist >= bestDist) {
+						return RE::BSContainer::ForEachResult::kContinue;
+					}
+					if (const auto linked = game::LinkedDoor(a_ref)) {
+						if (const auto srcRef = game::ToFormRef(linked.get())) {
+							if (const auto mark = home->layout->DoorRestockOf(*srcRef); mark != core::DoorRestock::Auto) {
+								bestDist = dist;
+								autoDoorMark = mark;
+							}
+						}
+					}
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+			}
+		}
+		if (autoDoorMark == core::DoorRestock::Never) {
+			logger::debug("Left {} through an auto-load door marked never: no restock", home->DisplayName());
+			return;
+		}
+		if (autoDoorMark != core::DoorRestock::Always && !Settings::GetSingleton().GetSorting().restockOnLeave) {
 			logger::debug("Left {}: Restock on leaving is off", home->DisplayName());
 			return;
 		}
@@ -1134,8 +1253,17 @@ namespace dova
 
 		Registry().Flush();  // debounced learned destinations
 		// A display changed by hand while its menu was open is learned (a mannequin dressed by hand, books put on a shelf).
+		// Taking books out of an auto-filled (non-learned) bookshelf does not lock it into learned/empty.
 		if (openedDisplay && Settings::GetSingleton().GetSorting().learn && !display::Busy()) {
-			if (core::ChangedByHand(openedDisplay->before, game::DisplayContents(openedDisplay->display))) {
+			const auto after = game::DisplayContents(openedDisplay->display);
+			bool       skipShelfRemoval = false;
+			if (openedDisplay->display.kind == core::DisplayKind::Bookshelf && !core::AddedByHand(openedDisplay->before, after)) {
+				auto*      home = Registry().CurrentIf(openedDisplay->cellId);
+				const auto ref = game::ToFormRef(RE::TESForm::LookupByID(openedDisplay->display.ref));
+				const auto* binding = home && home->layout && ref ? home->layout->FindDisplay(*ref) : nullptr;
+				skipShelfRemoval = !binding || !binding->IsLearned();
+			}
+			if (!skipShelfRemoval && core::ChangedByHand(openedDisplay->before, after)) {
 				LearnDisplayByHand(openedDisplay->cellId, openedDisplay->display);
 			}
 		}
@@ -1154,32 +1282,172 @@ namespace dova
 			auto review = *std::exchange(_sellReview, std::nullopt);
 			SellNow(review.cellId, std::move(review.chest), std::move(review.onNo), review.next);
 		}
-		if (const auto deferred = std::exchange(_arrivalDeferredCell, 0)) {
-			// The items that arrived while the paused menu was open. The menu can still be in its close
-			// animation here, so wait until it is really gone.
-			RunWhenContainerMenuClosed([this, deferred, source = _arrivalDeferredSource]() { SortArrivals(deferred, source); });
-		}
 		if (Settings::GetSingleton().GetSelling().autoSellHours > 0) {
 			RunWhenContainerMenuClosed([]() { sort::selling::CheckTimed("a container closed"); });
 		}
-		if (!closed || !Settings::GetSingleton().GetSorting().distributeOnMasterClose) {
+		auto*                   home = Registry().Current();
+		std::set<core::FormRef> mastersToSort;
+		RE::FormID              mastersCellId = 0;
+		if (_arrivalDeferredCell != 0 && !_arrivalDeferredSources.empty()) {
+			mastersCellId = std::exchange(_arrivalDeferredCell, 0);
+			mastersToSort = std::exchange(_arrivalDeferredSources, {});
+		}
+		if (closed && home && home->layout && Settings::GetSingleton().GetSorting().distributeOnMasterClose) {
+			const auto it = home->fronts.find(closed);
+			const auto resolvedClosed = it != home->fronts.end() ? it->second : closed;
+			const auto source = game::ToFormRef(RE::TESForm::LookupByID(resolvedClosed));
+			if (source && home->layout->IsAnyMaster(*source)) {
+				if (mastersCellId == 0 || mastersCellId == home->cellId) {
+					mastersCellId = home->cellId;
+					mastersToSort.insert(*source);
+				}
+			}
+		}
+		if (mastersCellId != 0 && !mastersToSort.empty()) {
+			for (const auto& source : mastersToSort) {
+				// Supersede any pending 400 ms arrival timer for this master so closing only sorts once.
+				++_arrivalSerials[source];
+				RunWhenContainerMenuClosed([this, mastersCellId, source]() {
+					auto* h = Registry().CurrentIf(mastersCellId);
+					if (!h || !h->layout || !h->layout->IsAnyMaster(source)) {
+						return;
+					}
+					// If QuickLoot IE is installed and the player is still aiming at the master chest right as
+					// ContainerMenu closes, give QuickLoot a brief settle (~150 ms) to re-open on the chest.
+					// If it does, SortArrivals sees QuickLoot active and waits until the player looks away.
+					if (integrations::quickloot::IsReady() && CrosshairOnMaster(*h, source)) {
+						ScheduleArrivalCheck(mastersCellId, source, std::chrono::milliseconds(150));
+					} else {
+						SortArrivals(mastersCellId, source);
+					}
+				});
+			}
+		}
+	}
+
+	bool Controller::IsMasterUIOpen(const home::Home& a_home, const core::FormRef& a_source, const char** a_reason) const
+	{
+		auto* ui = RE::UI::GetSingleton();
+		if (!ui) {
+			return false;
+		}
+		const auto resolveFront = [&](RE::FormID a_id) -> RE::FormID {
+			if (a_id == 0) {
+				return 0;
+			}
+			const auto it = a_home.fronts.find(a_id);
+			return it != a_home.fronts.end() ? it->second : a_id;
+		};
+		const auto masterId = game::FormIdOf(a_source).value_or(0);
+		if (ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME)) {
+			auto openId = _openContainer;
+			if (openId == 0) {
+				if (const auto ref = game::RefFromHandle(RE::ContainerMenu::GetTargetRefHandle())) {
+					openId = ref->GetFormID();
+				}
+			}
+			openId = resolveFront(openId);
+			// Never auto-sort while SkyUI/vanilla ContainerMenu is active on this master (even if unpaused
+			// via Skyrim Souls), or while any paused ContainerMenu is open (DESIGN §8.2).
+			if (openId == 0 || openId == masterId || ui->GameIsPaused()) {
+				if (a_reason) {
+					*a_reason = (openId == masterId || openId == 0) ? "container menu open on master" : "container menu open and game paused";
+				}
+				return true;
+			}
+		}
+		if (ui->IsMenuOpen("LootMenu")) {
+			auto qlId = integrations::quickloot::ActiveContainer();
+			if (qlId == 0) {
+				if (const auto ref = game::RefFromHandle(events::CrosshairTarget())) {
+					qlId = ref->GetFormID();
+				}
+			}
+			qlId = resolveFront(qlId);
+			// Never auto-sort while QuickLoot IE is active on this master chest.
+			if (qlId == masterId || (!integrations::quickloot::IsReady() && qlId == 0)) {
+				if (a_reason) {
+					*a_reason = "QuickLoot IE active on master";
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool Controller::CrosshairOnMaster(const home::Home& a_home, const core::FormRef& a_source) const
+	{
+		const auto masterId = game::FormIdOf(a_source).value_or(0);
+		if (masterId == 0) {
+			return false;
+		}
+		const auto ref = game::RefFromHandle(events::CrosshairTarget());
+		if (!ref) {
+			return false;
+		}
+		const auto id = ref->GetFormID();
+		const auto it = a_home.fronts.find(id);
+		return (it != a_home.fronts.end() ? it->second : id) == masterId;
+	}
+
+	void Controller::ScheduleArrivalCheck(RE::FormID a_cellId, const core::FormRef& a_source, std::chrono::milliseconds a_delay)
+	{
+		const auto epoch = _arrivalEpoch;
+		const auto serial = ++_arrivalSerials[a_source];
+		Later(a_delay, [this, epoch, serial, a_cellId, a_source]() {
+			if (epoch != _arrivalEpoch) {
+				return;
+			}
+			if (const auto it = _arrivalSerials.find(a_source); it == _arrivalSerials.end() || it->second != serial) {
+				return;
+			}
+			SortArrivals(a_cellId, a_source);
+		});
+	}
+
+	void Controller::OnQuickLootClosed(RE::FormID a_container)
+	{
+		if (_arrivalDeferredCell == 0 || _arrivalDeferredSources.empty()) {
 			return;
 		}
-		auto* home = Registry().Current();
+		auto* home = Registry().CurrentIf(_arrivalDeferredCell);
 		if (!home || !home->layout) {
+			_arrivalDeferredCell = 0;
+			_arrivalDeferredSources.clear();
 			return;
 		}
-		// The home's master or an area master (DESIGN §6.7): both are inboxes, distributed when they close.
-		const auto source = game::ToFormRef(RE::TESForm::LookupByID(closed));
-		if (source && home->layout->IsAnyMaster(*source)) {
-			RunOperation(home->cellId, sort::Op::Distribute, {}, source);
+		RE::FormID resolved = a_container;
+		if (resolved != 0) {
+			if (const auto it = home->fronts.find(resolved); it != home->fronts.end()) {
+				resolved = it->second;
+			}
+		}
+		const auto cellId = _arrivalDeferredCell;
+		// Short settle (150 ms): if the player pressed Transfer in QuickLoot to open SkyUI ContainerMenu on
+		// the master, ContainerMenu opens within a frame or two and SortArrivals keeps the sort deferred.
+		for (const auto& source : _arrivalDeferredSources) {
+			if (resolved == 0 || game::FormIdOf(source).value_or(0) == resolved) {
+				ScheduleArrivalCheck(cellId, source, std::chrono::milliseconds(150));
+			}
+		}
+	}
+
+	void Controller::OnDisplayFillFinished(RE::FormID a_cellId)
+	{
+		if (_arrivalDisplayWaitCell != a_cellId || _arrivalDisplayWaitSources.empty()) {
+			return;
+		}
+		const auto sources = std::exchange(_arrivalDisplayWaitSources, {});
+		_arrivalDisplayWaitCell = 0;
+		for (const auto& source : sources) {
+			ScheduleArrivalCheck(a_cellId, source, std::chrono::milliseconds(150));
 		}
 	}
 
 	bool Controller::OnMasterArrival(RE::FormID a_container)
 	{
 		auto* home = Registry().Current();
-		if (!home || !home->layout) {
+		if (!home || !home->layout || home->layoutBroken) {
 			return false;
 		}
 		// The home's master or an area master (DESIGN §6.7): both are inboxes.
@@ -1190,14 +1458,8 @@ namespace dova
 		if (!Settings::GetSingleton().GetSorting().sortOnArrival) {
 			return true;
 		}
-		// Debounced: dragging ten items in sorts once, ~0.4 s after the last one.
-		const auto serial = ++_arrivalSerial;
-		const auto cellId = home->cellId;
-		Later(std::chrono::milliseconds(400), [this, serial, cellId, source = *source]() {
-			if (serial == _arrivalSerial) {
-				SortArrivals(cellId, source);
-			}
-		});
+		// Debounced: dragging ten items in sorts once, ~0.4 s after the last one (once no UI is active on the master).
+		ScheduleArrivalCheck(home->cellId, *source, std::chrono::milliseconds(400));
 		return true;
 	}
 
@@ -1207,25 +1469,40 @@ namespace dova
 		if (!home || !home->layout || !home->layout->IsAnyMaster(a_source)) {
 			return;
 		}
-		// DESIGN §8.2: never move items out of a container while its menu shows them, unless the menu does
-		// not pause the game (Skyrim Souls), where waiting for the close would defeat the point. Paused:
-		// defer to the close.
-		auto* ui = RE::UI::GetSingleton();
-		if (ui && ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME) && ui->GameIsPaused()) {
+		// Never sort out of the master while SkyUI/vanilla ContainerMenu or QuickLoot IE is active on it
+		// (or while any paused ContainerMenu is open): defer until both menus are no longer active on it.
+		const char* reason = nullptr;
+		if (IsMasterUIOpen(*home, a_source, &reason)) {
 			if (_arrivalDeferredCell != a_cellId) {
-				logger::debug("Sort on arrival: container menu open and the game is paused, sorting when it closes");
+				_arrivalDeferredSources.clear();
+			}
+			if (_arrivalDeferredCell != a_cellId || !_arrivalDeferredSources.contains(a_source)) {
+				logger::debug("Sort on arrival: {} ({}), sorting once closed", reason ? reason : "menu open", a_source.ToString());
 			}
 			_arrivalDeferredCell = a_cellId;
-			_arrivalDeferredSource = a_source;
+			_arrivalDeferredSources.insert(a_source);
 			return;
 		}
-		_arrivalDeferredCell = 0;
-		// Unpaused menu (Skyrim Souls): every move is still validated against the live inventory by the
-		// ItemMover, and the open menus are told to rebuild their lists afterwards.
+		if (_arrivalDeferredCell == a_cellId) {
+			_arrivalDeferredSources.erase(a_source);
+			if (_arrivalDeferredSources.empty()) {
+				_arrivalDeferredCell = 0;
+			}
+		}
+		const bool displaysBusy = display::Busy();
 		logger::info("Sort on arrival in {}", home->name);
 		const auto result = sort::Run(*home, sort::Op::Distribute, {}, a_source);
 		Registry().Flush();
-		if (result.items <= 0) {
+		if (displaysBusy) {
+			// A previous display fill was still running, so display::Prepare skipped displays this pass.
+			// Re-check once it finishes so display-worthy arrivals get placed too.
+			if (_arrivalDisplayWaitCell != a_cellId) {
+				_arrivalDisplayWaitSources.clear();
+			}
+			_arrivalDisplayWaitCell = a_cellId;
+			_arrivalDisplayWaitSources.insert(a_source);
+		}
+		if (result.items <= 0 && !result.displaysStarted) {
 			return;
 		}
 		if (auto* master = game::LookupRef(a_source)) {
@@ -1235,7 +1512,10 @@ namespace dova
 			RE::SendUIMessage::SendInventoryUpdateMessage(player, nullptr);
 		}
 		integrations::quickloot::Refresh();
-		Notify(ui::Notice::Sort, result.message, OutcomeOf(result));
+		UI().OnHomeChanged();
+		if (result.items > 0) {
+			Notify(ui::Notice::Sort, result.message, OutcomeOf(result));
+		}
 	}
 
 	void Controller::ReportLearned(const std::string& a_container, const std::string& a_item)
@@ -1548,13 +1828,17 @@ namespace dova
 		// Bumping the serials makes every Later callback already in flight a no-op in the new save.
 		++_loadSerial;
 		_layoutRetries.clear();
-		++_arrivalSerial;
+		++_arrivalEpoch;
+		_arrivalSerials.clear();
 		++_learnSerial;
 		++_suggestionSerial;
 		_cellHandled = 0;  // the next save's first cell is handled even when it is the same one
 		_departures.Reset();  // the next save starts where it was saved: nothing was left
 		_doorTaken.reset();
 		_arrivalDeferredCell = 0;
+		_arrivalDeferredSources.clear();
+		_arrivalDisplayWaitCell = 0;
+		_arrivalDisplayWaitSources.clear();
 		_learnBatch.clear();
 		_openContainer = 0;
 		_lastClosedContainer = 0;
@@ -1564,6 +1848,8 @@ namespace dova
 		_suggestion.reset();
 		_suggestionRetries = 0;
 		_sellReview.reset();
+		_activeWarning.reset();
+		ui::prisma::Host::Get().SetBanner(std::nullopt);
 	}
 
 	// --- actions -------------------------------------------------------------------------------------
@@ -1597,6 +1883,17 @@ namespace dova
 
 	void Controller::RunOperation(RE::FormID a_cellId, sort::Op a_op, std::string a_pattern, std::optional<core::FormRef> a_source)
 	{
+		if (a_op == sort::Op::Distribute) {
+			if (auto* home = Registry().CurrentIf(a_cellId); home && home->layout) {
+				if (const auto target = a_source ? a_source : home->layout->master) {
+					++_arrivalSerials[*target];
+					_arrivalDeferredSources.erase(*target);
+					if (_arrivalDeferredSources.empty()) {
+						_arrivalDeferredCell = 0;
+					}
+				}
+			}
+		}
 		RunWhenContainerMenuClosed([this, a_cellId, a_op, pattern = std::move(a_pattern), source = std::move(a_source)]() {
 			auto* home = Registry().CurrentIf(a_cellId);
 			if (!home) {
@@ -1778,6 +2075,7 @@ namespace dova
 		if (!home->dirty) {
 			Notify(ui::Notice::Template, SetupEnabledText(name, CheckSetupContainers(*home)));
 		}
+		SyncHomeWarningBanner();
 		SortHomeStock(a_cellId);
 	}
 
@@ -1806,6 +2104,7 @@ namespace dova
 			SaveLayout(*now);
 		}
 		UI().OnHomeChanged();
+		SyncHomeWarningBanner();
 		if (!now || !now->dirty) {
 			Notify(ui::Notice::Template, SetupEnabledText(name, now && now->layout ? CheckSetupContainers(*now) : 0));
 		}
@@ -1822,6 +2121,7 @@ namespace dova
 		}
 		const auto name = home->DisplayName();  // the setup's name, as Setup said it: the setup is gone after Reset
 		if (Registry().Reset(*home)) {
+			SyncHomeWarningBanner();
 			Notify(ui::Notice::Reset, std::format("Dova Stash: {} reset (setup backed up)", name));
 		} else {
 			Notify("Dova Stash: reset failed (see DovaStash.log)", true);
@@ -1847,6 +2147,7 @@ namespace dova
 		case home::HomeRegistry::RestoreResult::Restored:
 			integrations::quickloot::Refresh();
 			UI().OnHomeChanged();
+			SyncHomeWarningBanner();
 			Notify(ui::Notice::Restore, std::format("Dova Stash: {} restored", home->name));
 			SortHomeStock(a_cellId);  // a setup sorted before (setupSorted) is not sorted again
 			break;
@@ -1945,6 +2246,7 @@ namespace dova
 				}
 			}
 		}
+		SyncHomeWarningBanner();
 	}
 
 	void Controller::DeleteFilter(RE::FormID, const std::string& a_id)
@@ -1961,6 +2263,8 @@ namespace dova
 		}
 		if (const auto error = home::Store::Get().DeleteFilter(a_id)) {
 			Notify(std::format("Filter not deleted: {}", *error), true);
+		} else {
+			SyncHomeWarningBanner();
 		}
 	}
 
@@ -1994,6 +2298,8 @@ namespace dova
 	{
 		if (!home::Store::Get().RestoreFilters()) {
 			Notify("Filters not restored (see DovaStash.log)", true);
+		} else {
+			SyncHomeWarningBanner();
 		}
 	}
 
@@ -2044,7 +2350,7 @@ namespace dova
 			return;
 		}
 		auto& layout = *home->layout;
-		if (layout.IsMaster(a_container)) {
+		if (layout.IsAnyMaster(a_container)) {
 			Notify("Dova Stash: the master can't be removed; make another container the master first", true);
 			return;
 		}
@@ -2099,7 +2405,7 @@ namespace dova
 				Notify("Dova Stash: this home's setup file is broken (see DovaStash.log)", true);
 				return;
 			}
-			if (home->layout->IsMaster(a_container)) {
+			if (home->layout->IsAnyMaster(a_container)) {
 				Notify("Dova Stash: the master can't be removed; make another container the master first", true);
 				return;
 			}
@@ -2155,22 +2461,13 @@ namespace dova
 		}
 		binding->sell = true;
 		binding->ignored = false;
-		// Something to sell from the start: the junk category, when the container has no other job yet.
-		std::string junk;
-		const bool  learned = std::ranges::any_of(home->layout->learned, [&](const auto& a_pair) { return a_pair.second == a_container; });
-		if (binding->categories.empty() && binding->forms.empty() && !learned && home::Store::Get().Categories().Find("misc.clutter")) {
-			binding->categories.push_back("misc.clutter");
-			junk = ui::CategoryName("misc.clutter");
-		}
-		SaveEdit(*home, a_container, { ui::Notice::Sell, [a_container, junk, name = home->name](const core::Layout& a_saved) {
+		SaveEdit(*home, a_container, { ui::Notice::Sell, [a_container, name = home->name](const core::Layout& a_saved) {
 			const auto* saved = a_saved.FindContainer(a_container);
 			if (!saved || !saved->sell || saved->ignored) {
 				return ""s;
 			}
-			const bool bound = !junk.empty() && std::ranges::find(saved->categories, "misc.clutter") != saved->categories.end();
-			logger::info("{}: {} is now the sell chest{}", name, game::Describe(game::LookupRef(a_container)), bound ? " (bound misc.clutter)" : "");
-			return bound ? std::format("Dova Stash: {} is now the sell chest ({})", saved->label, junk) :
-			               std::format("Dova Stash: {} is now the sell chest", saved->label);
+			logger::info("{}: {} is now the sell chest", name, game::Describe(game::LookupRef(a_container)));
+			return std::format("Dova Stash: {} is now the sell chest", saved->label);
 		} }, EditKind::Sell);
 		SortHomeStock(a_cellId, a_container);  // what it came with and gold leave it: never sold by accident (DESIGN §8.8)
 	}
@@ -2555,10 +2852,18 @@ namespace dova
 			return;
 		}
 		// Changing the categories of a mannequin switches it into Auto (by category) mode.
-		if (binding->kind == core::DisplayKind::Mannequin) {
+		// Layout entries omit `binding->kind` for recognized displays, so inspect the live reference too.
+		const bool isMannequin = binding->kind == core::DisplayKind::Mannequin || [&]() {
+			auto* ref = game::LookupRef(a_display);
+			const auto found = ref ? game::DisplayAt(ref) : std::nullopt;
+			return found && found->kind == core::DisplayKind::Mannequin;
+		}();
+		if (isMannequin) {
+			core::ForgetLearnedDisplay(*binding);
 			binding->set.reset();
 			binding->only = false;
 			binding->items.clear();
+			binding->unparsedItems.clear();
 			binding->outfit.clear();
 		}
 		binding->categories = std::move(patterns);
@@ -2729,10 +3034,12 @@ namespace dova
 			displays.push_back(std::move(created));
 			binding = &displays.back();
 		}
+		core::ForgetLearnedDisplay(*binding);
 		binding->ignored = false;
 		binding->set.reset();
 		binding->categories.clear();
 		binding->items = pieces;
+		binding->unparsedItems.clear();
 		binding->only = true;
 		// The pieces of a saved outfit are that outfit again (its name shows); any others are its own.
 		const auto* saved = core::OutfitWithPieces(home::Store::Get().Outfits(), pieces);
@@ -2760,6 +3067,11 @@ namespace dova
 		// Learned displays (DESIGN §8.4, core/DisplayLearn.h): what the player placed or swapped by hand is kept in
 		// the layout as the display's contents; Auto-fill leaves it alone from now on (Put back restores it).
 		if (!Settings::GetSingleton().GetSorting().learn) {
+			return;
+		}
+		// Dedicated single-item unique displays (mask busts, claws, Axe, Fishfork) only ever hold their one item:
+		// placing it by hand never turns Auto-fill off or marks the slot as learned.
+		if (a_display.kind == core::DisplayKind::Item && a_display.unique && a_display.items.size() <= 1) {
 			return;
 		}
 		auto* home = Registry().CurrentIf(a_cellId);
@@ -2843,9 +3155,11 @@ namespace dova
 		if (!binding || binding->ignored) {
 			return;
 		}
+		core::ForgetLearnedDisplay(*binding);
 		binding->set.reset();
 		binding->only = false;
 		binding->items.clear();
+		binding->unparsedItems.clear();
 		binding->outfit.clear();
 		SaveLayout(*home);
 		RedressMannequin(a_cellId, a_mannequin);
@@ -3335,6 +3649,7 @@ namespace dova
 		if (!home->dirty) {
 			Notify(ui::Notice::Template, SetupEnabledText(chosen->layout.name, CheckSetupContainers(*home)));
 		}
+		SyncHomeWarningBanner();
 		SortHomeStock(a_cellId);
 	}
 
@@ -3468,7 +3783,7 @@ namespace dova
 		auto&      layout = *home->layout;
 		const auto removed = std::erase_if(layout.learned, [&](const auto& a_pair) {
 			const auto* c = layout.FindContainer(a_pair.second);
-			return !c || c->ignored || layout.IsMaster(a_pair.second);
+			return !c || c->ignored || layout.IsAnyMaster(a_pair.second);
 		});
 		if (removed == 0) {
 			Notify(ui::Notice::Remove, "Dova Stash: nothing to forget", ui::Outcome::Nothing);

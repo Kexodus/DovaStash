@@ -223,7 +223,8 @@ namespace dova::ui::panel
 				cells.push_back(area.id);
 			}
 		}
-		if (_rescan.exchange(false) || cells != _scannedCells) {
+		const bool rescan = _rescan.exchange(false);
+		if (rescan || cells != _scannedCells) {
 			_scannedCells = cells;
 			_found.clear();
 			_fits.clear();
@@ -330,6 +331,9 @@ namespace dova::ui::panel
 			row.unique = a_found && a_found->script != "layout" ? a_found->unique :
 			             a_binding && row.kind                  ? core::IsUniqueDisplay(*row.kind, a_binding->items.size()) :
 			                                                      false;
+			if (row.unique) {
+				row.kindName = "Unique";
+			}
 			const auto fill = layout ? layout->FillDisplays(snap->globalFill) : snap->globalFill;
 			const auto fillKind = row.kind ? core::FillKindOf(*row.kind, row.caseRef.has_value()) : core::DisplayKind::Item;
 			row.used = core::DisplayInUse(fill, fillKind, row.unique, row.listed, row.ignored);
@@ -508,10 +512,6 @@ namespace dova::ui::panel
 				}
 			}
 
-			row.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}", row.name, row.kindName, row.area, row.takesText, row.holdsText, row.refText, row.caseName));
-			for (const auto& m : row.madeFor) {
-				row.haystack += '\n' + core::ToLower(m);
-			}
 			seen.insert(a_ref);
 			snap->rows.push_back(std::move(row));
 		};
@@ -527,6 +527,7 @@ namespace dova::ui::panel
 			case core::DisplayKind::Rack:
 			case core::DisplayKind::Mannequin:
 			case core::DisplayKind::Case:
+			case core::DisplayKind::Bookshelf:
 				break;  // their state is read from the reference itself
 			default:
 				// A plaque's "placed" flag (and any later kind's state) lives in its script: read it again.
@@ -535,10 +536,10 @@ namespace dova::ui::panel
 				}
 				break;
 			}
-			if (d.kind == core::DisplayKind::Case && layout) {
-				// A container the layout uses for storage is a container, not a case.
+			if ((d.kind == core::DisplayKind::Case || d.kind == core::DisplayKind::Bookshelf) && layout) {
+				// A container the layout uses for storage (or an area master) is a container, not a display.
 				const auto* container = layout->FindContainer(*ref);
-				if (layout->IsMaster(*ref) || (container && !container->ignored)) {
+				if (layout->IsAnyMaster(*ref) || (container && !container->ignored)) {
 					continue;
 				}
 			}
@@ -643,10 +644,6 @@ namespace dova::ui::panel
 			for (const auto& p : DisplayCategoryChoices(fits)) {
 				out.choices.push_back(DisplayChoice{ p, PatternLabel(p) });
 			}
-			out.haystack = core::ToLower(std::format("{}\n{}\n{}\n{}\n{}\n{}", out.name, out.kindName, out.area, out.takesText, out.holdsText, out.refText));
-			for (const auto& r : a_slots) {
-				out.haystack += "\n" + core::ToLower(r.name) + "\n" + r.refText;
-			}
 			logger::trace("Displays page: shield plaque {} of {} slots ({})", out.refText, a_slots.size(), out.used ? "used" : "not used");
 			return out;
 		};
@@ -671,9 +668,9 @@ namespace dova::ui::panel
 		}
 
 		// The display the player looks at: resolved like the hotkey's target (DisplayAt reads scripts, so only when the
-		// crosshair target changes); with nothing in the crosshair, an unnamed mannequin in view.
+		// crosshair target changes or a full rescan runs); with nothing in the crosshair, an unnamed mannequin in view.
 		const auto handle = events::CrosshairTarget();
-		if (handle != _aimedHandle || !handle) {
+		if (handle != _aimedHandle || (rescan && !handle)) {
 			_aimedHandle = handle;
 			_aimed.reset();
 			auto  hold = game::RefFromHandle(handle);

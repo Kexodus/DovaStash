@@ -321,11 +321,11 @@
     },
     {
       "id": "3.5-bloodchill-ignore",
-      "title": "Ignore: the chest by the dagger rack takes no leather",
+      "title": "Ignore: the tanning rack sack takes no leather",
       "steps": [
         {
           "do": "ignore",
-          "ref": "ccEEJSSE005-Cave.esm|0x00089EFD"
+          "ref": "ccEEJSSE005-Cave.esm|0x0007588C"
         },
         {
           "check": "notify",
@@ -346,21 +346,21 @@
         },
         {
           "check": "count",
-          "in": "ccEEJSSE005-Cave.esm|0x00089EFD",
+          "in": "ccEEJSSE005-Cave.esm|0x0007588C",
           "item": "Skyrim.esm|0x000DB5D2",
           "from": "leather",
           "eq": 0
         },
         {
           "check": "count",
-          "in": "ccEEJSSE005-Cave.esm|0x00047BC2",
+          "in": "ccEEJSSE005-Cave.esm|0x000758BD",
           "item": "Skyrim.esm|0x000DB5D2",
           "from": "leather",
           "eq": 5
         },
         {
           "do": "ignore",
-          "ref": "ccEEJSSE005-Cave.esm|0x00089EFD",
+          "ref": "ccEEJSSE005-Cave.esm|0x0007588C",
           "on": false
         },
         {

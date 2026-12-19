@@ -91,6 +91,7 @@ namespace dova::home
 		LoadGlobalKeep();
 		LoadSelfSorting();
 		LoadHomeCellIndex();
+		LoadWarningAcks();
 		LogMissingFilters();
 	}
 
@@ -139,7 +140,8 @@ namespace dova::home
 				return std::ranges::equal(p, a_plugin, [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
 			});
 		};
-		if (const auto dropped = core::DropUnmetRequirements(_shippedCategories, loaded); dropped > 0) {
+		_droppedCategories.clear();
+		if (const auto dropped = core::DropUnmetRequirements(_shippedCategories, loaded, &_droppedCategories); dropped > 0) {
 			logger::info("Categories: {} left out (the plugins they require are not loaded)", dropped);
 		}
 		LoadFilters();
@@ -147,16 +149,20 @@ namespace dova::home
 		try {
 			auto defs = _shippedCategories;
 			defs.insert(defs.end(), _filters.begin(), _filters.end());
-			_categories = core::CategorySet::Compile(std::move(defs), ResolveFormList, diags);
+			auto compiled = std::make_shared<const core::CategorySet>(core::CategorySet::Compile(std::move(defs), ResolveFormList, diags));
+			_categories = compiled;
+			_categoriesShared.store(std::move(compiled), std::memory_order_release);
 			++_categoriesSerial;
 		} catch (const std::exception& e) {
 			logger::error("Categories: failed to compile: {}", e.what());
-			_categories = {};
+			auto empty = std::make_shared<const core::CategorySet>();
+			_categories = empty;
+			_categoriesShared.store(std::move(empty), std::memory_order_release);
 		}
 		LogDiagnostics(diags, "Categories");
-		logger::info("Categories: {} loaded ({} errors, {} warnings)", _categories.Size(), diags.ErrorCount(), diags.WarningCount());
+		logger::info("Categories: {} loaded ({} errors, {} warnings)", _categories->Size(), diags.ErrorCount(), diags.WarningCount());
 		_categoryDiags = std::move(diags);
-		if (_categories.Size() == 0) {
+		if (_categories->Size() == 0) {
 			logger::warn("Categories: none loaded; everything will be treated as homeless (master container)");
 		}
 	}
@@ -166,10 +172,12 @@ namespace dova::home
 		core::Diagnostics diags;
 		auto              defs = _shippedCategories;
 		defs.insert(defs.end(), _filters.begin(), _filters.end());
-		_categories = core::CategorySet::Compile(std::move(defs), ResolveFormList, diags);
+		auto compiled = std::make_shared<const core::CategorySet>(core::CategorySet::Compile(std::move(defs), ResolveFormList, diags));
+		_categories = compiled;
+		_categoriesShared.store(std::move(compiled), std::memory_order_release);
 		++_categoriesSerial;
 		LogDiagnostics(diags, "Categories");
-		logger::debug("Categories: compiled again ({} with {} filters)", _categories.Size(), _filters.size());
+		logger::debug("Categories: compiled again ({} with {} filters)", _categories->Size(), _filters.size());
 	}
 
 	void Store::ReloadTemplates()
@@ -236,7 +244,7 @@ namespace dova::home
 			}
 			// LoadTemplateDirectory already ran ValidateTemplate; only the category check is left.
 			for (const auto& t : templates) {
-				core::ValidateLayoutCategories(t.layout, _categories, t.source, diags);
+				core::ValidateLayoutCategories(t.layout, *_categories, t.source, diags);
 			}
 			_templates = std::move(templates);
 		} catch (const std::exception& e) {
@@ -325,7 +333,7 @@ namespace dova::home
 				// layout that holds only this keep block. The categories are loaded first (Load()).
 				core::Layout keepOnly;
 				keepOnly.keep = *keep;
-				core::ValidateLayoutCategories(keepOnly, _categories, "Settings.json", diags);
+				core::ValidateLayoutCategories(keepOnly, *_categories, "Settings.json", diags);
 			}
 			LogDiagnostics(diags, "Settings.json");
 			_settingsDiags = diags;
@@ -396,7 +404,7 @@ namespace dova::home
 			}
 			layout->cell = a_cell;  // the file name decides which home a layout belongs to
 			core::Diagnostics catDiags;
-			core::ValidateLayoutCategories(*layout, _categories, PathText(path.filename()), catDiags);
+			core::ValidateLayoutCategories(*layout, *_categories, PathText(path.filename()), catDiags);
 			LogDiagnostics(catDiags, "Layout");
 			IndexHomeCells(a_cell, &*layout);  // the file may have been edited by hand since Load()
 			IndexFilterUses(a_cell, &*layout);
@@ -1001,7 +1009,7 @@ namespace dova::home
 			}
 		}
 		for (const auto& name : names(backups)) {
-			if (isJson(name) && name != core::kFiltersFileName && name != core::kOutfitsFileName) {
+			if (isJson(name) && !core::IEquals(name, core::kFiltersFileName) && !core::IEquals(name, core::kOutfitsFileName)) {
 				layouts.insert(name);
 			}
 		}
@@ -1029,7 +1037,7 @@ namespace dova::home
 		std::size_t adopted = 0;
 		std::set<std::filesystem::path> touched;
 		const auto folderFor = [&](std::string_view a_file) {
-			return a_file == core::kFiltersFileName || a_file == core::kOutfitsFileName ? player : player / "Layouts";
+			return core::IEquals(a_file, core::kFiltersFileName) || core::IEquals(a_file, core::kOutfitsFileName) ? player : player / "Layouts";
 		};
 		for (const auto& name : FolderNames(backups)) {
 			const auto from = PathIn(backups, name);
@@ -1166,8 +1174,90 @@ namespace dova::home
 		}
 		layout->cell = a_cell;
 		core::Diagnostics catDiags;
-		core::ValidateLayoutCategories(*layout, _categories, Utf8(a_path.filename()), catDiags);
+		core::ValidateLayoutCategories(*layout, *_categories, Utf8(a_path.filename()), catDiags);
 		LogDiagnostics(catDiags, "Home backup");
 		return layout;
+	}
+
+	namespace
+	{
+		std::string AckCellKey(const core::FormRef& a_cell)
+		{
+			return core::ToLower(a_cell.ToString());
+		}
+	}
+
+	void Store::LoadWarningAcks()
+	{
+		_warningAcks.clear();
+		const auto path = PlayerFile("WarningAcks.json");
+		std::error_code ec;
+		if (!std::filesystem::exists(path, ec) || ec) {
+			return;
+		}
+		std::string error;
+		const auto  text = core::ReadTextFile(path, &error);
+		if (!text) {
+			logger::warn("Warning acks: cannot read {}: {}", PathText(path), error);
+			return;
+		}
+		const auto doc = nlohmann::json::parse(*text, nullptr, false, true);
+		if (doc.is_discarded() || !doc.is_object()) {
+			logger::warn("Warning acks: {} is not a JSON object (ignored)", PathText(path));
+			return;
+		}
+		for (const auto& [k, v] : doc.items()) {
+			if (v.is_string()) {
+				_warningAcks[core::ToLower(k)] = v.get<std::string>();
+			}
+		}
+		logger::debug("Warning acks: {} home(s) loaded", _warningAcks.size());
+	}
+
+	void Store::SaveWarningAcks()
+	{
+		const auto path = PlayerFile("WarningAcks.json");
+		nlohmann::json doc = nlohmann::json::object();
+		for (const auto& [k, v] : _warningAcks) {
+			doc[k] = v;
+		}
+		std::string error;
+		if (!core::WriteTextFileAtomic(path, doc.dump(2) + '\n', &error)) {
+			logger::warn("Warning acks: could not write {}: {}", PathText(path), error);
+		}
+	}
+
+	bool Store::IsWarningAcknowledged(const core::FormRef& a_cell, std::string_view a_signature) const
+	{
+		if (a_signature.empty()) {
+			return true;
+		}
+		const auto it = _warningAcks.find(AckCellKey(a_cell));
+		return it != _warningAcks.end() && it->second == a_signature;
+	}
+
+	bool Store::HasWarningAck(const core::FormRef& a_cell) const
+	{
+		return _warningAcks.contains(AckCellKey(a_cell));
+	}
+
+	void Store::AcknowledgeWarning(const core::FormRef& a_cell, std::string_view a_signature)
+	{
+		if (a_signature.empty()) {
+			return;
+		}
+		auto& slot = _warningAcks[AckCellKey(a_cell)];
+		if (slot == a_signature) {
+			return;
+		}
+		slot = std::string(a_signature);
+		SaveWarningAcks();
+	}
+
+	void Store::ClearWarningAck(const core::FormRef& a_cell)
+	{
+		if (_warningAcks.erase(AckCellKey(a_cell)) > 0) {
+			SaveWarningAcks();
+		}
 	}
 }

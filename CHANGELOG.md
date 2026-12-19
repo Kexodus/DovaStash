@@ -2,11 +2,7 @@
 
 ## [Unreleased]
 
-### Changed
-
-- Legacy of the Dragonborn: its Museum Shipments crates (including the one the Museum Shipment Crate item places in your home), the Artificer's Dwarven Spider, the Display Drop-off and its sorting and sell containers are never used in any home, whichever mod put them there: Deposit, Sort all and Retrieve skip them, putting an item in one teaches nothing, and the hotkey says "Dova Stash: can't use Museum Shipments (ships its contents to the museum)". What goes into them leaves for the museum. Before, the hotkey could bind a placed crate (with only a log warning). `SelfSorting` entries take an optional `reason`, the refusal's text.
-
-### Dova Stash Editor (in development, not in a release yet)
+### Dova Stash Editor (paused, not in a release)
 
 - Dova Stash Editor (in development): a template editor that runs outside the game. It is not in a release yet: build it from the repository (`cmake --preset editor && cmake --build --preset editor-release`), which puts `Tools/DovaStashEditor.exe` in the mod folder; under MO2, add it as an executable. It reads your MO2 instance (none found: the start panel lists the Skyrim instances MO2 registered, one click opens one), or a Skyrim Data folder for Vortex and plain installs, and lists every player home of your load order under the mod that adds it. The panel's About page says where a build installed it.
 - One window: your homes in a rail on the left (one search box for home, mod, plugin or Nexus id; homes that share a name show their cell's EditorID; each home with its cells, templates and one status word: *yours*, *shipped*, *auto-draft*, *draft*, *none*, or *rebuilt* when a loaded mod rebuilds the home), the home in 3D or as a floor plan in the middle, the inspector on the right (Selection, Template, Draft, Checks), and a drawer of tables under the home (Containers, Displays, Doors, Where items go) that sort by any column and filter. Ctrl+K opens a command palette, and every tool has a key.
@@ -39,7 +35,18 @@
 - Editor `--screenshot` runs never hang: without an interactive desktop (session 0) they draw off-screen at the `--window` size and save the same image (a window without `--screenshot` exits 3 there); errors go to stderr and the log (exit 1) instead of a message box, also a run that asks for a home (`--home`, `--cell`, `--mod`, `--drafts`) with no MO2 instance (`error: no home open (...)`, not a start-panel image); `--timeout <s>` (default 180) saves what is there and exits 4; `--help` says so (a `--screenshot` run without a desktop draws off-screen).
 - The editor's deploy follows the plugin's rules: `DOVASTASH_DEPLOY_DIR` from the environment, and no deploy (nor stray folders) when the default mods folder does not exist.
 
-## [2.0.0]
+## [2.0.0] - 2026-12-18
+
+### Highlights
+
+- **Overhauled all 19 Vanilla, Hearthfire & Creation Club templates (v2.0.0):** 100% coverage of all 39 default categories in every home (fixing major category gaps in Goldenhills Plantation, Honeyside, Gallows Hall, Myrwatch, Hendraheim, Nchuanthumz, Dead Man's Dread, Shadowfoot Sanctum, Tundra Homestead and `misc.lights` everywhere), universal Main Hall fallbacks across all 27 Hearthfire wing combinations and pre-upgrade Goldenhills, per-cell completeness in Myrwatch Tower & Gallery, and logical station/room placement (e.g. Myrwatch Gallery smelter ores, Nchuanthumz unswapped bookshelf/enchanter chests, Bloodchill tanning-rack hides & smithy clutter, Gallows Hall workshop barrels, spell tomes grouped at enchanters).
+- **Displays auto-use by default:** every available display of an enabled kind (weapon racks, mannequins, item plaques, display cases, bookshelves and uniques) is filled automatically by default during sorting unless turned off on its card.
+- **Dedicated unique slots:** single-item unique display slots (masks, claws, artifacts and custom home plaques like Woodcutter's Axe or The Fishfork) show as *Unique* instead of *Plaque* and stay on Auto-fill even when placed by hand.
+- **Bookshelves:** uncategorized shelves leave out notes/journals (`books.notes.*`), yield to storage containers or custom filters that claim a book more specifically, feed empty dedicated book plaques (refreshing the source shelf), and never lock into `learned` when books are removed by hand.
+- **Auto-load exterior exit doors:** pressing the hotkey while looking at an automatic load door (editor-marker cave/home exits that do not raise crosshair events) opens the Door card for Restock tagging, and leaving through an auto-load door honours its `Always`/`Never` restock rule.
+- **Custom filter builder & sell chest:** a new custom filter starts with a blank Category field and a collapsed, searchable category tree matching the normal category picker; marking a container as a sell chest starts blank instead of auto-selecting *Clutter & other misc items*.
+- **Legacy of the Dragonborn protection:** Museum Shipments crates (including player-placed ones), Artificer's Dwarven Spider, Display Drop-off, and LotD sorting/sell containers are never used in any home (`SelfSorting` entries support an optional refusal `reason`).
+- **Retired standalone Learned tab:** per-item *Forget* and *Forget unused* live in each container's *Learned* fold, with *Learned* / *Not learned* filters across Containers, Displays and Everywhere search. Keyboard events are blocked at the front of the input sink while the Prisma UI page has focus.
 
 ### Prisma UI is required
 

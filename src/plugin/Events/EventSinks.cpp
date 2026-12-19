@@ -4,7 +4,9 @@
 #include "Game/FormUtil.h"
 #include "Game/ItemMover.h"
 #include "Home/Areas.h"
+#include "Home/HomeRegistry.h"
 #include "Icons/IconService.h"
+#include "Integrations/QuickLoot.h"
 #include "Sort/DisplayWatch.h"
 #include "UI/Prisma/PrismaHost.h"
 
@@ -20,11 +22,12 @@ namespace dova::events
 
 		// Every task these sinks queue logs its start and end with a tag and a serial (trace): bisecting a hang, a
 		// "Task #N <tag>: start" with no "done" names the handler the game is stuck in.
-		void Enqueue(const char* a_tag, std::function<void()> a_task)
+		template <class F>
+		void Enqueue(const char* a_tag, F&& a_task)
 		{
 			static std::atomic<std::uint64_t> serial{ 0 };
 			if (const auto* tasks = SKSE::GetTaskInterface()) {
-				tasks->AddTask([tag = a_tag, n = ++serial, task = std::move(a_task)]() {
+				tasks->AddTask([tag = a_tag, n = ++serial, task = std::forward<F>(a_task)]() mutable {
 					logger::trace("Task #{} {}: start", n, tag);
 					task();
 					logger::trace("Task #{} {}: done", n, tag);
@@ -77,23 +80,39 @@ namespace dova::events
 				// Taken by hand through QuickLoot IE's loot menu (no ContainerMenu opens for it) is not a script
 				// handing it back: decided here, while the menu is still open.
 				if (a_event && a_event->newContainer == game::kPlayerRefID && a_event->oldContainer != 0 &&
-					a_event->oldContainer != game::kPlayerRefID && a_event->itemCount > 0) {
+					a_event->oldContainer != game::kPlayerRefID && a_event->itemCount > 0 && game::ItemMover::HasRecentStores()) {
 					const auto container = a_event->oldContainer;
 					const auto base = a_event->baseObj;
 					auto*      ui = RE::UI::GetSingleton();
 					const bool byHand = ui && ui->IsMenuOpen("LootMenu");
 					Enqueue("item returned", [container, base, byHand]() { Controller::Get().OnItemReturned(container, base, byHand); });
 				}
-				if (!a_event || a_event->oldContainer != game::kPlayerRefID || a_event->newContainer == 0 ||
-					a_event->newContainer == game::kPlayerRefID || a_event->itemCount <= 0) {
+				if (!a_event || a_event->newContainer == 0 || a_event->newContainer == game::kPlayerRefID ||
+					a_event->newContainer == a_event->oldContainer || a_event->itemCount <= 0) {
+					return Control::kContinue;
+				}
+				// Fast skip during our own bulk moves (no master arrival or learn can fire while Moving() is true).
+				if (game::ItemMover::Moving()) {
+					return Control::kContinue;
+				}
+				const auto container = a_event->newContainer;
+				const auto base = a_event->baseObj;
+				// Anything entering a master or area master (player, QuickLoot, script, follower, console, another
+				// container) kicks off automatic sorting once no container UI is active on it. Targeted suppression
+				// ensures our own moves out of the master (or into other chests) never drop follow-up arrivals.
+				if (const auto home = home::HomeRegistry::Get().Display(); home && home->IsMaster(container)) {
+					if (!game::ItemMover::IsSuppressingMoveTo(container, base)) {
+						Enqueue("master arrival", [container]() { (void)Controller::Get().OnMasterArrival(container); });
+					}
+					return Control::kContinue;
+				}
+				if (a_event->oldContainer != game::kPlayerRefID) {
 					return Control::kContinue;
 				}
 				// Our own moves must never be learned (DESIGN §8.1).
 				if (game::ItemMover::IsSuppressing()) {
 					return Control::kContinue;
 				}
-				const auto container = a_event->newContainer;
-				const auto base = a_event->baseObj;
 				Enqueue("item stored", [container, base]() { Controller::Get().OnItemStored(container, base); });
 				return Control::kContinue;
 			}
@@ -114,6 +133,11 @@ namespace dova::events
 				if (a_event->menuName == RE::InventoryMenu::MENU_NAME && a_event->opening) {
 					// MCM Helper's SkyUI patch re-applies its icon theme a moment after a load: caught on the next inventory.
 					Enqueue("inventory opened", []() { RefreshIcons("inventory opened"); });
+					return Control::kContinue;
+				}
+				if (a_event->menuName == "LootMenu" && !a_event->opening) {
+					integrations::quickloot::OnLootMenuClosed();
+					Enqueue("loot menu closed", []() { Controller::Get().OnQuickLootClosed(0); });
 					return Control::kContinue;
 				}
 				if (a_event->menuName != RE::ContainerMenu::MENU_NAME) {
@@ -176,6 +200,16 @@ namespace dova::events
 				auto*      activated = a_event->objectActivated.get();
 				const auto linked = game::LinkedDoor(activated);
 				if (!linked && !game::IsDoor(activated)) {
+					// Fast skip when not standing in a watched home cell (avoids enqueueing tasks on every world activation).
+					const auto watched = display::watch::WatchedCell();
+					if (watched == 0) {
+						return Control::kContinue;
+					}
+					auto* player = game::Player();
+					auto* cell = player ? player->GetParentCell() : nullptr;
+					if (!cell || cell->GetFormID() != watched) {
+						return Control::kContinue;
+					}
 					// Anything else may be a display changed by hand (a rack, a plaque, a book taken off a shelf): where it
 					// was is read now, while the reference is (a weapon picked up is gone when the task runs).
 					const auto id = activated->GetFormID();
@@ -195,11 +229,20 @@ namespace dova::events
 		public:
 			Control ProcessEvent(const SKSE::CrosshairRefEvent* a_event, RE::BSTEventSource<SKSE::CrosshairRefEvent>*) override
 			{
-				RE::RefHandle handle = 0;
+				static std::atomic<RE::FormID> prevId{ 0 };
+				RE::RefHandle                  handle = 0;
+				RE::FormID                     nowId = 0;
 				if (a_event && a_event->crosshairRef) {
 					handle = a_event->crosshairRef->GetHandle().native_handle();
+					nowId = a_event->crosshairRef->GetFormID();
 				}
 				g_crosshair = handle;
+				const auto prev = prevId.exchange(nowId);
+				if (prev != 0 && prev != nowId) {
+					if (const auto home = home::HomeRegistry::Get().Display(); home && home->IsMaster(home->Underlying(prev))) {
+						Enqueue("master crosshair left", [prev]() { Controller::Get().OnQuickLootClosed(prev); });
+					}
+				}
 				return Control::kContinue;
 			}
 		};

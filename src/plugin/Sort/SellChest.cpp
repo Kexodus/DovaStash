@@ -7,6 +7,7 @@
 #include "Game/ItemMover.h"
 #include "Home/Areas.h"
 #include "Home/Store.h"
+#include "Integrations/QuickLoot.h"
 #include "Settings.h"
 
 #include <dova/core/Sell.h>
@@ -37,7 +38,7 @@ namespace dova::sort::selling
 
 		struct LastSale
 		{
-			RE::FormID        cellId{ 0 };
+			core::FormRef     homeCell;  // main cell of the home (works across all areas of a multi-cell home)
 			std::vector<Sold> sold;
 			std::int64_t      gold{ 0 };
 			std::size_t       logIndex{ 0 };  // Sale::boughtBack is set on this record (counted from the oldest)
@@ -207,12 +208,16 @@ namespace dova::sort::selling
 				chest.ref = c.ref;
 				chest.object = ref;
 				chest.label = Label(layout, c.ref, ref);
-				for (auto& item : game::SnapshotInventory(ref, chest.table)) {
+				auto items = game::SnapshotInventory(ref, chest.table);
+				game::SubtractBaseStock(ref, items);
+				for (auto& item : items) {
 					cs::Stack stack{ std::move(item), cs::Copy::Special };
 					if (const auto* s = chest.table.Find(stack.item.stackId); s && s->object) {
 						stack.copy = CopyOf(s->extra);
-						stack.item.value = UnitValue(s->object);
-						stack.perks = PerkMultiplier(player, s->object);
+						if (stack.copy == cs::Copy::Plain && !stack.item.questItem && !stack.item.equipped && !stack.item.favorited) {
+							stack.item.value = UnitValue(s->object);
+							stack.perks = PerkMultiplier(player, s->object);
+						}
 					}
 					chest.stacks.push_back(std::move(stack));
 				}
@@ -261,10 +266,23 @@ namespace dova::sort::selling
 
 		// Removes what `a_plan` sells from `a_chest`, returns what really went. Each stack is checked against the
 		// live inventory first (the same extra-data list, enough copies, not protected); anything doubtful stays.
+		// Because target is nullptr (permanent destruction with no PutBack possible), plain-remainder removals are
+		// skipped whenever a tempered/enchanted/renamed/stolen copy of the same object shares the chest.
 		std::vector<Sold> Remove(Chest& a_chest, const cs::Plan& a_plan)
 		{
+			auto              moveLock = game::ItemMover::AcquireMoveLock();
 			std::vector<Sold> sold;
+			std::vector<const cs::Line*> ordered;
+			ordered.reserve(a_plan.lines.size());
 			for (const auto& line : a_plan.lines) {
+				ordered.push_back(&line);
+			}
+			std::ranges::stable_partition(ordered, [&](const cs::Line* a_line) {
+				const auto* s = a_chest.table.Find(a_line->stackId);
+				return s && s->extra != nullptr;
+			});
+			for (const auto* linePtr : ordered) {
+				const auto& line = *linePtr;
 				const auto* stack = a_chest.table.Find(line.stackId);
 				if (!stack || !stack->object) {
 					continue;
@@ -272,6 +290,11 @@ namespace dova::sort::selling
 				const auto live = game::FindLiveStack(a_chest.object, stack->object, stack->extra);
 				if (!live.found || live.isProtected || live.count < line.count) {
 					logger::info("Sell chest: {} x{} left alone (it changed in {})", line.name, line.count, a_chest.label);
+					continue;
+				}
+				if (!stack->extra && !game::SpecialStacks(a_chest.object, stack->object).empty()) {
+					logger::info("Sell chest: {} x{} left alone in {} (a tempered, enchanted, renamed or stolen copy shares the chest)",
+						line.name, line.count, a_chest.label);
 					continue;
 				}
 				const auto before = game::LiveCount(a_chest.object, stack->object);
@@ -359,7 +382,7 @@ namespace dova::sort::selling
 				if (g_log.size() > kLogSize) {
 					g_log.erase(g_log.begin());
 				}
-				g_last = LastSale{ a_home.cellId, std::move(sold), total, g_logged };
+				g_last = LastSale{ a_home.cell, std::move(sold), total, g_logged };
 				result.done = true;
 				result.message = std::format("Dova Stash: sold {} for {} gold", Plural(items, "item"), total);
 			}
@@ -418,7 +441,7 @@ namespace dova::sort::selling
 	std::optional<Offer> BuyBackOffer(const home::Home& a_home)
 	{
 		std::scoped_lock lock(g_lock);
-		if (!g_last || g_last->cellId != a_home.cellId) {
+		if (!g_last || g_last->homeCell != a_home.cell) {
 			return std::nullopt;
 		}
 		Offer      offer;
@@ -442,7 +465,7 @@ namespace dova::sort::selling
 		std::optional<LastSale> last;
 		{
 			std::scoped_lock lock(g_lock);
-			if (!g_last || g_last->cellId != a_home.cellId) {
+			if (!g_last || g_last->homeCell != a_home.cell) {
 				return Result{ false, "Dova Stash: nothing to buy back here", true };
 			}
 			last = g_last;
@@ -472,12 +495,16 @@ namespace dova::sort::selling
 			if (last->gold > 0) {
 				player->RemoveItem(gold, static_cast<std::int32_t>(last->gold), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 			}
+			std::set<RE::TESObjectREFR*> updatedChests;
 			for (const auto& s : last->sold) {
 				auto* chest = RE::TESForm::LookupByID<RE::TESObjectREFR>(s.chest);
 				auto* object = RE::TESForm::LookupByID<RE::TESBoundObject>(s.object);
 				chest->AddObjectToContainer(object, nullptr, s.count, nullptr);
 				items += s.count;
 				logger::info("Sell chest: bought back {} x{} into {}", game::Describe(object), s.count, game::Describe(chest));
+				updatedChests.insert(chest);
+			}
+			for (auto* chest : updatedChests) {
 				RE::SendUIMessage::SendInventoryUpdateMessage(chest, nullptr);
 			}
 			RE::SendUIMessage::SendInventoryUpdateMessage(player, nullptr);
@@ -521,6 +548,13 @@ namespace dova::sort::selling
 		auto* ui = RE::UI::GetSingleton();
 		if (ui && ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME)) {
 			return;  // never while a container shows its items (DESIGN §8.2); checked again when it closes
+		}
+		if (const auto qlActive = integrations::quickloot::ActiveContainer(); qlActive != 0) {
+			for (const auto& c : home->layout->containers) {
+				if (c.sell && game::FormIdOf(c.ref) == qlActive) {
+					return;  // defer while QuickLoot IE is viewing this sell chest
+				}
+			}
 		}
 		const auto* calendar = RE::Calendar::GetSingleton();
 		if (!calendar) {

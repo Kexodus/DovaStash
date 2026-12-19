@@ -109,17 +109,21 @@ namespace dova::sort::stock
 
 		std::vector<std::vector<core::StockDecision>> why;
 		auto                                          moves = core::PlanHomeStock(a_planner, layout, stock, a_scope, &why);
+		const bool                                           debugLog = spdlog::should_log(spdlog::level::debug);
 		std::map<core::StockDecision::Outcome, std::int32_t> stacks;
 		std::int32_t                                         total = 0;
 		for (std::size_t c = 0; c < stock.size() && c < why.size(); ++c) {
-			const auto where = game::Describe(game::LookupRef(stock[c].ref));
+			const auto where = debugLog ? game::Describe(game::LookupRef(stock[c].ref)) : std::string{};
 			const auto own = stock[c].own.size();
 			for (std::size_t i = 0; i < why[c].size() && i < own + stock[c].rest.size(); ++i) {
-				const auto& item = i < own ? stock[c].own[i] : stock[c].rest[i - own];
 				const auto& d = why[c][i];
 				++stacks[d.outcome];
 				++total;
-				const auto what = std::format("{} [{}] x{} in {}{}", item.name.empty() ? "<nameless>" : item.name, item.form.ToString(), item.count, where,
+				if (!debugLog) {
+					continue;
+				}
+				const auto& item = i < own ? stock[c].own[i] : stock[c].rest[i - own];
+				const auto  what = std::format("{} [{}] x{} in {}{}", item.name.empty() ? "<nameless>" : item.name, item.form.ToString(), item.count, where,
 					i < own ? " (base record)" : "");
 				if (d.outcome == core::StockDecision::Outcome::Move && d.destination) {
 					const auto& dest = *d.destination;

@@ -348,7 +348,6 @@ namespace dova::ui::panel
 			snap->keep = layout->keep;
 			if (layout->keep) {
 				nameKeep(*layout->keep);
-				snap->keepJson = core::KeepConfigToJson(*layout->keep).dump();
 			}
 			for (const auto& [item, container] : layout->learned) {
 				++learnedPerContainer[container];
@@ -394,9 +393,6 @@ namespace dova::ui::panel
 				row.sell = layout && layout->IsSellChest(a_ref);
 				row.note = a_binding->note;
 				row.explicitForms = a_binding->forms.size();
-				for (const auto& p : a_binding->categories) {
-					row.patternsText += row.patternsText.empty() ? PatternLabel(p) : ", " + PatternLabel(p);
-				}
 			}
 			if (const auto it = learnedPerContainer.find(a_ref); it != learnedPerContainer.end()) {
 				row.learnedCount = it->second;
@@ -449,7 +445,13 @@ namespace dova::ui::panel
 			}
 			row.warning = verdict.warning;
 			if (verdict.ok && !a_master && ref) {
-				row.items = sort::MovableCount(ref);
+				if (a_refresh == Refresh::Full || !previous || previous->cellId != snap->cellId) {
+					row.items = sort::MovableCount(ref);
+				} else if (const auto prev = std::ranges::find(previous->containers, a_ref, &ContainerRow::ref); prev != previous->containers.end()) {
+					row.items = prev->items;  // carry over on Light refresh (avoids snapshotting every chest)
+				} else {
+					row.items = sort::MovableCount(ref);
+				}
 			}
 			if (home->MultiCell() && ref && reach != core::Reach::Here) {
 				const auto* area = home::AreaOf(*home, ref);
@@ -582,7 +584,7 @@ namespace dova::ui::panel
 					row.containerLabel = row.containerText;
 				}
 				// Stale entries (DESIGN §8.6): the planner never uses them as they are.
-				if (layout->IsMaster(container)) {
+				if (layout->IsAnyMaster(container)) {
 					row.stale = text::kStaleMaster;
 					row.unused = true;
 				} else if (!binding) {
@@ -616,11 +618,19 @@ namespace dova::ui::panel
 			for (const auto& d : diags.Items()) {
 				snap->layoutWarnings.push_back(d.ToString());
 			}
+			const auto& store = home::Store::Get();
+			auto        analysis = core::AnalyzeLayoutCategories(*layout, store.Categories(), store.DroppedCategories(), layout->basedOn.has_value());
+			snap->categoryIssues = std::move(analysis.issues);
+			for (auto& p : analysis.patterns) {
+				auto key = p.pattern;
+				snap->unresolvedPatterns.emplace(std::move(key), std::move(p));
+			}
 		}
 
 		// Eligible templates for this cell: best first, then the alternatives (already ranked).
-		const auto templates = home::Store::Get().Templates();
-		auto       addTemplate = [&](std::size_t a_index, bool a_best, bool a_hidden = false) {
+		const auto& store = home::Store::Get();
+		const auto  templates = store.Templates();
+		auto        addTemplate = [&](std::size_t a_index, bool a_best, bool a_hidden = false) {
 			if (a_index >= templates.size()) {
 				return;
 			}
@@ -635,6 +645,18 @@ namespace dova::ui::panel
 			option.applied = layout && layout->basedOn && *layout->basedOn == core::MakeBasedOn(t.source, t.layout.version);
 			option.autoDraft = t.layout.autoDraft;
 			option.hidden = a_hidden;
+			const auto tplIssues = core::AnalyzeLayoutCategories(t.layout, store.Categories(), store.DroppedCategories(), true);
+			for (const auto& issue : tplIssues.issues) {
+				if (!issue.shortNote.empty()) {
+					option.warnings.push_back(issue.shortNote);
+				}
+				if (!issue.message.empty()) {
+					if (!option.warningDetail.empty()) {
+						option.warningDetail += '\n';
+					}
+					option.warningDetail += issue.message;
+				}
+			}
 			snap->templates.push_back(std::move(option));
 		};
 		if (home->resolution.chosen) {
@@ -701,6 +723,7 @@ namespace dova::ui::panel
 	void PanelModel::BuildGlobal()
 	{
 		auto        global = std::make_shared<GlobalSnapshot>();
+		global->serial = ++_globalSerial;
 		const auto& settings = Settings::GetSingleton();
 		global->settings = settings.Get();
 		global->isVR = REL::Module::IsVR();
@@ -714,7 +737,6 @@ namespace dova::ui::panel
 		global->hotkeyName = Controller::HotkeyName();
 		key_capture::RefreshClashes(global->settings.input.hotkey, global->settings.input.gamepadHotkey);  // main thread
 		global->globalKeep = home::Store::Get().GlobalKeep();
-		global->globalKeepJson = core::KeepConfigToJson(global->globalKeep).dump();
 
 		const auto& store = home::Store::Get();
 		global->categoryCount = store.Categories().Size();

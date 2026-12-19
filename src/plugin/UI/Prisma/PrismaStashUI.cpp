@@ -191,9 +191,7 @@ namespace dova::ui
 			ctx["hasSet"] = HasChosenArmorSet(a_menu.cellId, a_menu.ref);
 			ctx["outfit"] = CustomOutfitCount(a_menu.cellId, a_menu.ref);
 			ctx["wearing"] = MannequinHasArmor(a_menu.ref);
-			panel::ArmorSetsModel::Get().RequestRefresh(true);
 		}
-		panel::DisplaysModel::Get().RequestRefresh(true);
 		panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
 		Host::Get().Open(std::move(ctx));
 	}

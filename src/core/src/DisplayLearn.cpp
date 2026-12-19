@@ -18,6 +18,22 @@ namespace dova::core
 		return DisplayContents(*a_before) != DisplayContents(*a_after);
 	}
 
+	bool AddedByHand(const std::optional<std::vector<FormRef>>& a_before, const std::optional<std::vector<FormRef>>& a_after)
+	{
+		if (!a_before || !a_after) {
+			return false;
+		}
+		auto before = DisplayContents(*a_before);
+		for (const auto& form : *a_after) {
+			if (const auto it = std::ranges::find(before, form); it != before.end()) {
+				before.erase(it);
+			} else {
+				return true;  // `form` has a higher count in `a_after` than in `a_before`
+			}
+		}
+		return false;
+	}
+
 	bool CanLearnDisplay(DisplayKind a_kind, std::span<const FormRef> a_contents) noexcept
 	{
 		return !a_contents.empty() || (a_kind != DisplayKind::Rack && a_kind != DisplayKind::Item);

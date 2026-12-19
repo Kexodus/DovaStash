@@ -52,10 +52,11 @@ namespace dova::display
 {
 	struct Prepared
 	{
-		std::vector<game::FoundDisplay>      found;  // parallel to spots
-		std::vector<core::DisplaySpot>       spots;
-		std::vector<core::DisplayStock>      stocks;
-		std::vector<core::DisplayAssignment> plan;
+		std::vector<game::FoundDisplay>           found;  // parallel to spots
+		std::vector<core::DisplaySpot>            spots;
+		std::vector<core::DisplayStock>           stocks;
+		std::vector<core::DisplayAssignment>      plan;
+		std::map<RE::FormID, game::FoundDisplay>  sourceShelves;  // auto-managed bookshelves offering books to dedicated plaques
 	};
 
 	// True while a Fill is still placing items.
@@ -71,10 +72,12 @@ namespace dova::display
 	// Finds the displays the layout uses (its `displays` entries that are not ignored, and the unlisted slots of a shield
 	// plaque one of whose slots is used: game::PlaqueBinding) and plans what of `a_stocks` goes on them; `a_only`: those
 	// displays alone (one, or a plaque's slots; tried even if they failed earlier this session; empty: all);
-	// `a_force`: ignore the home/global fill mode (used when the player explicitly dresses a mannequin).
+	// `a_force`: ignore the home/global fill mode (used when the player explicitly dresses a mannequin);
+	// `a_stacks`: when given, lets empty dedicated book plaques/cases pull matching books from auto-managed bookshelves.
 	[[nodiscard]] Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks,
-		std::span<const RE::FormID> a_only = {}, bool a_force = false);
+		std::span<const RE::FormID> a_only = {}, bool a_force = false, game::StackTable* a_stacks = nullptr);
 
 	// Places the planned items (stack ids resolve through `a_stacks`), then notifies the player.
-	void Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks);
+	// Returns true if a fill job was started.
+	bool Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks);
 }

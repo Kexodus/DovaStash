@@ -70,11 +70,12 @@ namespace dova::home
 			_filters = OnlyFilters(core::ParseCategoryText(*text, core::kFiltersFileName, diags), core::kFiltersFileName);
 		}
 		LogDiagnostics(diags, "Filters");
-		if (!text || diags.HasErrors()) {
+		if (!text || diags.HasErrors() || diags.WarningCount() > 0) {
 			// Never written again until fixed or restored; what parsed still works.
+			// Warnings (e.g. malformed hand-edited form references) also guard against silent stripping on save.
 			_filtersState = FiltersState::Broken;
 			logger::error("Filters: {} {}; it is left untouched and filters cannot be saved until it is fixed or its copy restored",
-				PathText(path), text ? "has errors" : "cannot be read");
+				PathText(path), !text ? "cannot be read" : (diags.HasErrors() ? "has errors" : "has parse warnings"));
 			return;
 		}
 		logger::info("Filters: {} loaded", _filters.size());
@@ -222,7 +223,7 @@ namespace dova::home
 		}
 		const auto global = core::FilterUsesOf(_globalKeep, std::nullopt);
 		uses.insert(uses.end(), global.begin(), global.end());
-		for (const auto& id : core::MissingFilters(uses, _categories)) {
+		for (const auto& id : core::MissingFilters(uses, *_categories)) {
 			std::string where;
 			for (const auto& u : core::UsesOf(uses, id)) {
 				where += std::format("{}{} {}", where.empty() ? "" : ", ", core::ToString(u.kind), u.home ? core::LayoutFileName(*u.home) : "Settings.json"s);

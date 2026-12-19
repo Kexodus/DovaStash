@@ -126,13 +126,17 @@ namespace dova::core
 				return std::ranges::find(a_spot.items, a_item.form) != a_spot.items.end();
 			}
 
-			// Better candidate for a display: preferred, artifact / value, the player's copy, input order.
+			// Better candidate for a display: preferred, non-plaqueOnly (inventory/storage before pulling off a shelf),
+			// artifact / value, the player's copy, input order.
 			bool Better(const DisplaySpot& a_spot, std::size_t a_lhs, std::size_t a_rhs) const
 			{
 				const auto& l = _stocks[a_lhs];
 				const auto& r = _stocks[a_rhs];
 				if (const bool lp = Preferred(a_spot, l.item), rp = Preferred(a_spot, r.item); lp != rp) {
 					return lp;
+				}
+				if (l.plaqueOnly != r.plaqueOnly) {
+					return !l.plaqueOnly;
 				}
 				if (const auto ls = Score(l.item), rs = Score(r.item); ls != rs) {
 					return ls > rs;
@@ -281,6 +285,9 @@ namespace dova::core
 				if (_left[a_stock] <= 0) {
 					return false;
 				}
+				if (_stocks[a_stock].plaqueOnly && a_spot.kind != DisplayKind::Item && a_spot.kind != DisplayKind::Case) {
+					return false;
+				}
 				if (a_spot.kind == DisplayKind::Bookshelf) {
 					if (OnShelf(a_spot, item.form) || _waiting.contains(item.form)) {
 						return false;
@@ -402,7 +409,8 @@ namespace dova::core
 			// Why a bookshelf passes over a book it may show at all (BookshelfRefusal said nothing), "" when it takes it.
 			std::string_view ShelfSkips(const DisplaySpot& a_spot, std::size_t a_stock) const
 			{
-				const auto& item = _stocks[a_stock].item;
+				const auto& stock = _stocks[a_stock];
+				const auto& item = stock.item;
 				if (OnShelf(a_spot, item.form)) {
 					return "a copy is on this shelf";
 				}
@@ -418,8 +426,24 @@ namespace dova::core
 				if (!Allowed(a_spot, a_stock)) {
 					return "not in the shelf's categories";
 				}
-				if (!Preferred(a_spot, item) && a_spot.categories.empty() && item.bookIsNote) {
-					return "a note or letter (a shelf without categories leaves them out)";
+				const bool isNoteOrJournal = item.bookIsNote ||
+				                             std::ranges::any_of(stock.categories, [](const std::string& id) { return CategoryPatternMatches("books.notes.*", id); });
+				if (!Preferred(a_spot, item) && a_spot.categories.empty() && isNoteOrJournal) {
+					return "a note or letter (a shelf without categories leaves notes and journals out)";
+				}
+				// A bookshelf submits to a storage container that claims the book more specifically (e.g., a custom filter,
+				// Notes & Journals, Skill Book Storage, or an explicit/learned route), while an uncategorized shelf still
+				// displays general books over broad catch-alls (books.*, books.other, *).
+				if (!Preferred(a_spot, item) && stock.containerClaim) {
+					std::optional<Claim> shelfClaim = ClaimOn(a_spot, a_stock);
+					if (a_spot.categories.empty()) {
+						const auto primary = std::ranges::find_if(stock.categories, [](const std::string& id) { return !IsUserCategoryId(id); });
+						const bool plainBook = primary != stock.categories.end() && IEquals(*primary, "books.other");
+						shelfClaim = plainBook ? Claim{ Claim::Tier::Category, 0, 2, true, 0 } : Claim{ Claim::Tier::Category, 0, 1, false, 0 };
+					}
+					if (shelfClaim && *stock.containerClaim > *shelfClaim) {
+						return "claimed more specifically by a storage container";
+					}
 				}
 				return {};
 			}

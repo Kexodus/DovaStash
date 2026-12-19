@@ -388,7 +388,7 @@
 			break;
 		}
 		case "restoreFilters": delete home.filtersProblem; delete home.filtersBackup; say("Filters restored", "restore"); break;
-		case "setSell": r.sell = m.on; if (m.on) { r.ignored = false; if (!r.patterns.length && !r.forms && !r.learned) r.patterns = ["misc.clutter"]; } r.managed = true; break;
+		case "setSell": r.sell = m.on; if (m.on) { r.ignored = false; } r.managed = true; break;
 		case "makeMaster": {
 			// As Controller::MakeMaster: the new master's binding, learned items and declined suggestions go.
 			const old = home.containers[home.masterRow];

@@ -41,6 +41,7 @@ namespace dova::ui::overlay
 		};
 		std::mutex                       g_marksLock;
 		std::map<core::FormRef, Mark>    g_marks;
+		std::atomic<bool>                g_hasMarks{ false };
 
 		std::vector<std::pair<core::FormRef, Mark>> Marks()
 		{
@@ -187,6 +188,8 @@ namespace dova::ui::overlay
 			}
 		}
 
+		void PlaceAndLog();
+
 		void Rescan(bool a_containers)
 		{
 			g_state.targets.clear();
@@ -232,7 +235,14 @@ namespace dova::ui::overlay
 				return best ? best : a_container;
 			};
 
-			auto consider = [&](const core::FormRef& a_ref) {
+			struct Candidate
+			{
+				RE::TESObjectREFR* container{ nullptr };
+				RE::TESObjectREFR* anchor{ nullptr };
+				float              distance{ 0.0f };
+			};
+			std::vector<Candidate> candidates;
+			const auto             consider = [&](const core::FormRef& a_ref) {
 				auto* container = game::LookupRef(a_ref);
 				if (!container || container->IsDisabled()) {
 					return;
@@ -246,34 +256,42 @@ namespace dova::ui::overlay
 				if (distance > settings.radius) {
 					return;
 				}
-				if (settings.requireLineOfSight) {
-					// A ray grazing trim or furniture flickers, which made icons blink. Keep an icon for a
-					// second after the last "seen".
-					const auto now = std::chrono::steady_clock::now();
-					if (InSight(ref, container)) {
-						g_state.lastSeen[ref->GetFormID()] = now;
-					} else if (const auto it = g_state.lastSeen.find(ref->GetFormID());
-							   it == g_state.lastSeen.end() || now - it->second > std::chrono::milliseconds(1000)) {
-						return;
-					}
-				}
-				auto row = RowFor(layout, container);
-				if (row.Empty()) {
-					return;
-				}
-				g_state.targets.push_back({ container->GetFormID(), ref->GetFormID(), std::move(row), distance });
+				candidates.push_back(Candidate{ container, ref, distance });
 			};
 			if (layout.master) {
 				consider(*layout.master);
+			}
+			for (const auto& m : core::AreaMasters(layout.cells, layout.master)) {
+				consider(m);
 			}
 			for (const auto& c : layout.containers) {
 				if (!c.ignored) {
 					consider(c.ref);
 				}
 			}
-			std::ranges::sort(g_state.targets, {}, &Target::distance);
-			if (g_state.targets.size() > static_cast<std::size_t>(settings.maxIcons)) {
-				g_state.targets.resize(static_cast<std::size_t>(settings.maxIcons));
+			// Sort by distance BEFORE line-of-sight raycasts so we stop raycasting once `maxIcons` visible targets are found.
+			std::ranges::sort(candidates, {}, &Candidate::distance);
+			const auto maxTargets = static_cast<std::size_t>(std::max(0, settings.maxIcons));
+			const auto now = settings.requireLineOfSight ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+			for (const auto& cand : candidates) {
+				if (g_state.targets.size() >= maxTargets) {
+					break;
+				}
+				if (settings.requireLineOfSight) {
+					// A ray grazing trim or furniture flickers, which made icons blink. Keep an icon for a
+					// second after the last "seen".
+					if (InSight(cand.anchor, cand.container)) {
+						g_state.lastSeen[cand.anchor->GetFormID()] = now;
+					} else if (const auto it = g_state.lastSeen.find(cand.anchor->GetFormID());
+							   it == g_state.lastSeen.end() || now - it->second > std::chrono::milliseconds(1000)) {
+						continue;
+					}
+				}
+				auto row = RowFor(layout, cand.container);
+				if (row.Empty()) {
+					continue;
+				}
+				g_state.targets.push_back({ cand.container->GetFormID(), cand.anchor->GetFormID(), std::move(row), cand.distance });
 			}
 			AddMarks(g_state.targets);  // never counted in the limit
 			PlaceAndLog();
@@ -306,19 +324,22 @@ namespace dova::ui::overlay
 				}
 			}
 
-			static std::string       lastSet;
-			std::vector<std::string> entries;
-			for (const auto& t : g_state.targets) {
-				entries.push_back(std::format("{:08X}={}", t.formID, Describe(t.row)));
-			}
-			std::ranges::sort(entries);  // the set, not the order
-			std::string set;
-			for (const auto& e : entries) {
-				set += e + " ";
-			}
-			if (set != lastSet) {
-				logger::debug("Overlay: {} icon row(s): {}", g_state.targets.size(), set.empty() ? "none"s : set);
-				lastSet = std::move(set);
+			if (spdlog::should_log(spdlog::level::debug)) {
+				static std::string       lastSet;
+				std::vector<std::string> entries;
+				entries.reserve(g_state.targets.size());
+				for (const auto& t : g_state.targets) {
+					entries.push_back(std::format("{:08X}={}", t.formID, Describe(t.row)));
+				}
+				std::ranges::sort(entries);  // the set, not the order
+				std::string set;
+				for (const auto& e : entries) {
+					set += e + " ";
+				}
+				if (set != lastSet) {
+					logger::debug("Overlay: {} icon row(s): {}", g_state.targets.size(), set.empty() ? "none"s : set);
+					lastSet = std::move(set);
+				}
 			}
 		}
 
@@ -343,12 +364,12 @@ namespace dova::ui::overlay
 			return true;
 		}
 
-		bool GetChild(RE::GFxValue& a_parent, const std::string& a_name, std::int32_t a_depth, RE::GFxValue& a_child, bool a_create)
+		bool GetChild(RE::GFxValue& a_parent, const char* a_name, std::int32_t a_depth, RE::GFxValue& a_child, bool a_create)
 		{
-			if (a_parent.GetMember(a_name.c_str(), &a_child) && a_child.IsDisplayObject()) {
+			if (a_parent.GetMember(a_name, &a_child) && a_child.IsDisplayObject()) {
 				return true;
 			}
-			return a_create && a_parent.CreateEmptyMovieClip(&a_child, a_name.c_str(), a_depth);
+			return a_create && a_parent.CreateEmptyMovieClip(&a_child, a_name, a_depth);
 		}
 
 		void SetVisible(RE::GFxValue& a_clip, bool a_visible)
@@ -506,22 +527,30 @@ namespace dova::ui::overlay
 		}
 
 		// Lays out one container's row, centred above it: icon icon icon +N. Returns false (slot hidden)
+		constexpr std::array<const char*, kMaxIcons> kIconNames{ "i0", "i1", "i2", "i3", "i4" };
+		constexpr std::array<const char*, kMaxIcons> kBadgeNames{ "b0", "b1", "b2", "b3", "b4" };
+		constexpr std::array<const char*, 32>        kSlotNames{
+			"s0",  "s1",  "s2",  "s3",  "s4",  "s5",  "s6",  "s7",  "s8",  "s9",  "s10", "s11", "s12", "s13", "s14", "s15",
+			"s16", "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31"
+		};
+
 		// until every icon in the row has loaded, so the row never jumps around while it fills.
 		bool DrawRow(RE::GFxMovieView* a_movie, RE::GFxValue& a_slotClip, Slot& a_slot, const Target& a_target, float a_x, float a_y,
-			double a_size)
+			double a_size, double a_alpha)
 		{
-			const auto& icons = a_target.row.icons;
-			a_slot.icons.resize(std::max(a_slot.icons.size(), icons.size()));
+			const auto&       icons = a_target.row.icons;
+			const std::size_t iconCount = std::min(icons.size(), kMaxIcons);
+			a_slot.icons.resize(std::min(std::max(a_slot.icons.size(), iconCount), kMaxIcons));
 			a_slot.badges.resize(a_slot.icons.size());
-			std::vector<RE::GFxValue> clips(a_slot.icons.size());
-			std::vector<RE::GFxValue> badges(a_slot.icons.size());
-			std::vector<bool>         badged(a_slot.icons.size(), false);
-			bool                      ready = true;
+			std::array<RE::GFxValue, kMaxIcons> clips{};
+			std::array<RE::GFxValue, kMaxIcons> badges{};
+			std::array<bool, kMaxIcons>         badged{};
+			bool                                ready = true;
 			for (std::size_t k = 0; k < a_slot.icons.size(); ++k) {
-				const bool used = k < icons.size();
+				const bool used = k < iconCount;
 				const bool badge = used && icons[k].HasBadge();
 				// The badge clip sits above every icon (depth 100 + k), in the icon's bottom-right corner.
-				if (GetChild(a_slotClip, std::format("b{}", k), static_cast<std::int32_t>(100 + k), badges[k], badge)) {
+				if (GetChild(a_slotClip, kBadgeNames[k], static_cast<std::int32_t>(100 + k), badges[k], badge)) {
 					if (badge) {
 						// A badge that fails to load is left off; the icon shows without it.
 						badged[k] = PrepareIcon(a_movie, a_slot.badges[k], badges[k], icons[k].Badge(), a_target.formID, "badge", k);
@@ -530,7 +559,7 @@ namespace dova::ui::overlay
 						SetVisible(badges[k], false);
 					}
 				}
-				if (!GetChild(a_slotClip, std::format("i{}", k), static_cast<std::int32_t>(k), clips[k], used)) {
+				if (!GetChild(a_slotClip, kIconNames[k], static_cast<std::int32_t>(k), clips[k], used)) {
 					ready = ready && !used;
 					continue;
 				}
@@ -557,16 +586,16 @@ namespace dova::ui::overlay
 				SetVisible(more, false);
 			}
 
-			std::size_t  shown = 0;
-			for (std::size_t k = 0; k < icons.size(); ++k) {
+			std::size_t shown = 0;
+			for (std::size_t k = 0; k < iconCount; ++k) {
 				if (a_slot.icons[k].baseWidth > 0.0 && a_slot.icons[k].baseHeight > 0.0) {
 					++shown;
 				}
 			}
 			const double total = shown * a_size + (shown > 1 ? (shown - 1) * gap : 0.0) + (hasMore ? gap + moreWidth : 0.0);
 			double       cursor = -total / 2.0;
-			for (std::size_t k = 0; k < icons.size(); ++k) {
-				const auto&  st = a_slot.icons[k];
+			for (std::size_t k = 0; k < iconCount; ++k) {
+				const auto& st = a_slot.icons[k];
 				if (st.baseWidth <= 0.0 || st.baseHeight <= 0.0) {
 					SetVisible(clips[k], false);  // no such label in that SWF: skip it, show the rest
 					if (badged[k]) {
@@ -606,6 +635,8 @@ namespace dova::ui::overlay
 			}
 			RE::GFxValue::DisplayInfo info;
 			info.SetPosition(a_x, a_y);
+			info.SetAlpha(a_alpha);
+			info.SetVisible(true);
 			a_slotClip.SetDisplayInfo(info);
 			return true;
 		}
@@ -614,6 +645,18 @@ namespace dova::ui::overlay
 		{
 			auto* movie = a_menu ? a_menu->uiMovie.get() : nullptr;
 			if (!movie) {
+				return;
+			}
+			// Fast path when overlay is disabled and no displays are marked: zero Scaleform calls, zero mutexes.
+			const auto settings = Settings::GetSingleton().GetOverlay();
+			const bool anyMark = g_hasMarks.load(std::memory_order_relaxed);
+			if (!settings.enabled && !anyMark) {
+				if (g_state.visible) {
+					RE::GFxValue root;
+					if (GetRoot(movie, root)) {
+						Hide(root);
+					}
+				}
 				return;
 			}
 			RE::GFxValue root;
@@ -626,25 +669,23 @@ namespace dova::ui::overlay
 			const bool firstFrame = frameCellId != g_state.frameCell;
 			if (firstFrame) {
 				g_state.frameCell = frameCellId;
-				logger::debug("Overlay: first frame in {}: start", frameCell ? game::Describe(frameCell) : "no cell"s);
+				g_state.rowCache.clear();
+				g_state.lastSeen.clear();
+				if (spdlog::should_log(spdlog::level::debug)) {
+					logger::debug("Overlay: first frame in {}: start", frameCell ? game::Describe(frameCell) : "no cell"s);
+				}
 			}
 			struct FrameDone
 			{
 				bool on;
 				~FrameDone()
 				{
-					if (on) {
+					if (on && spdlog::should_log(spdlog::level::debug)) {
 						logger::debug("Overlay: first frame: done");
 					}
 				}
 			} frameDone{ firstFrame };
-			const auto settings = Settings::GetSingleton().GetOverlay();
-			bool       anyMark = false;
-			{
-				std::scoped_lock lock(g_marksLock);
-				anyMark = !g_marks.empty();
-			}
-			if ((!settings.enabled && !anyMark) || !OverlayAllowed()) {
+			if (!OverlayAllowed()) {
 				Hide(root);
 				return;
 			}
@@ -675,7 +716,13 @@ namespace dova::ui::overlay
 			for (std::size_t i = 0; i < g_state.slots.size(); ++i) {
 				RE::GFxValue slotClip;
 				const bool   active = i < g_state.targets.size();
-				if (!GetChild(root, std::format("s{}", i), static_cast<std::int32_t>(i), slotClip, active)) {
+				const char* slotName = i < kSlotNames.size() ? kSlotNames[i] : nullptr;
+				std::string fallbackName;
+				if (!slotName) {
+					fallbackName = std::format("s{}", i);
+					slotName = fallbackName.c_str();
+				}
+				if (!GetChild(root, slotName, static_cast<std::int32_t>(i), slotClip, active)) {
 					continue;
 				}
 				if (!active) {
@@ -693,14 +740,11 @@ namespace dova::ui::overlay
 				// Shrinks to half size and fades to 40% at the edge of the radius.
 				const float  t = target.marked ? 0.0f : std::clamp(target.distance / settings.radius, 0.0f, 1.0f);
 				const double size = settings.iconSize * (1.0 - 0.5 * t);
-				if (!ref || !Project(ref, rect, x, y) || !DrawRow(movie, slotClip, slot, target, x, y, size)) {
+				const double alpha = 100.0 - 60.0 * t;
+				if (!ref || !Project(ref, rect, x, y) || !DrawRow(movie, slotClip, slot, target, x, y, size, alpha)) {
 					SetVisible(slotClip, false);
 					continue;
 				}
-				RE::GFxValue::DisplayInfo info;
-				info.SetAlpha(100.0 - 60.0 * t);
-				info.SetVisible(true);
-				slotClip.SetDisplayInfo(info);
 			}
 		}
 
@@ -720,12 +764,19 @@ namespace dova::ui::overlay
 		if (!a_on) {
 			std::scoped_lock lock(g_marksLock);
 			if (g_marks.erase(a_display)) {
+				g_hasMarks.store(!g_marks.empty(), std::memory_order_relaxed);
 				logger::debug("Overlay: unmarked {}", a_display.ToString());
 			}
 			return;
 		}
-		auto*      ref = game::LookupRef(a_display);
-		const auto found = ref ? game::InspectDisplay(ref) : std::nullopt;
+		auto*       ref = game::LookupRef(a_display);
+		const auto  layout = home::HomeRegistry::Get().Display();
+		auto        found = ref ? game::InspectDisplay(ref) : std::nullopt;
+		if (!found && ref && layout && layout->layout) {
+			if (const auto* declared = layout->layout->FindDisplay(a_display); declared && declared->kind) {
+				found = game::FoundDisplay{ .ref = ref->GetFormID(), .kind = *declared->kind };
+			}
+		}
 		if (!found) {
 			logger::debug("Overlay: {} is no display here; not marked", a_display.ToString());
 			return;
@@ -734,7 +785,6 @@ namespace dova::ui::overlay
 		// Its kind's icon, the one the page shows beside the switch (the player looks for a rack, not for what is on it);
 		// without that image, the player's own icon for what it holds: its first category, else its kind's.
 		Mark mark{ .icon = icons::ForDisplayMark(MarkIconKey(found->kind, lid != 0)), .anchor = a_display };
-		const auto& layout = home::HomeRegistry::Get().Display();
 		if (mark.icon.Empty() && layout && layout->layout) {
 			for (const auto& d : layout->layout->displays) {
 				if (d.ref == a_display && !d.categories.empty()) {
@@ -773,6 +823,25 @@ namespace dova::ui::overlay
 		logger::debug("Overlay: marked {} ({})", a_display.ToString(), mark.icon.label);
 		std::scoped_lock lock(g_marksLock);
 		g_marks[a_display] = std::move(mark);
+		g_hasMarks.store(true, std::memory_order_relaxed);
+	}
+
+	void Reset()
+	{
+		{
+			std::scoped_lock lock(g_marksLock);
+			g_marks.clear();
+			g_hasMarks.store(false, std::memory_order_relaxed);
+		}
+		if (const auto* tasks = SKSE::GetTaskInterface()) {
+			tasks->AddUITask([]() {
+				g_state.targets.clear();
+				g_state.rowCache.clear();
+				g_state.lastSeen.clear();
+				g_state.sinceRescan = kRescanSeconds;
+				g_state.frameCell = 0;
+			});
+		}
 	}
 
 	bool IsMarked(const core::FormRef& a_display)

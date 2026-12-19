@@ -1334,9 +1334,10 @@ master) and never learned into one.
   protected for the `ItemMover`'s live check): they stay with the player, and the quiver is never emptied by a
   plain move.
 - Never sort *while* a `ContainerMenu` is open on an affected container if that menu pauses the game.
-  Defer to the menu close to avoid UI desync. Sort on arrival (items put into the master) waits for
-  the close when the game is paused, and only runs with the menu open when the menu does not pause
-  (Skyrim Souls). The open menus are then told to rebuild their lists.
+  Defer to the menu close to avoid UI desync. Sort on arrival (anything put into the master from any
+  source) waits until neither QuickLoot IE nor `ContainerMenu` is active on the master chest (and no
+  paused `ContainerMenu` is open), then sorts automatically. Explicit hotkeys (Deposit, Sort all, etc.)
+  still run immediately.
 - **Plain remainder:** the copies without extra data move with `RemoveItem` and no extra list, after the
   extra-data stacks. When an extra-data copy of the object stays in the source (worn, kept, tempered), the
   engine takes plain copies first, as the container menu does (ammo aside, above). Each such move is checked:

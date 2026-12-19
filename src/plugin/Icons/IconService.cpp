@@ -360,14 +360,50 @@ namespace dova::icons
 
 		std::mutex                                     g_filterIconsLock;
 		std::unordered_map<std::string, core::IconRef> g_filterIcons;  // user.<slug> -> what most of its items wear
+
+		struct ItemIconKey
+		{
+			core::FormRef                     form;
+			bool                              enchanted{ false };
+			std::optional<core::SoulGemState> soulGem;
+			bool                              operator==(const ItemIconKey&) const = default;
+		};
+		struct ItemIconKeyHash
+		{
+			std::size_t operator()(const ItemIconKey& k) const noexcept
+			{
+				std::size_t h = std::hash<core::FormRef>{}(k.form);
+				h ^= static_cast<std::size_t>(k.enchanted) + 0x9e3779b9u + (h << 6) + (h >> 2);
+				h ^= static_cast<std::size_t>(k.soulGem ? static_cast<int>(*k.soulGem) + 1 : 0) + 0x9e3779b9u + (h << 6) + (h >> 2);
+				return h;
+			}
+		};
+		std::mutex                                                         g_itemIconCacheLock;
+		std::unordered_map<ItemIconKey, core::IconRef, ItemIconKeyHash>    g_itemIconCache;
 	}
 
 	core::IconRef ForInventoryItem(const core::ItemInfo& a_item)
 	{
-		if (const auto rules = ItemRules().load()) {
-			return WithPlayerSources(rules->Resolve(a_item));
+		const auto rules = ItemRules().load();
+		if (!rules) {
+			return ForItem(a_item);
 		}
-		return ForItem(a_item);
+		if (a_item.form.IsValid() && !a_item.customized) {
+			const ItemIconKey key{ a_item.form, a_item.enchanted, a_item.soulGemState };
+			{
+				std::scoped_lock lock(g_itemIconCacheLock);
+				if (const auto it = g_itemIconCache.find(key); it != g_itemIconCache.end()) {
+					return WithPlayerSources(it->second);
+				}
+			}
+			auto resolved = rules->Resolve(a_item);
+			{
+				std::scoped_lock lock(g_itemIconCacheLock);
+				g_itemIconCache.emplace(key, resolved);
+			}
+			return WithPlayerSources(std::move(resolved));
+		}
+		return WithPlayerSources(rules->Resolve(a_item));
 	}
 
 	bool SetFilterIcons(std::unordered_map<std::string, core::IconRef> a_icons)
@@ -418,6 +454,16 @@ namespace dova::icons
 			return false;
 		}
 		Current().store(std::make_shared<const State>(state));
+		{
+			auto&            cache = Svgs();
+			std::scoped_lock guard(cache.lock);
+			cache.movies.clear();
+			cache.svgs.clear();
+		}
+		{
+			std::scoped_lock lock(g_itemIconCacheLock);
+			g_itemIconCache.clear();
+		}
 		logger::info("Icons: SkyUI's in-game settings ({}): item icons '{}', category icons '{}', item icon colours {}", a_why,
 			state.itemSource, state.categorySource, state.noColor ? "off" : "on");
 		return true;
@@ -425,7 +471,8 @@ namespace dova::icons
 
 	core::IconRef ForCategory(std::string_view a_categoryId)
 	{
-		const auto& categories = home::Store::Get().Categories();
+		const auto  categoriesPtr = home::Store::Get().CategoriesSnapshot();
+		const auto& categories = *categoriesPtr;
 		auto        id = core::ToLower(PatternCategory(a_categoryId));
 		if (core::IsUserCategoryId(id)) {
 			std::scoped_lock lock(g_filterIconsLock);
@@ -552,6 +599,13 @@ namespace dova::icons
 			}
 		}
 		return cache.svgs.emplace(key, std::move(svg)).first->second;
+	}
+
+	void ReleaseSwfMovies()
+	{
+		auto&            cache = Svgs();
+		std::scoped_lock guard(cache.lock);
+		cache.movies.clear();
 	}
 
 	core::IconRef MasterIcon()

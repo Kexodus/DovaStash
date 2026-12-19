@@ -2,7 +2,7 @@
 
 Values for every field of the Nexus Mods "Add a mod" form for **Skyrim Special Edition**. Every text file
 in `presskit/` is ready to paste as it is: the description loads its images from this repository's
-`main` branch. The first release is **1.0.0** (the version in `CMakeLists.txt`, `project(... VERSION x.y.z)`); use
+`main` branch. The current release is **2.0.0** (the version in `CMakeLists.txt`, `project(... VERSION x.y.z)`); use
 that wherever a version is asked for.
 
 ## 1. Mod details
@@ -11,7 +11,7 @@ that wherever a version is asked for.
 |---|---|
 | Game | Skyrim Special Edition |
 | Mod name | `Dova Stash` |
-| Version | `1.0.0` |
+| Version | `2.0.0` |
 | Author | your Nexus user name (credited as the creator) |
 | Category | **Player Homes** (see below) |
 | Language | English |
@@ -69,6 +69,7 @@ Leave out: Lore-friendly (the mod adds no content), Immersion, Adult.
 | VR Address Library for SKSEVR (58101) | VR only. Required on VR instead of Address Library. |
 | Prisma UI (148718) | Required. Every Dova Stash menu and setting. Without it, Dova Stash says so; quick keys and sorting still work. |
 | QuickLoot IE (120075) | Optional. Category icons and where each item goes, in QuickLoot. |
+| Object Categorization Framework (81469) | Optional. Enables 79 finer categories (spell tomes by school, journals, letters, maps...); config already bundled. |
 
 **Off-site requirements**
 
@@ -134,11 +135,11 @@ One file per release: the installable zip, with short notes. No optional, debug-
 | Field | Value |
 |---|---|
 | File name | `Dova Stash` |
-| Version | `1.0.0` |
+| Version | `2.0.0` |
 | Category | **Main Files** |
-| Update to an existing file? | No (first upload) |
-| Remove the previous version? | n/a |
-| Archive | `DovaStash-1.0.0.zip`, built by `cmake --build --preset plugin-release --target DovaStash_package` into `build/release/` (docs/BUILDING.md, Release) |
+| Update to an existing file? | Yes (updating `1.0.0`) |
+| Remove the previous version? | Move `1.0.0` to Old Files (recommended, since `2.0.0` adds Prisma UI as a requirement) |
+| Archive | `DovaStash-2.0.0.zip`, built by `cmake --build --preset plugin-release --target DovaStash_package` into `build/release/` (docs/BUILDING.md, Release) |
 | File description | contents of `nexus-file-description.txt` |
 | Requirements popup | On (it shows the requirements tab at download) |
 | Mod manager download | On |
@@ -148,7 +149,8 @@ One file per release: the installable zip, with short notes. No optional, debug-
 
 ```
 Interface/DovaStash/logo-icon.dds                (the master's icon over containers and in QuickLoot)
-PrismaUI/views/DovaStash/*                       (the menus: index.html, app.js, style.css, img/, fonts)
+Interface/DovaStash/mark-*.dds                   (display kind icons for Mark in the world)
+PrismaUI/views/DovaStash/*                       (the menus: index.html, app.js, style.css, img/, lib/, fonts/)
 SKSE/Plugins/DovaStash.dll, DovaStash.pdb
 SKSE/Plugins/DovaStash.ini.default             (the plugin creates DovaStash.ini from it on the first start)
 SKSE/Plugins/DovaStash/Categories/00_Default.json, 50_OCF.json   (50_OCF: only with OCF.esp loaded)
@@ -171,7 +173,7 @@ Upload order, Images tab (files in `presskit/nexus/`):
 | 1 | `dovastash-thumbnail-1280x720.png` | **Primary image**: the mod tile in search and browse. Emblem and name only, readable at tile size and safe under the tile's crop |
 | 2 | `dovastash-primary-1920x1080.png` | Gallery: emblem, name and tagline |
 | 3 | `dovastash-gallery-how-it-works-1920x1080.png` | Gallery |
-| 4 | `dovastash-gallery-menu-1920x1080.png` | Gallery: one key, the hotkey lists |
+| 4 | `dovastash-gallery-menu-1920x1080.png` | Gallery: one key, the 2.0 Prisma UI hotkey cards (home, container, display) |
 | 5 | `dovastash-gallery-templates-1920x1080.png` | Gallery |
 | 6 | `dovastash-gallery-homes-1920x1080.png` | Gallery |
 | 7 | `dovastash-gallery-displays-1920x1080.png` | Gallery: displays, mannequins, workbench |

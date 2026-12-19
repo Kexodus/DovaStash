@@ -1,5 +1,7 @@
 #include "Sort/CraftingStorage.h"
 
+#include <shared_mutex>
+
 #include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Game/ItemAdapter.h"
@@ -91,11 +93,14 @@ namespace dova::sort::crafting
 				cc::SupplyRequest request;
 				// A copy of the home, taken by Begin (a task): Consume runs on the crafting menu's thread, which never
 				// touches the live Home (DESIGN §5, Threading).
-				std::shared_ptr<const home::Home>                  home;
-				std::unordered_map<RE::TESBoundObject*, Material> materials;
+				std::shared_ptr<const home::Home>                          home;
+				std::unordered_map<RE::TESBoundObject*, Material>          materials;
+				// Sorted flat table mirroring `materials` for fast cache-friendly ItemCount hook lookups.
+				std::vector<std::pair<const RE::TESBoundObject*, std::int32_t>> fastCounts;
 
 				// The alchemy list as last counted: the stored ingredients the player does not carry.
 				std::vector<RE::TESBoundObject*> listExtra;
+				std::int32_t                     ownCount{ -1 };
 				bool                             viewing{ false };
 				bool                             playable{ true };
 
@@ -112,10 +117,11 @@ namespace dova::sort::crafting
 			//   - g_consumeLock serializes consumptions (one craft at a time); the count hooks never take it;
 			//   - t_busy (Busy) is per thread: Dova Stash's own counts and moves on one thread never see the hooked
 			//     answers, while the menu on another thread still does.
-			std::mutex                 g_lock;
+			std::shared_mutex          g_lock;
 			std::optional<Session>     g_session;
 			std::uint64_t              g_nextId{ 1 };
 			std::atomic<bool>          g_active{ false };
+			std::atomic<bool>          g_isAlchemy{ false };
 			std::atomic<std::uint32_t> g_stationHandle{ 0 };
 			std::atomic<RE::FormID>    g_stationId{ 0 };
 			std::mutex                 g_consumeLock;
@@ -147,6 +153,7 @@ namespace dova::sort::crafting
 			void Deactivate()
 			{
 				g_active = false;
+				g_isAlchemy = false;
 				g_stationHandle = 0;
 			}
 
@@ -198,6 +205,9 @@ namespace dova::sort::crafting
 					if (auto* recipes = sub ? skyrim_cast<RE::CraftingSubMenus::ConstructibleObjectMenu*>(sub) : nullptr) {
 						recipes->UpdateConstructibleList();
 						logger::debug("Crafting from storage: the crafting menu was open before the session began; its recipe list was built again");
+					} else if (auto* smithing = sub ? skyrim_cast<RE::CraftingSubMenus::SmithingMenu*>(sub) : nullptr) {
+						smithing->UpdateSmithingList();
+						logger::debug("Crafting from storage: the smithing menu was open before the session began; its list was built again");
 					}
 				});
 			}
@@ -221,7 +231,7 @@ namespace dova::sort::crafting
 			const Busy busy;
 
 			game::StackTable        table;
-			const auto              stored = detail::SnapshotStored(a_home, table);
+			const auto              stored = detail::SnapshotStored(a_home, table, nullptr, detail::FilterForRequest(a_request));
 			const core::SortPlanner planner(*a_home.layout, home::Store::Get().Categories());
 			const auto              supply = cc::MakeSupply(a_request, stored, [&](const core::ItemInfo& a_item) -> std::optional<core::FormRef> {
                 const auto dest = planner.ResolveDestination(a_item);
@@ -234,8 +244,10 @@ namespace dova::sort::crafting
 			session.stationName = game::RefName(a_station);
 			session.request = a_request;
 			session.home = std::make_shared<const home::Home>(a_home);
+			const bool              debugLog = spdlog::should_log(spdlog::level::debug);
 			std::int32_t            total = 0;
 			std::set<core::FormRef> containers;
+			session.fastCounts.reserve(supply.size());
 			for (const auto& [form, f] : supply) {
 				auto* form0 = game::LookupForm(form);
 				auto* object = form0 ? form0->As<RE::TESBoundObject>() : nullptr;
@@ -243,21 +255,27 @@ namespace dova::sort::crafting
 					continue;
 				}
 				session.materials.emplace(object, Material{ form, f.count, f.containers });
+				session.fastCounts.emplace_back(object, f.count);
 				total += f.count;
 				containers.insert(f.containers.begin(), f.containers.end());
-				logger::debug("Crafting from storage: {} x{} in {}", detail::FormName(form), f.count, Names(f.containers));
+				if (debugLog) {
+					logger::debug("Crafting from storage: {} x{} in {}", detail::FormName(form), f.count, Names(f.containers));
+				}
 			}
+			std::ranges::sort(session.fastCounts, [](const auto& a_lhs, const auto& a_rhs) { return a_lhs.first < a_rhs.first; });
 			logger::info("Crafting from storage at {} in {}: {} ({} kinds) in {}", game::Describe(a_station), a_home.name,
 				detail::Plural(total, "material"), session.materials.size(), detail::Plural(static_cast<std::int32_t>(containers.size()), "container"));
 
 			const auto stationId = session.station;
+			const bool isAlchemy = a_request.station == cc::Station::Alchemy;
 			{
-				std::scoped_lock lock(g_lock);
+				std::unique_lock lock(g_lock);
 				session.id = g_nextId++;
 				g_session = std::move(session);
 				g_stationId = stationId;
 				g_stationHandle = a_station->GetHandle().native_handle();
-				g_active = true;
+				g_isAlchemy.store(isAlchemy, std::memory_order_relaxed);
+				g_active.store(true, std::memory_order_release);
 			}
 			if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::CraftingMenu::MENU_NAME)) {
 				RefreshOpenMenu(stationId);
@@ -270,13 +288,13 @@ namespace dova::sort::crafting
 
 		bool Active() noexcept
 		{
-			std::scoped_lock lock(g_lock);
+			std::shared_lock lock(g_lock);
 			return g_session.has_value();
 		}
 
 		RE::FormID StationId() noexcept
 		{
-			std::scoped_lock lock(g_lock);
+			std::shared_lock lock(g_lock);
 			return g_session ? g_session->station : 0;
 		}
 
@@ -284,7 +302,7 @@ namespace dova::sort::crafting
 		{
 			std::optional<Session> ended;
 			{
-				std::scoped_lock lock(g_lock);
+				std::unique_lock lock(g_lock);
 				Deactivate();
 				g_stationId = 0;
 				ended.swap(g_session);
@@ -309,11 +327,7 @@ namespace dova::sort::crafting
 
 		bool ListsHooked() noexcept
 		{
-			if (!Hooked()) {
-				return false;
-			}
-			std::scoped_lock lock(g_lock);
-			return g_session && g_session->request.station == cc::Station::Alchemy;
+			return g_isAlchemy.load(std::memory_order_relaxed) && Hooked();
 		}
 
 		std::int32_t Stored(const RE::TESBoundObject* a_object) noexcept
@@ -321,22 +335,25 @@ namespace dova::sort::crafting
 			if (!a_object) {
 				return 0;
 			}
-			std::scoped_lock lock(g_lock);
-			if (!g_session) {
+			std::shared_lock lock(g_lock);
+			if (!g_session || g_session->fastCounts.empty()) {
 				return 0;
 			}
-			const auto it = g_session->materials.find(const_cast<RE::TESBoundObject*>(a_object));
-			return it != g_session->materials.end() ? it->second.count : 0;
+			const auto& fc = g_session->fastCounts;
+			const auto  it = std::lower_bound(fc.begin(), fc.end(), a_object,
+				[](const auto& a_entry, const RE::TESBoundObject* a_target) { return a_entry.first < a_target; });
+			return (it != fc.end() && it->first == a_object) ? it->second : 0;
 		}
 
 		std::int32_t ListCount(std::int32_t a_playerEntries, bool a_viewing, bool a_playable)
 		{
 			std::vector<std::pair<RE::TESBoundObject*, std::int32_t>> stored;
 			{
-				std::scoped_lock lock(g_lock);
+				std::shared_lock lock(g_lock);
 				if (!g_session) {
 					return a_playerEntries;
 				}
+				stored.reserve(g_session->materials.size());
 				for (const auto& [object, m] : g_session->materials) {
 					stored.emplace_back(object, m.count);
 				}
@@ -345,20 +362,19 @@ namespace dova::sort::crafting
 			{
 				const Busy busy;
 				auto*      player = game::Player();
-				const auto carried = player ? player->GetInventoryCounts() : RE::TESObjectREFR::InventoryCountMap{};
 				for (const auto& [object, count] : stored) {
-					const auto it = carried.find(object);
-					if (count > 0 && (it == carried.end() || it->second <= 0)) {
+					if (count > 0 && (!player || game::LiveCount(player, object) <= 0)) {
 						extra.push_back(object);
 					}
 				}
 			}
 			std::ranges::sort(extra, {}, [](const RE::TESBoundObject* a_object) { return a_object->GetFormID(); });
 			const auto       n = static_cast<std::int32_t>(extra.size());
-			std::scoped_lock lock(g_lock);
+			std::unique_lock lock(g_lock);
 			if (!g_session) {
 				return a_playerEntries;
 			}
+			g_session->ownCount = a_playerEntries;
 			g_session->viewing = a_viewing;
 			g_session->playable = a_playable;
 			g_session->listExtra = std::move(extra);
@@ -367,8 +383,14 @@ namespace dova::sort::crafting
 
 		std::pair<bool, bool> PlayerListArgs() noexcept
 		{
-			std::scoped_lock lock(g_lock);
+			std::shared_lock lock(g_lock);
 			return g_session ? std::pair{ g_session->viewing, g_session->playable } : std::pair{ false, true };
+		}
+
+		std::int32_t CachedOwnCount() noexcept
+		{
+			std::shared_lock lock(g_lock);
+			return g_session ? g_session->ownCount : -1;
 		}
 
 		RE::InventoryEntryData* ListExtra(std::int32_t a_index)
@@ -376,7 +398,7 @@ namespace dova::sort::crafting
 			RE::TESBoundObject* object = nullptr;
 			std::int32_t        count = 0;
 			{
-				std::scoped_lock lock(g_lock);
+				std::shared_lock lock(g_lock);
 				if (!g_session || a_index < 0 || a_index >= static_cast<std::int32_t>(g_session->listExtra.size())) {
 					return nullptr;
 				}
@@ -431,7 +453,7 @@ namespace dova::sort::crafting
 			std::shared_ptr<const home::Home> home;
 			Material                          m;
 			{
-				std::scoped_lock lock(g_lock);
+				std::shared_lock lock(g_lock);
 				if (!g_session) {
 					return a_remove();
 				}
@@ -464,8 +486,12 @@ namespace dova::sort::crafting
 
 			// Fresh: what is in the containers right now, not what the cache says. The containers are checked against
 			// the session's copy of the home (the same checks as on the task thread, never the live Home).
+			// Serialize against task-thread moves (ItemMover::Execute / SellChest) without holding g_lock.
+			// Filter to `a_item` only so we never snapshot hundreds of unrelated items in the chest.
+			auto             moveLock = game::ItemMover::AcquireMoveLock();
 			game::StackTable table;
-			const auto       stored = detail::SnapshotStored(*home, table, &m.containers);
+			const auto       stored = detail::SnapshotStored(*home, table, &m.containers,
+				[a_item](RE::TESBoundObject& a_obj) { return &a_obj == a_item; });
 			const auto       available = Available(request, stored, m.form);
 			const auto       takes = cc::PlanTake(request, stored, m.form, m.containers, need);
 			std::vector<core::Move> moves;
@@ -484,11 +510,16 @@ namespace dova::sort::crafting
 			const auto back = unused > 0 ? PutBack(stationName, *home, takes, unused) : 0;
 			const auto left = std::max(0, available - brought + back);
 			{
-				std::scoped_lock lock(g_lock);
+				std::unique_lock lock(g_lock);
 				if (g_session && g_session->id == sessionId) {
 					auto& s = *g_session;
 					if (const auto it = s.materials.find(a_item); it != s.materials.end()) {
 						it->second.count = left;
+					}
+					if (const auto fc = std::lower_bound(s.fastCounts.begin(), s.fastCounts.end(), a_item,
+							[](const auto& a_entry, const RE::TESBoundObject* a_target) { return a_entry.first < a_target; });
+						fc != s.fastCounts.end() && fc->first == a_item) {
+						fc->second = left;
 					}
 					++s.crafts;
 					s.used += brought - back;
@@ -497,8 +528,10 @@ namespace dova::sort::crafting
 					}
 				}
 			}
-			logger::debug("Crafting from storage: {} x{}: carried {}, brought {} from {}, {} left in storage", game::Describe(a_item), a_count, before, brought,
-				Names(m.containers), left);
+			if (spdlog::should_log(spdlog::level::debug)) {
+				logger::debug("Crafting from storage: {} x{}: carried {}, brought {} from {}, {} left in storage", game::Describe(a_item), a_count, before, brought,
+					Names(m.containers), left);
+			}
 
 			if (brought < need) {
 				// The containers gave less than they promised (a script took from them meanwhile, or a stack failed

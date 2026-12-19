@@ -109,14 +109,15 @@ namespace dova::core
 		// broader wildcard that takes the deeper one ("books.*") never gets ahead of it.
 		const bool parentReach = !wildcard && !filterPattern &&
 		                         std::ranges::any_of(a_matched, [&](const std::string& a_id) { return CategoryPatternMatches(a_pattern, a_id); });
-		const std::string below = parentReach ? std::string(a_pattern) + ".*" : std::string{};
-		int               rank = 0;  // index among the item's categories of the pattern's kind (filters, or shipped ones)
+		int rank = 0;  // index among the item's categories of the pattern's kind (filters, or shipped ones)
 		for (std::size_t i = 0; i < a_matched.size(); ++i) {
 			const auto& id = a_matched[i];
 			if (IsUserCategoryId(id) != filterPattern) {
 				continue;  // a filter is reached only by a pattern that names it; "*" and "books.*" never take one
 			}
-			if (CategoryPatternMatches(a_pattern, id) || (parentReach && CategoryPatternMatches(below, id))) {
+			const bool descendant = parentReach && id.size() > a_pattern.size() && id[a_pattern.size()] == '.' &&
+			                        IEquals(std::string_view(id).substr(0, a_pattern.size()), a_pattern);
+			if (CategoryPatternMatches(a_pattern, id) || descendant) {
 				if (a_at) {
 					*a_at = i;
 				}
@@ -182,10 +183,16 @@ namespace dova::core
 		return a_match.categories.has_value() || nested(a_match.any) || nested(a_match.all) || nested(a_match.none);
 	}
 
-	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded)
+	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded,
+		std::vector<DroppedCategory>* a_dropped)
 	{
 		return std::erase_if(a_defs, [&](const CategoryDef& d) {
-			return !d.requiresPlugins.empty() && std::ranges::none_of(d.requiresPlugins, [&](const std::string& p) { return a_loaded && a_loaded(p); });
+			const bool unmet = !d.requiresPlugins.empty() &&
+			                   std::ranges::none_of(d.requiresPlugins, [&](const std::string& p) { return a_loaded && a_loaded(p); });
+			if (unmet && a_dropped) {
+				a_dropped->push_back(DroppedCategory{ d.id, d.name, d.requiresPlugins });
+			}
+			return unmet;
 		});
 	}
 
@@ -818,15 +825,28 @@ namespace dova::core
 			return out;
 		}
 
-		template <class T>
-		bool ContainsOpt(const std::optional<std::vector<T>>& a_list, const std::optional<T>& a_value)
+		template <class Mask, class E>
+		std::optional<Mask> ToBitmask(const std::optional<std::vector<E>>& a_list)
 		{
-			return a_value && std::ranges::find(*a_list, *a_value) != a_list->end();
+			if (!a_list) {
+				return std::nullopt;
+			}
+			Mask mask = 0;
+			for (const auto v : *a_list) {
+				mask = static_cast<Mask>(mask | (Mask{ 1 } << static_cast<unsigned>(v)));
+			}
+			return mask;
 		}
 
-		bool HasKeyword(std::span<const std::string> a_lowerKeywords, const std::string& a_lowerKw)
+		template <class Mask, class E>
+		bool MaskMatchesOpt(const std::optional<Mask>& a_mask, const std::optional<E>& a_value) noexcept
 		{
-			return std::ranges::find(a_lowerKeywords, a_lowerKw) != a_lowerKeywords.end();
+			return a_value && ((*a_mask & (Mask{ 1 } << static_cast<unsigned>(*a_value))) != 0);
+		}
+
+		bool HasKeywordId(std::span<const std::uint32_t> a_ids, std::uint32_t a_id) noexcept
+		{
+			return std::ranges::find(a_ids, a_id) != a_ids.end();
 		}
 	}
 
@@ -881,18 +901,34 @@ namespace dova::core
 			info.overLearned = def.overLearned;
 			info.user = IsUserCategoryId(def.id);
 
+			const auto internKeywords = [&](const std::vector<std::string>& a_kws) {
+				std::vector<std::uint32_t> ids;
+				ids.reserve(a_kws.size());
+				for (const auto& kw : a_kws) {
+					const auto it = set._keywordIds.find(kw);
+					if (it != set._keywordIds.end()) {
+						ids.push_back(it->second);
+					} else {
+						const auto nextId = static_cast<std::uint32_t>(set._keywordIds.size());
+						set._keywordIds.emplace(ToLower(kw), nextId);
+						ids.push_back(nextId);
+					}
+				}
+				return ids;
+			};
+
 			// Recursive: "any" / "all" / "not" nest whole matches.
 			std::function<CompiledMatch(const CategoryMatch&)> compile = [&](const CategoryMatch& m) {
 				CompiledMatch c;
-				c.formTypes = m.formTypes;
+				c.formTypes = ToBitmask<std::uint16_t>(m.formTypes);
 				if (m.keywordsAny) {
-					c.keywordsAny = LowerAll(*m.keywordsAny);
+					c.keywordsAny = internKeywords(*m.keywordsAny);
 				}
 				if (m.keywordsAll) {
-					c.keywordsAll = LowerAll(*m.keywordsAll);
+					c.keywordsAll = internKeywords(*m.keywordsAll);
 				}
 				if (m.keywordsNone) {
-					c.keywordsNone = LowerAll(*m.keywordsNone);
+					c.keywordsNone = internKeywords(*m.keywordsNone);
 				}
 				if (m.plugins) {
 					c.plugins = LowerAll(*m.plugins);
@@ -917,13 +953,13 @@ namespace dova::core
 					}
 					c.membership = std::move(members);
 				}
-				c.weaponTypes = m.weaponTypes;
-				c.armorTypes = m.armorTypes;
-				c.bookTeaches = m.bookTeaches;
-				c.alchemy = m.alchemy;
-				c.soulGem = m.soulGem;
+				c.weaponTypes = ToBitmask<std::uint16_t>(m.weaponTypes);
+				c.armorTypes = ToBitmask<std::uint8_t>(m.armorTypes);
+				c.bookTeaches = ToBitmask<std::uint8_t>(m.bookTeaches);
+				c.alchemy = ToBitmask<std::uint8_t>(m.alchemy);
+				c.soulGem = ToBitmask<std::uint8_t>(m.soulGem);
 				c.enchanted = m.enchanted;
-				c.ammo = m.ammo;
+				c.ammo = ToBitmask<std::uint8_t>(m.ammo);
 				c.nameContains = FoldAll(m.nameContains);
 				c.nameNone = FoldAll(m.nameNone);
 				if (m.categories) {
@@ -987,22 +1023,57 @@ namespace dova::core
 		set._rankOfInfo.assign(set._info.size(), 0);
 		set._ranked.reserve(order.size());
 		for (const auto i : order) {
-			set._rankOfInfo[i] = set._ranked.size();
+			const auto rankIdx = static_cast<std::uint16_t>(set._ranked.size());
+			set._rankOfInfo[i] = rankIdx;
 			set._ranked.push_back(std::move(compiled[i]));
+			const auto& c = set._ranked.back();
+			if (c.user) {
+				set._hasFilters = true;
+			}
+			if (c.groupOnly) {
+				continue;
+			}
+			const std::uint16_t mask = c.match.formTypes.value_or(static_cast<std::uint16_t>((1u << kItemTypeCount) - 1u));
+			for (std::size_t t = 0; t < kItemTypeCount; ++t) {
+				if ((mask & (1u << t)) == 0) {
+					continue;
+				}
+				set._allByType[t].push_back(rankIdx);
+				if (c.user) {
+					set._filtersByType[t].push_back(rankIdx);
+				} else {
+					set._shippedByType[t].push_back(rankIdx);
+				}
+			}
 		}
 		return set;
 	}
 
 	CategorySet::ItemKeys CategorySet::KeysOf(const ItemInfo& a_item) const
 	{
-		return ItemKeys{ LowerAll(a_item.keywords), FoldName(a_item.name), this, std::nullopt };
+		ItemKeys keys;
+		keys.set = this;
+		if (!_keywordIds.empty() && !a_item.keywords.empty()) {
+			keys.keywords.reserve(a_item.keywords.size());
+			for (const auto& kw : a_item.keywords) {
+				if (const auto it = _keywordIds.find(kw); it != _keywordIds.end()) {
+					keys.keywords.push_back(it->second);
+				}
+			}
+		}
+		return keys;
 	}
 
 	// Only shipped categories count, and none of them tests "categories" (ParseCategory), so this never recurses.
 	const std::string* CategorySet::PrimaryOf(const ItemInfo& a_item, const ItemKeys& a_keys) const
 	{
-		for (const auto& c : _ranked) {
-			if (!c.user && Evaluate(c, a_item, a_keys)) {
+		const auto bucket = static_cast<std::size_t>(a_item.type);
+		if (bucket >= kItemTypeCount) {
+			return nullptr;
+		}
+		for (const auto idx : _shippedByType[bucket]) {
+			const auto& c = _ranked[idx];
+			if (EvaluateMatch(c.match, a_item, a_keys)) {
 				return &_info[c.info].id;
 			}
 		}
@@ -1017,16 +1088,16 @@ namespace dova::core
 	bool CategorySet::EvaluateMatch(const CompiledMatch& a_c, const ItemInfo& a_item, const ItemKeys& a_keys)
 	{
 		const auto& a_kw = a_keys.keywords;
-		if (a_c.formTypes && std::ranges::find(*a_c.formTypes, a_item.type) == a_c.formTypes->end()) {
+		if (a_c.formTypes && ((*a_c.formTypes & (std::uint16_t{ 1 } << static_cast<unsigned>(a_item.type))) == 0)) {
 			return false;
 		}
-		if (a_c.keywordsAny && std::ranges::none_of(*a_c.keywordsAny, [&](const std::string& k) { return HasKeyword(a_kw, k); })) {
+		if (a_c.keywordsAny && std::ranges::none_of(*a_c.keywordsAny, [&](std::uint32_t k) { return HasKeywordId(a_kw, k); })) {
 			return false;
 		}
-		if (a_c.keywordsAll && !std::ranges::all_of(*a_c.keywordsAll, [&](const std::string& k) { return HasKeyword(a_kw, k); })) {
+		if (a_c.keywordsAll && !std::ranges::all_of(*a_c.keywordsAll, [&](std::uint32_t k) { return HasKeywordId(a_kw, k); })) {
 			return false;
 		}
-		if (a_c.keywordsNone && std::ranges::any_of(*a_c.keywordsNone, [&](const std::string& k) { return HasKeyword(a_kw, k); })) {
+		if (a_c.keywordsNone && std::ranges::any_of(*a_c.keywordsNone, [&](std::uint32_t k) { return HasKeywordId(a_kw, k); })) {
 			return false;
 		}
 		if (a_c.membership && !a_c.membership->contains(a_item.form)) {
@@ -1035,33 +1106,39 @@ namespace dova::core
 		if (a_c.plugins && std::ranges::none_of(*a_c.plugins, [&](const std::string& p) { return IEquals(p, a_item.form.plugin); })) {
 			return false;
 		}
-		if (a_c.weaponTypes && !ContainsOpt(a_c.weaponTypes, a_item.weaponType)) {
+		if (a_c.weaponTypes && !MaskMatchesOpt(a_c.weaponTypes, a_item.weaponType)) {
 			return false;
 		}
-		if (a_c.armorTypes && !ContainsOpt(a_c.armorTypes, a_item.armorType)) {
+		if (a_c.armorTypes && !MaskMatchesOpt(a_c.armorTypes, a_item.armorType)) {
 			return false;
 		}
-		if (a_c.bookTeaches && !ContainsOpt(a_c.bookTeaches, a_item.bookTeaches)) {
+		if (a_c.bookTeaches && !MaskMatchesOpt(a_c.bookTeaches, a_item.bookTeaches)) {
 			return false;
 		}
-		if (a_c.alchemy && !ContainsOpt(a_c.alchemy, a_item.alchemyKind)) {
+		if (a_c.alchemy && !MaskMatchesOpt(a_c.alchemy, a_item.alchemyKind)) {
 			return false;
 		}
-		if (a_c.soulGem && !ContainsOpt(a_c.soulGem, a_item.soulGemState)) {
+		if (a_c.soulGem && !MaskMatchesOpt(a_c.soulGem, a_item.soulGemState)) {
 			return false;
 		}
 		if (a_c.enchanted && *a_c.enchanted != a_item.enchanted) {
 			return false;
 		}
-		if (a_c.ammo && !ContainsOpt(a_c.ammo, a_item.ammoKind)) {
+		if (a_c.ammo && !MaskMatchesOpt(a_c.ammo, a_item.ammoKind)) {
 			return false;
 		}
-		const auto inName = [&](const std::string& a_needle) { return !a_needle.empty() && a_keys.name.find(a_needle) != std::string::npos; };
-		if (a_c.nameContains && std::ranges::none_of(*a_c.nameContains, inName)) {
-			return false;
-		}
-		if (a_c.nameNone && std::ranges::any_of(*a_c.nameNone, inName)) {
-			return false;
+		if (a_c.nameContains || a_c.nameNone) {
+			if (!a_keys.name) {
+				a_keys.name = FoldName(a_item.name);
+			}
+			const auto& folded = *a_keys.name;
+			const auto  inName = [&](const std::string& a_needle) { return !a_needle.empty() && folded.find(a_needle) != std::string::npos; };
+			if (a_c.nameContains && std::ranges::none_of(*a_c.nameContains, inName)) {
+				return false;
+			}
+			if (a_c.nameNone && std::ranges::any_of(*a_c.nameNone, inName)) {
+				return false;
+			}
 		}
 		if (a_c.categories) {
 			if (!a_keys.primary) {
@@ -1094,9 +1171,14 @@ namespace dova::core
 	std::vector<std::string> CategorySet::MatchAll(const ItemInfo& a_item) const
 	{
 		std::vector<std::string> out;
-		const auto               keys = KeysOf(a_item);
-		for (const auto& c : _ranked) {
-			if (Evaluate(c, a_item, keys)) {
+		const auto               bucket = static_cast<std::size_t>(a_item.type);
+		if (bucket >= kItemTypeCount) {
+			return out;
+		}
+		const auto keys = KeysOf(a_item);
+		for (const auto idx : _allByType[bucket]) {
+			const auto& c = _ranked[idx];
+			if (EvaluateMatch(c.match, a_item, keys)) {
 				out.push_back(_info[c.info].id);
 			}
 		}
@@ -1106,12 +1188,21 @@ namespace dova::core
 	std::vector<std::string> CategorySet::MatchFilters(const ItemInfo& a_item) const
 	{
 		std::vector<std::string> out;
-		if (std::ranges::none_of(_ranked, &Compiled::user)) {
+		if (!_hasFilters) {
+			return out;
+		}
+		const auto bucket = static_cast<std::size_t>(a_item.type);
+		if (bucket >= kItemTypeCount) {
+			return out;
+		}
+		const auto& list = _filtersByType[bucket];
+		if (list.empty()) {
 			return out;
 		}
 		const auto keys = KeysOf(a_item);
-		for (const auto& c : _ranked) {
-			if (c.user && Evaluate(c, a_item, keys)) {
+		for (const auto idx : list) {
+			const auto& c = _ranked[idx];
+			if (EvaluateMatch(c.match, a_item, keys)) {
 				out.push_back(_info[c.info].id);
 			}
 		}
@@ -1131,7 +1222,7 @@ namespace dova::core
 
 	bool CategorySet::ItemMatches(std::string_view a_categoryId, const ItemInfo& a_item) const
 	{
-		const auto it = _byId.find(ToLower(a_categoryId));
+		const auto it = _byId.find(a_categoryId);
 		if (it == _byId.end()) {
 			return false;
 		}
@@ -1140,7 +1231,7 @@ namespace dova::core
 
 	const CategorySet::Category* CategorySet::Find(std::string_view a_id) const
 	{
-		const auto it = _byId.find(ToLower(a_id));
+		const auto it = _byId.find(a_id);
 		return it == _byId.end() ? nullptr : &_info[it->second];
 	}
 

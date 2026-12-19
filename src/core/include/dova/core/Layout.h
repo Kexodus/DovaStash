@@ -98,7 +98,7 @@ namespace dova::core
 		std::optional<std::vector<FormRef>>     forms;        // explicit base forms
 		std::int32_t                            quota{ 0 };
 		bool                                    restock{ false };
-		nlohmann::json                          extra = nlohmann::json::object();  // unknown keys, preserved
+		nlohmann::json                          extra;  // unknown keys, preserved (null = empty, 0 heap alloc)
 	};
 
 	struct KeepConfig
@@ -111,8 +111,8 @@ namespace dova::core
 		std::vector<QuotaRule>   quotas;
 		// Entries that don't parse, written back verbatim under the key they came from ("always", "restock", or an older
 		// file's "quotas" / "rules"), after the parsed ones.
-		nlohmann::json           unparsed = nlohmann::json::object();
-		nlohmann::json           extra = nlohmann::json::object();
+		nlohmann::json           unparsed;
+		nlohmann::json           extra;
 
 		[[nodiscard]] bool Inherits() const noexcept { return inherit.value_or(true); }
 		// True when it holds a rule of its own: an always or never entry, a counted entry or restock target, or one kept
@@ -133,7 +133,7 @@ namespace dova::core
 		// fixed items); what is in it is sold for gold only when the player confirms "Sell now" (or turned on
 		// timed selling). Nothing else is ever taken out of it. Inert on the master or an ignored container.
 		bool                     sell{ false };
-		nlohmann::json           extra = nlohmann::json::object();
+		nlohmann::json           extra;
 	};
 
 	// A display the layout uses (DESIGN §8.4): only listed displays that are not ignored are filled. The
@@ -167,7 +167,7 @@ namespace dova::core
 		// "putBack": true: a learned display a template brought (or Put back asked for) whose contents Deposit and Sort all put
 		// back, with nothing but its learned items, until it holds them all. Player layouts only; never in a template.
 		bool                       putBack{ false };
-		nlohmann::json             extra = nlohmann::json::object();
+		nlohmann::json             extra;
 		[[nodiscard]] bool IsLearned() const noexcept { return learned.has_value(); }
 	};
 
@@ -215,20 +215,20 @@ namespace dova::core
 		// "categories" (templates): the player filters (DESIGN §7.3) the setup names, as category entries of a categories
 		// file, so the template brings them along (core::CarryFilters writes it, applying a template imports what the player
 		// lacks). Kept verbatim; written only when there is one.
-		nlohmann::json categories = nlohmann::json::array();
+		nlohmann::json categories;
 		// "outfits" (templates): the saved outfits (Outfit.h) its mannequins wear, as Outfits.json entries, so the template
 		// brings them along (core::CarryOutfits writes it, applying a template adds what the player lacks). Kept verbatim;
 		// written only when there is one.
-		nlohmann::json outfits = nlohmann::json::array();
+		nlohmann::json outfits;
 
-		nlohmann::json extra = nlohmann::json::object();               // unknown top-level keys
-		nlohmann::json unparsedContainers = nlohmann::json::array();   // entries we could not parse
-		nlohmann::json unparsedDisplays = nlohmann::json::array();     // display entries we could not parse
-		nlohmann::json unparsedLearned = nlohmann::json::object();     // pairs we could not parse
-		nlohmann::json unparsedDeclined = nlohmann::json::object();    // "declined" entries we could not parse
-		nlohmann::json unparsedNames = nlohmann::json::object();       // "names" entries we could not parse
-		nlohmann::json unparsedCells = nlohmann::json::array();        // "cells" entries we could not parse
-		nlohmann::json unparsedDoors = nlohmann::json::array();        // "doors" entries we could not parse
+		nlohmann::json extra;               // unknown top-level keys (null = empty, 0 heap alloc)
+		nlohmann::json unparsedContainers;  // entries we could not parse
+		nlohmann::json unparsedDisplays;    // display entries we could not parse
+		nlohmann::json unparsedLearned;     // pairs we could not parse
+		nlohmann::json unparsedDeclined;    // "declined" entries we could not parse
+		nlohmann::json unparsedNames;       // "names" entries we could not parse
+		nlohmann::json unparsedCells;       // "cells" entries we could not parse
+		nlohmann::json unparsedDoors;       // "doors" entries we could not parse
 
 		[[nodiscard]] const ContainerBinding* FindContainer(const FormRef& a_ref) const;
 		[[nodiscard]] ContainerBinding*       FindContainer(const FormRef& a_ref);

@@ -14,6 +14,8 @@ namespace dova::game
 
 		std::atomic<int>                g_suppressDepth{ 0 };
 		std::atomic<Clock::rep>         g_suppressUntil{ 0 };
+		std::atomic<Clock::rep>         g_lastStoreUntil{ 0 };
+		std::recursive_mutex            g_moveLock;
 		// Objects for which the engine took a special copy for a plain move: their plain copies stay beside a special
 		// copy for the rest of the session. Per object, so one surprise does not stop every other item.
 		std::mutex           g_plainLock;
@@ -46,6 +48,30 @@ namespace dova::game
 			});
 			if (a_to != kPlayerRefID) {
 				g_stored.push_back(Stored{ a_object, a_to, now });
+				g_lastStoreUntil.store((now + kReturnWindow).time_since_epoch().count(), std::memory_order_relaxed);
+			}
+		}
+
+		void NoteMovesBatch(std::span<const std::tuple<RE::FormID, RE::FormID, RE::FormID>> a_moves)
+		{
+			if (a_moves.empty()) {
+				return;
+			}
+			const auto       now = Clock::now();
+			std::scoped_lock lock(g_returnLock);
+			std::erase_if(g_stored, [&](const Stored& s) { return now - s.when > kReturnWindow; });
+			bool anyStore = false;
+			for (const auto& [obj, from, to] : a_moves) {
+				std::erase_if(g_stored, [&](const Stored& s) {
+					return s.object == obj && (s.container == to || s.container == from);
+				});
+				if (to != kPlayerRefID) {
+					g_stored.push_back(Stored{ obj, to, now });
+					anyStore = true;
+				}
+			}
+			if (anyStore) {
+				g_lastStoreUntil.store((now + kReturnWindow).time_since_epoch().count(), std::memory_order_relaxed);
 			}
 		}
 
@@ -70,17 +96,45 @@ namespace dova::game
 		}
 
 		// The engine took an extra-data copy for a plain move: moves every extra-data stack that is new (or
-		// grew) in the target back to the source. Returns the number of items put back.
-		std::int32_t PutBack(RE::TESObjectREFR* a_source, RE::TESObjectREFR* a_target, RE::TESBoundObject* a_object, const ListCounts& a_targetBefore)
+		// grew) in the target back to the source. Re-queries live SpecialStacks each step so mutating the target
+		// never dereferences a stale ExtraDataList*. If a worn/favorited-only copy had its extra flags stripped on
+		// container entry (so no new SpecialStack exists in target), returns `a_missing` plain copies instead.
+		std::int32_t PutBack(RE::TESObjectREFR* a_source, RE::TESObjectREFR* a_target, RE::TESBoundObject* a_object, const ListCounts& a_targetBefore,
+			std::int32_t a_missing)
 		{
-			std::int32_t back = 0;
-			const auto   reason = a_source->GetFormID() == kPlayerRefID ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
-			for (auto* x : SpecialStacks(a_target, a_object)) {
-				const auto it = std::ranges::find_if(a_targetBefore, [x](const auto& a_entry) { return a_entry.first == x; });
-				const auto extra = x->GetCount() - (it != a_targetBefore.end() ? it->second : 0);
-				if (extra > 0) {
-					a_target->RemoveItem(a_object, extra, reason, x, a_source);
-					back += extra;
+			std::int32_t                 back = 0;
+			const auto                   reason = a_source->GetFormID() == kPlayerRefID ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
+			std::set<RE::ExtraDataList*> handled;
+			for (;;) {
+				RE::ExtraDataList* next = nullptr;
+				std::int32_t       extra = 0;
+				for (auto* x : SpecialStacks(a_target, a_object)) {
+					if (handled.contains(x)) {
+						continue;
+					}
+					const auto it = std::ranges::find_if(a_targetBefore, [x](const auto& a_entry) { return a_entry.first == x; });
+					const auto diff = x->GetCount() - (it != a_targetBefore.end() ? it->second : 0);
+					if (diff > 0) {
+						next = x;
+						extra = diff;
+						break;
+					}
+				}
+				if (!next) {
+					break;
+				}
+				handled.insert(next);
+				a_target->RemoveItem(a_object, extra, reason, next, a_source);
+				back += extra;
+			}
+			// Worn/hotkey-only copies lose their extra list on entering a container: return plain copies if still short.
+			if (back < a_missing) {
+				const auto want = a_missing - back;
+				const auto livePlain = FindLiveStack(a_target, a_object, nullptr);
+				const auto take = std::min(want, livePlain.found ? livePlain.count : 0);
+				if (take > 0) {
+					a_target->RemoveItem(a_object, take, reason, nullptr, a_source);
+					back += take;
 				}
 			}
 			return back;
@@ -134,6 +188,25 @@ namespace dova::game
 		return g_suppressDepth.load() > 0 || Clock::now().time_since_epoch().count() < g_suppressUntil.load();
 	}
 
+	bool ItemMover::IsSuppressingMoveTo(RE::FormID a_container, RE::FormID a_object)
+	{
+		if (g_suppressDepth.load() > 0) {
+			return true;
+		}
+		const auto       now = Clock::now();
+		std::scoped_lock lock(g_returnLock);
+		return std::ranges::any_of(g_stored, [&](const Stored& s) {
+			return s.container == a_container && s.object == a_object && now - s.when <= kSuppressGrace;
+		});
+	}
+
+	void ItemMover::NoteStored(RE::FormID a_object, RE::FormID a_container)
+	{
+		if (a_object != 0 && a_container != 0 && a_container != kPlayerRefID) {
+			NoteMove(a_object, 0, a_container);
+		}
+	}
+
 	bool ItemMover::NoteReturned(RE::FormID a_object, RE::FormID a_container)
 	{
 		const auto       now = Clock::now();
@@ -159,6 +232,37 @@ namespace dova::game
 		NoteMove(a_object, a_from, kPlayerRefID);
 	}
 
+	bool ItemMover::HasRecentStores() noexcept
+	{
+		const auto until = g_lastStoreUntil.load(std::memory_order_relaxed);
+		return until != 0 && Clock::now().time_since_epoch().count() <= until;
+	}
+
+	bool ItemMover::IsPlainUnsafe(RE::FormID a_object)
+	{
+		return PlainUnsafe(a_object);
+	}
+
+	void ItemMover::Reset()
+	{
+		g_suppressUntil.store(0, std::memory_order_relaxed);
+		g_lastStoreUntil.store(0, std::memory_order_relaxed);
+		{
+			std::scoped_lock lock(g_plainLock);
+			g_plainUnsafe.clear();
+		}
+		{
+			std::scoped_lock lock(g_returnLock);
+			g_stored.clear();
+			g_returns.clear();
+		}
+	}
+
+	std::unique_lock<std::recursive_mutex> ItemMover::AcquireMoveLock()
+	{
+		return std::unique_lock<std::recursive_mutex>(g_moveLock);
+	}
+
 	MoveReport ItemMover::Execute(std::span<const core::Move> a_moves, const StackTable& a_stacks, const EndpointResolver& a_resolve)
 	{
 		MoveReport report;
@@ -166,11 +270,16 @@ namespace dova::game
 			return report;
 		}
 
+		auto moveLock = AcquireMoveLock();
 		BeginSuppress();
 		struct Guard
 		{
 			~Guard() { ItemMover::EndSuppress(); }
 		} guard;
+
+		const bool debugLog = spdlog::should_log(spdlog::level::debug);
+		std::vector<std::tuple<RE::FormID, RE::FormID, RE::FormID>> recordedMoves;
+		recordedMoves.reserve(a_moves.size());
 
 		// Extra-data stacks first: a plain-remainder move (RemoveItem with no extra list) lets the engine
 		// pick which copies leave, so it must only run once no special copy of that object is left behind
@@ -243,7 +352,9 @@ namespace dova::game
 			const auto sourceBefore = LiveCount(source, stack->object);
 			const auto targetBefore = LiveCount(target, stack->object);
 
-			ClearSpuriousOwner(stack->extra, Describe(stack->object));
+			if (stack->extra) {
+				ClearSpuriousOwner(stack->extra, debugLog ? Describe(stack->object) : std::string_view{});
+			}
 
 			const auto reason = target->GetFormID() == kPlayerRefID ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
 			source->RemoveItem(stack->object, move.count, reason, stack->extra, target);
@@ -254,7 +365,15 @@ namespace dova::game
 					std::scoped_lock lock(g_plainLock);
 					g_plainUnsafe.insert(stack->object->GetFormID());
 				}
-				putBack = PutBack(source, target, stack->object, targetSpecialBefore);
+				std::int32_t missing = 0;
+				for (const auto& [x, count] : specialBefore) {
+					const auto liveAfter = FindLiveStack(source, stack->object, x);
+					const auto stayed = liveAfter.found ? liveAfter.count : 0;
+					if (stayed < count) {
+						missing += count - stayed;
+					}
+				}
+				putBack = PutBack(source, target, stack->object, targetSpecialBefore, std::min(missing, move.count));
 				const auto text = std::format("Move of plain {} x{} {} -> {} took a tempered, enchanted, renamed or worn copy (extra data {}); put {} back. "
 											  "Plain copies of it next to such a copy stay where they are for the rest of this session.",
 					Describe(stack->object), move.count, EndpointName(source), EndpointName(target), specialTypes, putBack);
@@ -277,7 +396,7 @@ namespace dova::game
 					Describe(stack->object), move.count, EndpointName(source), EndpointName(target), sourceBefore, sourceAfter, targetBefore, targetAfter);
 			}
 			if (added > 0) {
-				NoteMove(stack->object->GetFormID(), source->GetFormID(), target->GetFormID());
+				recordedMoves.emplace_back(stack->object->GetFormID(), source->GetFormID(), target->GetFormID());
 				report.items += added;
 				++report.stacks;
 				report.targets.insert(target->GetFormID());
@@ -285,10 +404,14 @@ namespace dova::game
 			} else {
 				++report.skipped;
 			}
-			logger::debug("Moved {} x{} ({}) {} -> {}", Describe(stack->object), move.count,
-				stack->extra ? "extra stack" : specialBefore.empty() ? "plain" : "plain, beside a special copy",
-				EndpointName(source), EndpointName(target));
+			if (debugLog) {
+				logger::debug("Moved {} x{} ({}) {} -> {}", Describe(stack->object), move.count,
+					stack->extra ? "extra stack" : specialBefore.empty() ? "plain" : "plain, beside a special copy",
+					EndpointName(source), EndpointName(target));
+			}
 		}
+
+		NoteMovesBatch(recordedMoves);
 
 		logger::info("ItemMover: moved {} items in {} stacks from {} to {} containers ({} skipped, {} errors)",
 			report.items, report.stacks, report.sources.size(), report.targets.size(), report.skipped, report.errors);

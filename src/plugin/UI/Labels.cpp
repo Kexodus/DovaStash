@@ -18,7 +18,8 @@ namespace dova::ui
 
 	std::string CategoryName(std::string_view a_id)
 	{
-		const auto* cat = home::Store::Get().Categories().Find(a_id);
+		const auto  categories = home::Store::Get().CategoriesSnapshot();
+		const auto* cat = categories ? categories->Find(a_id) : nullptr;
 		return cat && !cat->name.empty() ? cat->name : Capitalize(std::string(a_id));
 	}
 

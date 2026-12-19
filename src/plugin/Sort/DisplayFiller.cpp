@@ -1,4 +1,5 @@
 #include "Sort/DisplayFiller.h"
+#include "Timer.h"
 
 #include "Controller.h"
 #include "Game/ArmorIndex.h"
@@ -7,6 +8,7 @@
 #include "Game/ItemMover.h"
 #include "Home/Store.h"
 #include "Hooks/QuietHooks.h"
+#include "Integrations/QuickLoot.h"
 #include "Log.h"
 #include "Settings.h"
 #include "Sort/DisplayWatch.h"
@@ -33,10 +35,7 @@ namespace dova::display
 
 		void Later(std::function<void()> a_fn)
 		{
-			std::thread([fn = std::move(a_fn)]() mutable {
-				std::this_thread::sleep_for(kTick);
-				SKSE::GetTaskInterface()->AddTask(std::move(fn));
-			}).detach();
+			timer::After(kTick, std::move(a_fn));
 		}
 
 		RE::TESObjectREFR* Ref(RE::FormID a_id)
@@ -111,9 +110,10 @@ namespace dova::display
 		class Job : public std::enable_shared_from_this<Job>
 		{
 		public:
-			Job(RE::FormID a_cellId, std::vector<Step> a_steps) :
+			Job(RE::FormID a_cellId, std::vector<Step> a_steps, std::map<RE::FormID, game::FoundDisplay> a_sourceShelves) :
 				_cellId(a_cellId),
-				_generation(g_generation.load())
+				_generation(g_generation.load()),
+				_sourceShelves(std::move(a_sourceShelves))
 			{
 				for (auto& s : a_steps) {
 					switch (s.display.kind) {
@@ -159,9 +159,17 @@ namespace dova::display
 
 			bool Movable(const Step& a_step, RE::TESObjectREFR* a_source) const
 			{
+				if (!a_source || a_source->IsDeleted() || a_source->IsDisabled()) {
+					return false;
+				}
 				const auto live = game::FindLiveStack(a_source, a_step.stack.object, a_step.stack.extra);
 				if (!live.found || live.count < 1 || live.isProtected) {
 					logger::info("Display skipped: {} is no longer in {} (or is worn, favorited or a quest item)", a_step.item, Holder(a_step.stack.owner));
+					return false;
+				}
+				if (!a_step.stack.extra && !game::SpecialStacks(a_source, a_step.stack.object).empty()) {
+					logger::info("Display skipped: {} left in {} because a tempered, enchanted, renamed or worn copy shares it",
+						a_step.item, Holder(a_step.stack.owner));
 					return false;
 				}
 				return true;
@@ -170,6 +178,7 @@ namespace dova::display
 			void Placed(const Step& a_step)
 			{
 				++_placed;
+				_touchedSources.insert(a_step.stack.owner);
 				g_failed.erase(a_step.display.ref);
 				// With its cell: a multi-cell home fills displays in several (the in-game suite checks per cell).
 				auto*       display = Ref(a_step.display.ref);
@@ -185,10 +194,11 @@ namespace dova::display
 				a_step.done = true;
 				auto* source = Ref(a_step.stack.owner);
 				auto* target = Ref(a_step.display.ref);
-				if (!source || !target || !Movable(a_step, source)) {
+				if (!source || !target || target->IsDeleted() || target->IsDisabled() || !Movable(a_step, source)) {
 					++_skipped;
 					return;
 				}
+				auto       moveLock = game::ItemMover::AcquireMoveLock();
 				const auto before = game::LiveCount(target, a_step.stack.object);
 				game::ClearSpuriousOwner(a_step.stack.extra, a_step.item);
 				hooks::quiet::Expect(target, a_step.stack.object);         // the mannequin's script equips it: no equip sound
@@ -199,6 +209,9 @@ namespace dova::display
 					logger::error("Display: moving {} from {} to {} did not arrive as expected (see the inventory journal)", a_step.item,
 						Holder(a_step.stack.owner), game::Describe(target));
 					return;
+				}
+				if (_sourceShelves.contains(a_step.stack.owner)) {
+					_touchedShelves.insert(a_step.stack.owner);
 				}
 				Placed(a_step);
 			}
@@ -227,7 +240,7 @@ namespace dova::display
 				auto* trigger = Ref(s.display.trigger);
 				auto* root = trigger ? trigger->Get3D() : nullptr;
 				auto* node = root ? root->GetObjectByName(s.pivot) : nullptr;
-				if (!source || !rack || !node || rack->IsDisabled() || !Movable(s, source)) {
+				if (!source || !rack || !node || rack->IsDeleted() || rack->IsDisabled() || !Movable(s, source)) {
 					if (!node && source && rack) {
 						logger::warn("Display skipped: {} has no {} node for {}", game::Describe(rack), s.pivot, s.item);
 					}
@@ -420,7 +433,7 @@ namespace dova::display
 				auto* player = game::Player();
 				auto* plaque = Ref(s.display.ref);
 				auto* source = Ref(s.stack.owner);
-				if (!plaque || !source || !Movable(s, source)) {
+				if (!plaque || plaque->IsDeleted() || plaque->IsDisabled() || !source || !Movable(s, source)) {
 					++_skipped;
 					return NextPlaque(a_index + 1);
 				}
@@ -452,6 +465,9 @@ namespace dova::display
 						return NextPlaque(a_index + 1);
 					}
 					s.broughtToPlayer = true;
+					if (_sourceShelves.contains(s.stack.owner)) {
+						_touchedShelves.insert(s.stack.owner);
+					}
 				}
 				s.before = game::LiveCount(player, s.stack.object);
 				hooks::quiet::Expect(player, s.stack.object);  // its script takes it from the player: no sound, no "removed" line
@@ -491,10 +507,17 @@ namespace dova::display
 				logger::warn("Display: {} did not take {} within {} s; Deposit and Sort all leave it alone for the rest of this session",
 					game::Describe(plaque), s.item, kPlaqueTicks / 10);
 				if (s.broughtToPlayer) {
-					if (auto* container = Ref(s.stack.owner)) {
-						game::ItemMover::SuppressScope suppress;
-						player->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, container);
-						logger::info("Display: {} went back to {}", s.item, game::Describe(container));
+					if (auto* container = Ref(s.stack.owner); container && !container->IsDeleted() && !container->IsDisabled()) {
+						const auto livePlain = game::FindLiveStack(player, s.stack.object, nullptr);
+						if (!HasSpecialCopy(player, s.stack.object) && livePlain.found && !livePlain.isProtected && livePlain.count >= 1) {
+							auto                           moveLock = game::ItemMover::AcquireMoveLock();
+							game::ItemMover::SuppressScope suppress;
+							game::ItemMover::NoteStored(s.stack.object->GetFormID(), container->GetFormID());
+							player->RemoveItem(s.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, container);
+							logger::info("Display: {} went back to {}", s.item, game::Describe(container));
+						} else {
+							logger::info("Display: {} stays in your inventory (a special or protected copy is carried)", s.item);
+						}
 					}
 				}
 				NextPlaque(a_index + 1);
@@ -532,10 +555,11 @@ namespace dova::display
 						++_skipped;
 						continue;
 					}
-					if (!shelf || !source || !Movable(s, source)) {
+					if (!shelf || shelf->IsDeleted() || shelf->IsDisabled() || !source || !Movable(s, source)) {
 						++_skipped;
 						continue;
 					}
+					auto                           moveLock = game::ItemMover::AcquireMoveLock();
 					game::ItemMover::SuppressScope suppress;
 					s.before = game::LiveCount(shelf, s.stack.object);
 					game::ClearSpuriousOwner(s.stack.extra, s.item);
@@ -628,9 +652,17 @@ namespace dova::display
 					return;
 				}
 				if (game::LiveCount(player, a_step.stack.object) > a_step.playerAfter) {
-					game::ItemMover::SuppressScope suppress;
-					player->RemoveItem(a_step.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, source);
-					logger::info("Display: {} went back to {}", a_step.item, game::Describe(source));
+					const auto livePlain = game::FindLiveStack(player, a_step.stack.object, nullptr);
+					if (!HasSpecialCopy(player, a_step.stack.object) && livePlain.found && !livePlain.isProtected && livePlain.count >= 1 &&
+						!source->IsDeleted() && !source->IsDisabled()) {
+						auto                           moveLock = game::ItemMover::AcquireMoveLock();
+						game::ItemMover::SuppressScope suppress;
+						game::ItemMover::NoteStored(a_step.stack.object->GetFormID(), source->GetFormID());
+						player->RemoveItem(a_step.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, source);
+						logger::info("Display: {} went back to {}", a_step.item, game::Describe(source));
+					} else {
+						logger::info("Display: {} stays in your inventory (a special or protected copy is carried)", a_step.item);
+					}
 				} else {
 					logger::warn("Display: {} is not in your inventory either; look in {}", a_step.item, shelf);
 				}
@@ -640,6 +672,9 @@ namespace dova::display
 			// shelf is counted again (SettleShelf).
 			void WaitShelf(std::size_t a_first, std::size_t a_next, int a_tick)
 			{
+				if (!StillHere()) {
+					return Abort();
+				}
 				if (_refresh && *_refresh == 0 && a_tick < kRefreshTicks) {
 					Later([self = shared_from_this(), a_first, a_next, a_tick]() { self->WaitShelf(a_first, a_next, a_tick + 1); });
 					return;
@@ -748,6 +783,7 @@ namespace dova::display
 							return;
 						}
 						const auto was = game::LiveCount(source, a_step.stack.object);
+						game::ItemMover::NoteStored(a_step.stack.object->GetFormID(), source->GetFormID());
 						holder->RemoveItem(a_step.stack.object, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, source);
 						if (game::LiveCount(source, a_step.stack.object) == was + 1) {
 							logger::info("Display: {} was in {}; it went back to {}", a_step.item, game::Describe(holder),
@@ -757,15 +793,31 @@ namespace dova::display
 						logger::warn("Display: {} is in {} and could not be moved back; it stays there", a_step.item, game::Describe(holder));
 						return;
 					}
-					logger::info("Display: {} was found nowhere in the cell; a copy goes back", a_step.item);
+					logger::warn("Display: {} was found nowhere in the cell; leaving it alone rather than fabricating a copy", a_step.item);
+					return;
 				}
 				const auto before = game::LiveCount(source, a_step.stack.object);
+				game::ItemMover::NoteStored(a_step.stack.object->GetFormID(), source->GetFormID());
 				source->AddObjectToContainer(a_step.stack.object, nullptr, 1, nullptr);
 				if (game::LiveCount(source, a_step.stack.object) != before + 1) {
 					logger::error("Display: {} could not be put back in {}", a_step.item, Holder(source == player ? game::kPlayerRefID : a_step.stack.owner));
 					return;
 				}
 				logger::info("Display: {} went back to {}", a_step.item, Holder(source == player ? game::kPlayerRefID : a_step.stack.owner));
+			}
+
+			void RefreshUIAfterFill() const
+			{
+				if (_placed <= 0) {
+					return;
+				}
+				for (const auto srcId : _touchedSources) {
+					if (auto* ref = Ref(srcId)) {
+						RE::SendUIMessage::SendInventoryUpdateMessage(ref, nullptr);
+					}
+				}
+				integrations::quickloot::Refresh();
+				Controller::Get().UI().OnHomeChanged();
 			}
 
 			void Abort()
@@ -783,12 +835,23 @@ namespace dova::display
 				game::ShowDropped();  // nothing stays hidden (TakeBack already showed it)
 				logger::info("Displays: the player left the home; {} items were put up, the rest stays where it is", _placed);
 				g_busy = false;
+				RefreshUIAfterFill();
+				Controller::Get().OnDisplayFillFinished(_cellId);
 			}
 
 			void Finish()
 			{
+				for (const auto shelfId : _touchedShelves) {
+					if (std::ranges::any_of(_shelves, [&](const Step& s) { return s.display.ref == shelfId && s.accepted; })) {
+						continue;  // already refreshed after receiving new books
+					}
+					if (const auto it = _sourceShelves.find(shelfId); it != _sourceShelves.end()) {
+						(void)game::RefreshBookshelf(it->second);
+					}
+				}
 				game::ShowDropped();  // nothing stays hidden (every rack step already showed its weapon)
 				g_busy = false;
+				RefreshUIAfterFill();
 				logger::info("Displays: put {} items on display ({} skipped, {} errors)", _placed, _skipped, _errors);
 				if (_placed > 0 || _errors > 0) {
 					auto message = std::format("Dova Stash: put {} item{} on display", _placed, _placed == 1 ? "" : "s");
@@ -799,6 +862,7 @@ namespace dova::display
 					}
 					Controller::Get().Notify(ui::Notice::Fill, message, _placed > 0 ? ui::Outcome::Done : ui::Outcome::Failed);
 				}
+				Controller::Get().OnDisplayFillFinished(_cellId);
 			}
 
 			RE::FormID        _cellId;
@@ -807,6 +871,9 @@ namespace dova::display
 			std::vector<Step> _racks;
 			std::vector<Step> _plaques;
 			std::vector<Step> _shelves;
+			std::map<RE::FormID, game::FoundDisplay> _sourceShelves;
+			std::set<RE::FormID>                     _touchedShelves;
+			std::set<RE::FormID>                     _touchedSources;
 			std::shared_ptr<std::atomic<int>> _refresh;  // the bookshelf whose books are being placed (game::RefreshBookshelf)
 			std::map<RE::TESBoundObject*, ShelfWatch> _watch;  // that shelf's books before its UpdateBooks (SettleShelf)
 			std::int32_t      _placed{ 0 };
@@ -921,13 +988,16 @@ namespace dova::display
 	void Reset(std::string_view a_why)
 	{
 		++g_generation;
+		g_failed.clear();
+		g_refused.clear();
 		if (g_busy.exchange(false)) {
 			logger::info("Displays: {}; the items being put up are left where the loaded game has them", a_why);
 		}
 		game::ShowDropped();  // the hidden-weapon id belongs to the old game; nothing in the new one is culled by it
 	}
 
-	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::span<const RE::FormID> a_only, bool a_force)
+	Prepared Prepare(const home::Home& a_home, RE::TESObjectCELL* a_cell, std::vector<core::DisplayStock> a_stocks, std::span<const RE::FormID> a_only, bool a_force,
+		game::StackTable* a_stacks)
 	{
 		Prepared out;
 		if (!a_home.layout || !a_cell) {
@@ -1131,10 +1201,77 @@ namespace dova::display
 			out.found.push_back(d);
 		}
 		out.stocks = std::move(a_stocks);
-		if (std::ranges::any_of(out.spots, [](const core::DisplaySpot& a_spot) { return !a_spot.categories.empty(); })) {
+		// Let empty dedicated plaques/cases pull their matching books off auto-managed bookshelves (plaqueOnly: never
+		// shuffled onto another shelf, and the source shelf refreshes afterward).
+		if (a_stacks) {
+			std::set<core::FormRef> plaqueWants;
+			for (const auto& spot : out.spots) {
+				if ((spot.kind != core::DisplayKind::Item && spot.kind != core::DisplayKind::Case) || spot.reserveOnly ||
+					(spot.kind == core::DisplayKind::Item && spot.full)) {
+					continue;
+				}
+				for (const auto& form : spot.items) {
+					if (std::ranges::find(spot.holds, form) == spot.holds.end()) {
+						plaqueWants.insert(form);
+					}
+				}
+			}
+			if (!plaqueWants.empty()) {
+				for (const auto& d : inCell) {
+					if (d.kind != core::DisplayKind::Bookshelf || !game::DisplayAvailable(d)) {
+						continue;
+					}
+					const auto ref = RefOf(d.ref);
+					if (!ref || layout.IsAnyMaster(*ref)) {
+						continue;
+					}
+					if (const auto* cb = layout.FindContainer(*ref); cb && !cb->ignored) {
+						continue;
+					}
+					if (const auto* db = layout.FindDisplay(*ref); db && (db->IsLearned() || db->only || db->ignored)) {
+						continue;
+					}
+					auto* shelfRef = RE::TESForm::LookupByID<RE::TESObjectREFR>(d.ref);
+					if (!shelfRef) {
+						continue;
+					}
+					for (auto& item : game::SnapshotInventory(shelfRef, *a_stacks)) {
+						if (item.count > 0 && item.type == core::ItemType::Book && plaqueWants.contains(item.form)) {
+							core::DisplayStock s{ core::ContainerRef(*ref), std::move(item), item.count };
+							s.plaqueOnly = true;
+							out.stocks.push_back(std::move(s));
+							out.sourceShelves.try_emplace(d.ref, d);
+						}
+					}
+				}
+			}
+		}
+		const bool needCats = std::ranges::any_of(out.spots, [](const core::DisplaySpot& a_spot) {
+			return !a_spot.categories.empty() || a_spot.kind == core::DisplayKind::Bookshelf;
+		});
+		if (needCats) {
 			const auto& categories = home::Store::Get().Categories();
+			const bool  hasShelf = std::ranges::any_of(out.spots, [](const core::DisplaySpot& a_spot) { return a_spot.kind == core::DisplayKind::Bookshelf; });
 			for (auto& stock : out.stocks) {
 				stock.categories = categories.MatchAll(stock.item);
+				if (hasShelf && !stock.plaqueOnly && stock.item.type == core::ItemType::Book) {
+					std::optional<core::Claim> best;
+					for (const auto& c : layout.containers) {
+						if (!home::IsActiveStorageContainer(layout, c)) {
+							continue;
+						}
+						if (const auto claim = core::BindingClaim(c.categories, c.forms, stock.item.form, stock.categories, false); claim && (!best || *claim > *best)) {
+							best = *claim;
+						}
+					}
+					if (const auto it = layout.learned.find(stock.item.form); it != layout.learned.end()) {
+						const auto* lc = layout.FindContainer(it->second);
+						if (lc && home::IsActiveStorageContainer(layout, *lc)) {
+							best = core::Claim::ItemClaim();
+						}
+					}
+					stock.containerClaim = best;
+				}
 			}
 		}
 		std::vector<core::ShelfMiss> misses;
@@ -1159,10 +1296,10 @@ namespace dova::display
 		return out;
 	}
 
-	void Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks)
+	bool Fill(RE::FormID a_cellId, const Prepared& a_prepared, const game::StackTable& a_stacks)
 	{
 		if (a_prepared.plan.empty() || Busy()) {
-			return;
+			return false;
 		}
 		watch::Ours("fill");  // Dova Stash's own change: never learned as the player's
 		std::vector<Step> steps;
@@ -1181,9 +1318,10 @@ namespace dova::display
 			steps.push_back(std::move(s));
 		}
 		if (steps.empty()) {
-			return;
+			return false;
 		}
 		g_busy = true;
-		std::make_shared<Job>(a_cellId, std::move(steps))->Start();
+		std::make_shared<Job>(a_cellId, std::move(steps), a_prepared.sourceShelves)->Start();
+		return true;
 	}
 }

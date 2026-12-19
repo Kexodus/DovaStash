@@ -90,4 +90,6 @@ namespace dova::icons
 	// IE import, so whatever UI skin replaces it (loose or in an archive) draws it. nullopt without that file or frame:
 	// the page names the key in plain text then, as the game does without SkyUI. Cached per code.
 	[[nodiscard]] std::optional<std::string> KeyArtSvg(std::int32_t a_code);
+	// Drops parsed SwfMovie geometry trees after SVG generation while keeping rendered SVGs cached. Any thread.
+	void ReleaseSwfMovies();
 }

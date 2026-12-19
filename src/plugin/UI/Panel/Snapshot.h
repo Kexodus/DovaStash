@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Settings.h"
+#include "dova/core/CategoryIssues.h"
 
 // Plain-data snapshots the Prisma UI page renders (UI/Prisma/PrismaJson.cpp, DESIGN §10.1).
 //
@@ -147,6 +148,8 @@ namespace dova::ui::panel
 		bool         applied{ false };    // the layout's basedOn points at this template
 		bool         autoDraft{ false };  // "autoDraft": true (DESIGN §6.8): offered only when no template someone made fits
 		bool         hidden{ false };     // removed from this home (Layout::hiddenTemplates): listed last, with Add back
+		std::vector<std::string> warnings;       // concise pre-apply category warnings (e.g. "Uses Object Categorization Framework (not installed)")
+		std::string              warningDetail;  // full tailored warning text for the pre-apply confirmation prompt
 	};
 
 	// An entry of this home's setup history, in the player data folder (Store::HomeBackups, DESIGN §6.6).
@@ -228,6 +231,8 @@ namespace dova::ui::panel
 		std::size_t                learnedStale{ 0 };   // rows with a `stale` reason (unused ones included)
 		std::vector<TemplateOption> templates;  // eligible templates for this cell, best first (core::ResolveLayout's order), then the removed ones
 		std::vector<std::string>   layoutWarnings;  // ValidateLayoutCategories on the current layout
+		std::vector<core::CategoryIssue>                categoryIssues;      // grouped unresolved category warnings (OCF/KIT/filters/unknown)
+		std::map<std::string, core::UnresolvedPattern>  unresolvedPatterns;  // lower-cased pattern -> chip warning metadata
 		// Saved setups outside Data: the latest copy first, then history, newest first. Listed on a full
 		// refresh (and when the home changes); carried over otherwise.
 		std::vector<BackupOption> backups;
@@ -291,11 +296,12 @@ namespace dova::ui::panel
 
 	struct GlobalSnapshot
 	{
+		std::uint64_t    serial{ 0 };
 		// Settings (live; edited on the settings page, applied and saved by Controller::ApplySettings)
 		Settings::Values settings;
 		std::string      hotkeyName;
 		core::KeepConfig globalKeep;      // Settings.json keep defaults (editable on the Settings page)
-		std::string      globalKeepJson;  // its JSON, to notice changes
+		std::string      globalKeepJson;  // kept empty (unused by Prisma UI)
 
 		std::vector<TemplateInfo> templates;
 		std::size_t               categoryCount{ 0 };

@@ -49,6 +49,15 @@ namespace dova
 		void OnDoorActivated(RE::FormID a_door, RE::FormID a_linked);
 		void OnContainerMenuOpened(RE::FormID a_target);
 		void OnContainerMenuClosed();
+		// QuickLoot IE closed or switched away from `a_container` (0 = unknown/LootMenu closed): kicks off any
+		// deferred master arrival sort once neither QuickLoot IE nor SkyUI ContainerMenu is active on it.
+		void OnQuickLootClosed(RE::FormID a_container);
+		// Any item entering a master or area master (player, QuickLoot, script, follower, console, another container):
+		// true when `a_container` is a master of the current home; schedules a Distribute once arrivals settle and
+		// neither QuickLoot IE nor SkyUI ContainerMenu is active on it.
+		bool OnMasterArrival(RE::FormID a_container);
+		// A display::Fill job finished in `a_cellId`: runs a follow-up arrival pass if items arrived while displays were busy.
+		void OnDisplayFillFinished(RE::FormID a_cellId);
 		// Player -> container transfer (TESContainerChangedEvent) — candidate for learning.
 		void OnItemStored(RE::FormID a_container, RE::FormID a_baseObject);
 		// Container -> player transfer: an item a script hands back right after Dova Stash stored it.
@@ -97,8 +106,8 @@ namespace dova
 		void RemoveFilterUse(RE::FormID a_cellId, const core::FormRef& a_ref, const std::string& a_id);
 		void RestoreFilters();
 		void SetIgnored(RE::FormID a_cellId, const core::FormRef& a_container, bool a_ignored);
-		// The sell chest (DESIGN §8.8). Marking one only changes the setup: nothing is sold. A container without
-		// categories or learned items gets the junk category (misc.clutter) when the category set has it.
+		// The sell chest (DESIGN §8.8). Marking one only changes the setup: nothing is sold and no default category
+		// is added.
 		void SetSellChest(RE::FormID a_cellId, const core::FormRef& a_container, bool a_sell);
 		// "Sell now": works out the sale (one sell chest, or every one of the home) and asks ("Sell 14 items for 862
 		// gold?": Sell, Look inside, Cancel); Sell sells exactly that (SellConfirmed), Cancel runs `a_onNo` (the hotkey
@@ -288,10 +297,12 @@ namespace dova
 		// when something moved.
 		void SortHomeStock(RE::FormID a_cellId, std::optional<core::FormRef> a_only = std::nullopt);
 
-		// Sort on arrival (DESIGN §8.1): true when `a_container` is the master or an area master of the current
-		// home (the item was put into an inbox); schedules a Distribute from it once arrivals stop for a moment.
-		bool OnMasterArrival(RE::FormID a_container);
-		void SortArrivals(RE::FormID a_cellId, const core::FormRef& a_source);
+		// Sort on arrival (DESIGN §8.1): waits until neither QuickLoot IE nor SkyUI ContainerMenu is active on
+		// `a_source` (and no paused ContainerMenu is open), then distributes from `a_source`.
+		[[nodiscard]] bool IsMasterUIOpen(const home::Home& a_home, const core::FormRef& a_source, const char** a_reason = nullptr) const;
+		[[nodiscard]] bool CrosshairOnMaster(const home::Home& a_home, const core::FormRef& a_source) const;
+		void               ScheduleArrivalCheck(RE::FormID a_cellId, const core::FormRef& a_source, std::chrono::milliseconds a_delay);
+		void               SortArrivals(RE::FormID a_cellId, const core::FormRef& a_source);
 		// Learn feedback: batches "this container now holds X" into one notification per burst (with the
 		// undo offer when iLearnUndoSeconds > 0).
 		void ReportLearned(const std::string& a_container, const std::string& a_item);
@@ -320,6 +331,17 @@ namespace dova
 		void ReloadTemplates();
 		// Without Prisma UI every menu is out of reach: says so on the HUD (kNeedsPrismaUI) and returns true.
 		bool NeedsPrismaUI();
+		// Persistent unfocused HUD warning banner for active home category issues (missing category mod like OCF,
+		// missing custom filters, unknown categories). Syncs on home entry / layout changes; dismissed by the hotkey.
+		void SyncHomeWarningBanner();
+		bool TryAcknowledgeWarning();
+
+		struct ActiveWarning
+		{
+			core::FormRef cell;
+			std::string   signature;
+		};
+		std::optional<ActiveWarning> _activeWarning;
 
 		// Bumped by OnPreLoadGame: a RunWhenContainerMenuClosed retry chain started in the save being left
 		// (Distribute on master close, Browse, Fill now) stops instead of running in the next one.
@@ -349,9 +371,12 @@ namespace dova
 		std::atomic<std::int64_t> _containerClosedAt{ 0 };
 		RE::FormID _lastClosedContainer{ 0 };
 		float      _closedGameHour{ 0.0f };
-		std::uint64_t _arrivalSerial{ 0 };
-		RE::FormID    _arrivalDeferredCell{ 0 };  // arrivals waiting for a paused master menu to close
-		core::FormRef _arrivalDeferredSource;      // ... and the master (or area master) they arrived in
+		std::uint64_t                            _arrivalEpoch{ 0 };  // bumped on game load to invalidate pending arrival timers
+		std::map<core::FormRef, std::uint64_t>   _arrivalSerials;     // per-master debounce serial
+		RE::FormID                               _arrivalDeferredCell{ 0 };     // arrivals waiting for QuickLoot / ContainerMenu on the master to close
+		std::set<core::FormRef>                  _arrivalDeferredSources;       // ... and the master(s) they arrived in
+		RE::FormID                               _arrivalDisplayWaitCell{ 0 };  // arrivals that ran while display::Busy() was true
+		std::set<core::FormRef>                  _arrivalDisplayWaitSources;
 		std::uint64_t _learnSerial{ 0 };
 		std::map<std::string, std::vector<std::string>> _learnBatch;  // container label -> item names
 		RE::FormID                    _openContainer{ 0 };  // target of the open ContainerMenu (0 = none)

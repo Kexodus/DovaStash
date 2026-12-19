@@ -8,13 +8,13 @@ There are two ways to make one: set the home up in game and save it as a templat
 
 [list=1]
 [*]Walk into the home, look at the chest you want as the inbox, press [b]K[/b] and make it the [b]master[/b].
-[*]Look at each other container, press [b]K[/b], choose [b]Sorted[/b] and pick what goes there. Set anything you never want used for storage to [b]Off[/b].
-[*]Look at each weapon rack, mannequin, bookshelf and plaque you want filled, press [b]K[/b] and turn on [b]Auto-fill[/b], then [b]Add category[/b] on the same card to pick what a rack, mannequin or bookshelf takes.
+[*]Look at each other container, press [b]K[/b], turn on [b]Use as storage?[/b] and pick categories or build custom filters for what goes there. Turn off [b]Use as storage?[/b] on anything you never want used for storage.
+[*]All displays (weapon racks, mannequins, bookshelves, plaques, display cases and uniques) auto-fill by default; press [b]K[/b] at any display to restrict its categories, pick a mannequin armor set or outfit, or turn [b]Auto-fill[/b] off.
 [*]Deposit a full pack and check that everything lands where you expect.
 [*]Press [b]K[/b] at nothing (or at the master), choose [b]Manage home[/b], then [b]Home > Templates > Save as template[/b]. Type a name (it starts as the home's name) and save. Your character is the author; [b]Details[/b] has fields for the author and version.
 [/list]
 
-The file is written to [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Templates/User/<name>.json[/font] and the home offers it at once, no restart. It holds your master, categories, ignored containers, displays, mannequin armor sets and this home's keep rules, and [b]requires[/b] lists every plugin it points into. Your learned items come along as fixed item bindings ([b]forms[/b] on their container), so they go to the same containers for anyone who uses the template; turn off [b]Include learned items[/b] in the save form to leave them out of a template you share. Saving again under the same name asks first, keeps a backup of the old file and raises the version. To share it, copy it into a mod of its own, under [font=Courier New]SKSE/Plugins/DovaStash/Templates/<your name>/[/font].
+The file is written to [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Templates/User/<name>.json[/font] and the home offers it at once, no restart. It holds your master, categories, custom filters you used, ignored containers, displays, mannequin armor sets and this home's keep rules, and [b]requires[/b] lists every plugin it points into. Your learned items come along as fixed item bindings ([b]forms[/b] on their container), so they go to the same containers for anyone who uses the template; turn off [b]Include learned items[/b] in the save form to leave them out of a template you share. Saving again under the same name asks first, keeps a backup of the old file and raises the version. To share it — or bundle it inside your own player home mod with zero masters or ESP edits — copy it into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/<your name>/[/font].
 
 [size=4][b]The file[/b][/size]
 
@@ -83,7 +83,7 @@ Containers that only appear later, such as Hearthfire furniture you haven't buil
 
 [size=4][b]Displays[/b][/size]
 
-Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, and plaques made for one item (dragon priest masks, claws, Elder Scrolls), and books on bookshelves (as many as each holds), but only on the displays that are turned on: by the player with the hotkey, or by your template (with the player's [b]Uniques[/b] switch on, every plaque and display case made for its own items fills without being turned on). List the ones that should look hand-placed from the start:
+Deposit puts the player's best gear on weapon racks, shield and dagger displays, mannequins, display cases and plaques (dragon priest masks, claws, Elder Scrolls, artifacts), and books on bookshelves (as many as each holds, yielding to more specific containers or custom filters). All available displays of enabled kinds auto-fill by default unless turned off, so you only need to list displays in your template when you want to assign specific categories, items, armor sets, or mark a display [font=Courier New]"ignored": true[/font]:
 
 [code]"displays": [
   {"ref": "MyHome.esp|0x00000D10", "label": "Bow rack",   "categories": ["weapons.bows"]},

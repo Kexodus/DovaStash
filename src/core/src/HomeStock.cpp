@@ -1,6 +1,7 @@
 #include "dova/core/HomeStock.h"
 
 #include <algorithm>
+#include <unordered_map>
 
 #include "dova/core/KeepRules.h"
 
@@ -69,6 +70,7 @@ namespace dova::core
 				const auto normal = a_planner.ResolveDestination(a_item);
 				return !normal || normal->container != contents.ref;
 			};
+			std::unordered_map<std::uint64_t, std::size_t> moveByStack;
 			const auto decide = [&](const ItemInfo& a_item, bool a_own) {
 				StockDecision d;
 				if (!source) {
@@ -86,10 +88,11 @@ namespace dova::core
 					const ContainerRef from(contents.ref);
 					const ContainerRef to(d.destination->container);
 					// A stack whose copies are split between `own` and `rest` goes as one move.
-					if (const auto it = std::ranges::find_if(moves, [&](const Move& m) { return m.stackId == a_item.stackId && m.from == from && m.to == to; });
-						it != moves.end()) {
-						it->count += a_item.count;
+					if (const auto it = moveByStack.find(a_item.stackId);
+						it != moveByStack.end() && moves[it->second].from == from && moves[it->second].to == to) {
+						moves[it->second].count += a_item.count;
 					} else {
+						moveByStack[a_item.stackId] = moves.size();
 						moves.push_back(Move{ a_item.stackId, a_item.form, a_item.count, from, to });
 					}
 				}

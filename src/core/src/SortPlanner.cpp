@@ -146,9 +146,10 @@ namespace dova::core
 
 	std::optional<Destination> SortPlanner::ResolveDestination(const ItemInfo& a_item) const
 	{
+		const auto isSell = [&](const ContainerBinding& c) { return c.sell && !c.ignored && !_layout.IsAnyMaster(c.ref); };
 		// Gold is never sold (DESIGN §8.8): it goes where it would go if the home had no sell chest, whatever binds it there
 		// (misc.clutter claims it, and a sell chest wins that tie).
-		if (IsCurrency(a_item) && std::ranges::any_of(_layout.containers, [&](const ContainerBinding& c) { return _layout.IsSellChest(c.ref) && IsAvailable(c.ref); })) {
+		if (IsCurrency(a_item) && std::ranges::any_of(_layout.containers, [&](const ContainerBinding& c) { return isSell(c) && IsAvailable(c.ref); })) {
 			return WithoutSellChests().ResolveDestination(a_item);
 		}
 		// 1. Explicit per-item binding: the item itself, then the item it is made from (its family root).
@@ -165,7 +166,7 @@ namespace dova::core
 		}
 		// The sell chest takes the very item only, never its family (DESIGN §8.8): a sold variant does not sell the root.
 		if (a_item.family) {
-			if (const auto* c = explicitFor(*a_item.family); c && !_layout.IsSellChest(c->ref)) {
+			if (const auto* c = explicitFor(*a_item.family); c && !isSell(*c)) {
 				return Destination{ c->ref, Destination::Reason::Explicit, {} };
 			}
 		}
@@ -178,22 +179,24 @@ namespace dova::core
 		// list order. Unavailable containers are passed over, so the next claim takes the item.
 		const auto claimFor = [&](std::span<const std::string> a_matched) -> std::optional<Destination> {
 			const ContainerBinding* best = nullptr;
+			bool                    bestSell = false;
 			Claim                   bestClaim;
 			std::size_t             bestAt = 0;
 			for (const auto& c : _layout.containers) {
-				if (c.ignored) {
+				if (c.ignored || c.categories.empty()) {
 					continue;
 				}
+				const bool cSell = isSell(c);
 				for (const auto& pattern : c.categories) {
 					std::size_t at = 0;
 					const auto  claim = ClaimOf(pattern, a_matched, &at);
 					if (!claim) {
 						continue;
 					}
-					const bool wins = !best || *claim > bestClaim ||
-					                  (*claim == bestClaim && _layout.IsSellChest(c.ref) && !_layout.IsSellChest(best->ref));
+					const bool wins = !best || *claim > bestClaim || (*claim == bestClaim && cSell && !bestSell);
 					if (wins && IsAvailable(c.ref)) {
 						best = &c;
+						bestSell = cSell;
 						bestClaim = *claim;
 						bestAt = at;
 					}
@@ -233,7 +236,7 @@ namespace dova::core
 			return Destination{ c->ref, Destination::Reason::Learned, {} };
 		}
 		if (a_item.family) {
-			if (const auto* c = learnedFor(*a_item.family); c && !_layout.IsSellChest(c->ref)) {
+			if (const auto* c = learnedFor(*a_item.family); c && !isSell(*c)) {
 				return Destination{ c->ref, Destination::Reason::Learned, {} };
 			}
 		}

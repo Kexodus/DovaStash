@@ -52,6 +52,7 @@
 //   "a.b"      exactly "a.b"
 // Any other use of '*' is invalid and matches nothing. Patterns are compared case-insensitively.
 
+#include <array>
 #include <compare>
 #include <cstdint>
 #include <filesystem>
@@ -207,8 +208,19 @@ namespace dova::core
 	// Does the match (nested ones included) test "categories"?
 	[[nodiscard]] bool UsesCategories(const CategoryMatch& a_match) noexcept;
 
+	// Metadata of a category dropped by DropUnmetRequirements, kept so the plugin and UI can name the
+	// missing mod(s) and show friendly category labels when an active layout or template references it.
+	struct DroppedCategory
+	{
+		std::string              id;
+		std::string              name;
+		std::vector<std::string> requiresPlugins;
+	};
+
 	// Leaves out every category whose "requires" names no plugin `a_loaded` knows (DESIGN §7.2). Returns how many went.
-	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded);
+	// When `a_dropped` is non-null, appends each dropped category's metadata to it.
+	std::size_t DropUnmetRequirements(std::vector<CategoryDef>& a_defs, const std::function<bool(std::string_view)>& a_loaded,
+		std::vector<DroppedCategory>* a_dropped = nullptr);
 
 	// Merges files in the given order; later ids replace earlier ones in place.
 	[[nodiscard]] std::vector<CategoryDef> MergeCategoryFiles(std::span<const std::vector<CategoryDef>> a_files, Diagnostics& a_diags);
@@ -271,27 +283,55 @@ namespace dova::core
 		[[nodiscard]] std::vector<std::string_view> Ids() const;
 
 	private:
+		static constexpr std::size_t kItemTypeCount = static_cast<std::size_t>(ItemType::Other) + 1;
+
+		struct CaseInsensitiveHash
+		{
+			using is_transparent = void;
+			[[nodiscard]] std::size_t operator()(std::string_view a_sv) const noexcept
+			{
+				std::size_t h = 14695981039346656037ull;
+				for (unsigned char ch : a_sv) {
+					if (ch >= 'A' && ch <= 'Z') {
+						ch = static_cast<unsigned char>(ch - 'A' + 'a');
+					}
+					h ^= ch;
+					h *= 1099511628211ull;
+				}
+				return h;
+			}
+		};
+
+		struct CaseInsensitiveEqual
+		{
+			using is_transparent = void;
+			[[nodiscard]] bool operator()(std::string_view a_lhs, std::string_view a_rhs) const noexcept
+			{
+				return IEquals(a_lhs, a_rhs);
+			}
+		};
+
 		struct CompiledMatch
 		{
-			std::optional<std::vector<ItemType>>     formTypes;
-			std::optional<std::vector<std::string>>  keywordsAny;  // lower-cased
-			std::optional<std::vector<std::string>>  keywordsAll;  // lower-cased
-			std::optional<std::vector<std::string>>  keywordsNone; // lower-cased
-			std::optional<std::unordered_set<FormRef>> membership;  // forms ∪ resolved formLists
-			std::optional<std::vector<std::string>>  plugins;      // lower-cased
-			std::optional<std::vector<WeaponType>>   weaponTypes;
-			std::optional<std::vector<ArmorType>>    armorTypes;
-			std::optional<std::vector<BookTeaches>>  bookTeaches;
-			std::optional<std::vector<AlchemyKind>>  alchemy;
-			std::optional<std::vector<SoulGemState>> soulGem;
-			std::optional<bool>                      enchanted;
-			std::optional<std::vector<AmmoKind>>     ammo;
-			std::optional<std::vector<std::string>>  nameContains;  // folded
-			std::optional<std::vector<std::string>>  nameNone;      // folded
-			std::optional<std::vector<std::string>>  categories;    // lower-cased ids
-			std::vector<CompiledMatch>               any;
-			std::vector<CompiledMatch>               all;
-			std::vector<CompiledMatch>               none;
+			std::optional<std::uint16_t>               formTypes;
+			std::optional<std::vector<std::uint32_t>>  keywordsAny;  // interned keyword ids
+			std::optional<std::vector<std::uint32_t>>  keywordsAll;  // interned keyword ids
+			std::optional<std::vector<std::uint32_t>>  keywordsNone; // interned keyword ids
+			std::optional<std::unordered_set<FormRef>> membership;   // forms ∪ resolved formLists
+			std::optional<std::vector<std::string>>    plugins;      // lower-cased
+			std::optional<std::uint16_t>               weaponTypes;
+			std::optional<std::uint8_t>                armorTypes;
+			std::optional<std::uint8_t>                bookTeaches;
+			std::optional<std::uint8_t>                alchemy;
+			std::optional<std::uint8_t>                soulGem;
+			std::optional<bool>                        enchanted;
+			std::optional<std::uint8_t>                ammo;
+			std::optional<std::vector<std::string>>    nameContains;  // folded
+			std::optional<std::vector<std::string>>    nameNone;      // folded
+			std::optional<std::vector<std::string>>    categories;    // lower-cased ids
+			std::vector<CompiledMatch>                 any;
+			std::vector<CompiledMatch>                 all;
+			std::vector<CompiledMatch>                 none;
 		};
 		struct Compiled
 		{
@@ -300,13 +340,13 @@ namespace dova::core
 			bool          user{ false };
 			CompiledMatch match;
 		};
-		// What one evaluation computes once per item: lower-cased keywords, the folded name, and (on first need, for a
-		// filter's "categories") the primary category.
+		// What one evaluation computes once per item: interned keyword ids, lazily folded name, and (on first need, for
+		// a filter's "categories") the primary category.
 		struct ItemKeys
 		{
-			std::vector<std::string> keywords;
-			std::string              name;
-			const CategorySet*       set{ nullptr };
+			std::vector<std::uint32_t>                keywords;
+			const CategorySet*                        set{ nullptr };
+			mutable std::optional<std::string>        name;     // folded lazily only if a predicate checks item name
 			mutable std::optional<const std::string*> primary;  // set once asked; nullptr: homeless
 		};
 
@@ -315,9 +355,14 @@ namespace dova::core
 		[[nodiscard]] static bool     Evaluate(const Compiled& a_category, const ItemInfo& a_item, const ItemKeys& a_keys);
 		[[nodiscard]] static bool     EvaluateMatch(const CompiledMatch& a_match, const ItemInfo& a_item, const ItemKeys& a_keys);
 
-		std::vector<Category>                        _info;      // definition order
-		std::vector<Compiled>                        _ranked;    // evaluation order
-		std::unordered_map<std::string, std::size_t> _byId;      // id -> index into _info
-		std::vector<std::size_t>                     _rankOfInfo;  // _info index -> _ranked index
+		std::vector<Category>                                                                       _info;      // definition order
+		std::vector<Compiled>                                                                       _ranked;    // evaluation order
+		std::unordered_map<std::string, std::size_t, CaseInsensitiveHash, CaseInsensitiveEqual>     _byId;      // id -> index into _info
+		std::unordered_map<std::string, std::uint32_t, CaseInsensitiveHash, CaseInsensitiveEqual>   _keywordIds;
+		std::vector<std::size_t>                                                                    _rankOfInfo;  // _info index -> _ranked index
+		std::array<std::vector<std::uint16_t>, kItemTypeCount>                                      _shippedByType;
+		std::array<std::vector<std::uint16_t>, kItemTypeCount>                                      _allByType;
+		std::array<std::vector<std::uint16_t>, kItemTypeCount>                                      _filtersByType;
+		bool                                                                                        _hasFilters{ false };
 	};
 }

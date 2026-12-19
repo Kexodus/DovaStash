@@ -222,6 +222,7 @@ C++ → JS: `window.dovaReceive(json)`
 | `open` | `ctx {kind, cell, ref?, area?, template?}`; kind `spotlight` is the search over the game (§4.5) | hotkey, search chord |
 | `close` | — | the game closed it (load; the guard: combat, death, cell change, a game menu, the target unloaded) |
 | `toast` | `text`, `icon` (a `UI_ICONS` name, `ui::NoticeIcon`), `failed`, `idle` (nothing done) | every `Notify` |
+| `banner` | `data`: `{signature, home, lines[], hotkey {code, name}, gamepadHotkey}` or `null` | persistent unfocused HUD warning banner for active home category issues (`Host::SetBanner`, §4.3a) |
 | `ask` | `id`, `text`, `buttons[]` | Controller questions (sell, suggestion, area) |
 | `captured` | `code`: the press a key binding waited for (`capture`), a scan code, a mouse button (258-263) or a gamepad button (266-281) | the next press while a binding waits |
 | `held` | `code`, `down`: the hotkey or the quick-key modifier went down or up (`Host::HeldKey`; the page's chords, §4.5 *Naming a key*) | while the page is open |
@@ -1128,6 +1129,24 @@ HUD as plain text, prefix included.
 | `remember` | ‹item› now goes to ‹container› (learned), outfit learned, outfit kept, outfit saved |
 | `hide`, `share`, `done` | a template removed from the home; saved as template; keep rules saved |
 | `warn` | every failure (no master here, setup file broken, no longer in that home, can't use…, not saved…, keep rules not changed), a saved template's warnings |
+
+### 4.3a Persistent home warning banner
+
+When the player enters a home (or applies a template) whose active layout references unresolved categories — a category
+mod whose `requires` plugin is not loaded (such as Object Categorization Framework `OCF.esp`, Kome's Inventory Tweaks
+`KIT.esp`, or a third-party category pack), a missing custom filter (`user.*`), or unknown category IDs
+(`core::AnalyzeLayoutCategories`) — the plugin sends a `banner` message (`Host::SetBanner`). While no menu window is
+open, the page draws an unfocused HUD banner near the top center of the screen (`.hud-banner`, `pointer-events: none`,
+`--warn` border and `warn` icon, fading in over 280 ms and out over 180 ms), tailoring the impact wording to the affected
+scopes (containers without a loaded parent fallback vs. broader fallback, displays, keep/restock rules) and showing the
+player's hotkey via `KeyArt` (`Press [K] to acknowledge`).
+
+Pressing the Dova Stash hotkey acknowledges and dismisses the banner (`Controller::TryAcknowledgeWarning`). The
+acknowledgement is persisted per home cell and issue signature in `WarningAcks.json`, so it stays quiet across visits and
+restarts until the template, bindings, or installed mods change (and clears automatically if the home loads clean). Inside
+the menu, affected category chips wear a dashed `--warn` outline with the `warn` mark and a tooltip explaining what is
+missing; eligible templates that use uninstalled category mods show a warning note in **Home → Templates** and on the
+Setup card and ask for confirmation before applying.
 
 ### 4.4 Questions
 

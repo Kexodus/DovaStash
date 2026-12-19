@@ -34,6 +34,8 @@ namespace dova::core
 	[[nodiscard]] std::vector<FormRef> DisplayContents(std::vector<FormRef> a_forms);
 	// The contents differ (as multisets). Unknown on either side (nullopt) never counts as a change.
 	[[nodiscard]] bool ChangedByHand(const std::optional<std::vector<FormRef>>& a_before, const std::optional<std::vector<FormRef>>& a_after);
+	// At least one item was added compared to `a_before` (not a pure removal). Unknown on either side returns false.
+	[[nodiscard]] bool AddedByHand(const std::optional<std::vector<FormRef>>& a_before, const std::optional<std::vector<FormRef>>& a_after);
 	// Use the actual kind from the game: a layout may omit it. A rack slot or item plaque only learns a placement.
 	[[nodiscard]] bool CanLearnDisplay(DisplayKind a_kind, std::span<const FormRef> a_contents) noexcept;
 	// Learns eligible contents (sorted here): `learned` set, `putBack` and `ignored` off. Returns whether the entry changed.

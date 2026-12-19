@@ -88,9 +88,11 @@ namespace dova::ui
 		} else {
 			binding->set = a_set;  // Auto, or a set that is not loaded (kept as it is)
 		}
-		// Switching to a specific set or Auto clears any remembered custom outfit; a specific set also clears categories.
+		// Switching to a specific set or Auto clears learned mode and any remembered custom outfit; a specific set also clears categories.
+		core::ForgetLearnedDisplay(*binding);
 		binding->only = false;
 		binding->items.clear();
+		binding->unparsedItems.clear();
 		binding->outfit.clear();
 		if (binding->set) {
 			binding->categories.clear();

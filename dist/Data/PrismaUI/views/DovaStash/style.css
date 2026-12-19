@@ -308,6 +308,24 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 .toast.failed { border-color: var(--err); }
 .toast.failed > .ui-icon { color: var(--err); }
 
+/* Persistent unfocused HUD warning banner (missing category mods like OCF, missing filters, unknown categories):
+   centred near the top so it never overlaps corner toasts; hidden whenever a menu window is open. */
+.hud-banner {
+	position: fixed; left: 50%; top: 3vh; transform: translateX(-50%); z-index: 2;
+	display: flex; align-items: flex-start; gap: 0.75rem; max-width: min(44rem, 88vw);
+	background: var(--bg); border: 1px solid var(--warn); border-radius: var(--r);
+	padding: 0.625rem 0.875rem; font-size: calc(1rem * var(--font-scale)); color: var(--text);
+	pointer-events: none; overflow-wrap: anywhere;
+	animation: banner-in 280ms var(--ease); transition: opacity 180ms ease-in, transform 180ms ease-in;
+}
+.hud-banner.leaving { opacity: 0; transform: translate(-50%, -0.375rem); }
+.hud-banner > .ui-icon { color: var(--warn); stroke-width: 2; margin-top: calc(0.675em - 0.625rem); }
+.hud-banner-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.hud-banner-line { color: var(--accent); font-weight: 500; }
+.hud-banner-ack { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.375rem; color: var(--muted); font-size: calc(0.9375rem * var(--font-scale)); }
+.hud-banner-ack .key-name { color: var(--accent); font-size: calc(0.9375rem * var(--font-scale)); border: 1px solid var(--line); border-radius: var(--r); padding: 0 0.375rem; background: var(--bg2); }
+.hud-banner-ack .key-art { height: 1.25rem; }
+
 /* ---- Question --------------------------------------------------------------------------------------------- */
 
 .scrim { position: fixed; inset: 0; background: var(--scrim); }
@@ -453,6 +471,7 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 @keyframes reveal { from { opacity: 0; transform: translateY(-0.25rem); } to { opacity: 1; transform: none; } }
 @keyframes toast-in { from { opacity: 0; transform: translateX(-0.75rem); } to { opacity: 1; transform: none; } }
 @keyframes toast-in-r { from { opacity: 0; transform: translateX(0.75rem); } to { opacity: 1; transform: none; } }
+@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -0.5rem); } to { opacity: 1; transform: translateX(-50%); } }
 
 /* Every appearance fades in, every disappearance fades out, never over 300 ms (the user's rule, 2026-12-08: "smooth
    fade in out transitions, around half a second at most"): 150 ms for lists and tips, 180 ms for content in place,
@@ -491,9 +510,11 @@ body.mouse .twist:focus:not(:hover) { background: transparent; outline: none; co
 	@keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
 	@keyframes toast-in { from { opacity: 0; } to { opacity: 1; } }
 	@keyframes toast-in-r { from { opacity: 0; } to { opacity: 1; } }
+	@keyframes banner-in { from { opacity: 0; } to { opacity: 1; } }
 	@keyframes drop { from { opacity: 0; } to { opacity: 1; } }
 	@keyframes ghost-lift { from { opacity: 1; } to { opacity: 0; } }
 	.toast.leaving { transform: none; }
+	.hud-banner.leaving { transform: translateX(-50%); }
 }
 
 /* ---- Settings, keep rules, steppers ------------------------------------------------------------------------- */
@@ -823,6 +844,11 @@ body.mouse .chip.split > .chip-open:focus { outline: none; }
 .change-list > .list-row > .note-line { flex: 0 0 100%; }
 .change-list > .list-row > .loss { margin-left: auto; max-width: 60%; text-align: right; }  /* one right keyline, as Retrieve's counts */
 .chip.inactive { color: var(--muted); border-style: dashed; }
+.chip.chip-warn { border-color: var(--warn); border-style: dashed; }
+.chip .chip-warn-mark > .ui-icon { width: 1rem; height: 1rem; color: var(--warn); stroke-width: 2; }
+.reason.warn-line { display: flex; align-items: flex-start; gap: var(--gap); }
+.reason.warn-line > .ui-icon { stroke-width: 2; margin-top: calc(0.675em - 0.625rem); flex: none; }
+.sub-line.warn, .btn.primary .sub-line.warn { color: var(--warn); }
 .rail.sections .item.group-start { margin-top: 0.25rem; border-top: 1px solid var(--line); padding-top: 0.25rem; }
 .opt.inline { padding-left: 0.75rem; }
 .opt .dot.blank { background: transparent; }
@@ -932,7 +958,7 @@ body.mouse .retrieve > .btn.disclosure[aria-expanded="true"]:not(:hover) { backg
 .filter-foot > .btn.primary { border-radius: 0 0 var(--r) 0; }
 .filter-match .dropdown-list { min-width: 6rem; }
 .filter-count { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: calc(1rem * var(--font-scale)); white-space: nowrap; }
-.filter-builder .search-box input { padding-right: 7.5rem; }
+.filter-builder .builder-head .search-box input { padding-right: 7.5rem; }
 /* Back on the builder's name line, at its right end, as on every view that replaced the one before (BackBtn). */
 .line.builder-head { gap: 0.25rem; }
 .line.builder-head > .btn.back { flex: none; margin: 0; }
@@ -1116,15 +1142,17 @@ body.pad .spot-hint > .chord-pad { display: inline-flex; }
 .filter-builder.compact .filter-field .dropdown-list, .filter-builder.compact .filter-op .dropdown-list { min-width: 12rem; }
 .filter-builder.compact .filter-op .dropdown-list { left: auto; right: 0; }
 .filter-builder.compact .filter-match .dropdown-list { left: auto; right: 0; }
-.filter-builder.compact .category-value .dropdown-list { left: 0; right: auto; min-width: 100%; width: calc(100% + var(--control)); }
+.filter-builder.compact .category-value .dropdown-list { left: 0; right: auto; min-width: 100%; width: calc(100% + var(--control)); padding: 0; }
 .filter-builder.compact .dropdown-list { padding-block: 0.125rem; }
 .filter-builder.compact .dropdown-list > button { white-space: normal; overflow-wrap: anywhere; gap: 0.375rem; }
 
 /* A chip's pencil: on hover or focus; its room is always kept, so the chip's width never moves. Same size as the ×. */
 
-/* A Category row's value: the tree in its list, indented, several ticked. */
+/* A Category row's value: the tree in its list, collapsed by default with live search like CategoryPicker. */
 .category-value > .dropdown-trigger > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.category-value > .dropdown-list { max-height: 20rem; overflow-y: auto; }
+.category-value > .dropdown-list { min-width: max(100%, 16rem); max-height: min(20rem, 50vh); padding: 0; overflow: hidden; }
+.category-value > .dropdown-list > .search-box { flex: none; }
+.category-value > .dropdown-list > .options { flex: 1 1 auto; min-height: 0; max-height: none; }
 
 /* The builder's backtest: the count unfolds it under the name; muted lines stay where they are (why in the tooltip). */
 button.filter-count { min-height: 24px; display: inline-flex; align-items: center; gap: 0.25rem; background: none; border: 0; padding: 0 0.25rem; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r); }

@@ -26,7 +26,7 @@
         {"check": "count", "in": "ccEEJSSE001-Hstead.esm|0x00084A88", "item": "Skyrim.esm|0x0005ACE4", "from": "tundra", "eq": 5},
         {"check": "count", "in": "ccEEJSSE001-Hstead.esm|0x0000098D", "item": "Skyrim.esm|0x0003EADD", "from": "tundra", "ge": 3},
         {"check": "count", "in": "ccEEJSSE001-Hstead.esm|0x00000FBA", "item": "Skyrim.esm|0x00012EB7", "from": "tundra", "eq": 2},
-        {"check": "count", "in": "master", "item": "Skyrim.esm|0x000319E3", "from": "tundra", "eq": 2},
+        {"check": "count", "in": "ccEEJSSE001-Hstead.esm|0x00000A69", "item": "Skyrim.esm|0x000319E3", "from": "tundra", "eq": 2},
         {"check": "conserved", "snapshot": "tundra"},
         {"do": "snapshot", "name": "stocked"},
         {"check": "count", "in": "CCEEJSSE001-HSTEAD.ESM|0x0000098F", "item": "SKYRIM.ESM|0x000319E3", "from": "stocked", "eq": 0, "why": "The same stocked chest and item must resolve across different plugin capitalizations."},

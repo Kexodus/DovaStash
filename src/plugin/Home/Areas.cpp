@@ -208,8 +208,14 @@ namespace dova::home
 		if (a_reach) {
 			*a_reach = core::Reach::Here;
 		}
+		if (!playerCell) {
+			if (a_reach) {
+				*a_reach = core::Reach::Unreachable;
+			}
+			return game::Verdict::Reject("player cell unavailable");
+		}
 		// The player has left the home (Restock on leaving, HomeRegistry::Departed): every cell of it is another cell.
-		const bool away = playerCell && !a_home.AreaById(playerCell->GetFormID());
+		const bool away = !a_home.AreaById(playerCell->GetFormID());
 		if ((!a_home.MultiCell() && !away) || !a_ref || a_ref->GetParentCell() == playerCell) {
 			return game::CheckContainer(a_ref, playerCell);  // a single-cell home: exactly as before
 		}
@@ -311,7 +317,7 @@ namespace dova::home
 
 	void LogAreas(const Home& a_home)
 	{
-		if (!a_home.MultiCell() && a_home.areasExcluded.empty()) {
+		if (!spdlog::should_log(spdlog::level::debug) || (!a_home.MultiCell() && a_home.areasExcluded.empty())) {
 			return;
 		}
 		logger::debug("{}: {} area(s){}", a_home.name, a_home.areas.size(), a_home.extra ? " (you are in an extra one)" : "");

@@ -470,9 +470,28 @@ namespace dova::game
 		}
 		const bool actor = a_ref->Is(RE::FormType::ActorCharacter);
 		const bool container = !actor && base->Is(RE::FormType::Container);
-		// Furniture and harvestables point at items too (chopping blocks: firewood and axes).
-		if (base->Is(RE::FormType::Furniture) || base->Is(RE::FormType::Flora) || base->Is(RE::FormType::Tree)) {
+		// Skip form types that can never be displays (eliminates ~90% of cell refs before acquiring Papyrus VM locks).
+		switch (base->GetFormType()) {
+		case RE::FormType::Furniture:
+		case RE::FormType::Flora:
+		case RE::FormType::Tree:
+		case RE::FormType::Static:
+		case RE::FormType::Light:
+		case RE::FormType::Sound:
+		case RE::FormType::IdleMarker:
+		case RE::FormType::Weapon:
+		case RE::FormType::Armor:
+		case RE::FormType::Ammo:
+		case RE::FormType::AlchemyItem:
+		case RE::FormType::Ingredient:
+		case RE::FormType::Book:
+		case RE::FormType::Scroll:
+		case RE::FormType::SoulGem:
+		case RE::FormType::Misc:
+		case RE::FormType::KeyMaster:
 			return std::nullopt;
+		default:
+			break;
 		}
 		// An item plaque: every script of the reference that is a plaque's (a placed flag, or the Creation Club's DisplayItem
 		// and linked marker) adds the items its properties hold, so a ref carrying two such scripts (a home mod's and a
@@ -496,23 +515,28 @@ namespace dova::game
 			if (container && IsBookshelfScript(script)) {
 				return FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Bookshelf, core::RackType::Any, 0, {}, std::nullopt, name };
 			}
-			const auto vars = Variables(script);
-			auto       items = ItemsOf(vars);
 			if (container) {
-				if (!items.empty() && HandlesEvent(script, "OnItemAdded")) {
+				if (!HandlesEvent(script, "OnItemAdded")) {
+					continue;
+				}
+				const auto vars = Variables(script);
+				auto       items = ItemsOf(vars);
+				if (!items.empty()) {
 					FoundDisplay d{ a_ref->GetFormID(), core::DisplayKind::Case, core::RackType::Any, 0, std::move(items), std::nullopt, name };
 					d.unique = core::IsUniqueDisplay(d.kind, d.items.size());
 					return d;
 				}
 				continue;
 			}
+			const auto vars = Variables(script);
 			// How it is filled comes from its script (a placed flag, or DisplayItem and a linked marker); what it expects,
-			// from the forms its properties hold.
+			// from the forms its properties hold. Check before ItemsOf so unrelated scripts skip FillBaseInfo.
 			const auto placed = PlacedFlag(vars);
 			auto*      linked = placed ? nullptr : DisplayMarker(a_ref, script, vars);
 			if (!placed && !linked) {
 				continue;
 			}
+			auto items = ItemsOf(vars);
 			if (!plaque) {
 				plaque = FoundDisplay{ a_ref->GetFormID(), core::DisplayKind::Item, core::RackType::Any, 0, {}, placed, name };
 				marker = linked;
@@ -889,14 +913,18 @@ namespace dova::game
 		if (!a_cell) {
 			return out;
 		}
+		const bool                      debugLog = spdlog::should_log(spdlog::level::debug);
+		const bool                      traceLog = spdlog::should_log(spdlog::level::trace);
 		std::vector<RE::TESObjectREFR*> doors;  // display case lids among them: which racks are a case's slots
 		a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
 			if (IsDoorRef(a_ref)) {
 				doors.push_back(a_ref);
 			}
 			if (auto d = InspectDisplay(a_ref)) {
-				logger::trace("Display: {} is a {} ({})", Describe(a_ref), core::DisplayKindName(d->kind), d->script);
-				if (!d->items.empty()) {
+				if (traceLog) {
+					logger::trace("Display: {} is a {} ({})", Describe(a_ref), core::DisplayKindName(d->kind), d->script);
+				}
+				if (debugLog && !d->items.empty()) {
 					std::string expects;
 					for (auto* form : d->items) {
 						const auto ref = ToFormRef(form);
@@ -936,8 +964,8 @@ namespace dova::game
 		// Only the racks nearby it are inspected (their scripts): a plaque's slots chain within kPlaqueReach of each other.
 		const auto at = slot->GetPosition();
 		std::vector<FoundDisplay> nearby{ a_rack };
-		cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
-			if (a_ref && a_ref != slot && !a_ref->IsDeleted() && a_ref->GetPosition().GetDistance(at) <= 3.0f * core::kPlaqueReach) {
+		cell->ForEachReferenceInRange(at, 3.0f * core::kPlaqueReach, [&](RE::TESObjectREFR* a_ref) {
+			if (a_ref && a_ref != slot && !a_ref->IsDeleted()) {
 				const auto* base = a_ref->GetBaseObject();
 				if (base && base->Is(RE::FormType::Activator)) {
 					if (auto d = InspectDisplay(a_ref); d && d->kind == core::DisplayKind::Rack && core::IsPlaqueRack(d->rack)) {
@@ -1062,8 +1090,8 @@ namespace dova::game
 				}
 			}
 			if (!held) {
-				cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
-					if (onIt(a_ref)) {
+				cell->ForEachReferenceInRange(center, radius, [&](RE::TESObjectREFR* a_ref) {
+					if (a_ref && onIt(a_ref)) {
 						held = a_ref;
 						return RE::BSContainer::ForEachResult::kStop;
 					}

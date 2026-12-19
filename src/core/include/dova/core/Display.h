@@ -54,6 +54,7 @@
 #include <string_view>
 #include <vector>
 
+#include "dova/core/Category.h"
 #include "dova/core/DisplayKind.h"
 #include "dova/core/FormRef.h"
 #include "dova/core/Item.h"
@@ -218,7 +219,9 @@ namespace dova::core
 		ContainerRef             from;
 		ItemInfo                 item;
 		std::int32_t             available{ 0 };
-		std::vector<std::string> categories;  // category ids the item matches (needed by spots with categories)
+		std::vector<std::string> categories;  // category ids the item matches (needed by spots with categories & shelves)
+		std::optional<Claim>     containerClaim;  // strongest claim an active storage container has on this item (shelves yield to stronger claims)
+		bool                     plaqueOnly{ false };  // pulled from an auto-managed bookshelf: only dedicated Item/Case displays may take it
 	};
 
 	struct DisplayAssignment

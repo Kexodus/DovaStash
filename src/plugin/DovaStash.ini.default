@@ -51,8 +51,8 @@ iQuickSearch = 33
 ; true = closing the master container sorts its contents into the other containers.
 bDistributeOnMasterClose = true
 
-; true = anything you put into the master container is sorted out of it right away, while its menu
-; is still open (handy with Skyrim Souls).
+; true = anything put into the master container (by you, a follower, a script or another mod) sorts
+; automatically once neither QuickLoot IE nor the container menu is active on it.
 bSortOnArrival = true
 
 ; true = putting an item into a managed container by hand (container menu open) remembers that

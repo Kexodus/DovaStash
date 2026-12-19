@@ -104,6 +104,15 @@ TEST_CASE("PlayerData: a removed file's history expires after the grace period, 
 	};
 	const auto expired = ExpiredHistory(names, cutoff);
 	CHECK(expired == std::vector<std::string>{ "Skyrim.esm_00016BDF.json.20261001-090000.bak", "Skyrim.esm_00016BDF.json.20261005-090000-1.bak" });
+
+	// Case-insensitive filename matching on Windows: a plugin casing change must never orphan or expire live backups.
+	const std::vector<std::string> mixedCase{
+		"MyHome.esp_00001234.json",
+		"myhome.esp_00001234.json.20250101-000000.bak",
+	};
+	CHECK(HistoryOf("myhome.esp_00001234.json", mixedCase) == std::vector<std::string>{ "myhome.esp_00001234.json.20250101-000000.bak" });
+	CHECK(HistoryOf("MyHome.esp_00001234.json", mixedCase) == std::vector<std::string>{ "myhome.esp_00001234.json.20250101-000000.bak" });
+	CHECK(ExpiredHistory(mixedCase, cutoff).empty());
 }
 
 TEST_CASE("PlayerData: which legacy copy to bring over", "[playerdata]")

@@ -9,6 +9,7 @@
 #include "Diagnostics/Environment.h"
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
+#include "Game/ItemMover.h"
 #include "Hooks/ActivatePrompt.h"
 #include "Hooks/QuietHooks.h"
 #include "Hooks/RefNames.h"
@@ -21,6 +22,7 @@
 #include "Sort/CraftingStorage.h"
 #include "Sort/CraftingSupply.h"
 #include "Sort/DisplayFiller.h"
+#include "Sort/DisplayWatch.h"
 #include "Sort/SellChest.h"
 #include "UI/Labels.h"
 #include "UI/MessageBox.h"
@@ -79,18 +81,26 @@ namespace
 		case SKSE::MessagingInterface::kPreLoadGame:
 			logger::info("kPreLoadGame");
 			dova::ui::prisma::Host::Get().Close();
+			dova::game::ItemMover::Reset();
 			dova::sort::crafting::Reset("loading a game");
 			dova::sort::selling::Reset("loading a game");
 			dova::display::Reset("loading a game");
+			dova::display::watch::Reset();
+			dova::ui::overlay::Reset();
+			dova::input::Reset();
 			dova::home::HomeRegistry::Get().ForgetVisits();
 			dova::Controller::Get().OnPreLoadGame();
 			break;
 		case SKSE::MessagingInterface::kNewGame:
 			logger::info("kNewGame");
 			dova::ui::prisma::Host::Get().Close();
+			dova::game::ItemMover::Reset();
 			dova::sort::crafting::Reset("new game");
 			dova::sort::selling::Reset("new game");
 			dova::display::Reset("new game");
+			dova::display::watch::Reset();
+			dova::ui::overlay::Reset();
+			dova::input::Reset();
 			dova::home::HomeRegistry::Get().ForgetVisits();
 			dova::Controller::Get().OnPreLoadGame();
 			dova::events::RegisterPlayerSinks();
@@ -98,6 +108,9 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 			logger::info("kPostLoadGame (success: {})", a_msg->data != nullptr);
+			if (!a_msg->data) {
+				break;
+			}
 			dova::events::RegisterPlayerSinks();
 			// The player may load straight into a home: refresh now (messaging runs on the main thread,
 			// but go through the task queue like every other trigger).

@@ -433,3 +433,72 @@ TEST_CASE("Books no shelf takes come back with the reason", "[display][bookshelf
 	CHECK(PlanDisplays(std::vector{ Shelf(0xA1, 0) }, stocks, {}, &misses).empty());
 	CHECK(misses.empty());
 }
+
+TEST_CASE("Bookshelves leave out journals without categories and submit to more specific storage containers", "[display][bookshelf]")
+{
+	// Journal without bookIsNote flag (classified under books.notes.journals by OCF/categories).
+	auto journal = InChest(Book(0x20, 100));
+	journal.categories = { "books.notes.journals", "books.notes" };
+	journal.containerClaim = Claim{ Claim::Tier::Category, 0, 3, true, 0 };
+
+	// Skill book claimed by a dedicated Skill Book Storage container (books.skill).
+	auto skillBook = InChest(Book(0x21, 50, BookTeaches::Skill));
+	skillBook.categories = { "books.skill" };
+	skillBook.containerClaim = Claim{ Claim::Tier::Category, 0, 2, true, 0 };
+
+	// Plain book claimed only by a general Book Storage container (books.other.*).
+	auto plainBook = InChest(Book(0x22, 40));
+	plainBook.categories = { "books.other" };
+	plainBook.containerClaim = Claim{ Claim::Tier::Category, 0, 2, false, 0 };
+
+	// Plain book claimed by a container's custom filter (user.favorites).
+	auto filteredBook = InChest(Book(0x23, 80));
+	filteredBook.categories = { "user.favorites", "books.other" };
+	filteredBook.containerClaim = Claim{ Claim::Tier::Filter, 0, 2, true, 0 };
+
+	// Skill book when NO dedicated skill-book chest exists (only broad books.* container).
+	auto freeSkill = InChest(Book(0x24, 60, BookTeaches::Skill));
+	freeSkill.categories = { "books.skill" };
+	freeSkill.containerClaim = Claim{ Claim::Tier::Category, 0, 1, false, 0 };
+
+	const std::vector<DisplayStock> stocks{ journal, skillBook, plainBook, filteredBook, freeSkill };
+	const auto                      plan = PlanDisplays(std::vector{ Shelf(0xA1, 10) }, stocks, {});
+	// Uncategorized shelf takes plainBook and freeSkill, yielding journal, skillBook and filteredBook to their specific containers.
+	CHECK(On(plan, stocks, 0) == std::vector<FormRef>{ Sk(0x24), Sk(0x22) });
+
+	// A bookshelf explicitly assigned books.skill takes skillBook too (ties Skill Book Storage).
+	auto skillShelf = Shelf(0xA2, 10);
+	skillShelf.categories = { "books.skill" };
+	const auto skillPlan = PlanDisplays(std::vector{ skillShelf }, stocks, {});
+	CHECK(On(skillPlan, stocks, 0) == std::vector<FormRef>{ Sk(0x24), Sk(0x21) });
+}
+
+TEST_CASE("Books from auto-managed shelves (plaqueOnly) fill dedicated plaques but never jump to another shelf", "[display][bookshelf]")
+{
+	auto fromShelf = InChest(Book(0x30, 100));
+	fromShelf.plaqueOnly = true;
+	auto fromPlayer = OnPlayer(Book(0x31, 100));
+	auto fromShelfCopy = InChest(Book(0x31, 100));
+	fromShelfCopy.plaqueOnly = true;
+
+	DisplaySpot plaqueA;
+	plaqueA.ref = Sk(0xB1);
+	plaqueA.kind = DisplayKind::Item;
+	plaqueA.items = { Sk(0x30) };
+
+	DisplaySpot plaqueB;
+	plaqueB.ref = Sk(0xB2);
+	plaqueB.kind = DisplayKind::Item;
+	plaqueB.items = { Sk(0x31) };
+
+	const std::vector<DisplayStock> stocks{ fromShelf, fromShelfCopy, fromPlayer };
+	const std::vector<DisplaySpot>  spots{ Shelf(0xA1, 5), plaqueA, plaqueB };
+	const auto                      plan = PlanDisplays(spots, stocks, {});
+
+	// plaqueA takes 0x30 from the shelf; plaqueB prefers the player's copy (index 2) over the shelf copy (index 1);
+	// Shelf 0xA1 never steals the remaining plaqueOnly stock.
+	CHECK(On(plan, stocks, 0).empty());
+	CHECK(On(plan, stocks, 1) == std::vector<FormRef>{ Sk(0x30) });
+	CHECK(On(plan, stocks, 2) == std::vector<FormRef>{ Sk(0x31) });
+	CHECK(std::ranges::any_of(plan, [](const DisplayAssignment& a) { return a.spot == 2 && a.stock == 2; }));
+}

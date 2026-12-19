@@ -66,7 +66,32 @@ namespace dova::sort::crafting
 			return out;
 		}
 
-		std::vector<cc::Stored> SnapshotStored(const home::Home& a_home, game::StackTable& a_table, const std::vector<core::FormRef>* a_only)
+		std::function<bool(RE::TESBoundObject&)> FilterForRequest(const cc::SupplyRequest& a_request)
+		{
+			if (a_request.station == cc::Station::Alchemy) {
+				return [](RE::TESBoundObject& a_obj) { return a_obj.Is(RE::FormType::Ingredient); };
+			}
+			if (a_request.station == cc::Station::Enchanting) {
+				return [](RE::TESBoundObject& a_obj) { return a_obj.Is(RE::FormType::SoulGem); };
+			}
+			std::unordered_set<RE::FormID> wanted;
+			wanted.reserve(a_request.materials.size());
+			for (const auto& ref : a_request.materials) {
+				if (const auto id = game::FormIdOf(ref)) {
+					wanted.insert(*id);
+				}
+			}
+			const bool gear = a_request.gear;
+			return [wanted = std::move(wanted), gear](RE::TESBoundObject& a_obj) {
+				if (!gear && (a_obj.Is(RE::FormType::Weapon) || a_obj.Is(RE::FormType::Armor) || a_obj.Is(RE::FormType::Ammo))) {
+					return false;
+				}
+				return wanted.contains(a_obj.GetFormID());
+			};
+		}
+
+		std::vector<cc::Stored> SnapshotStored(const home::Home& a_home, game::StackTable& a_table,
+			const std::vector<core::FormRef>* a_only, const std::function<bool(RE::TESBoundObject&)>& a_filter)
 		{
 			std::vector<cc::Stored> out;
 			const auto&             layout = *a_home.layout;
@@ -81,7 +106,7 @@ namespace dova::sort::crafting
 				if (!ref || !home::CheckHomeContainer(ref, a_home).ok) {
 					return;
 				}
-				auto items = game::SnapshotInventory(ref, a_table);
+				auto items = game::SnapshotInventory(ref, a_table, a_filter);
 				game::SubtractBaseStock(ref, items, &a_table);
 				std::vector<cc::Stack> stacks;
 				stacks.reserve(items.size());
@@ -205,7 +230,8 @@ namespace dova::sort::crafting
 			auto*                         player = game::Player();
 			const storage::Busy           busy;  // our own moves: the crafting hooks stay out of them
 			game::StackTable              table;
-			const auto                    storedBefore = detail::SnapshotStored(a_home, table);
+			const auto                    reqFilter = detail::FilterForRequest(a_request);
+			const auto                    storedBefore = detail::SnapshotStored(a_home, table, nullptr, reqFilter);
 			const auto                    playerBefore = cc::CountStacks(detail::Stacks(player, table));
 			const auto                    pulls = cc::PlanPull(a_request, storedBefore);
 			logger::debug("Crafting supply: {} ({}, {} materials in its recipes): {} stacks to bring", game::Describe(a_station), a_trigger,
@@ -214,14 +240,19 @@ namespace dova::sort::crafting
 				return;
 			}
 
-			std::vector<core::Move> moves;
+			std::vector<core::Move>    moves;
+			std::vector<core::FormRef> pulledFrom;
 			{
 				std::scoped_lock lock(g_craftedLock);
 				g_crafted.clear();
 				g_sources.clear();
 				for (const auto& p : pulls) {
 					moves.push_back(p.move);
-					if (auto* ref = game::LookupRef(p.move.from.Ref())) {
+					const auto& fromRef = p.move.from.Ref();
+					if (std::ranges::find(pulledFrom, fromRef) == pulledFrom.end()) {
+						pulledFrom.push_back(fromRef);
+					}
+					if (auto* ref = game::LookupRef(fromRef)) {
 						g_sources.insert(ref->GetFormID());
 					}
 				}
@@ -232,16 +263,18 @@ namespace dova::sort::crafting
 			g_pulling = false;
 
 			game::StackTable afterTable;
-			const auto       storedAfter = detail::SnapshotStored(a_home, afterTable);
+			const auto       storedAfter = detail::SnapshotStored(a_home, afterTable, &pulledFrom, reqFilter);
 			auto             ledger = cc::MakeLedger(pulls, storedBefore, storedAfter, playerBefore);
 			if (ledger.Empty()) {
 				StopCounting();
 				logger::info("Crafting supply: nothing could be brought to {} ({} skipped)", game::Describe(a_station), report.skipped);
 				return;
 			}
-			for (const auto& p : ledger.pulled) {
-				logger::debug("Crafting supply: brought {} x{} from {}{}", FormName(p.form), p.count, game::Describe(game::LookupRef(p.from)),
-					p.key.empty() ? "" : std::format(" ({})", p.key));
+			if (spdlog::should_log(spdlog::level::debug)) {
+				for (const auto& p : ledger.pulled) {
+					logger::debug("Crafting supply: brought {} x{} from {}{}", FormName(p.form), p.count, game::Describe(game::LookupRef(p.from)),
+						p.key.empty() ? "" : std::format(" ({})", p.key));
+				}
 			}
 			const auto total = ledger.Total();
 			logger::info("Crafting supply: brought {} ({} kinds) to {} in {}", Plural(total, "item"), ledger.Keys().size(),

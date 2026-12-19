@@ -76,20 +76,51 @@ namespace dova::game
 			return xEnch && xEnch->enchantment;
 		}
 
+		bool ContainsCI(std::string_view a_haystack, std::string_view a_lowerNeedle) noexcept
+		{
+			if (a_lowerNeedle.empty() || a_haystack.size() < a_lowerNeedle.size()) {
+				return false;
+			}
+			const auto limit = a_haystack.size() - a_lowerNeedle.size();
+			for (std::size_t i = 0; i <= limit; ++i) {
+				bool match = true;
+				for (std::size_t j = 0; j < a_lowerNeedle.size(); ++j) {
+					auto ch = static_cast<unsigned char>(a_haystack[i + j]);
+					if (ch >= 'A' && ch <= 'Z') {
+						ch = static_cast<unsigned char>(ch - 'A' + 'a');
+					}
+					if (static_cast<char>(ch) != a_lowerNeedle[j]) {
+						match = false;
+						break;
+					}
+				}
+				if (match) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// Inventory Injector's FixNote: a book whose model file name contains "note" is shown as a note.
-		bool ModelLooksLikeNote(const char* a_model)
+		bool ModelLooksLikeNote(const char* a_model) noexcept
 		{
 			if (!a_model || !*a_model) {
 				return false;
 			}
-			const auto stem = core::ToLower(std::filesystem::path(a_model).stem().string());
-			return stem.find("note") != std::string::npos;
+			std::string_view path(a_model);
+			if (const auto slash = path.find_last_of("/\\"); slash != std::string_view::npos) {
+				path.remove_prefix(slash + 1);
+			}
+			if (const auto dot = path.rfind('.'); dot != std::string_view::npos) {
+				path = path.substr(0, dot);
+			}
+			return ContainsCI(path, "note");
 		}
 
 		// The Elder Scrolls (vanilla, Dawnguard and the mods that copy them) use Clutter\ElderScroll\ models.
-		bool ModelLooksLikeElderScroll(const char* a_model)
+		bool ModelLooksLikeElderScroll(const char* a_model) noexcept
 		{
-			return a_model && core::ToLower(a_model).find("elderscroll") != std::string::npos;
+			return a_model && *a_model && ContainsCI(a_model, "elderscroll");
 		}
 
 		// What SKSE's scaleform extension reports for a magic item (potion, ingredient, scroll): the
@@ -174,15 +205,13 @@ namespace dova::game
 
 	std::uint32_t StackTable::Add(const StackRef& a_stack)
 	{
-		const auto id = _next++;
-		_stacks.emplace(id, a_stack);
-		return id;
+		_stacks.push_back(a_stack);
+		return static_cast<std::uint32_t>(_stacks.size());
 	}
 
-	const StackRef* StackTable::Find(std::uint32_t a_stackId) const
+	const StackRef* StackTable::Find(std::uint32_t a_stackId) const noexcept
 	{
-		const auto it = _stacks.find(a_stackId);
-		return it != _stacks.end() ? &it->second : nullptr;
+		return (a_stackId > 0 && a_stackId <= _stacks.size()) ? &_stacks[a_stackId - 1] : nullptr;
 	}
 
 	bool IsProtectedExtraList(RE::ExtraDataList* a_extra)
@@ -359,7 +388,8 @@ namespace dova::game
 		return true;
 	}
 
-	std::vector<core::ItemInfo> SnapshotInventory(RE::TESObjectREFR* a_ref, StackTable& a_table)
+	std::vector<core::ItemInfo> SnapshotInventory(RE::TESObjectREFR* a_ref, StackTable& a_table,
+		const std::function<bool(RE::TESBoundObject&)>& a_filter)
 	{
 		std::vector<core::ItemInfo> items;
 		if (!a_ref) {
@@ -367,7 +397,8 @@ namespace dova::game
 		}
 		const auto owner = a_ref->GetFormID();
 
-		auto inventory = a_ref->GetInventory();
+		auto inventory = a_filter ? a_ref->GetInventory(a_filter) : a_ref->GetInventory();
+		items.reserve(inventory.size());
 		for (auto& [object, data] : inventory) {
 			auto& [total, entry] = data;
 			if (!object || total <= 0) {
@@ -429,12 +460,11 @@ namespace dova::game
 
 			const auto plain = total - extraTotal;
 			if (plain > 0) {
-				core::ItemInfo info = base;
-				info.count = plain;
-				info.questItem = inconsistent || entryQuest;
-				info.equipped = PlainCopiesWorn(object, entry.get());  // ammo: the rest of an equipped quiver
-				info.stackId = a_table.Add(StackRef{ owner, object, nullptr, plain });
-				items.push_back(std::move(info));
+				base.count = plain;
+				base.questItem = inconsistent || entryQuest;
+				base.equipped = PlainCopiesWorn(object, entry.get());  // ammo: the rest of an equipped quiver
+				base.stackId = a_table.Add(StackRef{ owner, object, nullptr, plain });
+				items.push_back(std::move(base));
 			}
 		}
 		return items;
@@ -501,14 +531,31 @@ namespace dova::game
 		std::erase_if(a_items, [](const core::ItemInfo& a_item) { return a_item.count <= 0; });
 	}
 
+	namespace
+	{
+		std::int32_t LiveCountWithEntry(RE::TESObjectREFR* a_ref, RE::TESBoundObject* a_object, RE::InventoryEntryData* a_entry)
+		{
+			std::int32_t count = a_entry ? a_entry->countDelta : 0;
+			if (!a_entry || !a_entry->IsLeveled()) {
+				if (auto* container = a_ref->GetContainer()) {
+					container->ForEachContainerObject([&](RE::ContainerObject& a_entryObj) {
+						if (a_entryObj.obj == a_object) {
+							count += a_entryObj.count;
+						}
+						return RE::BSContainer::ForEachResult::kContinue;
+					});
+				}
+			}
+			return count;
+		}
+	}
+
 	std::int32_t LiveCount(RE::TESObjectREFR* a_ref, RE::TESBoundObject* a_object)
 	{
 		if (!a_ref || !a_object) {
 			return 0;
 		}
-		const auto counts = a_ref->GetInventoryCounts([a_object](RE::TESBoundObject& a_obj) { return &a_obj == a_object; });
-		const auto it = counts.find(a_object);
-		return it != counts.end() ? it->second : 0;
+		return LiveCountWithEntry(a_ref, a_object, FindChangesEntry(a_ref, a_object));
 	}
 
 	LiveStack FindLiveStack(RE::TESObjectREFR* a_ref, RE::TESBoundObject* a_object, RE::ExtraDataList* a_extra)
@@ -517,7 +564,8 @@ namespace dova::game
 		if (!a_ref || !a_object) {
 			return result;
 		}
-		auto* entry = FindChangesEntry(a_ref, a_object);
+		auto*      entry = FindChangesEntry(a_ref, a_object);
+		const bool quest = entry && entry->IsQuestObject();
 
 		if (a_extra) {
 			// Pointer identity only: never dereference a list we have not found in the live inventory.
@@ -528,7 +576,7 @@ namespace dova::game
 				if (xList == a_extra) {
 					result.found = true;
 					result.count = xList->GetCount();
-					result.isProtected = IsProtectedExtraList(xList);
+					result.isProtected = quest || IsProtectedExtraList(xList);
 					return result;
 				}
 			}
@@ -543,10 +591,10 @@ namespace dova::game
 				}
 			}
 		}
-		const auto total = LiveCount(a_ref, a_object);
+		const auto total = LiveCountWithEntry(a_ref, a_object, entry);
 		result.found = total - extraTotal > 0;
 		result.count = std::max(0, total - extraTotal);
-		result.isProtected = PlainCopiesWorn(a_object, entry);
+		result.isProtected = quest || PlainCopiesWorn(a_object, entry);
 		return result;
 	}
 

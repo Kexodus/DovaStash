@@ -1,5 +1,7 @@
 #include "dova/core/Outfit.h"
 
+#include "dova/core/DisplayLearn.h"
+
 #include <algorithm>
 #include <format>
 #include <set>
@@ -225,6 +227,7 @@ namespace dova::core
 
 	void WearOutfit(DisplayBinding& a_binding, const Outfit& a_outfit)
 	{
+		ForgetLearnedDisplay(a_binding);
 		a_binding.items = a_outfit.pieces;
 		a_binding.unparsedItems.clear();
 		a_binding.only = true;

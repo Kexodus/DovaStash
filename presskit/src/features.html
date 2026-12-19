@@ -19,12 +19,12 @@
 <div class="grid" id="g"></div>
 <script>
   var F = [
-    ["auto_sort", "Auto-sort", "Any home, 39 categories, one key."],
+    ["auto_sort", "Auto-sort", "Any home, 39 categories &amp; custom filters."],
     ["learns", "Learns", "Put it there once. It remembers."],
     ["templates", "Templates", "32 home templates, zero setup."],
-    ["displays", "Displays", "Your best gear on racks, books on shelves."],
-    ["mannequin", "Mannequins", "Your best matching set, or the one you pick."],
-    ["workbench", "Crafting", "Craft from what your containers hold."]
+    ["displays", "Displays", "Racks, shelves, cases &amp; uniques auto-filled."],
+    ["mannequin", "Mannequins", "Best matching set, any set, or saved outfits."],
+    ["workbench", "Crafting", "Craft straight from your containers."]
   ];
   document.getElementById("g").innerHTML = F.map(function (f) {
     return '<div class="cell">' + icon(f[0], 104, 2) + '<h2 class="title">' + f[1] +

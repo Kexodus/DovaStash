@@ -35,6 +35,8 @@ namespace dova::input
 	// kDataLoaded (between Typing Mode's two hooks, DESIGN §11.3): the hotkey sink, the quick keys, and the page's keys
 	// (first in the input sinks, and a hook on the input call).
 	void RegisterInputSink();
+	// kPreLoadGame / kNewGame: forgets held keys and page-key suppression state. Any thread.
+	void Reset();
 	// The page took the input (Host::TakeFocus): the page's keys go first in the input sinks again, should a mod have put
 	// its own sink first since. Main thread.
 	void HoldPageKeysFirst();

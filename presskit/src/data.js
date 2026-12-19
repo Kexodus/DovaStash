@@ -13,64 +13,64 @@ window.DS_DATA = {
    "name": "Dead Man's Dread",
    "group": "Creation Club",
    "cellFile": "ccBGSSSE031-AdvCyrus.esm",
-   "containers": 15,
-   "sorted": 14,
+   "containers": 16,
+   "sorted": 15,
    "displays": 2
   },
   {
    "name": "Gallows Hall",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 17,
-   "sorted": 11,
+   "containers": 20,
+   "sorted": 14,
    "displays": 12
   },
   {
    "name": "Goldenhills Plantation",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 20,
-   "sorted": 6,
+   "containers": 29,
+   "sorted": 15,
    "displays": 23
   },
   {
    "name": "Hendraheim",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 17,
-   "sorted": 11,
+   "containers": 20,
+   "sorted": 14,
    "displays": 66
   },
   {
    "name": "Myrwatch",
    "group": "Creation Club",
    "cellFile": "ccEEJSSE002-Tower.esl",
-   "containers": 31,
-   "sorted": 21,
+   "containers": 41,
+   "sorted": 31,
    "displays": 74
   },
   {
    "name": "Nchuanthumz",
    "group": "Creation Club",
    "cellFile": "ccAFDSSE001-DweSanctuary.esm",
-   "containers": 28,
-   "sorted": 12,
+   "containers": 31,
+   "sorted": 15,
    "displays": 16
   },
   {
    "name": "Shadowfoot Sanctum",
    "group": "Creation Club",
    "cellFile": "Update.esm",
-   "containers": 20,
-   "sorted": 15,
+   "containers": 21,
+   "sorted": 16,
    "displays": 58
   },
   {
    "name": "Tundra Homestead",
    "group": "Creation Club",
    "cellFile": "ccEEJSSE001-Hstead.esm",
-   "containers": 23,
-   "sorted": 17,
+   "containers": 25,
+   "sorted": 19,
    "displays": 39
   },
   {
@@ -127,7 +127,7 @@ window.DS_DATA = {
    "cellFile": "Niflholm.esp",
    "containers": 60,
    "sorted": 20,
-   "displays": 48
+   "displays": 47
   },
   {
    "name": "Pinegrove Lodge",
@@ -181,8 +181,8 @@ window.DS_DATA = {
    "name": "Arch-Mage's Quarters",
    "group": "Vanilla",
    "cellFile": "Skyrim.esm",
-   "containers": 13,
-   "sorted": 13,
+   "containers": 14,
+   "sorted": 14,
    "displays": 0
   },
   {
@@ -197,8 +197,8 @@ window.DS_DATA = {
    "name": "Heljarchen Hall",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86,
-   "sorted": 55,
+   "containers": 91,
+   "sorted": 60,
    "displays": 79
   },
   {
@@ -221,8 +221,8 @@ window.DS_DATA = {
    "name": "Lakeview Manor",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86,
-   "sorted": 55,
+   "containers": 91,
+   "sorted": 60,
    "displays": 79
   },
   {
@@ -237,8 +237,8 @@ window.DS_DATA = {
    "name": "Severin Manor",
    "group": "Vanilla",
    "cellFile": "Dragonborn.esm",
-   "containers": 21,
-   "sorted": 15,
+   "containers": 22,
+   "sorted": 16,
    "displays": 42
   },
   {
@@ -253,8 +253,8 @@ window.DS_DATA = {
    "name": "Windstad Manor",
    "group": "Hearthfire",
    "cellFile": "HearthFires.esm",
-   "containers": 86,
-   "sorted": 55,
+   "containers": 91,
+   "sorted": 60,
    "displays": 79
   }
  ],

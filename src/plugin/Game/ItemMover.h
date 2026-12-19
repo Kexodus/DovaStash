@@ -51,6 +51,13 @@ namespace dova::game
 		// True only while a move of ours is running (an Execute or a SuppressScope; no grace period): the moves
 		// are silent then (hooks::quiet mutes the player's pick-up / put-down sounds and inventory HUD lines).
 		[[nodiscard]] static bool Moving() noexcept;
+		// True while a move of ours is actively running, or if Dova Stash itself moved `a_object` into
+		// `a_container` within the suppress grace period. Used for master arrivals so moving items out of the
+		// master (or into other containers) never blocks new arrivals into the master.
+		[[nodiscard]] static bool IsSuppressingMoveTo(RE::FormID a_container, RE::FormID a_object);
+		// Records a direct store into a container made outside Execute (e.g. DisplayFiller putting a failed
+		// item back), so its container-changed event is suppressed as our own move. Any thread.
+		static void NoteStored(RE::FormID a_object, RE::FormID a_container);
 
 		// Marks moves made outside Execute (putting items on displays) as Dova Stash's own while it lives.
 		struct SuppressScope
@@ -69,6 +76,16 @@ namespace dova::game
 		// store it undoes, so the container-changed event it causes is not taken for a script handing the
 		// item back (NoteReturned). Call before the RemoveItem. Any thread.
 		static void NoteTaken(RE::FormID a_object, RE::FormID a_from);
+
+		// True if a store into a container happened within the return window (lock-free fast path for EventSinks).
+		[[nodiscard]] static bool HasRecentStores() noexcept;
+		// True if the engine previously took a special copy for a plain move of `a_object` this session.
+		[[nodiscard]] static bool IsPlainUnsafe(RE::FormID a_object);
+		// Clears all per-session FormID state (kPreLoadGame / kNewGame). Any thread.
+		static void Reset();
+		// Serializes cross-thread container mutations (e.g. CraftingStorage::Consume on the crafting thread vs
+		// task-thread Execute/SellChest). Recursive so nested scopes on the same thread never deadlock.
+		[[nodiscard]] static std::unique_lock<std::recursive_mutex> AcquireMoveLock();
 
 	private:
 		static void BeginSuppress() noexcept;

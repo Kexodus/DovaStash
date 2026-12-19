@@ -117,9 +117,13 @@ namespace dova::sort
 			return a_layout.master && !a_available(*a_layout.master) ? "master not here"s : "no container here takes them"s;
 		}
 
-		std::vector<core::ContainerContents> SnapshotManaged(const core::Layout& a_layout, const Availability& a_available, game::StackTable& a_stacks)
+		std::vector<core::ContainerContents> SnapshotManaged(const core::Layout& a_layout, const Availability& a_available, game::StackTable& a_stacks,
+			const core::ContainerContents* a_preSnapshotted = nullptr)
 		{
 			std::vector<core::ContainerContents> out;
+			if (a_preSnapshotted) {
+				out.push_back(*a_preSnapshotted);
+			}
 			auto add = [&](const core::FormRef& a_ref) {
 				if (std::ranges::any_of(out, [&](const core::ContainerContents& c) { return c.ref == a_ref; })) {
 					return;
@@ -262,13 +266,18 @@ namespace dova::sort
 		void LogDecisions(Op a_op, std::span<const core::ItemInfo> a_items, std::span<const core::StackDecision> a_why)
 		{
 			using enum core::StackDecision::Outcome;
+			const bool                                           debugLog = spdlog::should_log(spdlog::level::debug);
+			const bool                                           traceLog = spdlog::should_log(spdlog::level::trace);
 			std::map<core::StackDecision::Outcome, std::int32_t> stacks;
 			for (std::size_t i = 0; i < a_items.size() && i < a_why.size(); ++i) {
-				const auto& item = a_items[i];
 				const auto& d = a_why[i];
 				++stacks[d.outcome];
-				const auto what = std::format("{} [{}] x{}", item.name.empty() ? "<nameless>" : item.name, item.form.ToString(), item.count);
-				const auto kept = d.kept > 0 ? std::format("; {} kept by {}", d.kept, d.keepRule) : std::string{};
+				if (!debugLog && !(traceLog && d.outcome == Homeless)) {
+					continue;
+				}
+				const auto& item = a_items[i];
+				const auto  what = std::format("{} [{}] x{}", item.name.empty() ? "<nameless>" : item.name, item.form.ToString(), item.count);
+				const auto  kept = d.kept > 0 ? std::format("; {} kept by {}", d.kept, d.keepRule) : std::string{};
 				if (d.outcome == Move && d.destination) {
 					const auto& dest = *d.destination;
 					const auto  container = game::Describe(game::LookupRef(dest.container));
@@ -398,7 +407,7 @@ namespace dova::sort
 					stored = SnapshotManaged(layout, available, stacks);
 				}
 				if (fill) {
-					displays = display::Prepare(a_home, cell, DepositStock(inventory, why, stored, keep));
+					displays = display::Prepare(a_home, cell, DepositStock(inventory, why, stored, keep), {}, false, &stacks);
 					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
 				// Planned from the same snapshots: what Deposit keeps is what Restock counts (a quota the player is
@@ -427,11 +436,13 @@ namespace dova::sort
 					LogDecisions(a_op, contents, why);
 				}
 				// Let open displays/mannequins pull matching gear before it gets stashed into generic containers.
+				// Reuse `contents` for `*source` so `ReserveForDisplays` matches the exact same stack IDs as `moves`.
 				if (fill) {
 					std::vector<core::DisplayStock> stock;
-					const auto                      managed = SnapshotManaged(layout, available, stacks);
+					const core::ContainerContents   masterSnapshot{ *source, contents };
+					const auto                      managed = SnapshotManaged(layout, available, stacks, &masterSnapshot);
 					AddStock(stock, managed);
-					displays = display::Prepare(a_home, cell, std::move(stock));
+					displays = display::Prepare(a_home, cell, std::move(stock), {}, false, &stacks);
 					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
 			}
@@ -443,7 +454,7 @@ namespace dova::sort
 				if (fill) {
 					std::vector<core::DisplayStock> stock;
 					AddStock(stock, contents);
-					displays = display::Prepare(a_home, cell, std::move(stock));
+					displays = display::Prepare(a_home, cell, std::move(stock), {}, false, &stacks);
 					core::ReserveForDisplays(moves, displays.stocks, displays.plan);
 				}
 				// What the containers came with (DESIGN §8.1a): the base record's share of a stack, which `contents` leaves out,
@@ -470,7 +481,7 @@ namespace dova::sort
 		result.ran = true;
 		if (moves.empty() && restock.empty() && !displays.plan.empty()) {
 			logger::info("{}: no moves", OpName(a_op));
-			display::Fill(a_home.cellId, displays, stacks);
+			result.displaysStarted = display::Fill(a_home.cellId, displays, stacks);
 			return result;  // Fill tells the player what went on display
 		}
 		if (moves.empty() && restock.empty()) {
@@ -513,7 +524,7 @@ namespace dova::sort
 			logger::info("Restock after Deposit: {} in {}", Plural(restocked.items, "item"), Plural(restocked.stacks, "stack"));
 		}
 		result.items = report.items + restocked.items;
-		display::Fill(a_home.cellId, displays, stacks);
+		result.displaysStarted = display::Fill(a_home.cellId, displays, stacks);
 
 		const auto containers = static_cast<std::int32_t>(a_op == Op::Retrieve ? report.sources.size() : report.targets.size());
 		switch (a_op) {
@@ -720,7 +731,7 @@ namespace dova::sort
 			(void)planner.Deposit(inventory, keep, &why);
 			stock = DepositStock(inventory, why, stored, keep);
 		}
-		const auto displays = display::Prepare(a_home, cell, std::move(stock), only, a_force);
+		const auto displays = display::Prepare(a_home, cell, std::move(stock), only, a_force, &stacks);
 		if (displays.plan.empty()) {
 			if (learned && !a_force) {
 				// Nothing it misses is on the player or in the stash: it stays as it is, and its entry keeps every item.
@@ -796,6 +807,7 @@ namespace dova::sort
 		std::set<RE::FormID> targets;
 		std::int32_t         moved = 0;
 		{
+			auto                           moveLock = game::ItemMover::AcquireMoveLock();
 			game::ItemMover::SuppressScope suppress;
 			hooks::quiet::Expect(actor, nullptr);  // its script re-equips what is left after OnItemRemoved: silent too
 			for (const auto& item : toStash) {
@@ -803,6 +815,11 @@ namespace dova::sort
 				if (!stack || !stack->object || stack->count <= 0) {
 					continue;
 				}
+				const auto live = game::FindLiveStack(ref, stack->object, stack->extra);
+				if (!live.found || live.count <= 0) {
+					continue;
+				}
+				const auto count = std::min(stack->count, live.count);
 				RE::TESObjectREFR* dest = nullptr;
 				if (const auto it = destByStack.find(item.stackId); it != destByStack.end()) {
 					dest = it->second.IsPlayer() ? static_cast<RE::TESObjectREFR*>(player) : game::LookupRef(it->second.Ref());
@@ -810,7 +827,7 @@ namespace dova::sort
 				if (!dest) {
 					dest = fallbackMaster ? fallbackMaster : static_cast<RE::TESObjectREFR*>(player);
 				}
-				if (!dest || dest == ref) {
+				if (!dest || dest == ref || dest->IsDeleted() || dest->IsDisabled()) {
 					continue;
 				}
 				if (equipMgr) {
@@ -820,7 +837,7 @@ namespace dova::sort
 				const auto before = game::LiveCount(dest, stack->object);
 				game::ClearSpuriousOwner(stack->extra, item.name);
 				const auto reason = dest == player ? RE::ITEM_REMOVE_REASON::kRemove : RE::ITEM_REMOVE_REASON::kStoreInContainer;
-				ref->RemoveItem(stack->object, stack->count, reason, stack->extra, dest);
+				ref->RemoveItem(stack->object, count, reason, stack->extra, dest);
 				const auto after = game::LiveCount(dest, stack->object);
 				if (after > before) {
 					moved += after - before;
@@ -982,7 +999,8 @@ namespace dova::sort
 	std::map<std::string, std::int32_t> LearnedByCategory(const core::Layout& a_layout, const core::FormRef& a_container)
 	{
 		std::map<std::string, std::int32_t> out;
-		const auto&                         categories = home::Store::Get().Categories();
+		const auto                          categoriesPtr = home::Store::Get().CategoriesSnapshot();
+		const auto&                         categories = *categoriesPtr;
 		for (const auto& [item, container] : a_layout.learned) {
 			if (!(container == a_container)) {
 				continue;
@@ -1044,7 +1062,22 @@ namespace dova::sort
 			def.id = "user.preview";
 			defs.push_back(std::move(def));
 			core::Diagnostics diags;
-			return core::CategorySet::Compile(std::move(defs), {}, diags);  // shipped sets use forms, not formLists
+			const auto        resolveFormList = [](const core::FormRef& a_listRef) {
+				std::vector<core::FormRef> out;
+				auto*                      form = game::LookupForm(a_listRef);
+				auto*                      list = form ? form->As<RE::BGSListForm>() : nullptr;
+				if (!list) {
+					return out;
+				}
+				list->ForEachForm([&](RE::TESForm* a_entry) {
+					if (auto ref = game::ToFormRef(a_entry)) {
+						out.push_back(std::move(*ref));
+					}
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+				return out;
+			};
+			return core::CategorySet::Compile(std::move(defs), resolveFormList, diags);
 		}
 
 		std::string ContainerName(const core::Layout& a_layout, const core::FormRef& a_ref)

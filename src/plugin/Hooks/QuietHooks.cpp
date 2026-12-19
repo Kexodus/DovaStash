@@ -28,8 +28,11 @@ namespace dova::hooks::quiet
 			std::string       name;         // the object's name (the HUD line names it)
 			Clock::time_point until;
 		};
-		std::mutex            g_lock;
-		std::vector<Expected> g_expected;
+		std::mutex                g_lock;
+		std::vector<Expected>     g_expected;
+		std::atomic<std::uint32_t> g_expectedCount{ 0 };
+		std::string               g_addedPhrase;
+		std::string               g_removedPhrase;
 
 		bool IsPlayer(const RE::TESObjectREFR* a_ref) noexcept
 		{
@@ -38,9 +41,13 @@ namespace dova::hooks::quiet
 
 		bool IsExpected(RE::FormID a_actor, RE::FormID a_object)
 		{
+			if (g_expectedCount.load(std::memory_order_relaxed) == 0) {
+				return false;
+			}
 			const auto       now = Clock::now();
 			std::scoped_lock lock(g_lock);
 			std::erase_if(g_expected, [&](const Expected& e) { return e.until < now; });
+			g_expectedCount.store(static_cast<std::uint32_t>(g_expected.size()), std::memory_order_relaxed);
 			return std::ranges::any_of(g_expected, [&](const Expected& e) {
 				return e.actor == a_actor && (e.object == 0 || e.object == a_object);
 			});
@@ -111,19 +118,23 @@ namespace dova::hooks::quiet
 			if (!a_text || !*a_text) {
 				return false;
 			}
-			const char* added = GameString("sAddItemtoInventory");
-			const char* removed = GameString("sRemoveItemfromInventory");
+			const bool moving = game::ItemMover::Moving();
+			if (!moving && g_expectedCount.load(std::memory_order_relaxed) == 0) {
+				return false;
+			}
 			const std::string_view text{ a_text };
-			const std::string_view phrases[]{ added ? added : "", removed ? removed : "" };
-			if (game::ItemMover::Moving()) {
+			const std::string_view phrases[]{ g_addedPhrase, g_removedPhrase };
+			if (moving) {
 				return std::ranges::any_of(phrases, [&](std::string_view p) { return InventoryLine(text, p); });
 			}
 			const auto       player = RE::PlayerCharacter::GetSingleton();
 			const auto       playerId = player ? player->GetFormID() : 0x14;
 			const auto       now = Clock::now();
 			std::scoped_lock lock(g_lock);
+			std::erase_if(g_expected, [&](const Expected& e) { return e.until < now; });
+			g_expectedCount.store(static_cast<std::uint32_t>(g_expected.size()), std::memory_order_relaxed);
 			return std::ranges::any_of(g_expected, [&](const Expected& e) {
-				return e.actor == playerId && e.until >= now &&
+				return e.actor == playerId &&
 				       std::ranges::any_of(phrases, [&](std::string_view p) { return NamesItem(text, e.name, p); });
 			});
 		}
@@ -151,6 +162,12 @@ namespace dova::hooks::quiet
 			return;
 		}
 		g_installed = true;
+		if (const char* added = GameString("sAddItemtoInventory")) {
+			g_addedPhrase = added;
+		}
+		if (const char* removed = GameString("sRemoveItemfromInventory")) {
+			g_removedPhrase = removed;
+		}
 		try {
 			const std::size_t slot = REL::Module::IsVR() ? 0xA4 : 0xA3;
 			HookSound(RE::VTABLE_PlayerCharacter[0], slot, &PlayerSound, g_playerSound, "PlayerCharacter");
@@ -193,5 +210,6 @@ namespace dova::hooks::quiet
 		std::scoped_lock lock(g_lock);
 		std::erase_if(g_expected, [&](const Expected& e) { return e.until < now; });
 		g_expected.push_back(Expected{ a_actor->GetFormID(), a_object ? a_object->GetFormID() : 0, name ? name : "", now + kScriptWindow });
+		g_expectedCount.store(static_cast<std::uint32_t>(g_expected.size()), std::memory_order_relaxed);
 	}
 }

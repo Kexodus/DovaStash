@@ -1,5 +1,7 @@
 #include "Integrations/QuickLoot.h"
+#include "Timer.h"
 
+#include "Controller.h"
 #include "Game/FormUtil.h"
 #include "Game/ItemAdapter.h"
 #include "Home/Store.h"
@@ -17,7 +19,8 @@ namespace dova::integrations::quickloot
 	{
 		namespace QL = QuickLoot::API;
 
-		bool g_ready{ false };
+		bool                    g_ready{ false };
+		std::atomic<RE::FormID> g_activeContainer{ 0 };
 
 		bool Enabled()
 		{
@@ -59,7 +62,11 @@ namespace dova::integrations::quickloot
 			if (!core::SortPlanner::CanMove(info)) {
 				return {};
 			}
-			const core::SortPlanner planner(*a_home.layout, home::Store::Get().Categories());
+			const auto categories = home::Store::Get().CategoriesSnapshot();
+			if (!categories) {
+				return {};
+			}
+			const core::SortPlanner planner(*a_home.layout, *categories);
 			const auto              dest = planner.ResolveDestination(info);
 			if (!dest) {
 				return {};
@@ -136,10 +143,7 @@ namespace dova::integrations::quickloot
 
 		void LaterUI(std::chrono::milliseconds a_delay, std::function<void()> a_fn)
 		{
-			std::thread([a_delay, fn = std::move(a_fn)]() mutable {
-				std::this_thread::sleep_for(a_delay);
-				SKSE::GetTaskInterface()->AddUITask(std::move(fn));
-			}).detach();
+			timer::AfterUI(a_delay, std::move(a_fn));
 		}
 
 		double NumberMember(RE::GFxValue& a_obj, const char* a_name)
@@ -313,6 +317,11 @@ namespace dova::integrations::quickloot
 		// UI thread: (re)build the row's clips for `a_icons` and lay it out.
 		void ShowRow(RE::FormID a_container, std::vector<core::IconRef> a_icons, std::size_t a_extra)
 		{
+			if (a_container == g_row.container && a_icons == g_row.icons && a_extra == g_row.extra) {
+				// Same row: re-place it next to QuickLoot's (possibly re-rendered) bottom line.
+				LayoutRow(g_row.serial, 5);
+				return;
+			}
 			auto* ui = RE::UI::GetSingleton();
 			auto  movie = ui ? ui->GetMovieView(kLootMenu) : nullptr;
 			RE::GFxValue lootMenu, holder, weight;
@@ -413,11 +422,6 @@ namespace dova::integrations::quickloot
 				extra = row.extra;
 			}
 			const auto id = a_container ? a_container->GetFormID() : 0;
-			if (id == g_row.container && icons == g_row.icons && extra == g_row.extra) {
-				// Same row: re-place it next to QuickLoot's (possibly re-rendered) bottom line.
-				SKSE::GetTaskInterface()->AddUITask([serial = g_row.serial]() { LayoutRow(serial, 5); });
-				return;
-			}
 			SKSE::GetTaskInterface()->AddUITask([id, icons = std::move(icons), extra]() mutable { ShowRow(id, std::move(icons), extra); });
 		}
 
@@ -498,6 +502,39 @@ namespace dova::integrations::quickloot
 			}
 		}
 
+		void OnOpenLootMenu(QL::OpenLootMenuEvent* a_event)
+		{
+			RE::FormID id = 0;
+			if (a_event) {
+				RE::NiPointer<RE::TESObjectREFR> hold;
+				if (auto* ref = Resolve(a_event->container, hold)) {
+					id = ref->GetFormID();
+				}
+			}
+			const auto prev = g_activeContainer.exchange(id);
+			if (prev != 0 && prev != id) {
+				if (const auto* tasks = SKSE::GetTaskInterface()) {
+					tasks->AddTask([prev]() { Controller::Get().OnQuickLootClosed(prev); });
+				}
+			}
+		}
+
+		void OnCloseLootMenu(QL::CloseLootMenuEvent* a_event)
+		{
+			RE::FormID id = 0;
+			if (a_event) {
+				RE::NiPointer<RE::TESObjectREFR> hold;
+				if (auto* ref = Resolve(a_event->container, hold)) {
+					id = ref->GetFormID();
+				}
+			}
+			const auto prev = g_activeContainer.exchange(0);
+			const auto closed = id ? id : prev;
+			if (const auto* tasks = SKSE::GetTaskInterface()) {
+				tasks->AddTask([closed]() { Controller::Get().OnQuickLootClosed(closed); });
+			}
+		}
+
 		// API V20 only (QuickLoot IE before 4.1): same button through the older event.
 		void OnPopulateButtonBar(QL::PopulateButtonBarEvent* a_event)
 		{
@@ -525,6 +562,8 @@ namespace dova::integrations::quickloot
 			return;
 		}
 		g_ready = true;
+		QL::QuickLootAPI::RegisterOpenLootMenuHandler(OnOpenLootMenu);
+		QL::QuickLootAPI::RegisterCloseLootMenuHandler(OnCloseLootMenu);
 		QL::QuickLootAPI::RegisterPopulateInfoBarHandler(OnPopulateInfoBar);
 		if (QL::QuickLootAPI::IsReady(QL::ApiVersion::kV21)) {
 			QL::QuickLootAPI::RegisterModifyButtonBarHandler(OnModifyButtonBar);
@@ -551,5 +590,19 @@ namespace dova::integrations::quickloot
 				QL::QuickLootAPI::RefreshLootMenu();
 			});
 		}
+	}
+
+	RE::FormID ActiveContainer() noexcept
+	{
+		auto* ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen(kLootMenu)) {
+			return 0;
+		}
+		return g_activeContainer.load();
+	}
+
+	void OnLootMenuClosed() noexcept
+	{
+		g_activeContainer.store(0);
 	}
 }

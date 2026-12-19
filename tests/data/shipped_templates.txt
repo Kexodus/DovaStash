@@ -2,15 +2,15 @@
 # dist/Data/SKSE/Plugins/DovaStash/Templates, "<path> <FNV-1a 64 of the file, CR bytes removed>".
 # Existing templates must keep loading and behaving exactly as before: change this list only for a deliberate
 # change to a shipped template (the failing test prints the new line).
-CreationClub/BloodchillManor.json 0a15dd39c6910cf4
-CreationClub/DeadMansDread.json 2dc9c8499b1382e3
-CreationClub/GallowsHall.json 6d1129d52b80be22
-CreationClub/GoldenhillsPlantation.json 5a3b5c2b8e0bde89
-CreationClub/Hendraheim.json 9124516c5ba17a58
-CreationClub/Myrwatch.json ff9d3d8824ce9b07
-CreationClub/Nchuanthumz.json f0ec8efb5376aa80
-CreationClub/ShadowfootSanctum.json 15218e2d63636257
-CreationClub/TundraHomestead.json 2e034b63a5b34311
+CreationClub/BloodchillManor.json 741fc18b5d618416
+CreationClub/DeadMansDread.json 6fa35d2d25b96e4a
+CreationClub/GallowsHall.json 0d85c8825e13d717
+CreationClub/GoldenhillsPlantation.json 5699a99407eea023
+CreationClub/Hendraheim.json 056a363205542e12
+CreationClub/Myrwatch.json 8c85b9b441a52aaf
+CreationClub/Nchuanthumz.json 6e187113c252333c
+CreationClub/ShadowfootSanctum.json 9d476bdbea3edea2
+CreationClub/TundraHomestead.json db432abc67f90dd8
 Mods/Antennaria.json ea96fe3bcf98e0d2
 Mods/BalRuhn.json 63a5ac4d2927a343
 Mods/BlackFurRefuge.json bd39f9a456519fd7
@@ -24,13 +24,13 @@ Mods/SicariusRefuge.json f152fa302617b7a6
 Mods/TelJerdein.json 6eab26d3d54852b9
 Mods/WinterCove.json 3524626220a62c50
 Mods/WuthRein.json 4a46fcd3ec7730ba
-Vanilla/ArchMagesQuarters.json 98dd501a5ba2f459
-Vanilla/Breezehome.json 16ed1901364a49ac
-Vanilla/HeljarchenHall.json bf6c430e1a5f5810
-Vanilla/Hjerim.json 68ea017b4f37245a
-Vanilla/Honeyside.json 24ab9083934effea
-Vanilla/LakeviewManor.json 66eed681c09aebbe
-Vanilla/ProudspireManor.json c5e206f97ab22b6f
-Vanilla/SeverinManor.json 1eba1ecdc8eff988
-Vanilla/VlindrelHall.json 4571a1a23e06bf83
-Vanilla/WindstadManor.json ddd79d0c12db9f22
+Vanilla/ArchMagesQuarters.json afc51480e3cb8a7d
+Vanilla/Breezehome.json 39770bece6796ac2
+Vanilla/HeljarchenHall.json 57694eb42e222609
+Vanilla/Hjerim.json 8320a79c27fc8a36
+Vanilla/Honeyside.json a17b05a105e011dd
+Vanilla/LakeviewManor.json c2a0c8fc478a5b14
+Vanilla/ProudspireManor.json 46be06596fcae997
+Vanilla/SeverinManor.json 872782dd0678cf61
+Vanilla/VlindrelHall.json 518ca2055312bb3e
+Vanilla/WindstadManor.json 420cc3ebbbb62133

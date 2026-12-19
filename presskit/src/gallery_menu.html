@@ -3,61 +3,164 @@
 <link rel="stylesheet" href="style.css">
 <script src="common.js"></script>
 <style>
-  /* The hotkey lists as the plugin builds them (src/plugin/UI/ListUI.cpp, DisplayMenu.cpp): a header row
-     naming the menu, then the entries, with the emblem above the list as in game. Drawn in the art set's
-     own style, not any UI skin's. */
+  /* The 2.0 Prisma UI hotkey cards, drawn in the art set's own monochrome style
+     (black, white and neutral grays only; Cinzel + Jost). */
   .cols {
-    position: absolute; top: 290px; left: 0; right: 0;
-    display: flex; justify-content: center; align-items: flex-start; gap: 70px;
+    position: absolute; top: 292px; left: 0; right: 0;
+    display: flex; justify-content: center; align-items: flex-start; gap: 64px;
   }
-  .col { width: 470px; display: flex; flex-direction: column; align-items: center; }
-  .col .k { font-size: 15px; color: var(--gray-3); }
-  /* the logo sits about 2.4 rows high above every list (DESIGN §10.3) */
-  .col .logo { margin-top: 20px; }
-  .list {
-    width: 100%; margin-top: 14px; padding: 10px 30px 14px;
+  .col { width: 492px; display: flex; flex-direction: column; align-items: center; }
+  .col .k { font-size: 15px; color: var(--gray-3); margin-bottom: 20px; }
+  .card {
+    width: 100%;
+    border: 1px solid var(--gray-4);
+    border-radius: 4px;
+    padding: 24px 28px 22px;
+    background: var(--ink);
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 14px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--gray-5);
+  }
+  .card-title {
+    font-size: 26px; font-weight: 450; color: var(--paper); letter-spacing: 0.02em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card-meta { font-size: 15px; color: var(--gray-3); margin-left: 6px; font-weight: 350; }
+  .card-x { margin-left: auto; color: var(--gray-3); font-size: 22px; line-height: 1; font-weight: 300; }
+  .card-body { padding: 18px 0 8px; display: flex; flex-direction: column; gap: 12px; }
+  .row-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 19px; font-weight: 350; color: var(--gray-1); height: 34px;
+  }
+  .switch {
+    width: 46px; height: 24px; border-radius: 12px;
+    border: 1px solid var(--gray-3);
+    position: relative; background: var(--ink); flex: 0 0 auto;
+  }
+  .switch.on { border-color: var(--gray-2); background: var(--gray-5); }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 4px;
+    width: 16px; height: 16px; border-radius: 50%; background: var(--gray-3);
+  }
+  .switch.on::after { left: auto; right: 4px; background: var(--paper); }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 0 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 6px 14px; border-radius: 999px;
+    border: 1px solid var(--gray-4); font-size: 17px; font-weight: 350; color: var(--gray-1);
+  }
+  .chip .cx { color: var(--gray-3); font-size: 16px; }
+  .chip-add {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid var(--gray-4); color: var(--gray-2);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 300; line-height: 1;
+  }
+  .verb {
+    position: relative;
+    height: 44px; padding: 0 18px 0 28px;
     border: 1px solid var(--gray-4); border-radius: 3px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 19px; font-weight: 350; color: var(--gray-1);
   }
-  .list div {
-    height: 42px; display: flex; align-items: center;
-    font-size: 21px; font-weight: 350; color: var(--gray-1); letter-spacing: 0.01em; white-space: nowrap;
-    /* plain ASCII as in game: Jost would join "--" into a dash */
-    font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0, "dlig" 0;
+  .verb.primary { border-color: var(--gray-2); color: var(--paper); font-weight: 400; }
+  .verb .num {
+    position: absolute; top: 4px; left: 8px;
+    font-size: 12px; color: var(--gray-3); font-weight: 400; line-height: 1;
   }
-  /* Jost's hyphens touch, so "--" would read as one dash: space them like a menu font would */
-  .list .dd { margin-right: 0.09em; }
-  .list div.h { color: var(--paper); font-weight: 400; border-bottom: 1px solid var(--gray-5); margin-bottom: 4px; }
-  .note { margin-top: 22px; font-size: 18px; color: var(--gray-2); font-weight: 350; line-height: 1.55; text-align: center; }
-  .note b { font-weight: 400; color: var(--gray-1); }
+  .verb .sub { font-size: 16px; color: var(--gray-2); font-weight: 350; }
+  .card-foot {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--gray-5);
+    display: flex; align-items: center; justify-content: flex-end;
+    font-size: 16px; color: var(--gray-2); letter-spacing: 0.03em; font-weight: 350;
+  }
+  .card-foot span { display: inline-flex; align-items: center; gap: 8px; }
+  .note {
+    margin-top: 24px; font-size: 18px; color: var(--gray-2); font-weight: 350;
+    line-height: 1.55; text-align: center;
+  }
+  .note b { font-weight: 450; color: var(--gray-1); }
 </style>
 </head>
 <body>
 <div class="g-page">
   <div class="g-head">
     <h1 class="title">One key</h1>
-    <div class="g-sub">Press K at a container or a rack for its list, or anywhere for the home&rsquo;s.</div>
+    <div class="g-sub">Press K for a card matching what you look at. Hold K for the home manager.</div>
   </div>
   <div class="cols" id="c"></div>
 </div>
 <script>
-  // [label, header, entries, note]. Entry text is exactly what the plugin shows for that state.
-  var L = [
-    ["The home", "Breezehome",
-      ["Deposit", "Restock", "Sort all", "Retrieve...", "Advanced...", "Rename Chest..."],
-      "<b>Restock</b> once a keep quota has it ticked.<br>Browse, templates, Save as template<br>and Reset home are under <b>Advanced...</b>"],
-    ["A container", "Cupboard",
-      ["Categories... (Weapons)", "Open Cupboard", "Rename...", "Learned items (2)...", "Clear categories...",
-       "Ignore", "Make sell chest...", "Remove...", "Make master..."],
-      "Its prompt: <b>Cupboard (Weapons)</b><br>Learned only: <b>End Table (Books, learned)</b>"],
-    ["A rack", "Weapon Rack",
-      ["Categories... (Bows)", "Fill now", "Stop using this rack"],
-      "Off until you choose <b>Use this rack</b>.<br>Deposit then puts your best bow up."]
+  var pencil = '<svg width="15" height="15" viewBox="0 0 16 16" style="stroke:var(--gray-3);fill:none;stroke-width:1.4;stroke-linecap:square">' +
+    '<path d="M11 2 L14 5 L5 14 H2 V11 Z"/></svg>';
+  var manage = '<div class="card-foot"><span>' + mark(18, 12, 6) + 'Manage home</span></div>';
+
+  function cardHead(title, opts) {
+    opts = opts || {};
+    return '<div class="card-head">' + mark(32, 10, 5) +
+      '<div class="card-title">' + title +
+      (opts.edit ? pencil : '') +
+      (opts.meta ? '<span class="card-meta">' + opts.meta + '</span>' : '') +
+      '</div><div class="card-x">&#215;</div></div>';
+  }
+  function verb(n, label, primary, sub) {
+    return '<div class="verb' + (primary ? ' primary' : '') + '">' +
+      '<span class="num">' + n + '</span><span>' + label + '</span>' +
+      (sub ? '<span class="sub">' + sub + '</span>' : '') + '</div>';
+  }
+  function toggle(label, on) {
+    return '<div class="row-toggle"><span>' + label + '</span><span class="switch' + (on ? ' on' : '') + '"></span></div>';
+  }
+  function chips(list) {
+    return '<div class="chips">' + list.map(function (t) {
+      return '<span class="chip"><span>' + t + '</span><span class="cx">&#215;</span></span>';
+    }).join("") + '<span class="chip-add">+</span></div>';
+  }
+
+  var C = [
+    [
+      "The home",
+      cardHead("Breezehome") +
+      '<div class="card-body">' +
+        verb(1, "Deposit", true) +
+        verb(2, "Sort all") +
+        verb(3, "Restock") +
+        verb(4, "Open Chest") +
+        verb(5, "Sell 14 items", false, "862 g") +
+      '</div>' + manage,
+      "<b>K+1&ndash;5</b> run these without opening a menu.<br><b>K+F</b> searches every chest, display &amp; setting."
+    ],
+    [
+      "A container",
+      cardHead("Cupboard", { edit: true }) +
+      '<div class="card-body">' +
+        toggle("Use as storage?", true) +
+        chips(["Weapons", "Crafted Gear"]) +
+        verb(1, "Open", true) +
+        verb(2, "Make sell chest") +
+      '</div>' + manage,
+      "Pick categories or <b>custom filters</b>, rename in place,<br>or turn storage off. Role shows in the activate prompt."
+    ],
+    [
+      "A display",
+      cardHead("Weapon Rack") +
+      '<div class="card-body">' +
+        toggle("Auto-fill", true) +
+        chips(["Bows"]) +
+        verb(1, "Fill now", true) +
+        toggle("Mark in the world", false) +
+      '</div>' + manage,
+      "All displays <b>auto-fill by default</b> &mdash; racks, shelves,<br>mannequins, cases &amp; uniques. Dress by hand to learn."
+    ]
   ];
-  document.getElementById("c").innerHTML = L.map(function (l) {
-    return '<div class="col"><div class="k caps">' + l[0] + "</div>" + mark(96, 8, 4) +
-      '<div class="list"><div class="h"><span class="dd">-</span>-&nbsp;' + l[1] + '&nbsp;<span class="dd">-</span>-</div>' +
-      l[2].map(function (e) { return "<div>" + e + "</div>"; }).join("") +
-      '</div><div class="note">' + l[3] + "</div></div>";
+
+  document.getElementById("c").innerHTML = C.map(function (c) {
+    return '<div class="col"><div class="k caps">' + c[0] + '</div>' +
+      '<div class="card">' + c[1] + '</div>' +
+      '<div class="note">' + c[2] + '</div></div>';
   }).join("");
 </script>
 </body></html>

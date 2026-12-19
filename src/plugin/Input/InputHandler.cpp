@@ -103,8 +103,6 @@ namespace dova::input
 			return display && display->layout.has_value();
 		}
 
-		bool g_quickKeysOn = false;  // the quick-key hook is in (not VR, installed)
-
 		// The keyboard hotkey acts on its release (DESIGN §11.1): a tap does its job, holding it kLongPressSecs opens the
 		// manager, and a quick key pressed while it is held (it is also the modifier by default) does only that. Set from
 		// its press to its release (or the long press), with what the crosshair was on at the press.
@@ -112,13 +110,13 @@ namespace dova::input
 		constexpr float              kLongPressSecs = 0.6f;
 		constexpr std::int32_t       kEscapeKey = 0x01;
 
-		// The manager's tabs by their underlined letter: K+C Containers, K+D Displays, K+L Learned, K+H Home, K+S Settings.
+		// The manager's tabs by their underlined letter: K+C Containers, K+D Displays, K+H Home, K+S Settings.
+		// (The standalone Learned tab was retired into Containers; K+L is no longer bound.)
 		std::optional<std::string_view> QuickTabOf(std::int32_t a_code)
 		{
 			switch (a_code) {
 			case 0x2E: return "containers"sv;
 			case 0x20: return "displays"sv;
-			case 0x26: return "learned"sv;
 			case 0x23: return "home"sv;
 			case 0x1F: return "settings"sv;
 			default: return std::nullopt;
@@ -131,7 +129,8 @@ namespace dova::input
 		bool PageJob(RE::INPUT_DEVICE a_device, std::int32_t a_code, const RE::ButtonEvent& a_button)
 		{
 			auto&       host = ui::prisma::Host::Get();
-			const auto& input = Settings::GetSingleton().GetInput();
+			const auto  input = Settings::GetSingleton().GetInput();
+			const auto  modKey = Settings::QuickModifierKey(input);
 			if (a_code == kEscapeKey && a_device == RE::INPUT_DEVICE::kKeyboard && a_button.IsDown() && host.IsOpen()) {
 				SKSE::GetTaskInterface()->AddTask([]() { ui::prisma::Host::Get().Escape(); });
 				return true;
@@ -142,10 +141,11 @@ namespace dova::input
 				return true;
 			}
 			if ((a_button.IsDown() || a_button.IsUp()) && a_device != RE::INPUT_DEVICE::kGamepad && host.IsOpen() &&
-				(a_code == input.hotkey || a_code == Settings::QuickModifierKey(input))) {
+				(a_code == input.hotkey || (modKey != Settings::kNoKey && SameModifier(modKey, a_code)))) {
 				// The page's chords (the hotkey + Enter, the modifier + the search key) read these two from here: Ultralight's
 				// key events carry no code in game, and Typing Mode does not hold input sinks. The page gets the key as well.
-				SKSE::GetTaskInterface()->AddTask([a_code, down = a_button.IsDown()]() { ui::prisma::Host::Get().HeldKey(a_code, down); });
+				const auto reported = (a_code == input.hotkey) ? a_code : modKey;
+				SKSE::GetTaskInterface()->AddTask([reported, down = a_button.IsDown()]() { ui::prisma::Host::Get().HeldKey(reported, down); });
 			}
 			return false;
 		}
@@ -340,6 +340,17 @@ namespace dova::input
 			if (!a_events || !*a_events) {
 				return;
 			}
+			// Fast skip on mouse-move-only batches (no button events at all).
+			bool hasButton = false;
+			for (auto* event = *a_events; event; event = event->next) {
+				if (event->GetEventType() == RE::INPUT_EVENT_TYPE::kButton) {
+					hasButton = true;
+					break;
+				}
+			}
+			if (!hasButton) {
+				return;
+			}
 			const auto input = Settings::GetSingleton().GetInput();
 			const auto modifierKey = Settings::QuickModifierKey(input);
 			bool       modifier = false;  // held keys send an event every frame, so a held modifier is in this batch
@@ -428,7 +439,6 @@ namespace dova::input
 			try {
 				ProcessEventHook<RE::MenuControls>::Install(RE::VTABLE_MenuControls[0], "MenuControls");
 				ProcessEventHook<RE::PlayerControls>::Install(RE::VTABLE_PlayerControls[0], "PlayerControls");
-				g_quickKeysOn = true;
 			} catch (const std::exception& e) {
 				logger::warn("Input: quick keys not installed ({})", e.what());
 			}
@@ -523,6 +533,18 @@ namespace dova::input
 			}
 		} else {
 			logger::error("Input: BSInputDeviceManager unavailable");
+		}
+	}
+
+	void Reset()
+	{
+		if (const auto* tasks = SKSE::GetTaskInterface()) {
+			tasks->AddUITask([]() {
+				g_heldHotkey.reset();
+				g_pageKeys.clear();
+				g_taken.clear();
+				g_holding = false;
+			});
 		}
 	}
 

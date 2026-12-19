@@ -119,8 +119,12 @@ TEST_CASE("A mannequin wears a saved outfit", "[outfit]")
 	d.ref = Ref("Skyrim.esm|0x000EEEEF");
 	d.set = Ref("Skyrim.esm|0x00013961");
 	d.categories = { "armor.heavy" };
+	d.learned = std::vector{ Ref("Skyrim.esm|0x00013961") };
+	d.putBack = true;
 	WearOutfit(d, list.outfits[0]);
 	CHECK(HasOwnOutfit(d));
+	CHECK_FALSE(d.IsLearned());
+	CHECK_FALSE(d.putBack);
 	CHECK_FALSE(d.set);
 	CHECK(d.categories.empty());
 	CHECK(d.outfit == "dawnguard-heavy");

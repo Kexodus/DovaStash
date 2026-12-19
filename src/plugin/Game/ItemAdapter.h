@@ -24,18 +24,19 @@ namespace dova::game
 	{
 	public:
 		std::uint32_t                 Add(const StackRef& a_stack);
-		[[nodiscard]] const StackRef* Find(std::uint32_t a_stackId) const;
+		[[nodiscard]] const StackRef* Find(std::uint32_t a_stackId) const noexcept;
 		[[nodiscard]] std::size_t     Size() const noexcept { return _stacks.size(); }
 
 	private:
-		std::uint32_t                               _next{ 1 };
-		std::unordered_map<std::uint32_t, StackRef> _stacks;
+		std::vector<StackRef> _stacks;  // 1-based stackId -> _stacks[stackId - 1]
 	};
 
 	// Snapshot of `a_ref`'s inventory (player or container). Items of unknown type (ItemType::Other) are
 	// left out entirely. Dynamic (0xFF) base forms get an invalid FormRef: they can be sorted by type/
-	// keywords but are never learned or written to JSON.
-	[[nodiscard]] std::vector<core::ItemInfo> SnapshotInventory(RE::TESObjectREFR* a_ref, StackTable& a_table);
+	// keywords but are never learned or written to JSON. Optional `a_filter` skips non-matching objects
+	// before FillBaseInfo runs.
+	[[nodiscard]] std::vector<core::ItemInfo> SnapshotInventory(RE::TESObjectREFR* a_ref, StackTable& a_table,
+		const std::function<bool(RE::TESBoundObject&)>& a_filter = {});
 
 	// Removes items pre-stocked by `a_ref`'s base container record (TESContainer: e.g. a home mod's test
 	// chest or pre-filled barrel) from `a_items`, counted per base form, deducting plain stacks first so

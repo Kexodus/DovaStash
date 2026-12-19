@@ -44,6 +44,7 @@ namespace dova::home
 		// the cell is attached.
 		std::unordered_map<RE::FormID, RE::FormID> fronts;
 		bool                                       frontsScanned{ false };
+		bool                                       loaded{ false };  // false for lightweight ineligible-cell placeholders (avoids disk/template/front scans in wilderness)
 		// How much of BestTemplate() is there in the cell (DESIGN §9.1, the auto-enable guard): judged while the cell is
 		// attached (HomeRegistry::BestTemplateFit); nullopt until then, and after the templates are resolved again.
 		std::optional<core::TemplateFit> bestFit;
@@ -85,6 +86,7 @@ namespace dova::home
 		std::string                 name;
 		std::optional<core::Layout> layout;
 		std::vector<RE::FormID>     areaCells;  // every loaded cell of the home (Home::areas), the player's included
+		std::vector<RE::FormID>     masters;    // resolved FormIDs of layout->master and all area masters
 		std::unordered_map<RE::FormID, RE::FormID>              fronts;    // activator -> container it opens
 		std::unordered_map<RE::FormID, RE::FormID>              frontOf;   // container -> one activator that opens it
 		std::unordered_map<RE::FormID, std::vector<RE::FormID>> frontsOf;  // container -> all activators that open it
@@ -97,6 +99,18 @@ namespace dova::home
 		[[nodiscard]] bool InHome(RE::FormID a_cell) const
 		{
 			return a_cell == cellId || std::ranges::find(areaCells, a_cell) != areaCells.end();
+		}
+
+		[[nodiscard]] bool IsMaster(RE::FormID a_id) const noexcept
+		{
+			return a_id != 0 && std::ranges::find(masters, a_id) != masters.end();
+		}
+
+		// Resolves an activator front to its underlying container, or returns `a_id` unchanged.
+		[[nodiscard]] RE::FormID Underlying(RE::FormID a_id) const noexcept
+		{
+			const auto it = fronts.find(a_id);
+			return it != fronts.end() ? it->second : a_id;
 		}
 
 		// The activator that stands for `a_container` on screen, or `a_container` itself.
@@ -222,8 +236,8 @@ namespace dova::home
 		// Removes an extra cell from the home's layout and saves it. Its containers stay in the layout (they are
 		// simply out of reach). False if the layout does not list it.
 		bool RemoveArea(Home& a_home, const core::FormRef& a_cell);
-		// Loading a game or starting a new one: the home the player came from is forgotten. Any thread.
-		void ForgetVisits() noexcept { _forgetVisits = true; }
+		// Loading a game or starting a new one: the home, display cache and visits are forgotten. Any thread.
+		void ForgetVisits() noexcept;
 
 	private:
 		HomeRegistry() = default;
@@ -243,6 +257,7 @@ namespace dova::home
 
 		std::optional<Home>                             _home;
 		std::unordered_map<core::FormRef, std::string>  _learnedCategory;
+		std::uint64_t                                   _learnedCategorySerial{ 0 };
 		std::atomic<std::shared_ptr<const DisplayHome>> _display;
 		std::unordered_set<RE::FormID> _notified;  // cells that showed the template notification this session
 		// Multi-cell homes: the enabled home of the cell the player was in before the current one (OfferArea),

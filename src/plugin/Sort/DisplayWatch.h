@@ -30,4 +30,8 @@ namespace dova::display::watch
 	// The cell or its setup changed, or a game loaded. Forget the old baseline and read the current cell
 	// once it is a set-up home.
 	void OnCell(std::string_view a_why);
+	// kPreLoadGame / kNewGame: clears the baseline and cancels pending checks. Any thread.
+	void Reset();
+	// Lock-free cell FormID currently watched (0 if not watching), for EventSinks fast path.
+	[[nodiscard]] RE::FormID WatchedCell() noexcept;
 }

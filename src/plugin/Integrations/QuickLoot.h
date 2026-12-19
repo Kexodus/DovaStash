@@ -19,4 +19,10 @@ namespace dova::integrations::quickloot
 	// Any thread: ask QuickLoot to rebuild its view (after our moves or layout edits). No-op when
 	// QuickLoot is not installed.
 	void Refresh();
+
+	// Any thread: FormID of the container QuickLoot IE is currently active on, or 0 if closed / none.
+	[[nodiscard]] RE::FormID ActiveContainer() noexcept;
+
+	// Called when Skyrim closes "LootMenu", clearing the cached target if QuickLoot's close handler did not fire.
+	void OnLootMenuClosed() noexcept;
 }

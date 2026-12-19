@@ -39,7 +39,36 @@ namespace dova::core
 
 		ojson ToOrdered(const json& a_value)
 		{
-			return ojson::parse(a_value.dump());
+			switch (a_value.type()) {
+			case json::value_t::null:
+				return ojson(nullptr);
+			case json::value_t::boolean:
+				return ojson(a_value.get<bool>());
+			case json::value_t::number_integer:
+				return ojson(a_value.get<std::int64_t>());
+			case json::value_t::number_unsigned:
+				return ojson(a_value.get<std::uint64_t>());
+			case json::value_t::number_float:
+				return ojson(a_value.get<double>());
+			case json::value_t::string:
+				return ojson(a_value.get_ref<const std::string&>());
+			case json::value_t::array: {
+				ojson out = ojson::array();
+				for (const auto& elem : a_value) {
+					out.push_back(ToOrdered(elem));
+				}
+				return out;
+			}
+			case json::value_t::object: {
+				ojson out = ojson::object();
+				for (const auto& [k, v] : a_value.items()) {
+					out[k] = ToOrdered(v);
+				}
+				return out;
+			}
+			default:
+				return ojson::parse(a_value.dump());
+			}
 		}
 
 		// Appends `a_extra`'s keys that `a_out` does not already have.
@@ -1028,10 +1057,10 @@ namespace dova::core
 			out["keep"] = KeepConfigToJson(*a_layout.keep);
 		}
 		if (a_layout.categories.is_array() && !a_layout.categories.empty()) {
-			out["categories"] = ojson::parse(a_layout.categories.dump());
+			out["categories"] = ToOrdered(a_layout.categories);
 		}
 		if (a_layout.outfits.is_array() && !a_layout.outfits.empty()) {
-			out["outfits"] = ojson::parse(a_layout.outfits.dump());
+			out["outfits"] = ToOrdered(a_layout.outfits);
 		}
 		if (!a_layout.learned.empty() || !a_layout.unparsedLearned.empty()) {
 			ojson learned = ojson::object();

@@ -6,6 +6,7 @@
 #include "Home/HomeRegistry.h"
 #include "Settings.h"
 #include "Sort/DisplayFiller.h"
+#include "Timer.h"
 
 namespace dova::display::watch
 {
@@ -19,20 +20,18 @@ namespace dova::display::watch
 			std::optional<std::vector<core::FormRef>> contents;
 		};
 
-		// Main thread only.
+		// Main thread only (g_watchedCell is atomic for EventSinks fast-path filtering).
 		RE::FormID                  g_cell{ 0 };
+		std::atomic<RE::FormID>     g_watchedCell{ 0 };
 		std::map<RE::FormID, Entry> g_base;
-		std::uint64_t               g_generation{ 0 };  // bumped by Dova Stash's own changes and cell changes
+		std::atomic<std::uint64_t>  g_generation{ 0 };  // bumped by Dova Stash's own changes, cell changes, and Reset()
 		bool                        g_rebuilding{ false };
 
 		constexpr float kReach = 1024.0f;  // displays this near what the player activated are read again
 
 		void Later(std::chrono::milliseconds a_delay, std::function<void()> a_fn)
 		{
-			std::thread([a_delay, fn = std::move(a_fn)]() mutable {
-				std::this_thread::sleep_for(a_delay);
-				SKSE::GetTaskInterface()->AddTask(std::move(fn));
-			}).detach();
+			timer::After(a_delay, std::move(a_fn));
 		}
 
 		RE::TESObjectCELL* PlayerCell()
@@ -41,14 +40,19 @@ namespace dova::display::watch
 			return player ? player->GetParentCell() : nullptr;
 		}
 
-		// The set-up home the player is in, with learning on; null otherwise.
+		// The set-up home the player is in; null otherwise. Note: even when bLearn is false,
+		// template-marked putBack displays still need to settle (core::SettlePutBack).
 		home::Home* WatchedHome()
 		{
-			if (!Settings::GetSingleton().GetSorting().learn) {
+			auto* home = home::HomeRegistry::Get().Current();
+			if (!home || !home->layout || home->layoutBroken) {
 				return nullptr;
 			}
-			auto* home = home::HomeRegistry::Get().Current();
-			return home && home->layout && !home->layoutBroken ? home : nullptr;
+			if (Settings::GetSingleton().GetSorting().learn) {
+				return home;
+			}
+			const bool hasPutBack = std::ranges::any_of(home->layout->displays, [](const auto& d) { return d.putBack; });
+			return hasPutBack ? home : nullptr;
 		}
 
 		// A menu the player is busy in: the rack's weapon list, a plaque's message, a container.
@@ -70,6 +74,7 @@ namespace dova::display::watch
 			auto* home = WatchedHome();
 			auto* cell = PlayerCell();
 			g_cell = home && cell ? cell->GetFormID() : 0;
+			g_watchedCell.store(g_cell, std::memory_order_relaxed);
 			if (!g_cell) {
 				return;
 			}
@@ -142,9 +147,14 @@ namespace dova::display::watch
 					continue;
 				}
 				auto after = game::DisplayContents(entry.display);
+				// A single-item unique plaque (Axe, Fishfork, mask bust) can only ever hold its one item: placing or
+				// taking it by hand is not a choice to learn and must leave Auto-fill on.
+				const bool singleUnique = entry.display.kind == core::DisplayKind::Item && entry.display.unique && entry.display.items.size() <= 1;
+				// Picking a book off a bookshelf in the world must not learn the remaining books or lock an empty shelf.
+				const bool shelfRemoval = entry.display.kind == core::DisplayKind::Bookshelf && !core::AddedByHand(entry.contents, after);
 				// A removal must not trigger learning the other slots on a shield plaque. Still record the empty
 				// baseline below so placing even the same weapon back by hand is seen.
-				if (core::ChangedByHand(entry.contents, after) && core::CanLearnDisplay(entry.display.kind, *after)) {
+				if (!singleUnique && !shelfRemoval && core::ChangedByHand(entry.contents, after) && core::CanLearnDisplay(entry.display.kind, *after)) {
 					logger::debug("Display watch: {} changed by hand ({} -> {} items)", game::Describe(ref), entry.contents->size(), after->size());
 					changed.push_back(entry.display);
 				}
@@ -200,14 +210,18 @@ namespace dova::display::watch
 
 	void OnCell(std::string_view a_why)
 	{
-		++g_generation;
+		const auto generation = ++g_generation;
 		g_base.clear();
 		g_cell = 0;
+		g_watchedCell.store(0, std::memory_order_relaxed);
 		g_rebuilding = false;
+		// Skip spawning a timer when the player is not in a set-up home (e.g. wilderness exterior crossings).
+		if (!WatchedHome()) {
+			return;
+		}
 		// Racks need their trigger's 3D, a shelf its first load: read a moment after the player arrived.
-		const auto generation = g_generation;
 		Later(3000ms, [generation, why = std::string(a_why)]() {
-			if (generation != g_generation) {
+			if (generation != g_generation.load()) {
 				return;
 			}
 			if (Ours() || MenuUp()) {
@@ -217,5 +231,23 @@ namespace dova::display::watch
 			}
 			Build(why);
 		});
+	}
+
+	void Reset()
+	{
+		++g_generation;
+		g_watchedCell.store(0, std::memory_order_relaxed);
+		if (const auto* tasks = SKSE::GetTaskInterface()) {
+			tasks->AddTask([]() {
+				g_base.clear();
+				g_cell = 0;
+				g_rebuilding = false;
+			});
+		}
+	}
+
+	RE::FormID WatchedCell() noexcept
+	{
+		return g_watchedCell.load(std::memory_order_relaxed);
 	}
 }

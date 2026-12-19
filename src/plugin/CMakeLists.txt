@@ -41,6 +41,8 @@ set(DOVASTASH_PLUGIN_SOURCES
 	main.cpp
 	Log.h
 	Log.cpp
+	Timer.h
+	Timer.cpp
 	Settings.h
 	Settings.cpp
 	Controller.h

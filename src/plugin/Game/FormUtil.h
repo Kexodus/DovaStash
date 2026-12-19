@@ -61,6 +61,9 @@ namespace dova::game
 	[[nodiscard]] bool IsDoor(RE::TESObjectREFR* a_ref);
 	// The door a load door leads to (its teleport's linked door); null for a plain door.
 	[[nodiscard]] RE::NiPointer<RE::TESObjectREFR> LinkedDoor(RE::TESObjectREFR* a_door);
+	// A load door the player is looking at within `a_reach` (covers auto-load exits like cave/waterfall portals whose
+	// trigger never triggers SKSE's crosshair event). nullptr if none is in front of the camera.
+	[[nodiscard]] RE::TESObjectREFR* DoorInView(RE::TESObjectCELL* a_cell, float a_reach);
 
 	// Resolves a reference handle value (as stored from events) to a live reference.
 	[[nodiscard]] RE::NiPointer<RE::TESObjectREFR> RefFromHandle(RE::RefHandle a_handle);

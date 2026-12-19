@@ -16,6 +16,8 @@ namespace dova::ui::overlay
 {
 	// kDataLoaded. No-op on VR. [Overlay] settings are read every frame (live changes).
 	void Install();
+	// kPreLoadGame / kNewGame: clears marked displays and per-session caches. Any thread.
+	void Reset();
 
 	// Marks a display so the player can find it (the Displays tab's "Mark in the world"): its kind's icon (MarkIconKey,
 	// icons::ForDisplayMark: the rack, mannequin, plaque, case or bookshelf the page shows beside the switch) floats over

@@ -16,13 +16,23 @@ namespace dova::game
 		std::unordered_map<RE::FormID, std::string> TemperFamilies(RE::TESDataHandler& a_data)
 		{
 			std::unordered_map<RE::FormID, std::string> out;
+			const auto* temperKw = RE::TESForm::LookupByEditorID<RE::BGSKeyword>(kTemperBench);
 			for (auto* cobj : a_data.GetFormArray<RE::BGSConstructibleObject>()) {
 				if (!cobj || !cobj->createdItem || !cobj->benchKeyword) {
 					continue;
 				}
-				const char* bench = cobj->benchKeyword->GetFormEditorID();
-				auto*       armor = cobj->createdItem->As<RE::TESObjectARMO>();
-				if (!armor || !bench || !core::IEquals(bench, kTemperBench) || out.contains(armor->GetFormID())) {
+				if (temperKw) {
+					if (cobj->benchKeyword != temperKw) {
+						continue;
+					}
+				} else {
+					const char* bench = cobj->benchKeyword->GetFormEditorID();
+					if (!bench || !core::IEquals(bench, kTemperBench)) {
+						continue;
+					}
+				}
+				auto* armor = cobj->createdItem->As<RE::TESObjectARMO>();
+				if (!armor || out.contains(armor->GetFormID())) {
 					continue;
 				}
 				RE::TESBoundObject* first = nullptr;
@@ -52,8 +62,12 @@ namespace dova::game
 			}
 			const auto families = TemperFamilies(*data);
 			for (auto* armor : data->GetFormArray<RE::TESObjectARMO>()) {
-				if (!armor || armor->templateArmor) {
-					continue;  // enchanted copies count as the armor they are made from (IndexedForm)
+				if (!armor || armor->templateArmor || !armor->GetPlayable() || armor->IsShield()) {
+					continue;  // enchanted copies count as the armor they are made from (IndexedForm); shields/unplayable skipped early
+				}
+				const char* rawName = armor->GetName();
+				if (!rawName || !*rawName) {
+					continue;
 				}
 				core::ItemInfo info;
 				if (!FillBaseInfo(info, armor) || !info.playable || !info.form.IsValid() || info.name.empty() || !core::MannequinTakes(info)) {
@@ -66,6 +80,17 @@ namespace dova::game
 				index->pieces.push_back(std::move(piece));
 			}
 			index->sets = core::BuildArmorSets(index->pieces);
+			// Release build-only keyword/family/material strings (~70% RAM reduction on large modlists).
+			for (auto& piece : index->pieces) {
+				piece.keywords.clear();
+				piece.keywords.shrink_to_fit();
+				piece.family.clear();
+				piece.family.shrink_to_fit();
+			}
+			for (auto& set : index->sets) {
+				set.material.clear();
+				set.material.shrink_to_fit();
+			}
 			for (std::size_t s = 0; s < index->sets.size(); ++s) {
 				for (const auto i : index->sets[s].pieces) {
 					index->setOf.emplace(index->pieces[i].form, s);

@@ -26,14 +26,45 @@ namespace dova::game
 			return out;
 		}
 
+		struct CaseInsensitiveHash
+		{
+			using is_transparent = void;
+			[[nodiscard]] std::size_t operator()(std::string_view a_sv) const noexcept
+			{
+				std::size_t h = 14695981039346656037ull;
+				for (unsigned char ch : a_sv) {
+					if (ch >= 'A' && ch <= 'Z') {
+						ch = static_cast<unsigned char>(ch - 'A' + 'a');
+					}
+					h ^= ch;
+					h *= 1099511628211ull;
+				}
+				return h;
+			}
+		};
+
+		struct CaseInsensitiveEqual
+		{
+			using is_transparent = void;
+			[[nodiscard]] bool operator()(std::string_view a_lhs, std::string_view a_rhs) const noexcept
+			{
+				return core::IEquals(a_lhs, a_rhs);
+			}
+		};
+
+		struct FileSlot
+		{
+			const RE::TESFile* file{ nullptr };
+			std::string        utf8;
+		};
+
 		struct FileTables
 		{
-			std::array<const RE::TESFile*, 256>                  full{};
-			std::vector<const RE::TESFile*>                      light;   // index = smallFileCompileIndex
-			std::unordered_map<std::string, const RE::TESFile*> byName;  // lower-cased UTF-8 file name
-			std::vector<std::string>                             names;   // UTF-8
-			std::unordered_map<const RE::TESFile*, std::string>  utf8;    // file -> UTF-8 name
-			bool                                                 ready{ false };
+			std::array<FileSlot, 256>                                                                   full{};
+			std::vector<FileSlot>                                                                       light;   // index = smallFileCompileIndex
+			std::unordered_map<std::string, const RE::TESFile*, CaseInsensitiveHash, CaseInsensitiveEqual> byName;  // UTF-8 file name (transparent CI lookup)
+			std::vector<std::string>                                                                    names;   // UTF-8
+			bool                                                                                        ready{ false };
 		};
 
 		FileTables& Tables()
@@ -42,16 +73,16 @@ namespace dova::game
 			return tables;
 		}
 
-		void AddFile(FileTables& a_tables, const RE::TESFile* a_file)
+		std::string AddFile(FileTables& a_tables, const RE::TESFile* a_file)
 		{
 			const auto name = a_file->GetFilename();
 			if (name.empty()) {
-				return;
+				return {};
 			}
 			auto utf8 = AnsiToUtf8(name);
-			a_tables.byName.emplace(core::ToLower(utf8), a_file);
+			a_tables.byName.emplace(utf8, a_file);
 			a_tables.names.emplace_back(utf8);
-			a_tables.utf8.emplace(a_file, std::move(utf8));
+			return utf8;
 		}
 
 		bool IsLightLoaded(const RE::TESFile* a_file) noexcept
@@ -78,8 +109,8 @@ namespace dova::game
 				if (!file) {
 					continue;
 				}
-				t.full[file->compileIndex] = file;
-				AddFile(t, file);
+				auto utf8 = AddFile(t, file);
+				t.full[file->compileIndex] = FileSlot{ file, std::move(utf8) };
 			}
 		}
 
@@ -92,10 +123,10 @@ namespace dova::game
 				}
 				const auto idx = file->smallFileCompileIndex;
 				if (idx >= t.light.size()) {
-					t.light.resize(static_cast<std::size_t>(idx) + 1, nullptr);
+					t.light.resize(static_cast<std::size_t>(idx) + 1);
 				}
-				t.light[idx] = file;
-				AddFile(t, file);
+				auto utf8 = AddFile(t, file);
+				t.light[idx] = FileSlot{ file, std::move(utf8) };
 			}
 		}
 
@@ -119,30 +150,32 @@ namespace dova::game
 			return std::nullopt;  // created at runtime: no stable identity
 		}
 
-		const auto&        t = Tables();
-		const RE::TESFile* file = nullptr;
-		std::uint32_t      local = 0;
+		const auto&     t = Tables();
+		const FileSlot* slot = nullptr;
+		std::uint32_t   local = 0;
 		if (hi == 0xFE) {
 			const auto idx = (id >> 12) & 0xFFF;
-			if (idx < t.light.size()) {
-				file = t.light[idx];
+			if (idx < t.light.size() && t.light[idx].file) {
+				slot = &t.light[idx];
 			}
 			local = id & 0xFFF;
 		} else {
-			file = t.full[hi];
+			if (t.full[hi].file) {
+				slot = &t.full[hi];
+			}
 			local = id & 0x00FFFFFF;
 		}
 
-		if (!file) {
-			// Should not happen once InitFormUtil ran; fall back to the defining file.
-			file = a_form->GetFile(0);
-			if (!file) {
-				return std::nullopt;
-			}
-			local = a_form->GetLocalFormID() & core::FormRef::kMaxLocalId;
+		if (slot) {
+			return core::FormRef{ slot->utf8, local };
 		}
-		const auto it = t.utf8.find(file);
-		return core::FormRef{ it != t.utf8.end() ? it->second : AnsiToUtf8(file->GetFilename()), local };
+		// Should not happen once InitFormUtil ran; fall back to the defining file.
+		const auto* file = a_form->GetFile(0);
+		if (!file) {
+			return std::nullopt;
+		}
+		local = a_form->GetLocalFormID() & core::FormRef::kMaxLocalId;
+		return core::FormRef{ AnsiToUtf8(file->GetFilename()), local };
 	}
 
 	std::optional<RE::FormID> FormIdOf(const core::FormRef& a_ref)
@@ -151,7 +184,7 @@ namespace dova::game
 			return std::nullopt;
 		}
 		const auto& t = Tables();
-		const auto  it = t.byName.find(core::ToLower(a_ref.plugin));
+		const auto  it = t.byName.find(std::string_view(a_ref.plugin));
 		if (it == t.byName.end()) {
 			return std::nullopt;
 		}
@@ -341,6 +374,62 @@ namespace dova::game
 	{
 		const auto* teleport = a_door ? a_door->extraList.GetByType<RE::ExtraTeleport>() : nullptr;
 		return teleport && teleport->teleportData ? teleport->teleportData->linkedDoor.get() : RE::NiPointer<RE::TESObjectREFR>{};
+	}
+
+	RE::TESObjectREFR* DoorInView(RE::TESObjectCELL* a_cell, float a_reach)
+	{
+		auto* camera = RE::PlayerCamera::GetSingleton();
+		auto* root = camera ? camera->cameraRoot.get() : nullptr;
+		if (!a_cell || !root) {
+			return nullptr;
+		}
+		const auto&  m = root->world.rotate;
+		RE::NiPoint3 forward{ m.entry[0][1], m.entry[1][1], m.entry[2][1] };
+		if (forward.Unitize() <= 0.0f) {
+			return nullptr;
+		}
+		const auto eye = root->world.translate;
+		float      reach = a_reach;
+		if (auto* player = Player()) {
+			reach += eye.GetDistance(player->GetPosition() + RE::NiPoint3{ 0.0f, 0.0f, 100.0f });
+		}
+		RE::TESObjectREFR* best = nullptr;
+		float              bestAlong = reach;
+		a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+			if (!a_ref || a_ref->IsDeleted() || a_ref->IsDisabled() || !IsDoor(a_ref) || !LinkedDoor(a_ref)) {
+				return RE::BSContainer::ForEachResult::kContinue;
+			}
+			const auto* doorBase = a_ref->GetBaseObject()->As<RE::TESObjectDOOR>();
+			const bool  automatic = doorBase && doorBase->flags.any(RE::TESObjectDOOR::Flag::kAutomatic);
+			RE::NiPoint3 center = a_ref->GetPosition();
+			float        radius = automatic ? 128.0f : 64.0f;
+			if (auto* node = a_ref->Get3D(); node && node->worldBound.radius > 1.0f) {
+				center = node->worldBound.center;
+				radius = std::max(node->worldBound.radius * 0.85f, radius);
+			} else if (doorBase) {
+				const auto& b = doorBase->boundData;
+				const float scale = a_ref->GetScale();
+				const float dx = (b.boundMax.x - b.boundMin.x) * 0.5f * scale;
+				const float dy = (b.boundMax.y - b.boundMin.y) * 0.5f * scale;
+				const float dz = (b.boundMax.z - b.boundMin.z) * 0.5f * scale;
+				const float baseRadius = std::sqrt(dx * dx + dy * dy + dz * dz);
+				center.z += (b.boundMin.z + b.boundMax.z) * 0.5f * scale;
+				radius = std::max(baseRadius * 0.85f, radius);
+			}
+			const auto  to = center - eye;
+			const float along = to.Dot(forward);
+			if (along < -radius * 0.5f || along >= bestAlong || to.Length() > reach) {
+				return RE::BSContainer::ForEachResult::kContinue;
+			}
+			const auto off = to - forward * std::max(0.0f, along);
+			if (off.Length() > radius) {
+				return RE::BSContainer::ForEachResult::kContinue;
+			}
+			best = a_ref;
+			bestAlong = std::max(0.0f, along);
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		return best;
 	}
 
 	RE::NiPointer<RE::TESObjectREFR> RefFromHandle(RE::RefHandle a_handle)

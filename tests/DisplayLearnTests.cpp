@@ -38,6 +38,15 @@ TEST_CASE("A hand change is a change of contents; an unknown reading never is", 
 	CHECK_FALSE(ChangedByHand(List{ std::vector{ kBook, kSword } }, List{ std::vector{ kSword, kBook } }));  // order does not count
 	CHECK_FALSE(ChangedByHand(std::nullopt, List{ std::vector{ kSword } }));
 	CHECK_FALSE(ChangedByHand(List{ std::vector{ kSword } }, std::nullopt));
+
+	// Pure removals (taking a book off a shelf) are not additions.
+	CHECK(AddedByHand(List{ std::vector<FormRef>{} }, List{ std::vector{ kBook } }));
+	CHECK(AddedByHand(List{ std::vector{ kBook } }, List{ std::vector{ kBook, kBook } }));
+	CHECK(AddedByHand(List{ std::vector{ kBook } }, List{ std::vector{ kSword } }));
+	CHECK_FALSE(AddedByHand(List{ std::vector{ kBook, kSword } }, List{ std::vector{ kBook } }));
+	CHECK_FALSE(AddedByHand(List{ std::vector{ kBook } }, List{ std::vector<FormRef>{} }));
+	CHECK_FALSE(AddedByHand(List{ std::vector{ kBook } }, List{ std::vector{ kBook } }));
+	CHECK_FALSE(AddedByHand(std::nullopt, List{ std::vector{ kBook } }));
 }
 
 TEST_CASE("Learning keeps the contents and turns auto-fill off, leaving the rest for later", "[displays][learned]")

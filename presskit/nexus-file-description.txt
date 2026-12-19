@@ -1,1 +1,1 @@
-One SKSE DLL for SE 1.5.97, AE 1.6.x and VR (experimental), no ESP. 39 categories (79 more with OCF), 32 home templates. Needs SKSE, Address Library and Prisma UI. Optional: QuickLoot IE.
+One SKSE DLL for SE 1.5.97, AE 1.6.x and VR (experimental), no ESP. Prisma UI menus, 39 categories (79 more with OCF) + custom filters, auto-filled displays, crafting from storage, 32 home templates. Needs SKSE, Address Library and Prisma UI. Optional: QuickLoot IE.

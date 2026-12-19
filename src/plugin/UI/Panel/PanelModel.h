@@ -62,6 +62,7 @@ namespace dova::ui::panel
 		std::uint64_t                       _focusSerial{ 0 };
 		Tab                                 _focusTab{ Tab::None };
 		std::uint64_t                       _serial{ 0 };
+		std::uint64_t                       _globalSerial{ 0 };
 		// The crosshair target last seen and the container it stands for (worked out again only when it changes:
 		// a bookshelf's activator is found through its script).
 		RE::RefHandle                _aimedHandle{ 0 };

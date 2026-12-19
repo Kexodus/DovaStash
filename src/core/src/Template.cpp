@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <set>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 
 #include "JsonUtil.h"
@@ -198,13 +199,26 @@ namespace dova::core
 	void ValidateLayoutCategories(const Layout& a_layout, const CategorySet& a_categories, std::string_view a_source, Diagnostics& a_diags)
 	{
 		const std::string source(a_source);
-		// Near-miss candidates: every id, and "<group>.*" for each id other ids sit under.
-		std::vector<std::string>      groupPatterns;
+		// Near-miss candidates: every id, and "<group>.*" for each id other ids sit under (O(C) via ancestor prefixes).
 		std::vector<std::string_view> known = a_categories.Ids();
-		for (const auto id : a_categories.Ids()) {
-			const std::string prefix = std::string(id) + ".";
-			if (std::ranges::any_of(known, [&](std::string_view a_other) { return a_other.starts_with(prefix); })) {
-				groupPatterns.push_back(prefix + "*");
+		std::unordered_set<std::string_view> knownSet(known.begin(), known.end());
+		std::unordered_set<std::string_view> groupParents;
+		for (const auto id : known) {
+			for (std::size_t dot = id.rfind('.'); dot != std::string_view::npos; dot = id.rfind('.', dot - 1)) {
+				const auto parent = id.substr(0, dot);
+				if (knownSet.contains(parent)) {
+					groupParents.insert(parent);
+				}
+				if (dot == 0) {
+					break;
+				}
+			}
+		}
+		std::vector<std::string> groupPatterns;
+		groupPatterns.reserve(groupParents.size());
+		for (const auto id : known) {
+			if (groupParents.contains(id)) {
+				groupPatterns.push_back(std::string(id) + ".*");
 			}
 		}
 		known.insert(known.end(), groupPatterns.begin(), groupPatterns.end());
@@ -566,13 +580,21 @@ namespace dova::core
 		for (const auto& [ref, name] : a_existing->names) {
 			layout.names.insert_or_assign(ref, name);
 		}
-		for (const auto& [ref, value] : a_existing->unparsedNames.items()) {
-			layout.unparsedNames[ref] = value;
+		if (a_existing->unparsedNames.is_object()) {
+			for (const auto& [ref, value] : a_existing->unparsedNames.items()) {
+				layout.unparsedNames[ref] = value;
+			}
 		}
 
-		// Adds `a_from`'s keys that `a_to` does not have (both objects; anything else is left alone).
+		// Adds `a_from`'s keys that `a_to` does not have (null `a_to` becomes an object when `a_from` has keys).
 		const auto mergeExtra = [](nlohmann::json& a_to, const nlohmann::json& a_from) {
-			if (!a_to.is_object() || !a_from.is_object()) {
+			if (!a_from.is_object() || a_from.empty()) {
+				return;
+			}
+			if (a_to.is_null()) {
+				a_to = nlohmann::json::object();
+			}
+			if (!a_to.is_object()) {
 				return;
 			}
 			for (const auto& [key, value] : a_from.items()) {
@@ -625,12 +647,18 @@ namespace dova::core
 			c.sell = false;  // a role, like the master: it comes from the template (DESIGN §8.8)
 			layout.containers.push_back(std::move(c));
 		}
-		// The previous master, if the template uses another one (and not as an area's), stays known as a plain container.
-		if (a_existing->master && !layout.IsAnyMaster(*a_existing->master) && !layout.FindContainer(*a_existing->master)) {
-			ContainerBinding c;
-			c.ref = *a_existing->master;
-			c.label = "Previous master";
-			layout.containers.push_back(std::move(c));
+		// The previous master (and any replaced area masters), if the template uses another one, stay known as plain containers.
+		const auto keepOldMaster = [&](const std::optional<FormRef>& a_oldMaster, std::string_view a_label) {
+			if (a_oldMaster && !layout.IsAnyMaster(*a_oldMaster) && !layout.FindContainer(*a_oldMaster)) {
+				ContainerBinding c;
+				c.ref = *a_oldMaster;
+				c.label = std::string(a_label);
+				layout.containers.push_back(std::move(c));
+			}
+		};
+		keepOldMaster(a_existing->master, "Previous master");
+		for (const auto& oldCell : a_existing->cells) {
+			keepOldMaster(oldCell.master, "Previous area master");
 		}
 
 		// Displays: the template's entries win; the player's ignored flag, and kind, label, note, categories,

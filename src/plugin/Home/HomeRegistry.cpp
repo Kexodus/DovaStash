@@ -325,12 +325,15 @@ namespace dova::home
 		}
 
 		if (_forgetVisits.exchange(false)) {
+			_home.reset();
+			_notified.clear();
 			_cameFrom.reset();
 			_departed.reset();
 			_containerHistory.clear();
 			_historyCharacter = 0;
 			_historyDirty = false;
 			_historyWritable = true;
+			Publish();
 		}
 		const bool moved = !_home || _home->cellId != cell->GetFormID();
 		if (moved || _stale) {
@@ -349,21 +352,52 @@ namespace dova::home
 				}
 			}
 			_home.reset();
-			Publish();
 			auto cellRef = game::ToFormRef(cell);
 			if (!cellRef) {
+				Publish();
 				if (a_reason) {
 					*a_reason = "temporary cell";
 				}
 				return nullptr;
 			}
+			// Fast path for ineligible cells (wilderness exterior crossings, dungeons, taverns): check membership
+			// and cell eligibility before scanning Layouts/ backups, resolving templates, or walking cell refs.
+			const auto membership = Store::Get().MembershipOf(*cellRef);
+			if (membership.kind != core::CellMembership::Kind::Extra) {
+				if (const auto verdict = game::CheckCell(cell); !verdict.ok) {
+					Home placeholder;
+					placeholder.cellId = cell->GetFormID();
+					placeholder.here = *cellRef;
+					placeholder.cell = std::move(*cellRef);
+					placeholder.loaded = false;
+					_home = std::move(placeholder);
+					Publish();
+					if (a_reason) {
+						*a_reason = verdict.reason;
+					}
+					return nullptr;
+				}
+			}
 			Load(cell, std::move(*cellRef));
+		}
+
+		// Eligibility can change while standing in a previously ineligible cell (e.g. house purchased via console/script):
+		// lazily load the full Home if CheckCell now succeeds.
+		if (!_home->loaded) {
+			if (const auto verdict = game::CheckCell(cell); !verdict.ok) {
+				if (a_reason) {
+					*a_reason = verdict.reason;
+				}
+				return nullptr;
+			}
+			auto cellRef = _home->here;
+			Load(cell, std::move(cellRef));
 		}
 
 		if (!_home->frontsScanned && cell->IsAttached()) {
 			_home->fronts = game::FindFronts(cell);
 			_home->frontsScanned = true;
-			if (!_home->fronts.empty()) {
+			if (!_home->fronts.empty() && spdlog::should_log(spdlog::level::debug)) {
 				logger::debug("Cell {}: {} activator(s) open a hidden container", _home->name, _home->fronts.size());
 				for (const auto& [front, container] : _home->fronts) {
 					logger::trace("  {} -> {}", game::Describe(RE::TESForm::LookupByID(front)), game::Describe(RE::TESForm::LookupByID(container)));
@@ -453,6 +487,17 @@ namespace dova::home
 			std::ranges::sort(list);
 		}
 		if (display->layout) {
+			auto addMaster = [&](const core::FormRef& a_ref) {
+				if (const auto id = game::FormIdOf(a_ref); id && *id != 0 && std::ranges::find(display->masters, *id) == display->masters.end()) {
+					display->masters.push_back(*id);
+				}
+			};
+			if (display->layout->master) {
+				addMaster(*display->layout->master);
+			}
+			for (const auto& m : core::AreaMasters(display->layout->cells, display->layout->master)) {
+				addMaster(m);
+			}
 			std::map<core::FormRef, std::map<std::string, std::int32_t>> counts;
 			for (const auto& [item, container] : display->layout->learned) {
 				if (const auto& category = LearnedCategory(item); !category.empty()) {
@@ -470,6 +515,11 @@ namespace dova::home
 
 	const std::string& HomeRegistry::LearnedCategory(const core::FormRef& a_item)
 	{
+		const auto serial = Store::Get().CategoriesSerial();
+		if (_learnedCategorySerial != serial) {
+			_learnedCategory.clear();
+			_learnedCategorySerial = serial;
+		}
 		if (const auto it = _learnedCategory.find(a_item); it != _learnedCategory.end()) {
 			return it->second;
 		}
@@ -485,6 +535,13 @@ namespace dova::home
 		return _learnedCategory.emplace(a_item, std::move(category)).first->second;
 	}
 
+	void HomeRegistry::ForgetVisits() noexcept
+	{
+		_forgetVisits = true;
+		_display.store(nullptr, std::memory_order_release);
+		hooks::refnames::Set({});
+	}
+
 	void HomeRegistry::MarkDirty(Home& a_home)
 	{
 		a_home.dirty = true;
@@ -496,6 +553,7 @@ namespace dova::home
 		Home home;
 		home.cellId = a_cell->GetFormID();
 		home.here = a_cellRef;
+		home.loaded = true;
 		// Multi-cell homes (DESIGN §6.7): a cell another home's layout lists is part of that home.
 		const auto membership = Store::Get().MembershipOf(a_cellRef);
 		home.extra = membership.kind == core::CellMembership::Kind::Extra;

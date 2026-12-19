@@ -212,8 +212,13 @@ namespace dova::ui::prisma
 
 		auto& templates = h["templates"] = json::array();
 		for (const auto& t : a_home.templates) {
-			templates.push_back({ { "source", t.source }, { "name", t.name }, { "author", t.author }, { "version", t.version }, { "best", t.best },
-				{ "applied", t.applied }, { "autoDraft", t.autoDraft }, { "hidden", t.hidden }, { "priority", t.priority } });
+			json entry{ { "source", t.source }, { "name", t.name }, { "author", t.author }, { "version", t.version }, { "best", t.best },
+				{ "applied", t.applied }, { "autoDraft", t.autoDraft }, { "hidden", t.hidden }, { "priority", t.priority } };
+			if (!t.warnings.empty()) {
+				entry["warnings"] = t.warnings;
+			}
+			PutIf(entry, "warningDetail", t.warningDetail);
+			templates.push_back(std::move(entry));
 		}
 
 		auto& backups = h["backups"] = json::array();
@@ -224,6 +229,27 @@ namespace dova::ui::prisma
 		}
 		if (!a_home.layoutWarnings.empty()) {
 			h["warnings"] = a_home.layoutWarnings;
+		}
+		if (!a_home.categoryIssues.empty()) {
+			auto& issues = h["categoryIssues"] = json::array();
+			for (const auto& issue : a_home.categoryIssues) {
+				const char* kind = issue.kind == core::CategoryIssue::Kind::MissingMod    ? "mod" :
+				                   issue.kind == core::CategoryIssue::Kind::MissingFilter ? "filter" : "unknown";
+				json entry{ { "kind", kind }, { "message", issue.message }, { "shortNote", issue.shortNote } };
+				PutIf(entry, "modName", issue.modName);
+				issues.push_back(std::move(entry));
+			}
+		}
+		if (!a_home.unresolvedPatterns.empty()) {
+			auto& unresolved = h["unresolved"] = json::object();
+			for (const auto& [pat, info] : a_home.unresolvedPatterns) {
+				const char* kind = info.kind == core::CategoryIssue::Kind::MissingMod    ? "mod" :
+				                   info.kind == core::CategoryIssue::Kind::MissingFilter ? "filter" : "unknown";
+				json entry{ { "kind", kind }, { "reason", info.reason } };
+				PutIf(entry, "name", info.name);
+				PutIf(entry, "modName", info.modName);
+				unresolved[pat] = std::move(entry);
+			}
 		}
 
 		const auto& sell = a_home.sell;
@@ -248,6 +274,7 @@ namespace dova::ui::prisma
 			for (const auto& sale : sell.log) {
 				json row{ { "time", sale.time }, { "chests", sale.chests }, { "items", sale.items }, { "gold", sale.gold }, { "timed", sale.timed },
 					{ "boughtBack", sale.boughtBack } };
+				PutIf(row, "home", sale.home);
 				auto& lines = row["lines"] = json::array();
 				for (const auto& [name, count, gold] : sale.lines) {
 					lines.push_back({ { "name", name }, { "count", count }, { "gold", gold } });

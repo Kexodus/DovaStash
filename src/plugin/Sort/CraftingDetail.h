@@ -22,8 +22,11 @@ namespace dova::sort::crafting::detail
 	// The home's master and non-ignored containers that pass the safety checks right now (DESIGN §9), in layout
 	// order (master first). In a multi-cell home also those of its other cells that can be reached from here.
 	// `a_only`, when given: just these containers (still checked), in layout order.
+	// `a_filter`, when given: skips non-matching objects before FillBaseInfo runs.
 	[[nodiscard]] std::vector<core::crafting::Stored> SnapshotStored(const home::Home& a_home, game::StackTable& a_table,
-		const std::vector<core::FormRef>* a_only = nullptr);
+		const std::vector<core::FormRef>* a_only = nullptr, const std::function<bool(RE::TESBoundObject&)>& a_filter = {});
+	// Builds a fast TESBoundObject filter for `a_request` so SnapshotStored skips non-material items before FillBaseInfo.
+	[[nodiscard]] std::function<bool(RE::TESBoundObject&)> FilterForRequest(const core::crafting::SupplyRequest& a_request);
 
 	// The player, or a home container that passes the safety checks. Only used within the call that built it.
 	[[nodiscard]] game::EndpointResolver Resolver(RE::TESObjectREFR* a_player, const home::Home& a_home);

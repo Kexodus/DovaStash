@@ -5,7 +5,7 @@
 //
 // Messages are JSON both ways:
 //   C++ -> JS  window.dovaReceive(json)   {"t": "home" | "displays" | "sets" | "global" | "icons" | "open" | "close" |
-//                                          "toast" | "ask" | "captured" | "held", ...}
+//                                          "toast" | "banner" | "ask" | "captured" | "held", ...}
 //   JS -> C++  window.dovaSend(json)      {"t": "ready" | "close" | "act" | "answer" | "refresh" | "typing" | "capture", ...}
 //
 // Main thread only. Messages sent before the page's DOM is ready wait in a queue.
@@ -51,6 +51,9 @@ namespace dova::ui::prisma
 		// A line in the corner of the screen, with or without the input (the page draws toasts while closed too), led by
 		// the icon of what it is about (`a_icon`; a failure shows the warning mark, nothing done dims it).
 		void Toast(std::string_view a_text, Notice a_icon, Outcome a_outcome = Outcome::Done);
+		// A persistent unfocused HUD warning banner shown while in a home with unacknowledged category issues,
+		// dismissed when the player presses the Dova Stash hotkey (nullopt clears it).
+		void SetBanner(std::optional<Json> a_banner);
 		// A question with buttons (native message boxes are retired, docs/PRISMA-UI.md §4.4). `a_answer` gets the index
 		// of the button, or nullopt when the player closed it without one. False when the view is not there.
 		bool Ask(std::string a_text, std::vector<std::string> a_buttons, std::function<void(std::optional<std::size_t>)> a_answer);
@@ -66,7 +69,7 @@ namespace dova::ui::prisma
 		// SkyUI's icon sources changed (icons::Refresh): send the icons again now if the page is open, else on the next Open.
 		void IconsChanged();
 		void PushTheme(bool a_force = false);
-		void PushAll();
+		void PushAll(bool a_force = false);
 
 		void Send(const Json& a_message);
 
@@ -94,6 +97,10 @@ namespace dova::ui::prisma
 		void        Flush();
 		// Takes the input with [UI] bPauseGame (Focus). True when the view took it.
 		bool        TakeFocus();
+		// Shows the Ultralight view if currently hidden; schedules hiding it again once closed, banner-free,
+		// and all toasts have faded out so it consumes no per-frame compositing during normal gameplay.
+		void        ShowView();
+		void        ScheduleHideIfIdle();
 
 		// While the page is open (paused or not), every 250 ms on the main thread: the page closes (Dismiss: a question
 		// counts as not answered) when combat starts, the player dies or changes cell, a load screen or a menu that takes
@@ -116,7 +123,9 @@ namespace dova::ui::prisma
 
 		std::uint64_t     _view{ 0 };
 		bool              _domReady{ false };
+		bool              _visible{ true };
 		std::atomic<bool> _open{ false };  // read by the input sink
+		std::uint64_t     _idleSerial{ 0 };  // bumped on Show/Toast/Open/Banner so an older hide timer is a no-op
 		bool              _paused{ false };  // the open page's focus pauses the game (bPauseGame when it took the input)
 		Armed             _armed;
 		std::atomic<std::uint64_t> _guardSerial{ 0 };  // a new guard loop per open; the older one stops
@@ -128,6 +137,7 @@ namespace dova::ui::prisma
 			bool keysOnly{ false };  // keyboard keys only (the modifier)
 		};
 		std::optional<CaptureWait> _capture;  // a key binding waiting for a press (main thread)
+		std::optional<Json>        _banner;   // current persistent HUD warning banner, re-sent on DOM ready
 
 		Json        _lastOpen;      // AutoTest: the last context Open sent
 		std::string _lastAskText;   // AutoTest: the last question Ask sent
@@ -141,6 +151,7 @@ namespace dova::ui::prisma
 		std::uint64_t _homeSerial{ 0 };
 		std::uint64_t _displaysSerial{ 0 };
 		std::uint64_t _setsSerial{ 0 };
+		std::uint64_t _globalSerial{ 0 };
 		bool          _setsAll{ false };  // send every armor set, not only the ones the player has (the picker's "every set")
 		bool          _iconsSent{ false };  // this page load has the icons
 		std::optional<bool> _themeSentEnabled;  // last bMatchGameUI state sent to this page load

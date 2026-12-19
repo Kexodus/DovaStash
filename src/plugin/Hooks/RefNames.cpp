@@ -11,10 +11,11 @@ namespace dova::hooks::refnames
 {
 	namespace
 	{
-		using Table = std::unordered_map<RE::FormID, std::string>;
+		using Table = std::vector<std::pair<RE::FormID, std::string>>;
 
-		// The table the detour reads, without a lock (it is called from many threads, often). Every table ever made is
-		// kept (they are small and few: one per change of names), so a name a caller still holds never dangles.
+		// The table the detour reads, without a lock (it is called from many threads, often). Unique non-empty tables
+		// are kept (deduplicated so re-entering the same home never grows g_tables), so a name a caller still holds
+		// never dangles. Empty table stores nullptr (zero allocation).
 		std::atomic<const Table*>                 g_table{ nullptr };
 		std::mutex                                g_tablesLock;
 		std::vector<std::unique_ptr<const Table>> g_tables;
@@ -24,12 +25,19 @@ namespace dova::hooks::refnames
 		std::atomic<bool>    g_hooked{ false };
 		bool                 g_tried{ false };
 
+		const char* LookupInTable(const Table& a_table, RE::FormID a_id) noexcept
+		{
+			const auto it = std::lower_bound(a_table.begin(), a_table.end(), a_id,
+				[](const auto& a_entry, RE::FormID a_target) { return a_entry.first < a_target; });
+			return (it != a_table.end() && it->first == a_id) ? it->second.c_str() : nullptr;
+		}
+
 		const char* GetDisplayFullName(RE::TESObjectREFR* a_this)
 		{
 			if (a_this) {
-				if (const auto* table = g_table.load(std::memory_order_acquire); table && !table->empty()) {
-					if (const auto it = table->find(a_this->GetFormID()); it != table->end()) {
-						return it->second.c_str();
+				if (const auto* table = g_table.load(std::memory_order_acquire)) {
+					if (const char* name = LookupInTable(*table, a_this->GetFormID())) {
+						return name;
 					}
 				}
 			}
@@ -76,29 +84,43 @@ namespace dova::hooks::refnames
 
 	void Set(std::vector<std::pair<RE::FormID, std::string>> a_names)
 	{
-		auto table = std::make_unique<Table>();
+		Table sorted;
+		sorted.reserve(a_names.size());
 		for (auto& [id, name] : a_names) {
 			if (id != 0 && !name.empty()) {
-				table->try_emplace(id, std::move(name));
+				sorted.emplace_back(id, std::move(name));
 			}
 		}
 		std::scoped_lock lock(g_tablesLock);
-		if (const auto* current = g_table.load(std::memory_order_acquire); current ? *current == *table : table->empty()) {
+		if (sorted.empty()) {
+			if (g_table.load(std::memory_order_acquire) != nullptr) {
+				logger::debug("Names: 0 reference names in force");
+				g_table.store(nullptr, std::memory_order_release);
+			}
 			return;
 		}
-		logger::debug("Names: {} reference name{} in force", table->size(), table->size() == 1 ? "" : "s");
-		g_tables.push_back(std::move(table));
+		std::ranges::stable_sort(sorted, [](const auto& a_lhs, const auto& a_rhs) { return a_lhs.first < a_rhs.first; });
+		sorted.erase(std::unique(sorted.begin(), sorted.end(), [](const auto& a_lhs, const auto& a_rhs) { return a_lhs.first == a_rhs.first; }),
+			sorted.end());
+		if (const auto* current = g_table.load(std::memory_order_acquire); current && *current == sorted) {
+			return;
+		}
+		for (const auto& existing : g_tables) {
+			if (*existing == sorted) {
+				logger::debug("Names: {} reference name{} in force (reused)", existing->size(), existing->size() == 1 ? "" : "s");
+				g_table.store(existing.get(), std::memory_order_release);
+				return;
+			}
+		}
+		logger::debug("Names: {} reference name{} in force", sorted.size(), sorted.size() == 1 ? "" : "s");
+		g_tables.push_back(std::make_unique<const Table>(std::move(sorted)));
 		g_table.store(g_tables.back().get(), std::memory_order_release);
 	}
 
 	const char* Find(RE::FormID a_ref) noexcept
 	{
 		const auto* table = g_table.load(std::memory_order_acquire);
-		if (!table) {
-			return nullptr;
-		}
-		const auto it = table->find(a_ref);
-		return it != table->end() ? it->second.c_str() : nullptr;
+		return table ? LookupInTable(*table, a_ref) : nullptr;
 	}
 
 	const char* GameName(RE::TESObjectREFR* a_ref)

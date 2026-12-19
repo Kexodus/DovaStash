@@ -1,5 +1,7 @@
 #include "dova/core/PlayerData.h"
 
+#include "dova/core/FormRef.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -77,8 +79,8 @@ namespace dova::core
 
 	std::optional<HistoryKey> ParseHistoryName(std::string_view a_file, std::string_view a_name)
 	{
-		if (a_file.empty() || a_name.size() <= a_file.size() + 1 + kBak.size() || !a_name.starts_with(a_file) || a_name[a_file.size()] != '.' ||
-			!a_name.ends_with(kBak)) {
+		if (a_file.empty() || a_name.size() <= a_file.size() + 1 + kBak.size() || !IEquals(a_name.substr(0, a_file.size()), a_file) ||
+			a_name[a_file.size()] != '.' || !IEquals(a_name.substr(a_name.size() - kBak.size()), kBak)) {
 			return std::nullopt;
 		}
 		return ParseSuffix(a_name.substr(a_file.size() + 1, a_name.size() - a_file.size() - 1 - kBak.size()));
@@ -86,7 +88,7 @@ namespace dova::core
 
 	std::optional<std::string> HistoryFileOf(std::string_view a_name)
 	{
-		if (!a_name.ends_with(kBak)) {
+		if (a_name.size() <= kBak.size() || !IEquals(a_name.substr(a_name.size() - kBak.size()), kBak)) {
 			return std::nullopt;
 		}
 		const auto stem = a_name.substr(0, a_name.size() - kBak.size());
@@ -127,11 +129,14 @@ namespace dova::core
 
 	std::vector<std::string> ExpiredHistory(std::span<const std::string> a_names, std::string_view a_cutoff)
 	{
-		const std::set<std::string_view> present(a_names.begin(), a_names.end());
+		std::set<std::string> present;
+		for (const auto& name : a_names) {
+			present.insert(ToLower(name));
+		}
 		std::map<std::string, std::vector<std::string>> groups;
 		for (const auto& name : a_names) {
-			if (auto file = HistoryFileOf(name); file && !present.contains(*file)) {
-				groups[*file].push_back(name);
+			if (auto file = HistoryFileOf(name); file && !present.contains(ToLower(*file))) {
+				groups[ToLower(*file)].push_back(name);
 			}
 		}
 		std::vector<std::string> out;

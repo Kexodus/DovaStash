@@ -517,6 +517,18 @@ TEST_CASE("A template that makes a player's container an area master takes it ou
 		const auto again = ApplyTemplate(moved, &mine);
 		CHECK_FALSE(again.FindContainer(Sk(0xAAAAA)));
 	}
+
+	SECTION("a replaced area master is kept as a plain container")
+	{
+		Layout withAreaMaster = mine;
+		withAreaMaster.cells = { HomeCell{ .cell = Sk(0xCE11), .label = "Cellar", .master = Sk(0xCCCCC) } };
+		auto switched = Make("Templates/User/Switched.json", false);
+		switched.layout.master = Sk(0xAAAAA);
+		switched.layout.cells = { HomeCell{ .cell = Sk(0xCE11), .label = "Cellar", .master = Sk(0xDDDDD) } };
+		const auto again = ApplyTemplate(switched, &withAreaMaster);
+		REQUIRE(again.FindContainer(Sk(0xCCCCC)));
+		CHECK(again.FindContainer(Sk(0xCCCCC))->label == "Previous area master");
+	}
 }
 
 TEST_CASE("AbsorbableCells: a cellar set up by itself from its template can join a whole-home template", "[templates][cells]")

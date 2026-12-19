@@ -65,9 +65,10 @@ namespace dova::sort::crafting
 		[[nodiscard]] std::int32_t Stored(const RE::TESBoundObject* a_object) noexcept;
 
 		// The alchemy list: `a_playerEntries` is what the game counts for the player; returns that plus the
-		// stored ingredients the player does not carry. Remembers the arguments for PlayerListArgs.
-		[[nodiscard]] std::int32_t ListCount(std::int32_t a_playerEntries, bool a_viewing, bool a_playable);
+		// stored ingredients the player does not carry. Remembers the arguments and count for ListAt.
+		[[nodiscard]] std::int32_t          ListCount(std::int32_t a_playerEntries, bool a_viewing, bool a_playable);
 		[[nodiscard]] std::pair<bool, bool> PlayerListArgs() noexcept;
+		[[nodiscard]] std::int32_t          CachedOwnCount() noexcept;
 		// Entry `a_index` past the player's own entries (a new entry the caller owns), or nullptr.
 		[[nodiscard]] RE::InventoryEntryData* ListExtra(std::int32_t a_index);
 		// One of the player's own entries (caller-owned copy): returned as is, or replaced by a plain entry
