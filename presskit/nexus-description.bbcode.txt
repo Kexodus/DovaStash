@@ -31,6 +31,16 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR.
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/dovastash-features-card.png[/img][/center]
 
+[center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-home-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-filled-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-mannequin-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-rack-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-quickloot-1920x1080.png[/img][/center]
+
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-02-how-it-works.png[/img][/center]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/dovastash-how-it-works-card.png[/img][/center]
@@ -45,6 +55,14 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR.
 [*]Activate prompts show each container's role ([i]Chest (Weapons, Armor)[/i]), beside Oblivion Interaction Icons' own icons if you use them; QuickLoot IE shows category icons and a [b]Stash[/b] hotkey button; optional floating container icons are available in Settings (off by default).
 [*]Gamepad users: bind a button under [b]Settings > Hotkey > Gamepad[/b] (unbound by default).
 [/list]
+
+[center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-menu-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-container-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-picker-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-search-1920x1080.png[/img][/center]
 
 [b]Setting up a home by hand[/b]
 [spoiler]
@@ -96,6 +114,12 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 [*][b]Home:[/b] templates (use, switch, reapply, save as template), areas, keep on player & restock (equipped, favorited and quest items are always kept; gold, lockpicks and torches by default), selling, saved backups and reset.
 [*][b]Settings:[/b] hotkey and quick keys, menus (size, skin match, pause), QuickLoot IE, activate prompt and floating icons, sorting, displays, learning, crafting, selling, keep rules for every home, custom filters, templates and troubleshooting.
 [/list]
+
+[center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-manager-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-keep-1920x1080.png[/img]
+
+[img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/in-game-examples/dovastash-ingame-settings-1920x1080.png[/img][/center]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-07-compatibility.png[/img][/center]
 

@@ -112,7 +112,8 @@ The transparent file is light artwork. Place it only on dark backgrounds.
 ## In-game screenshots
 
 Dova Stash 2.0.0 in Hendraheim, set up from its included template (Skyrim AE, Prisma UI, QuickLoot IE, the player's
-own UI skin and ENB). The root `README.md` shows all of them; they aren't in the Nexus image order yet.
+own UI skin and ENB). The root `README.md`, the Nexus gallery and
+the Nexus description show all of them (the description embeds them as they are, not as cards).
 
 Each has the art set laid over it: the emblem and wordmark, a Cinzel title and Jost caption on a bottom shade, and each
 feature marked with corner brackets, a hairline leader and a black label chip. The picture itself is a real capture,

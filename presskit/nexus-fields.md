@@ -170,7 +170,7 @@ KIT.esp) in the load order.
 
 ## 6. Images
 
-Upload order, Images tab (files in `presskit/nexus/`):
+Upload order, Images tab (1 to 9 in `presskit/nexus/`, 10 to 21 in `presskit/in-game-examples/`):
 
 | # | File | Where it's used |
 |---|---|---|
@@ -183,6 +183,18 @@ Upload order, Images tab (files in `presskit/nexus/`):
 | 7 | `dovastash-gallery-displays-1920x1080.png` | Gallery: displays, mannequins, workbench |
 | 8 | `dovastash-gallery-categories-1920x1080.png` | Gallery |
 | 9 | `dovastash-features-1200x700.png` | Gallery (optional) |
+| 10 | `dovastash-ingame-home-1920x1080.png` | Gallery and description: in-game screenshot, "One chest for everything" |
+| 11 | `dovastash-ingame-menu-1920x1080.png` | Gallery and description: in-game screenshot, "One key" |
+| 12 | `dovastash-ingame-container-1920x1080.png` | Gallery and description: in-game screenshot, "Any container" |
+| 13 | `dovastash-ingame-picker-1920x1080.png` | Gallery and description: in-game screenshot, "Choose a category" |
+| 14 | `dovastash-ingame-quickloot-1920x1080.png` | Gallery and description: in-game screenshot, "Works with QuickLoot IE" |
+| 15 | `dovastash-ingame-filled-1920x1080.png` | Gallery and description: in-game screenshot, "Displays fill themselves" |
+| 16 | `dovastash-ingame-mannequin-1920x1080.png` | Gallery and description: in-game screenshot, "Mannequins" |
+| 17 | `dovastash-ingame-rack-1920x1080.png` | Gallery and description: in-game screenshot, "Racks and plaques" |
+| 18 | `dovastash-ingame-manager-1920x1080.png` | Gallery and description: in-game screenshot, "The whole home" |
+| 19 | `dovastash-ingame-keep-1920x1080.png` | Gallery and description: in-game screenshot, "Keep and restock" |
+| 20 | `dovastash-ingame-search-1920x1080.png` | Gallery and description: in-game screenshot, "Find anything" |
+| 21 | `dovastash-ingame-settings-1920x1080.png` | Gallery and description: in-game screenshot, "Every setting in game" |
 
 **Embedded in the description only.** Don't put these in the gallery, because they would clutter it.
 The description already loads them from GitHub:
