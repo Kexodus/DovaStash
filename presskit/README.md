@@ -116,7 +116,7 @@ own UI skin and ENB). The root `README.md`, the Nexus gallery and
 the Nexus description show all of them (the description embeds them as they are, not as cards).
 
 Each has the art set laid over it: the emblem and wordmark, a Cinzel title and Jost caption on a bottom shade, and each
-feature marked with corner brackets, a hairline leader and a black label chip. The picture itself is a real capture,
+feature marked with a dot (or a thin rail along a group), a straight leader and a black label chip. The picture itself is a real capture,
 cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `dovastash-ingame-<name>` is
 `reference/ingame-<name>.jpg`.
 
