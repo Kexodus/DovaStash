@@ -3,258 +3,66 @@
 <link rel="stylesheet" href="style.css">
 <script src="common.js"></script>
 <style>
-  /* An in-game screenshot, cropped full-bleed, with the art set's type and hairlines over it.
-     ?shot=<key> picks one of SHOTS below and ../reference/ingame-<key>.jpg. `lift` brightens the
-     picture so dark rooms read on a web page. `panel` is the game's window, which the shade skips.
+  /* An in-game screenshot over a black title plate. Nothing is drawn on the picture: no callouts, no shade.
+     ?shot=<key> picks one of SHOTS below and ../reference/ingame-<key>.jpg.
 
-     A callout: `box` is the target's own bounds and `from` the side (t r b l) its leader leaves on.
-     The leader starts a small gap off that side, at `on` (0..1) along it: with a dot on one thing,
-     with a rail (`rail`) along a group. It runs straight to the label chip's edge at `to`, or bends
-     once at `turn` and then runs to `to`; `shift` slides the chip along that edge.
-     box and panel are in source pixels (3440x1440 captures); to, turn and shift in output pixels. */
-  .g-page { overflow: hidden; }
-  .photo { position: absolute; display: block; }
-  /* bottom shade for the title block, and a light one up top for the lockup */
-  .shade { position: absolute; inset: 0;
-    background:
-      linear-gradient(to top, #000 40px, rgba(0,0,0,0.80) 150px, rgba(0,0,0,0) 360px),
-      linear-gradient(to bottom, rgba(0,0,0,0.55) 0, rgba(0,0,0,0) 170px); }
-
-  /* the title block sits bottom left: keep its shade off a menu card on the right */
-  .shade.left { background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0, rgba(0,0,0,0) 170px); }
-  .shade.left::after { content: ""; position: absolute; inset: 0;
-    background: linear-gradient(to top, rgba(0,0,0,0.92) 0, rgba(0,0,0,0.72) 150px, rgba(0,0,0,0) 360px);
-    -webkit-mask-image: linear-gradient(to right, #000 45%, transparent 68%); }
-
-  .lockup { position: absolute; top: 46px; left: 56px; display: flex; align-items: center; gap: 18px; }
-  .lockup .wordmark { font-size: 21px; letter-spacing: 0.3em; }
-
-  .lockup.br { top: auto; left: auto; right: 56px; bottom: 56px; }
-
-  .caption { position: absolute; left: 56px; bottom: 56px; }
-  .caption h1 { font-size: 46px; }
-  .caption .sub { margin-top: 20px; font-size: 23px; color: var(--gray-1); font-weight: 350; letter-spacing: 0.02em; }
-
-  /* callouts: a dot on the feature or a rail along a group, a straight leader, a black label chip */
-  svg.lines { position: absolute; inset: 0; overflow: visible; }
-  svg.lines * { fill: none; stroke: var(--paper); stroke-width: 2px; stroke-linejoin: miter; }
-  svg.lines .dot { fill: var(--paper); stroke: none; }
-  svg.lines .halo { stroke: rgba(0,0,0,0.55); stroke-width: 5px; }
-  .chip {
-    position: absolute; transform: translate(-50%, 0);
-    padding: 14px 20px 15px;
-    background: rgba(0,0,0,0.86);
-    border: 1px solid var(--gray-4);
-    border-radius: 3px;
-  }
-  /* named after the edge the leader meets */
-  .chip.b { transform: translate(-50%, -100%); }
-  .chip.l { transform: translate(0, -50%); }
-  .chip.r { transform: translate(-100%, -50%); }
-  .chip .k { font-size: 15px; font-weight: 500; }
-  .chip .n { margin-top: 9px; font-size: 18px; color: var(--gray-1); font-weight: 350; white-space: nowrap; }
+     view: [x, y, width] of the crop in source pixels (2680x1440); its height follows from the
+     picture's shape. Crop close: Nexus shows these about 850 px wide on a phone. End a crop
+     between two rows of a menu, never through one. The references are 3440x1440 captures with the left 760 px
+     cut off, where other mods' startup messages were.
+     gamma: below 1 opens up the shadows; white stays white and the menus' black stays black.
+     Laid out at 1920x1080 and scaled to the output size, so the description card is the same picture. */
+  .g-page { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  .photo { position: absolute; left: 0; top: 0; width: 1920px; height: 860px; overflow: hidden; }
+  .photo img { position: absolute; display: block; filter: url(#lift) saturate(1.1); }
+  .plate { position: absolute; left: 0; right: 0; top: 860px; height: 220px; padding: 0 64px; border-top: 2px solid var(--gray-4);
+    display: flex; align-items: center; justify-content: space-between; }
+  .plate h1 { font-size: 72px; font-weight: 600; letter-spacing: 0.1em; margin-right: 0; }
+  .plate .sub { margin-top: 24px; font-size: 42px; line-height: 1; color: var(--gray-1); font-weight: 400; white-space: nowrap; }
+  html.framed body { overflow: hidden; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute"><filter id="lift" color-interpolation-filters="sRGB">
+  <feComponentTransfer><feFuncR type="gamma"/><feFuncG type="gamma"/><feFuncB type="gamma"/></feComponentTransfer>
+</filter></svg>
 <div class="g-page" id="page"></div>
 <script>
 var SHOTS = {
-  home: {
-    crop: { x: 560, y: 90, s: 0.8 }, lift: 1.25,
-    title: "One chest for everything",
-    sub: "Drop your loot in the master, or press Deposit. It all goes where it belongs.",
-    callouts: [
-      { box: [1312, 993, 1580, 1150], from: "t", rail: true, to: 640, shift: -42,
-        label: "The master", note: "Your inbox: any chest you pick" }
-    ]
-  },
-  menu: {
-    crop: { x: 1200, y: 0, s: 0.9 }, lift: 1.35, panel: [2738, 502, 3199, 938],
-    title: "One key",
-    sub: "Press K anywhere in your home.",
-    callouts: [
-      { box: [2771, 627, 2894, 650], from: "r", turn: 1700, to: 408, shift: -20,
-        label: "Deposit", note: "Stores what you carry, keeps what you need" },
-      { box: [2972, 877, 3159, 905], from: "b", to: 886,
-        label: "Manage home", note: "Everything else, in one window" }
-    ]
-  },
-  filled: {
-    crop: { x: 800, y: 88, s: 0.8 }, lift: 1.4,
-    title: "Displays fill themselves",
-    sub: "Mannequins, racks, plaques, cases and shelves, from what you deposit.",
-    callouts: [
-      { box: [1105, 520, 1782, 1150], from: "t", rail: true, to: 290,
-        label: "Mannequins", note: "Matching sets" },
-      { box: [2655, 342, 3145, 848], from: "l", rail: true, to: 1412,
-        label: "Plaques", note: "Your best weapons" }
-    ]
-  },
-  container: {
-    crop: { x: 1200, y: 150, s: 0.9 }, lift: 1.2, panel: [2329, 444, 3199, 997],
-    title: "Any container",
-    sub: "Look at it, press K, pick what it holds.",
-    callouts: [
-      { box: [1499, 778, 1940, 803], from: "b", to: 706,
-        label: "In the prompt", note: "What belongs here" },
-      { box: [2362, 637, 3051, 692], from: "t", rail: true, to: 228,
-        label: "Categories", note: "Remove one, or add more with +" },
-      { box: [2365, 866, 2567, 889], from: "b", to: 804,
-        label: "Sell chest", note: "Fill it, then sell it all at once" }
-    ]
-  },
-  picker: {
-    crop: { x: 800, y: 0, s: 0.75 }, lift: 1.2, panel: [2330, 359, 3199, 1440],
-    title: "Choose a category",
-    sub: "Tick a whole group, or open it and be exact.",
-    callouts: [
-      { box: [2362, 553, 3049, 611], from: "l", to: 1088,
-        label: "Search", note: "Type to narrow the list" },
-      { box: [3050, 553, 3107, 611], from: "t", to: 232, shift: -7,
-        label: "Advanced", note: "Build your own filter" },
-      { box: [2362, 632, 3166, 1186], from: "l", rail: true, to: 1088, on: 0.68,
-        label: "Groups", note: "Each one opens into its categories" }
-    ]
-  },
-  quickloot: {
-    crop: { x: 1000, y: 150, s: 1 }, lift: 1.1,
-    title: "Works with QuickLoot IE",
-    sub: "See what a container is for without opening it.",
-    callouts: [
-      { box: [2381, 895, 2548, 939], from: "t", rail: true, turn: 733, to: 1630,
-        label: "Categories", note: "In your own SkyUI icons" },
-      { box: [2343, 968, 2465, 1006], from: "b", to: 912,
-        label: "Stash", note: "Your hotkey" }
-    ]
-  },
-  manager: {
-    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br", panel: [902, 183, 2539, 1257],
-    title: "The whole home",
-    sub: "Every container and what it holds, in one list.",
-    callouts: [
-      { box: [934, 306, 1432, 334], from: "t", rail: true, on: 0.75, turn: 106, to: 720,
-        label: "Four tabs", note: "Containers, displays, home, settings" },
-      { box: [1472, 557, 2280, 611], from: "r", to: 1500,
-        label: "Selected container", note: "Change it from anywhere in the home" },
-      { box: [1284, 1114, 1393, 1143], from: "r", to: 660,
-        label: "At a glance", note: "The categories of each container" }
-    ]
-  },
-  mannequin: {
-    crop: { x: 880, y: 60, s: 0.8 }, lift: 1.3, panel: [2531, 202, 3199, 1238],
-    title: "Mannequins",
-    sub: "Dressed from your stash, or by hand.",
-    callouts: [
-      { box: [2564, 457, 2840, 515], from: "l", turn: 1256, to: 224, shift: -78,
-        label: "Dressing", note: "By category, set or outfit" },
-      { box: [2564, 692, 3166, 916], from: "l", rail: true, turn: 1256, to: 728, shift: -52,
-        label: "Wears", note: "What is on it now" }
-    ]
-  },
-  rack: {
-    crop: { x: 940, y: 60, s: 0.8 }, lift: 1.5, panel: [2531, 444, 3199, 996],
-    title: "Racks and plaques",
-    sub: "Weapons and shields hang themselves up when you deposit.",
-    callouts: [
-      { box: [2565, 714, 2745, 738], from: "r", turn: 1680, to: 264, shift: -110,
-        label: "What it takes", note: "Limit it to the categories you want" },
-      { box: [2566, 848, 2789, 887], from: "b", to: 790,
-        label: "Holds", note: "What is on it now" }
-    ]
-  },
-  keep: {
-    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br", panel: [902, 183, 2539, 1257],
-    title: "Keep and restock",
-    sub: "Deposit leaves you what you need and tops you back up.",
-    callouts: [
-      { box: [1158, 576, 1516, 633], from: "b", rail: true, turn: 410, to: 1060,
-        label: "Keep", note: "Never leaves your pack" },
-      { box: [1158, 717, 1869, 773], from: "b", rail: true, turn: 522, to: 1060,
-        label: "Restock", note: "Refilled from storage" }
-    ]
-  },
-  search: {
-    crop: { x: 720, y: 90, s: 0.8 }, lift: 1.2, lockup: "br", panel: [1209, 317, 2233, 1151],
-    title: "Find anything",
-    sub: "Items, containers, displays and settings.",
-    callouts: [
-      { box: [1209, 456, 2233, 514], from: "l", to: 330,
-        label: "Where swords go", note: "Enter takes you there" },
-      { box: [1209, 577, 2233, 673], from: "l", rail: true, to: 330,
-        label: "Uniques", note: "The ones you still have to find" },
-      { box: [1209, 692, 2233, 850], from: "l", rail: true, to: 330,
-        label: "On display", note: "Which rack each sword is on" }
-    ]
-  },
-  settings: {
-    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br", panel: [902, 183, 2539, 1257],
-    title: "Every setting in game",
-    sub: "Changes apply at once. No restart.",
-    callouts: [
-      { box: [2004, 382, 2234, 511], from: "r", rail: true, to: 1500,
-        label: "Hotkey", note: "Keyboard and gamepad" },
-      { box: [1344, 683, 2347, 1023], from: "r", rail: true, to: 1500,
-        label: "Quick keys", note: "Hold K and press a number" }
-    ]
-  }
+  home:      { view: [0, 480, 1880], gamma: 0.65, title: "One chest for everything",
+               sub: "Drop your loot in. It all goes where it belongs." },
+  menu:      { view: [480, 60, 2010], gamma: 0.6, title: "One key",
+               sub: "Press K anywhere in your home." },
+  container: { view: [600, 290, 1900], gamma: 0.8, title: "Any container",
+               sub: "Look at it, press K, pick what it holds." },
+  picker:    { view: [570, 350, 1920], gamma: 0.8, title: "Choose a category",
+               sub: "Tick a whole group, or open it and be exact." },
+  quickloot: { view: [590, 330, 1650], gamma: 0.85, title: "Works with QuickLoot IE",
+               sub: "See what a container is for without opening it." },
+  manager:   { view: [50, 50, 1830], gamma: 0.85, title: "The whole home",
+               sub: "Every container and what it holds, in one list." },
+  rack:      { view: [240, 158, 2230], gamma: 0.62, title: "Racks and plaques",
+               sub: "Weapons and shields hang themselves up." },
+  keep:      { view: [110, 100, 1700], gamma: 0.85, title: "Keep and restock",
+               sub: "Keeps what you need, and tops you back up." },
+  search:    { view: [140, 305, 1920], gamma: 0.7, title: "Find anything",
+               sub: "Items, containers, displays and settings." },
+  settings:  { view: [70, 100, 1764], gamma: 0.85, title: "Every setting in game",
+               sub: "Changes apply at once. No restart." }
 };
 
 (function () {
-  var W = +q("w", 1920), H = +q("h", 1080);
-  var key = q("shot", "home"), S = SHOTS[key];
-  var c = S.crop, page = document.getElementById("page");
-  var GAP = 12, TICK = 7;
-  function px(v) { return Math.round(v * 100) / 100; }
-  function out(x, y) { return [Math.round((x - c.x) * c.s), Math.round((y - c.y) * c.s)]; }
-
-  var h = '<img class="photo" src="../reference/ingame-' + key + '.jpg" style="filter:brightness(' + (S.lift || 1) + ');left:' + px(-c.x * c.s) + "px;top:" +
-          px(-c.y * c.s) + "px;width:" + px(3440 * c.s) + 'px">';
-  // the shade leaves the game's window alone, so its text keeps its own brightness
-  var hole = "";
-  if (S.panel) {
-    var p0 = out(S.panel[0], S.panel[1]), p1 = out(S.panel[2], S.panel[3]);
-    hole = ' style="clip-path:path(evenodd,\'M0,0H' + W + "V" + H + "H0ZM" + p0 + "H" + p1[0] + "V" + p1[1] + "H" + p0[0] + 'Z\')"';
-  }
-  h += '<div class="shade' + (S.lockup ? "" : " left") + '"' + hole + "></div>";
-
-  var svg = '<svg class="lines" width="' + W + '" height="' + H + '">';
-  var chips = "";
-  S.callouts.forEach(function (o) {
-    var a = out(o.box[0], o.box[1]), b = out(o.box[2], o.box[3]);
-    var gap = o.gap || GAP, on = o.on === undefined ? 0.5 : o.on;
-    var flat = o.from === "l" || o.from === "r";              // the leader leaves sideways
-    var i = flat ? 0 : 1, j = 1 - i;                          // i: axis it leaves on, j: along the target's side
-    var dir = o.from === "l" || o.from === "t" ? -1 : 1;
-    function pt(u, v) { return flat ? u + "," + v : v + "," + u; }
-
-    var u = (dir < 0 ? a[i] : b[i]) + dir * gap, v = Math.round(a[j] + (b[j] - a[j]) * on);
-    var line = "";
-    if (o.rail) line += "M" + pt(u - dir * TICK, a[j]) + "L" + pt(u, a[j]) + "L" + pt(u, b[j]) + "L" + pt(u - dir * TICK, b[j]);
-    line += "M" + pt(u, v);
-    // one bend at `turn`, or straight to the chip
-    var end, edge;
-    if (o.turn === undefined) {
-      line += "L" + pt(o.to, v);
-      end = flat ? [o.to, v] : [v, o.to];
-      edge = flat ? (dir < 0 ? "r" : "l") : (dir < 0 ? "b" : "t");
-    } else {
-      line += "L" + pt(o.turn, v) + "L" + pt(o.turn, o.to);
-      end = flat ? [o.turn, o.to] : [o.to, o.turn];
-      edge = flat ? (o.to < v ? "b" : "t") : (o.to < v ? "r" : "l");
-    }
-    svg += '<path class="halo" d="' + line + '"/><path d="' + line + '"/>';
-    if (!o.rail) svg += '<circle class="dot" cx="' + (flat ? u : v) + '" cy="' + (flat ? v : u) + '" r="4"/>';
-
-    end[edge === "l" || edge === "r" ? 1 : 0] += o.shift || 0;
-    chips += '<div class="chip ' + edge + '" style="left:' + end[0] + "px;top:" + end[1] + 'px">' +
-             '<div class="k caps">' + o.label + '</div><div class="n">' + o.note + "</div></div>";
+  var key = q("shot", "home"), S = SHOTS[key], s = 1920 / S.view[2];
+  var page = document.getElementById("page");
+  document.querySelectorAll("#lift feFuncR, #lift feFuncG, #lift feFuncB").forEach(function (f) {
+    f.setAttribute("exponent", S.gamma);
   });
-  svg += "</svg>";
-
-  h += svg + chips;
-  h += '<div class="lockup' + (S.lockup ? " " + S.lockup : "") + '">' + mark(44, 9, 4.5) + '<div class="wordmark">DOVA STASH</div></div>';
-  h += '<div class="caption"><h1 class="title">' + S.title + '</h1><div class="sub">' + S.sub + "</div></div>";
-  page.innerHTML = h;
+  page.style.zoom = +q("w", 1920) / 1920;
+  page.innerHTML =
+    '<div class="photo"><img src="../reference/ingame-' + key + '.jpg" style="left:' + -S.view[0] * s + "px;top:" +
+    -S.view[1] * s + "px;width:" + 2680 * s + 'px"></div>' +
+    '<div class="plate"><div><h1 class="title">' + S.title + '</h1><div class="sub">' + S.sub + "</div></div>" +
+    mark(104, 9, 4.5) + "</div>";
 })();
 </script>
 </body></html>

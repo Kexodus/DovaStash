@@ -112,13 +112,13 @@ The transparent file is light artwork. Place it only on dark backgrounds.
 ## In-game screenshots
 
 Dova Stash 2.0.0 in Hendraheim, set up from its included template (Skyrim AE, Prisma UI, QuickLoot IE, the player's
-own UI skin and ENB). The root `README.md`, the Nexus gallery and
-the Nexus description show all of them (the description embeds them as they are, not as cards).
+own UI skin and ENB). The root `README.md` and the Nexus gallery show the 1920×1080 pictures. The Nexus description
+embeds the same ones as rounded cards (`dovastash-ingame-<name>-card.png`, 1244×719).
 
-Each has the art set laid over it: the emblem and wordmark, a Cinzel title and Jost caption on a bottom shade, and each
-feature marked with a dot (or a thin rail along a group), a straight leader and a black label chip. The picture itself is a real capture,
-cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `dovastash-ingame-<name>` is
-`reference/ingame-<name>.jpg`.
+Each is a real capture over a black title plate: a Cinzel title, one Jost line and the emblem. **Nothing is drawn on the
+picture**: no callouts, no shade, no vignette. It is cropped close enough to read on a phone, and only its shadows are
+opened up (`gamma`) and its color lifted slightly. Other mods' startup messages and the mouse cursor must not show. The captures are
+`reference/ingame-<name>.jpg`, with the left 760 px (where those messages appear) already cut off.
 
 | Image (1920×1080) | Shows |
 |---|---|
@@ -127,8 +127,6 @@ cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `d
 | [`dovastash-ingame-container-1920x1080.png`](in-game-examples/dovastash-ingame-container-1920x1080.png) | A container's hotkey card with its category chips, and the native prompt naming what belongs in it |
 | [`dovastash-ingame-picker-1920x1080.png`](in-game-examples/dovastash-ingame-picker-1920x1080.png) | The category picker: search, **Advanced** and the groups |
 | [`dovastash-ingame-quickloot-1920x1080.png`](in-game-examples/dovastash-ingame-quickloot-1920x1080.png) | The category icons bottom right and the **Stash** button |
-| [`dovastash-ingame-filled-1920x1080.png`](in-game-examples/dovastash-ingame-filled-1920x1080.png) | Mannequins and weapon plaques after one Deposit |
-| [`dovastash-ingame-mannequin-1920x1080.png`](in-game-examples/dovastash-ingame-mannequin-1920x1080.png) | A mannequin's hotkey card: Dressing and Wears |
 | [`dovastash-ingame-rack-1920x1080.png`](in-game-examples/dovastash-ingame-rack-1920x1080.png) | A weapon rack's hotkey card: what it takes and what it holds |
 | [`dovastash-ingame-manager-1920x1080.png`](in-game-examples/dovastash-ingame-manager-1920x1080.png) | Manage home, **Containers** tab |
 | [`dovastash-ingame-keep-1920x1080.png`](in-game-examples/dovastash-ingame-keep-1920x1080.png) | Manage home, **Home** tab: Keep and Restock rules |
@@ -141,8 +139,6 @@ cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `d
   <img src="in-game-examples/dovastash-ingame-container-1920x1080.png" width="49%">
   <img src="in-game-examples/dovastash-ingame-picker-1920x1080.png" width="49%">
   <img src="in-game-examples/dovastash-ingame-quickloot-1920x1080.png" width="49%">
-  <img src="in-game-examples/dovastash-ingame-filled-1920x1080.png" width="49%">
-  <img src="in-game-examples/dovastash-ingame-mannequin-1920x1080.png" width="49%">
   <img src="in-game-examples/dovastash-ingame-rack-1920x1080.png" width="49%">
   <img src="in-game-examples/dovastash-ingame-manager-1920x1080.png" width="49%">
   <img src="in-game-examples/dovastash-ingame-keep-1920x1080.png" width="49%">
@@ -150,9 +146,8 @@ cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `d
   <img src="in-game-examples/dovastash-ingame-settings-1920x1080.png" width="49%">
 </p>
 
-Crops, copy and callout positions are in `SHOTS` in `src/ingame.html` (boxes in the 3440×1440
-source pixels, labels in output pixels). They are in color, so `--check-gray` skips them and the
-size cap is Nexus's 8 MB instead of 1.5 MB. The overlay itself keeps to the palette below.
+Crops, copy and tone are in `SHOTS` in `src/ingame.html` (crops in the references' pixels). They are in color, so
+`--check-gray` skips them and the size cap is Nexus's 8 MB instead of 1.5 MB. The plate keeps to the palette below.
 
 ## Not on the page: the editor
 

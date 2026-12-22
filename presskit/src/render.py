@@ -36,7 +36,7 @@ EDGE = os.environ.get(
 MAX_BYTES = 1_500_000
 PHOTO_DIR = "in-game-examples/"   # screenshot-based art: in color, so no gray check
 PHOTO_MAX_BYTES = 8_000_000       # Nexus image upload limit
-INGAME = ["home", "menu", "filled", "container", "picker", "quickloot", "manager", "mannequin", "rack",
+INGAME = ["home", "menu", "container", "picker", "quickloot", "manager", "rack",
           "keep", "search", "settings"]
 
 HEADERS = {
@@ -127,10 +127,13 @@ def jobs():
                   f"nexus/section-{i:02d}-{key.replace('_', '-')}.png", True))
     for name in ICONS:
         j.append(("icon.html", {"name": name}, 256, 256, f"nexus/icon-{name.replace('_', '-')}-256.png", False))
-    # Real screenshots from reference/ with the art set's callouts over them.
+    # Real screenshots from reference/ over a title plate: full size for the gallery, and a card for the
+    # description (1200 wide, so a phone doesn't load ten full-size pictures).
     for shot in INGAME:
         j.append(("ingame.html", {"shot": shot}, 1920, 1080,
                   f"{PHOTO_DIR}dovastash-ingame-{shot}-1920x1080.png", False))
+        j.append(("ingame.html", {"shot": shot, **frame(1200)}, 1200, 675,
+                  f"{PHOTO_DIR}dovastash-ingame-{shot}-card.png", True))
     return j
 
 

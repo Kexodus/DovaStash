@@ -36,8 +36,6 @@ Hendraheim, set up from its included template. Select an image for full size.
   <a href="presskit/in-game-examples/dovastash-ingame-container-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-container-1920x1080.png" width="49%" alt="Any container"></a>
   <a href="presskit/in-game-examples/dovastash-ingame-picker-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-picker-1920x1080.png" width="49%" alt="Choose a category"></a>
   <a href="presskit/in-game-examples/dovastash-ingame-quickloot-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-quickloot-1920x1080.png" width="49%" alt="Works with QuickLoot IE"></a>
-  <a href="presskit/in-game-examples/dovastash-ingame-filled-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-filled-1920x1080.png" width="49%" alt="Displays fill themselves"></a>
-  <a href="presskit/in-game-examples/dovastash-ingame-mannequin-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-mannequin-1920x1080.png" width="49%" alt="Mannequins"></a>
   <a href="presskit/in-game-examples/dovastash-ingame-rack-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-rack-1920x1080.png" width="49%" alt="Racks and plaques"></a>
   <a href="presskit/in-game-examples/dovastash-ingame-manager-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-manager-1920x1080.png" width="49%" alt="The whole home"></a>
   <a href="presskit/in-game-examples/dovastash-ingame-keep-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-keep-1920x1080.png" width="49%" alt="Keep and restock"></a>
