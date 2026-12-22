@@ -4,7 +4,8 @@
 <script src="common.js"></script>
 <style>
   /* An in-game screenshot, cropped full-bleed, with the art set's type and hairlines over it.
-     ?shot=<key> picks one of SHOTS below. Boxes are in source pixels (3440x1440 captures);
+     ?shot=<key> picks one of SHOTS below and ../reference/ingame-<key>.jpg. `lift` brightens the
+     picture so dark rooms read on a web page. Boxes are in source pixels (3440x1440 captures);
      labels are in output pixels. */
   .g-page { overflow: hidden; }
   .photo { position: absolute; display: block; }
@@ -14,8 +15,16 @@
       linear-gradient(to top, rgba(0,0,0,0.92) 0, rgba(0,0,0,0.72) 150px, rgba(0,0,0,0) 360px),
       linear-gradient(to bottom, rgba(0,0,0,0.55) 0, rgba(0,0,0,0) 170px); }
 
+  /* the title block sits bottom left: keep its shade off a menu card on the right */
+  .shade.left { background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0, rgba(0,0,0,0) 170px); }
+  .shade.left::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.92) 0, rgba(0,0,0,0.72) 150px, rgba(0,0,0,0) 360px);
+    -webkit-mask-image: linear-gradient(to right, #000 45%, transparent 68%); }
+
   .lockup { position: absolute; top: 46px; left: 56px; display: flex; align-items: center; gap: 18px; }
   .lockup .wordmark { font-size: 21px; letter-spacing: 0.3em; }
+
+  .lockup.br { top: auto; left: auto; right: 56px; bottom: 56px; }
 
   .caption { position: absolute; left: 56px; bottom: 56px; }
   .caption h1 { font-size: 46px; }
@@ -42,50 +51,129 @@
 <div class="g-page" id="page"></div>
 <script>
 var SHOTS = {
-  master: {
-    src: "../reference/ingame-quickloot-master.jpg",
-    crop: { x: 820, y: 40, s: 0.8 },
-    title: "The master",
-    sub: "Your inbox. Deposit sends everything to where it belongs.",
+  home: {
+    crop: { x: 560, y: 90, s: 0.8 }, lift: 1.25,
+    title: "One chest for everything",
+    sub: "Drop your loot in the master, or press Deposit. It all goes where it belongs.",
     callouts: [
-      { box: [1880, 392, 2338, 442], label: "Your name", note: "Rename any container", at: [1080, 170], side: "l" },
-      { box: [1612, 362, 1688, 442], label: "Floating icon", note: "The master takes everything", at: [500, 170], side: "r" },
-      { box: [2470, 895, 2566, 937], label: "Role", note: "QuickLoot IE shows the master", at: [1560, 560], side: "l" },
-      { box: [2340, 962, 2478, 1016], label: "Stash", note: "Your hotkey, on the button bar", at: [1560, 800], side: "l" }
+      { box: [1312, 1000, 1540, 1150], label: "The master", note: "Your inbox: any chest you pick", at: [900, 640], side: "l" }
     ]
   },
-  categories: {
-    src: "../reference/ingame-quickloot-category-icons.jpg",
-    crop: { x: 820, y: 40, s: 0.8 },
-    title: "Categories at a glance",
-    sub: "A bound container shows what it holds, in your own SkyUI icons.",
+  menu: {
+    crop: { x: 1200, y: 0, s: 0.9 }, lift: 1.35,
+    title: "One key",
+    sub: "Press K anywhere in your home.",
     callouts: [
-      { box: [2200, 890, 2566, 942], label: "Categories", note: "One icon per category, then +7", at: [1560, 590], side: "l" },
-      { box: [1598, 480, 1678, 560], label: "Floating icon", note: "Above the container, optional", at: [440, 250], side: "r" }
+      { box: [2750, 622, 2904, 660], label: "Deposit", note: "Stores what you carry, keeps what you need", at: [1330, 300], side: "l" },
+      { box: [2966, 868, 3166, 910], label: "Manage home", note: "Everything else, in one window", at: [1290, 890], side: "r" }
     ]
   },
-  room: {
-    src: "../reference/ingame-floating-icons-room.jpg",
-    crop: { x: 440, y: 0, s: 0.75 },
-    title: "Floating icons",
-    sub: "See what each container holds before you open it. Off by default.",
+  filled: {
+    crop: { x: 800, y: 60, s: 0.8 }, lift: 1.4,
+    title: "Displays fill themselves",
+    sub: "Mannequins, racks, plaques, cases and shelves, from what you deposit.",
     callouts: [
-      { box: [870, 352, 956, 430], label: "Armor", note: "The wardrobe", at: [560, 190], side: "l" },
-      { box: [2280, 620, 2352, 700], label: "Weapons", note: "The weapon barrel", at: [1530, 340], side: "l" }
+      { box: [1110, 540, 1800, 1150], label: "Mannequins", note: "Matching sets", at: [960, 330], side: "l" },
+      { box: [2700, 330, 3090, 900], label: "Plaques", note: "Your best weapons", at: [1500, 130], side: "l" }
+    ]
+  },
+  container: {
+    crop: { x: 1200, y: 150, s: 0.9 }, lift: 1.2,
+    title: "Any container",
+    sub: "Look at it, press K, pick what it holds.",
+    callouts: [
+      { box: [1490, 768, 1956, 806], label: "In the prompt", note: "What belongs here", at: [500, 780], side: "r" },
+      { box: [2362, 634, 3054, 696], label: "Categories", note: "Remove one, or add more with +", at: [1300, 190], side: "l" },
+      { box: [2344, 854, 2572, 898], label: "Sell chest", note: "Fill it, then sell it all at once", at: [960, 850], side: "r" }
+    ]
+  },
+  picker: {
+    crop: { x: 800, y: 0, s: 0.75 }, lift: 1.2,
+    title: "Choose a category",
+    sub: "Tick a whole group, or open it and be exact.",
+    callouts: [
+      { box: [2362, 554, 3040, 612], label: "Search", note: "Type to narrow the list", at: [1060, 330], side: "r" },
+      { box: [3050, 554, 3106, 612], label: "Advanced", note: "Build your own filter", at: [1480, 190], side: "l" },
+      { box: [2362, 622, 3166, 1200], label: "Groups", note: "Each one opens into its categories", at: [1060, 680], side: "r" }
+    ]
+  },
+  quickloot: {
+    crop: { x: 1000, y: 150, s: 1 }, lift: 1.1,
+    title: "Works with QuickLoot IE",
+    sub: "See what a container is for without opening it.",
+    callouts: [
+      { box: [2376, 888, 2558, 944], label: "Categories", note: "In your own SkyUI icons", at: [1620, 700], side: "l" },
+      { box: [2336, 964, 2476, 1012], label: "Stash", note: "Your hotkey", at: [1620, 860], side: "l" }
+    ]
+  },
+  manager: {
+    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br",
+    title: "The whole home",
+    sub: "Every container and what it holds, in one list.",
+    callouts: [
+      { box: [934, 298, 1436, 342], label: "Four tabs", note: "Containers, displays, home, settings", at: [1500, 148], side: "l" },
+      { box: [1472, 556, 2290, 612], label: "Selected container", note: "Change it from anywhere in the home", at: [1500, 360], side: "l" },
+      { box: [1262, 356, 1400, 1150], label: "At a glance", note: "The categories of each container", at: [900, 700], side: "l" }
+    ]
+  },
+  mannequin: {
+    crop: { x: 880, y: 60, s: 0.8 }, lift: 1.3,
+    title: "Mannequins",
+    sub: "Dressed from your stash, or by hand.",
+    callouts: [
+      { box: [2562, 456, 2842, 516], label: "Dressing", note: "By category, set or outfit", at: [1260, 180], side: "r" },
+      { box: [2560, 680, 3170, 920], label: "Wears", note: "What is on it now", at: [1260, 740], side: "r" }
+    ]
+  },
+  rack: {
+    crop: { x: 940, y: 60, s: 0.8 }, lift: 1.5,
+    title: "Racks and plaques",
+    sub: "Weapons and shields hang themselves up when you deposit.",
+    callouts: [
+      { box: [2562, 704, 2752, 746], label: "What it takes", note: "Limit it to the categories you want", at: [1240, 390], side: "r" },
+      { box: [2562, 844, 2802, 890], label: "Holds", note: "What is on it now", at: [1310, 850], side: "l" }
+    ]
+  },
+  keep: {
+    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br",
+    title: "Keep and restock",
+    sub: "Deposit leaves you what you need and tops you back up.",
+    callouts: [
+      { box: [1156, 576, 1520, 632], label: "Keep", note: "Never leaves your pack", at: [1060, 262], side: "l" },
+      { box: [1156, 718, 1872, 774], label: "Restock", note: "Refilled from storage", at: [1060, 560], side: "l" }
+    ]
+  },
+  search: {
+    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.2, lockup: "br",
+    title: "Find anything",
+    sub: "Items, containers, displays and settings.",
+    callouts: [
+      { box: [1216, 462, 2224, 512], label: "Where swords go", note: "Enter takes you there", at: [1500, 270], side: "l" },
+      { box: [1216, 574, 2224, 684], label: "Uniques", note: "The ones you still have to find", at: [1500, 400], side: "l" },
+      { box: [1216, 690, 2224, 860], label: "On display", note: "Which rack each sword is on", at: [1500, 530], side: "l" }
+    ]
+  },
+  settings: {
+    crop: { x: 720, y: 135, s: 0.8 }, lift: 1.1, lockup: "br",
+    title: "Every setting in game",
+    sub: "Changes apply at once. No restart.",
+    callouts: [
+      { box: [2002, 380, 2236, 442], label: "Hotkey", note: "Keyboard and gamepad", at: [1500, 220], side: "l" },
+      { box: [1344, 700, 2372, 1094], label: "Quick keys", note: "Hold K and press a number", at: [1500, 610], side: "l" }
     ]
   }
 };
 
 (function () {
   var W = +q("w", 1920), H = +q("h", 1080);
-  var S = SHOTS[q("shot", "master")];
+  var key = q("shot", "home"), S = SHOTS[key];
   var c = S.crop, page = document.getElementById("page");
   function px(v) { return Math.round(v * 100) / 100; }
   function out(x, y) { return [(x - c.x) * c.s, (y - c.y) * c.s]; }
 
-  var h = '<img class="photo" src="' + S.src + '" style="left:' + px(-c.x * c.s) + "px;top:" +
+  var h = '<img class="photo" src="../reference/ingame-' + key + '.jpg" style="filter:brightness(' + (S.lift || 1) + ');left:' + px(-c.x * c.s) + "px;top:" +
           px(-c.y * c.s) + "px;width:" + px(3440 * c.s) + 'px">';
-  h += '<div class="shade"></div>';
+  h += '<div class="shade' + (S.lockup ? "" : " left") + '"></div>';
 
   // brackets and leaders
   var svg = '<svg class="lines" width="' + W + '" height="' + H + '">';
@@ -113,7 +201,7 @@ var SHOTS = {
   svg += "</svg>";
 
   h += svg + chips;
-  h += '<div class="lockup">' + mark(44, 9, 4.5) + '<div class="wordmark">DOVA STASH</div></div>';
+  h += '<div class="lockup' + (S.lockup ? " " + S.lockup : "") + '">' + mark(44, 9, 4.5) + '<div class="wordmark">DOVA STASH</div></div>';
   h += '<div class="caption"><h1 class="title">' + S.title + '</h1><div class="sub">' + S.sub + "</div></div>";
   page.innerHTML = h;
 })();

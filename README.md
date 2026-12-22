@@ -26,14 +26,30 @@
 - **Works in any home:** No whitelist. Runtime safety checks (ownership and non-respawning containers) qualify any player home. You set up a home added by a mod by hand with **K**, and can save the result as a template.
 - **One skin-aware interface:** Powered by [Prisma UI](https://www.nexusmods.com/skyrimspecialedition/mods/148718), adapting its colors, font, and scale to your UI skin (stock SkyUI, Nordic UI, etc.), alongside native activate prompts and [QuickLoot IE](https://www.nexusmods.com/skyrimspecialedition/mods/120075) integration.
 
+## Screenshots
+
+Hendraheim, set up from its included template. Select an image for full size.
+
+<p>
+  <a href="presskit/in-game-examples/dovastash-ingame-home-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-home-1920x1080.png" width="49%" alt="One chest for everything"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-menu-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-menu-1920x1080.png" width="49%" alt="One key"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-container-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-container-1920x1080.png" width="49%" alt="Any container"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-picker-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-picker-1920x1080.png" width="49%" alt="Choose a category"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-quickloot-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-quickloot-1920x1080.png" width="49%" alt="Works with QuickLoot IE"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-filled-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-filled-1920x1080.png" width="49%" alt="Displays fill themselves"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-mannequin-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-mannequin-1920x1080.png" width="49%" alt="Mannequins"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-rack-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-rack-1920x1080.png" width="49%" alt="Racks and plaques"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-manager-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-manager-1920x1080.png" width="49%" alt="The whole home"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-keep-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-keep-1920x1080.png" width="49%" alt="Keep and restock"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-search-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-search-1920x1080.png" width="49%" alt="Find anything"></a>
+  <a href="presskit/in-game-examples/dovastash-ingame-settings-1920x1080.png"><img src="presskit/in-game-examples/dovastash-ingame-settings-1920x1080.png" width="49%" alt="Every setting in game"></a>
+</p>
+
 <details>
-<summary><strong>Screenshots &amp; feature overview</strong></summary>
+<summary><strong>Feature overview</strong></summary>
 
 ![Dova Stash features](presskit/nexus/dovastash-features-card.png)
 ![How Dova Stash works](presskit/nexus/dovastash-how-it-works-card.png)
-![The master chest in QuickLoot IE](presskit/in-game-examples/dovastash-ingame-master-1920x1080.png)
-![Category icons in QuickLoot IE](presskit/in-game-examples/dovastash-ingame-categories-1920x1080.png)
-![Floating category icons in a room](presskit/in-game-examples/dovastash-ingame-room-1920x1080.png)
 
 </details>
 

@@ -36,7 +36,8 @@ EDGE = os.environ.get(
 MAX_BYTES = 1_500_000
 PHOTO_DIR = "in-game-examples/"   # screenshot-based art: in color, so no gray check
 PHOTO_MAX_BYTES = 8_000_000       # Nexus image upload limit
-INGAME = ["master", "categories", "room"]
+INGAME = ["home", "menu", "filled", "container", "picker", "quickloot", "manager", "mannequin", "rack",
+          "keep", "search", "settings"]
 
 HEADERS = {
     "features": "Features",

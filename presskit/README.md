@@ -109,39 +109,44 @@ The transparent file is light artwork. Place it only on dark backgrounds.
 
 <img src="logo/dovastash-logo-512.png" width="160">
 
-## In-game reference screenshots
+## In-game screenshots
 
-Real captures (Nordic UI, QuickLoot IE) to base future press kit art on.
-They aren't uploaded to Nexus as they are.
+Dova Stash 2.0.0 in Hendraheim, set up from its included template (Skyrim AE, Prisma UI, QuickLoot IE, the player's
+own UI skin and ENB). The root `README.md` shows all of them; they aren't in the Nexus image order yet.
 
-| File | Shows |
+Each has the art set laid over it: the emblem and wordmark, a Cinzel title and Jost caption on a bottom shade, and each
+feature marked with corner brackets, a hairline leader and a black label chip. The picture itself is a real capture,
+cropped and brightened a little (`lift`). The clean 3440×1440 capture behind `dovastash-ingame-<name>` is
+`reference/ingame-<name>.jpg`.
+
+| Image (1920×1080) | Shows |
 |---|---|
-| [`reference/ingame-quickloot-master.jpg`](reference/ingame-quickloot-master.jpg) | QuickLoot IE on the master: the container's custom name as the title, "Master" bottom-right, the **Stash** button. The floating "All" icon is on the chest. |
-| [`reference/ingame-quickloot-category-icons.jpg`](reference/ingame-quickloot-category-icons.jpg) | QuickLoot IE on a bound container: the category icon row bottom-right ("icon icon icon +7"). The floating sword icon is above the chest. |
-| [`reference/ingame-floating-icons-room.jpg`](reference/ingame-floating-icons-room.jpg) | A whole room with the floating category icons above managed containers. |
+| [`dovastash-ingame-home-1920x1080.png`](in-game-examples/dovastash-ingame-home-1920x1080.png) | The master in Hendraheim's bedroom. No menu: the room as the player sees it (third person) |
+| [`dovastash-ingame-menu-1920x1080.png`](in-game-examples/dovastash-ingame-menu-1920x1080.png) | The home's hotkey card: Deposit, Sort all, Restock, Open, **Manage home** |
+| [`dovastash-ingame-container-1920x1080.png`](in-game-examples/dovastash-ingame-container-1920x1080.png) | A container's hotkey card with its category chips, and the native prompt naming what belongs in it |
+| [`dovastash-ingame-picker-1920x1080.png`](in-game-examples/dovastash-ingame-picker-1920x1080.png) | The category picker: search, **Advanced** and the groups |
+| [`dovastash-ingame-quickloot-1920x1080.png`](in-game-examples/dovastash-ingame-quickloot-1920x1080.png) | The category icons bottom right and the **Stash** button |
+| [`dovastash-ingame-filled-1920x1080.png`](in-game-examples/dovastash-ingame-filled-1920x1080.png) | Mannequins and weapon plaques after one Deposit |
+| [`dovastash-ingame-mannequin-1920x1080.png`](in-game-examples/dovastash-ingame-mannequin-1920x1080.png) | A mannequin's hotkey card: Dressing and Wears |
+| [`dovastash-ingame-rack-1920x1080.png`](in-game-examples/dovastash-ingame-rack-1920x1080.png) | A weapon rack's hotkey card: what it takes and what it holds |
+| [`dovastash-ingame-manager-1920x1080.png`](in-game-examples/dovastash-ingame-manager-1920x1080.png) | Manage home, **Containers** tab |
+| [`dovastash-ingame-keep-1920x1080.png`](in-game-examples/dovastash-ingame-keep-1920x1080.png) | Manage home, **Home** tab: Keep and Restock rules |
+| [`dovastash-ingame-search-1920x1080.png`](in-game-examples/dovastash-ingame-search-1920x1080.png) | Spotlight search for "sword": where swords go, missing uniques, swords on display |
+| [`dovastash-ingame-settings-1920x1080.png`](in-game-examples/dovastash-ingame-settings-1920x1080.png) | **Settings** tab, Hotkey page |
 
 <p>
-  <img src="reference/ingame-quickloot-category-icons.jpg" width="49%">
-  <img src="reference/ingame-floating-icons-room.jpg" width="49%">
-</p>
-
-## In-game examples
-
-The reference screenshots with the art set laid over them: the emblem and wordmark top left, a
-Cinzel title and Jost caption on a bottom shade, and each feature marked with corner brackets, a
-hairline leader and a black label chip. A mock-up of how press art could highlight what the
-screenshots show; not in the Nexus image order yet.
-
-| Image | Size | Highlights |
-|---|---|---|
-| [`dovastash-ingame-master-1920x1080.png`](in-game-examples/dovastash-ingame-master-1920x1080.png) | 1920×1080 | The master: custom name, its floating icon, "Master" in QuickLoot IE, the **Stash** button (from before the master showed the Dova Stash logo: recapture) |
-| [`dovastash-ingame-categories-1920x1080.png`](in-game-examples/dovastash-ingame-categories-1920x1080.png) | 1920×1080 | A bound container: the category icon row and its floating icon (captured before floating icons showed the whole row: recapture) |
-| [`dovastash-ingame-room-1920x1080.png`](in-game-examples/dovastash-ingame-room-1920x1080.png) | 1920×1080 | Floating icons above the wardrobe and the weapon barrel (single icons, from before the icon rows: recapture) |
-
-<p>
-  <img src="in-game-examples/dovastash-ingame-master-1920x1080.png" width="49%">
-  <img src="in-game-examples/dovastash-ingame-categories-1920x1080.png" width="49%">
-  <img src="in-game-examples/dovastash-ingame-room-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-home-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-menu-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-container-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-picker-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-quickloot-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-filled-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-mannequin-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-rack-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-manager-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-keep-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-search-1920x1080.png" width="49%">
+  <img src="in-game-examples/dovastash-ingame-settings-1920x1080.png" width="49%">
 </p>
 
 Crops, copy and callout positions are in `SHOTS` in `src/ingame.html` (boxes in the 3440×1440
