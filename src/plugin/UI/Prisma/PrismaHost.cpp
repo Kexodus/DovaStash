@@ -317,8 +317,7 @@ namespace dova::ui::prisma
 		if (sort::RefreshFilterIcons(home::HomeRegistry::Get().Current())) {
 			_iconsSent = false;
 		}
-		PushAll(false);
-		const auto kind = a_context.is_object() ? a_context.value("kind", ""s) : ""s;
+		PushAll(true);  // forced: _open is still false here, and the page may hold another home's data
 		_lastOpen = a_context;
 		Arm(a_context);
 		Send({ { "t", "open" }, { "ctx", std::move(a_context) } });
@@ -328,11 +327,11 @@ namespace dova::ui::prisma
 				logger::warn("Prisma UI: the view did not take the focus");
 			}
 		}
-		// Only refresh DisplaysModel when opening the manager, search, or a display card (not container/home/setup/door
-		// cards), and let SetPicker request ArmorSetsModel on demand instead of scanning all ARMO/COBJ on first hotkey tap.
-		if (kind == "manager" || kind == "search" || kind == "display") {
-			panel::DisplaysModel::Get().RequestRefresh(true);
-		}
+		// Every card can open the manager or the search on the page, so every open brings the home's models up to date.
+		// Each rebuild pushes itself (OnRebuilt). The armor sets wait for the page's set picker (`refresh`), which scans all
+		// ARMO and COBJ once.
+		panel::PanelModel::Get().RequestRefresh(panel::Refresh::Light);
+		panel::DisplaysModel::Get().RequestRefresh(true);
 	}
 
 	void Host::Close()
@@ -346,6 +345,12 @@ namespace dova::ui::prisma
 		_capture.reset();
 		Send({ { "t", "close" } });
 		ScheduleHideIfIdle();
+	}
+
+	void Host::Reset()
+	{
+		_asks.clear();
+		Close();
 	}
 
 	void Host::ShowView()
@@ -589,6 +594,7 @@ namespace dova::ui::prisma
 			return;
 		}
 		_homeSerial = home->serial;
+		_homeSent = home->cellId;
 		Send({ { "t", "home" }, { "data", HomeJson(*home) } });
 	}
 
@@ -602,6 +608,7 @@ namespace dova::ui::prisma
 			return;
 		}
 		_displaysSerial = displays->serial;
+		_displaysSent = displays->cellId;
 		Send({ { "t", "displays" }, { "data", DisplaysJson(*displays) } });
 		icons::ReleaseSwfMovies();
 	}

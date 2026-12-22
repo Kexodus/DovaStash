@@ -21,17 +21,18 @@ QuickLoot IE, KID.
    - `SKSE/Plugins/DovaStash/Categories/00_Default.json`
    - `SKSE/Plugins/DovaStash/Templates/...`
 
-   Validate the shipped data against the test profile, which has every home mod the `Templates/Mods` files need:
+   Validate the shipped data against the test profile, which has every home mod the test templates need:
    `python -I tools/esm_dump.py --profile "Dova Stash AutoTest" check dist/Data/SKSE/Plugins/DovaStash` (the MO2
    instance comes from `--mo2 <instance folder>`, else `DOVASTASH_MO2`, else the developer's instance,
    `E:\modding\Kexodus Skyrim`, so it works in a fresh shell there).
-   **Expected:** `"ok": true`, no errors, and 5 warnings of two kinds: *starts disabled* (the masters of Nchuanthumz
-   and Hjerim) and *respawns; accepted because its cell never resets* (the Gallows Hall StrongBox and two Black Fur
-   Refuge StrongBoxes). The Hearthfire cellar chests (`cells[0].master` HearthFires.esm|0x0000BE8F / 0x00015189 /
+   **Expected:** `"ok": true`, no errors, and 3 warnings of two kinds: *starts disabled* (the masters of Nchuanthumz
+   and Hjerim) and *respawns; accepted because its cell never resets* (the Gallows Hall StrongBox). The 13 mod-home
+   templates are test fixtures, not shipped: check them with the same command on
+   `tests/ingame/mod/SKSE/Plugins/DovaStash` (two more *respawns* warnings, Black Fur Refuge's StrongBoxes). The Hearthfire cellar chests (`cells[0].master` HearthFires.esm|0x0000BE8F / 0x00015189 /
    0x00017489), which start disabled while the hall's persistent master covers the cellar, are the info
    `areaMastersBuiltLater`, not a warning. Without `--profile` the check reads
-   the plain Data folder: each of the 13 `Templates/Mods` files then also warns *required plugins not in the load order,
-   refs not verified*, and their refs are not checked. The OCF
+   the plain Data folder, where each mod-home template warns *required plugins not in the load order, refs not
+   verified*. The OCF
    set (`Categories/50_OCF.json`) is checked with the rest: its KID keywords come from `tests/data/ocf_keywords.txt`
    and `kit_keywords.txt`, or `--kid <folder>` for OCF's own `*_KID.ini`.
 2. Set `iLogLevel = 1` (debug) in `DovaStash.ini` to log one line per moved stack, and
@@ -606,11 +607,9 @@ Whitepeak Tower (77 racks, 6 mannequins, 50 item plaques) or any vanilla home (B
    choice stays, and *Use* does not ask about it. Automated in plan 47 (*3.7-whitepeak-uniques-home*: the setup file,
    Fill now refused, Re-apply, Use the default).
 9d. **Learned displays** (DESIGN §8.4). With learning on, in a set-up home:
-   - Open a used bookshelf, take one book out, close it: HUD *<shelf> learned (n items). <hotkey>: undo*; the card shows
-     Auto-fill off with **Learned**, **Placed by hand** listing the books left, the setup's entry has `"learned"`.
-     Deposit with a book that fits: nothing goes on that shelf. Press the hotkey within the undo window: the entry is as
-     before. Automated in plan 47 (*3.7-whitepeak-shelf-learned*, which also checks Fill now, Auto-fill on and the
-     settings refusal).
+   - Open a used bookshelf, take one book out, close it: nothing is learned (no *learned* on the HUD, no `"learned"` in
+     the setup), Auto-fill stays on, and the next Deposit puts a book that fits back on that shelf. Automated in plan 47
+     (*3.7-whitepeak-shelf-learned*, which also checks the settings refusal of Fill now).
    - Dress a used mannequin by hand (*Dress by hand*, swap one piece, close): it is learned (*Dressed by hand*, no
      dressing mode); the next Deposit leaves it as dressed. Take one piece back off, then **Put back** on its card: the
      piece comes back from you or the stash (*Put back · 1 of 2 available* while another is missing); nothing else goes
@@ -1241,7 +1240,7 @@ Unit tests, no window: `cmake --build --preset editor-release`, then `ctest --pr
 NIF meshes (a textured BSTriShape, collision-only, a black card, alpha 0), and `state.json` saved with no `--state`
 and read back (author, instance, home stage, no `.tmp` left). Golden test: `python -I editor/tests/editor_golden.py
 --data <Skyrim Data>` (or set `DOVASTASH_SKYRIM_DATA`) compares the editor's `--cell` with `esm_dump.py cell` on
-every shipped template's cell; a cell whose plugin is not in `--data` (the `Templates/Mods` homes under MO2) prints
+every shipped template's cell; a cell whose plugin is not in `--data` prints
 `skip <cell>: <plugin> not in --data` and is not counted. Exit 0 when every checked cell agrees, 1 on any
 difference.
 
@@ -1529,7 +1528,7 @@ and logged, and one no installed plan declares is left out. Plans 21-23 and 38 u
 and 3.9.8, and 22 add `BYOHHouse1Exterior02` (`0x9BD6`) and `BYOHHouse3Exterior02` (`0x90A5`) by hand, so before those
 cells, the tower-roof chests and satchel or the Lakeview apiary, go into the shipped templates these tests need another
 hand-added area or a remove-then-add flow), 24 and 25 check that the shipped
-one is chosen and applied, and plans 41-46 and 51-57 use the shipped `Templates/Mods` files; plans 43-46 check display fills automatically (only
+one is chosen and applied, and plans 41-46 and 51-57 use the mod-home templates of the AutoTest mod (`tests/ingame/mod/.../Templates/Mods`, not shipped); plans 43-46 check display fills automatically (only
 the `-look` placement entries are manual). Shipped-template checks do not pin a version (`/basedOn` contains `"<source>@"`, template log
 lines use a version regex). A plan for a
 mod's version of a home names it: `"requires": ["WynterBreezehomeRedux.esp"]` makes its tests `skip` (*needs X*) in a
@@ -1565,7 +1564,7 @@ plan:
 | `activate` (`ref`, optional `rackItem`) | Activate the reference. With `rackItem`, activate the copy of that item on the specified weapon rack or plaque. |
 | `clearInventory`, `additem` (`extra`: `health`, `name`, `owner`), `additemMany`, `removeitem`, `equip` | the inventory |
 | `buyHome`, `enable` (the whole enable-parent chain; waits for the 3D attached to the cell), `require`, `ownCell` | what buying a home and its decorations does; skip when something is missing |
-| `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label` (`expect`: the name the reference shows after it, case-sensitive), `keep`, `settings` | the setup |
+| `makeMaster`, `useTemplate`, `hideTemplate` (`source`, `hidden`: the panel's Remove... / Add back), `reset`, `restore`, `bind`, `unbind`, `ignore`, `removeContainer`, `label` (`expect`: the name the reference shows after it, case-sensitive), `keep`, `settings` (each plan starts from the settings the run started with) | the setup |
 | `op` (`Deposit`, `Distribute`, `SortAll`, `Retrieve` + `pattern`, `Restock`) | operations |
 | `quickKey` (`verb`: `Deposit`, `SortAll`, `OpenMaster`, `Sell`, `Restock`) | a quick key as the input hook sends it (DESIGN §11.1; the hook itself needs a real key press, TESTING §3.10b) |
 | `sellChest`, `quote`, `sellConfirmed`, `buyBack` | the sell chest (the quote is what the confirmation box shows) |
@@ -1596,8 +1595,8 @@ for an immediate read. A test holding a file lock can still inspect the original
 | `log`, `notify` (`contains` / `regex`, `absent`, `count`, `max`, `since`) | the log since the test (or `action`: the last action, `plan`, `run`); `AutoTest:` lines are skipped |
 | `noErrors` (`except`) | no `[error]` line |
 | `layout`, `templateFile`, `playerFile` (`name`: a path in the run's player data folder, e.g. `Outfits.json`, `Filters.json`, `Settings.json`, `Migration.json`, `Templates/User/<file>`), `backupFile` (`pointer` + `eq` / `contains` / `lacks` / `absent` / `size`; `layout` also takes `display`, a display's FormRef, making `pointer` relative to its entry in `/displays` (absent when it has none); `eq` ignores a string's case unless `exact`; `absent` with no `pointer`: the file is not there), `layoutFile`, `files` (`dir`: `Layouts` (default), `TemplatesUser`, `PlayerData` (the run's player data folder itself: `Filters.json`, `Outfits.json` and their history), `Legacy` (the run's legacy `Layouts`), `DataLayouts` (the real `Data/SKSE/Plugins/DovaStash/Layouts`); `regex`; `eq`/`ge`/`le`/...) | files |
-| `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food |
-| `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin` / `manager` / `spotlight`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context) |
+| `conserved` (`snapshot`, `ignore`) | no item lost or gained (containers, mannequins, loose weapons and shields, an item plaque that shows its one item: holder `plaque <name>`). Snapshots leave out leveled lists (LVLI) on every plan, the harness's own ignore list (`Steps.cpp` `IsEngineToken`): `Skyrim.esm\|0x0010FCFB` is LItemBarrelFoodSame70, a barrel's leveled list the engine resolves into food. A book missing from the containers passes only if as many more loose copies of it, made in play and on no shelf's slot, lie in the cell (the detail says *off their bookshelf, not lost*): the bookshelf script lets its books go when its trigger's leave events from a cell change run late, once the player is back |
+| `prismaCard` (`kind`: `home` / `container` / `setup` / `partOf` / `area` / `settings` / `display` / `mannequin` / `manager` / `spotlight`; `ref`: a form ref, or null for none; `name`: the card's name contains it; `fields`: each key of the context equals this value, e.g. `{"used": true}`; `open`: the page has the input, true by default) | the card the hotkey last opened on the Prisma UI page (`Host::Open`'s context); an open card of a home also needs that home's containers and displays sent to the page |
 | `prismaQuestion` (`contains`, `buttons`: exactly these, `pending`: not answered yet, true by default) | the question last asked on the Prisma UI page (`Host::Ask`) |
 | `clock` (`runs`: true by default; `seconds`: 2 by default) | the game clock (GameDaysPassed): `runs` passes once it moved, `runs: false` waits the whole time and passes when it stayed put (a menu that pauses the game, `bPauseGame`) |
 | `panel` (`template`: a source, with `hidden` / `applied` / `best`; `inventoryHas`: a form ref; `aimed`: a ref or null, with `managed`: bool; `keepEntry`: a ref, with `name`: the name the keep rules show, `""` = not loaded; `displayAimed`: a ref or null, the Displays page's marked display, use `within`; `ownChanges`: bool; `catalogue`: `{"source", "installed"}`; `status`: `{page, contains, empty, error}`) | what the panel shows |

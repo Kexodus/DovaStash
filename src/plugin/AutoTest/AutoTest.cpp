@@ -2,10 +2,12 @@
 
 #include "AutoTest/LogCapture.h"
 #include "AutoTest/Steps.h"
+#include "Controller.h"
 #include "Events/EventSinks.h"
 #include "Game/FormUtil.h"
 #include "Home/HomeRegistry.h"
 #include "Home/Store.h"
+#include "Settings.h"
 #include "UI/MessageBox.h"
 
 #include <DovaStash/Version.h>
@@ -103,6 +105,7 @@ namespace dova::autotest
 			bool        inTest{ false };
 			bool        planStarted{ false };
 			std::optional<bool> previousDetection;
+			std::optional<Settings::Values> settings;  // as the run started: every plan starts from them
 			Clock::time_point   nextCombatCheck{};
 
 			std::optional<Clock::time_point> mainMenuSince;
@@ -441,6 +444,12 @@ namespace dova::autotest
 					run.ctx.planSaves.clear();
 					run.ctx.planEnabled.clear();
 					run.ctx.quote.reset();
+					// A test that stopped halfway leaves its "settings" step in force: the next plan must not run with it.
+					if (!run.settings) {
+						run.settings = Settings::GetSingleton().Get();
+					} else {
+						Controller::Get().ApplySettings(*run.settings);
+					}
 					logger::info("AutoTest: === plan {} ({})", plan.name, plan.file);
 					if (plan.suppressDetection && plan.skipped.empty() && plan.refused.empty()) {
 						IsolateGrounds(run);

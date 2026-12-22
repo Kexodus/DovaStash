@@ -2899,6 +2899,15 @@ namespace dova
 			if (binding && binding->ignored) {
 				return;
 			}
+			// A Fill still running refuses the new pieces: wait for it before the old ones go (they would leave it bare).
+			if (display::Busy()) {
+				Later(std::chrono::milliseconds(500), [this, a_cellId, a_mannequin, a_asked, load]() {
+					if (load == _loadSerial) {
+						RedressMannequin(a_cellId, a_mannequin, a_asked);
+					}
+				});
+				return;
+			}
 			// Decide before stashing anything. Saving a new outfit can leave the current one on display.
 			const auto sorting = Settings::GetSingleton().GetSorting();
 			const auto role = core::DisplayRoleOf(home->layout->FillDisplays(sorting.FillMode()), core::DisplayKind::Mannequin,
@@ -2932,7 +2941,7 @@ namespace dova
                 }
                 const auto result = sort::FillDisplay(*current, a_mannequin, true);
                 if (!result.ran && !result.message.empty()) {
-                    if (stashedCount > 0) {
+                    if (stashedCount > 0 && !result.failed) {
                         const auto* cur = current->layout->FindDisplay(a_mannequin);
                         if (cur && cur->set) {
                             const auto index = game::GetArmorIndex();

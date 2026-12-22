@@ -58,7 +58,7 @@
         },
         {
           "do": "additem",
-          "item": "Skyrim.esm|0x0001ACE6",
+          "item": "Skyrim.esm|0x000F456D",
           "count": 2
         },
         {
@@ -97,23 +97,23 @@
         {
           "check": "count",
           "in": "ccEEJSSE002-Tower.esl|0x00000BC6",
-          "item": "Skyrim.esm|0x0001ACE6",
+          "item": "Skyrim.esm|0x000F456D",
           "from": "myr",
           "eq": 0
         },
         {
           "check": "displayHolds",
           "ref": "ccEEJSSE002-Tower.esl|0x00000A0E",
-          "item": "Skyrim.esm|0x0001ACE6"
+          "item": "Skyrim.esm|0x000F456D"
         },
         {
           "check": "displayHolds",
           "ref": "ccEEJSSE002-Tower.esl|0x00000AA4",
-          "item": "Skyrim.esm|0x0001ACE6"
+          "item": "Skyrim.esm|0x000F456D"
         },
         {
           "check": "log",
-          "regex": "Display: Aevar Stone-Singer .* on .*\\(bookshelf\\)",
+          "regex": "Display: The Great War .* on .*\\(bookshelf\\)",
           "count": 2,
           "within": 10
         },
@@ -131,7 +131,7 @@
         },
         {
           "check": "count",
-          "in": "master",
+          "in": "ccEEJSSE002-Tower.esl|0x00000A76",
           "item": "Skyrim.esm|0x0005ACE4",
           "from": "myr",
           "eq": 3

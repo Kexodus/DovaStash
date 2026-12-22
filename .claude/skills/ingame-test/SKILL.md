@@ -154,8 +154,8 @@ and the `all:` line adds its counts. A header of a run that did not finish ends 
   (Cancel / No) so later tests and plans don't fail too: answer it (`answerMessageBox`) or check the log/layout
   instead of pressing the hotkey.
 - **Plans run on the shipped templates.** Plans 21-23 and 38 use the shipped merged templates
-  (`LakeviewManor`/`WindstadManor`/`HeljarchenHall`/`TundraHomestead.json`), plans 41-46 and 51-57 the shipped
-  `Templates/Mods` ones. A plan may also declare test templates (`"templates": ["X.json"]`, files in
+  (`LakeviewManor`/`WindstadManor`/`HeljarchenHall`/`TundraHomestead.json`), plans 41-46 and 51-57 the AutoTest
+  mod's own `Templates/Mods` (test fixtures, not shipped). A plan may also declare test templates (`"templates": ["X.json"]`, files in
   `mod/.../Templates/AutoTest/`), loaded only while that plan runs (`Store::ScopeTestTemplates`, `AutoTest.cpp`):
   plan 10 declares `NotInstalledHome.json`, plan 19 `BreezehomeMayNotFit.json`, plan 21 `LakeviewManorCellar.json` (a copy of the retired cellar
   template, for 3.9.6), plan 47 `WhitepeakTowerKexodus.json`. `install.ps1` leaves out undeclared ones and warns about

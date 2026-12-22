@@ -25,7 +25,8 @@ Displays that go away with a house upgrade are left out.
 
 `misc.curios` goes with `misc.gems` on every template (the gem container takes both).
 
-Mod homes (the "Mods/" section) need their plugin: it is looked up in the `mods` folder of the MO2
+Mod homes (the "Mods/" section) are test fixtures, not shipped data: they are written to the AutoTest mod
+(tests/ingame/mod/.../Templates/Mods, OUT_MODS). They need their plugin: it is looked up in the `mods` folder of the MO2
 instance in the environment variable DOVASTASH_MO2 (else the developer's) and the template is left as it is when it is not there.
 """
 import argparse
@@ -41,6 +42,14 @@ import esm_dump as E  # noqa: E402
 import jsonfmt  # noqa: E402
 
 OUT = HERE.parents[1] / "dist" / "Data" / "SKSE" / "Plugins" / "DovaStash" / "Templates"
+OUT_MODS = HERE.parents[1] / "tests" / "ingame" / "mod" / "SKSE" / "Plugins" / "DovaStash" / "Templates"
+
+
+def out_path(file):
+    """Where a template file goes: the shipped data, or the AutoTest mod for the mod homes."""
+    return (OUT_MODS if file.startswith("Mods/") else OUT) / file
+
+
 # Default load order (base game + DLC + every installed Creation Club plugin); set DOVASTASH_SKYRIM_DATA
 # to point at another install.
 LO = E.build_load_order(argparse.Namespace(data=None, plugins=None, vanilla_only=False, add=None, lang="english"))
@@ -382,7 +391,7 @@ def build(name, file, cell, requires, master, bindings, extra_ignores=None, auto
         **({"displays": displays} if displays else {}),
     }
     if write:
-        path = OUT / file
+        path = out_path(file)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(jsonfmt.dumps(doc, width=200, align=True) + "\n", encoding="utf-8")
     nb = sum(1 for e in entries if not e.get("ignored"))
@@ -737,7 +746,7 @@ def whole_home(name, file, main, other, cells, replaces, first=(), moved=(), lo=
         "containers": entries,
         **({"displays": displays} if displays else {}),
     }
-    path = OUT / file
+    path = out_path(file)
     path.write_text(jsonfmt.dumps(doc, width=200, align=True) + "\n", encoding="utf-8")
     print(f"{file}: {len(entries)} containers, {len(displays)} displays over {1 + len(cells)} cells, replaces {', '.join(replaces)}")
 
@@ -978,8 +987,8 @@ build("Arch-Mage's Quarters", "Vanilla/ArchMagesQuarters.json", S + "000CAB92", 
 ])
 
 # ------------------------------------------------------------------ Mod homes
-# Homes the Lux patch hub supports, each tested in game (tests/ingame plans 51-55, 57). Built only when the home's
-# plugin is in the MO2 mods folder; otherwise the shipped file is left as it is.
+# Test fixtures (OUT_MODS), not shipped: homes the Lux patch hub supports, for tests/ingame plans 41-46 and 51-57. Built only when the home's
+# plugin is in the MO2 mods folder; otherwise the file is left as it is.
 MO2 = Path(os.environ.get("DOVASTASH_MO2") or r"E:\modding\Kexodus Skyrim")
 
 

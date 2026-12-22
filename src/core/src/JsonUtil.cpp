@@ -15,7 +15,7 @@ namespace dova::core::detail
 		}
 		try {
 			return json::parse(a_text.begin(), a_text.end(), nullptr, true, true);
-		} catch (const json::parse_error& e) {
+		} catch (const json::exception& e) {
 			a_diags.Error(std::string(a_source), std::string("invalid JSON: ") + e.what());
 			return std::nullopt;
 		}

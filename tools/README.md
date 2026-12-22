@@ -25,8 +25,8 @@ loaded:
 python -I esm_dump.py --add "E:\MO2\mods\My Home\MyHome.esp" cells MyHome
 ```
 
-To read an MO2 profile's load order instead, with each plugin taken from the mod folder that has it (as the
-Dova Stash Editor does), pass `--mo2 <instance folder> --profile <name>` (`--mo2` defaults to the environment variable DOVASTASH_MO2, else the developer's instance):
+To read an MO2 profile's load order instead, with each plugin taken from the mod folder that has it,
+pass `--mo2 <instance folder> --profile <name>` (`--mo2` defaults to the environment variable DOVASTASH_MO2, else the developer's instance):
 
 ```
 python -I esm_dump.py --mo2 "E:\modding\Kexodus Skyrim" --profile "Dova Stash AutoTest" check ..\dist\Data\SKSE\Plugins\DovaStash
@@ -255,9 +255,9 @@ The scripts that produce the shipped data:
 
 - `datagen/gen_categories.py` writes `Categories/00_Default.json`, the group nodes and icons included. It
   resolves the explicit Dwemer and building-material form lists from the plugins.
-- `datagen/gen_templates.py` writes `Templates/Vanilla/*.json`, `Templates/CreationClub/*.json` and
-  `Templates/Mods/*.json` (homes the Lux patch hub supports; each is built only when its plugin is in
-  the `mods` folder of the MO2 instance in the environment variable DOVASTASH_MO2, otherwise the shipped file is left as it is). The
+- `datagen/gen_templates.py` writes `Templates/Vanilla/*.json` and `Templates/CreationClub/*.json`, and the test
+  fixtures `tests/ingame/mod/.../Templates/Mods/*.json` (mod homes, not shipped; each is built only when its plugin is in
+  the `mods` folder of the MO2 instance in the environment variable DOVASTASH_MO2, otherwise the file is left as it is). The
   container-to-category bindings in it are hand-picked. The `"ignored"` entries are derived from the plugin
   data: respawning containers, scripted bookshelves (never storage; a template may list them under
   `displays` too), and containers removed by upgrades. They are labelled with the container's game name in

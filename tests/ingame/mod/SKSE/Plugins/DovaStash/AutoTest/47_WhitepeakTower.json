@@ -202,6 +202,7 @@
         {
           "do": "enter"
         },
+        {"do": "wait", "seconds": 8, "why": "the racks place what they start with a few seconds after the cell loads"},
         {
           "check": "log",
           "contains": "displays in Whitepeak Tower read",
@@ -568,7 +569,7 @@
         },
         {
           "check": "log",
-          "regex": "Displays: \\d+ unique displays? not in the setup used \\(Uniques\\)",
+          "regex": "Displays: \\d+ displays? not in the setup used automatically",
           "within": 10
         },
         {
@@ -775,7 +776,7 @@
     },
     {
       "id": "3.7-whitepeak-shelf-learned",
-      "title": "A book taken off a shelf by hand is learned: the shelf keeps its two books in the setup, Auto-fill leaves it, Fill now says it holds everything placed, Auto-fill again forgets it; a kind's switch off refuses Fill now",
+      "title": "A book taken off a shelf by hand never locks the shelf: nothing is learned, the next Deposit puts the book back, and Fill now says when bookshelves are off in the settings",
       "steps": [
         {"do": "prismaSend", "message": {"t": "act", "a": "setFillDisplays", "fill": null, "manualFill": null}},
         {"check": "layout", "pointer": "/manualFill", "absent": true, "within": 5},
@@ -815,83 +816,18 @@
         {
           "do": "closeMenu"
         },
-        {
-          "check": "notify",
-          "contains": "learned (2 items)",
-          "within": 10
-        },
-        {
-          "check": "layout",
-          "display": "Whitepeak Tower.esp|0x0022BA8E",
-          "pointer": "/learned",
-          "size": 2,
-          "within": 5
-        },
-        {
-          "check": "layout",
-          "display": "Whitepeak Tower.esp|0x0022BA8E",
-          "pointer": "/learned",
-          "contains": "Skyrim.esm|0x0001B026"
-        },
-        {
-          "check": "layout",
-          "display": "Whitepeak Tower.esp|0x0022BA8E",
-          "pointer": "/learned",
-          "lacks": "Skyrim.esm|0x000F1AB3"
-        },
-        {
-          "check": "count",
-          "item": "Skyrim.esm|0x000F1AB3",
-          "eq": 1
-        },
-        {
-          "do": "op",
-          "op": "Deposit"
-        },
-        {
-          "do": "wait",
-          "seconds": 3
-        },
-        {
-          "do": "waitIdle",
-          "timeout": 300
-        },
-        {
-          "check": "log",
-          "absent": true,
-          "regex": "Display plan: .*0x0022BA8E\\]"
-        },
-        {
-          "do": "additem",
-          "item": "Skyrim.esm|0x000F1AB3",
-          "count": 1
-        },
-        {
-          "do": "fill",
-          "ref": "Whitepeak Tower.esp|0x0022BA8E"
-        },
-        {
-          "check": "notify",
-          "contains": "holds everything you placed",
-          "within": 5
-        },
-        {
-          "do": "displayUse",
-          "ref": "Whitepeak Tower.esp|0x0022BA8E",
-          "on": true
-        },
-        {
-          "check": "notify",
-          "contains": "is auto-filled again",
-          "within": 5
-        },
-        {
-          "check": "layout",
-          "display": "Whitepeak Tower.esp|0x0022BA8E",
-          "pointer": "/learned",
-          "absent": true,
-          "within": 5
-        },
+        {"check": "log", "contains": "Display watch", "within": 12},
+        {"check": "notify", "contains": "learned (", "absent": true},
+        {"check": "layout", "display": "Whitepeak Tower.esp|0x0022BA8E", "pointer": "/learned", "absent": true},
+        {"check": "count", "item": "Skyrim.esm|0x000F1AB3", "eq": 1},
+        {"do": "snapshot", "name": "shelfAgain"},
+        {"do": "op", "op": "Deposit"},
+        {"do": "wait", "seconds": 3},
+        {"do": "waitIdle", "timeout": 300},
+        {"check": "log", "regex": "Display plan: .*0x0022BA8E\\]", "within": 5},
+        {"check": "displayHolds", "ref": "Whitepeak Tower.esp|0x0022BA8E", "item": "Skyrim.esm|0x000F1AB3", "within": 10},
+        {"check": "count", "item": "Skyrim.esm|0x000F1AB3", "eq": 0},
+        {"check": "conserved", "snapshot": "shelfAgain"},
         {
           "do": "settings",
           "set": {

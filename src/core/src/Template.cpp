@@ -647,7 +647,7 @@ namespace dova::core
 			c.sell = false;  // a role, like the master: it comes from the template (DESIGN §8.8)
 			layout.containers.push_back(std::move(c));
 		}
-		// The previous master (and any replaced area masters), if the template uses another one, stay known as plain containers.
+		// The previous master (and, once the cells are merged, any replaced area masters), if the template uses another one, stay known as plain containers.
 		const auto keepOldMaster = [&](const std::optional<FormRef>& a_oldMaster, std::string_view a_label) {
 			if (a_oldMaster && !layout.IsAnyMaster(*a_oldMaster) && !layout.FindContainer(*a_oldMaster)) {
 				ContainerBinding c;
@@ -657,9 +657,6 @@ namespace dova::core
 			}
 		};
 		keepOldMaster(a_existing->master, "Previous master");
-		for (const auto& oldCell : a_existing->cells) {
-			keepOldMaster(oldCell.master, "Previous area master");
-		}
 
 		// Displays: the template's entries win; the player's ignored flag, and kind, label, note, categories,
 		// items (with their "only") and set where the template gives none, are kept. Displays only the player layout names are kept as they are.
@@ -724,6 +721,10 @@ namespace dova::core
 
 		// The home's cells (DESIGN §6.7): the template's, plus the ones the player added (never dropped).
 		layout.cells = MergeHomeCells(layout.cells, a_existing->cells);
+		// After the merge: an area master the merge kept is a master still, not a plain container too.
+		for (const auto& oldCell : a_existing->cells) {
+			keepOldMaster(oldCell.master, "Previous area master");
+		}
 		if (a_existing->unparsedCells.is_array()) {
 			if (!layout.unparsedCells.is_array()) {
 				layout.unparsedCells = nlohmann::json::array();

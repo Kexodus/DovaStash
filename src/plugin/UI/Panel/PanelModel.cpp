@@ -654,7 +654,9 @@ namespace dova::ui::panel
 					if (!option.warningDetail.empty()) {
 						option.warningDetail += '\n';
 					}
-					option.warningDetail += issue.message;
+					// The question asks about a template before it is used: it is not the active one yet.
+					constexpr auto kActive = "The active Dova Stash template"sv;
+					option.warningDetail += issue.message.starts_with(kActive) ? "This template" + issue.message.substr(kActive.size()) : issue.message;
 				}
 			}
 			snap->templates.push_back(std::move(option));

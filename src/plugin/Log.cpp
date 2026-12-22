@@ -12,10 +12,13 @@ namespace dova::log
 		}
 		*path /= std::format("{}.log", SKSE::GetPluginName());
 
-		std::vector<spdlog::sink_ptr> sinks{
-			std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true),
-			std::make_shared<spdlog::sinks::msvc_sink_mt>()  // visible in a debugger's output window
-		};
+		std::vector<spdlog::sink_ptr> sinks{ std::make_shared<spdlog::sinks::msvc_sink_mt>() };  // visible in a debugger's output window
+		bool                          file = true;
+		try {
+			sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true));
+		} catch (const std::exception&) {
+			file = false;  // a folder that cannot be written, or a path the code page cannot hold: the plugin runs without its log
+		}
 
 		auto logger = std::make_shared<spdlog::logger>("DovaStash", sinks.begin(), sinks.end());
 #ifndef NDEBUG
@@ -27,7 +30,7 @@ namespace dova::log
 		logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%=5t] [%l] [%s:%#] %v");
 
 		spdlog::set_default_logger(std::move(logger));
-		return true;
+		return file;
 	}
 
 	bool FirstTime(std::string_view a_key)

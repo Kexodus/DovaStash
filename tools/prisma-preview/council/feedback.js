@@ -352,6 +352,10 @@ async function check(s) {
 	await s.narrow();
 	await click(root, "Add category");
 	await click(root, "Advanced");
+	// A new filter starts blank, with no count: choose a category for the preview.
+	await root.locator(".category-value .dropdown-trigger").click();
+	await root.locator('.category-value .opt[data-id="books"]').click();
+	await p.evaluate(() => window.dovaReceive({ t: "escape" }));
 	await root.locator("button.filter-count").waitFor();
 	const tight = await root.locator(".filter-builder button, .filter-builder input").evaluateAll((nodes) =>
 		nodes.filter((b) => {

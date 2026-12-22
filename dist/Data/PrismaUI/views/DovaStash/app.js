@@ -335,9 +335,9 @@ function markOf(pattern) {
 const filterMark = (p) => { const id = p.replace(/\.\*$/, ""); return (id === "user" || isFilterId(id)) && !iconOf(p); };
 // A saved filter (the player's own, DESIGN §7.3) also wears the custom-filter badge at its mark's lower right, over its own
 // icon, wherever a mark shows: chips, picker rows, keep rules, display choices, search results, Settings › Custom filters.
-// A filter that no longer exists keeps its own look instead ("(missing filter)", dimmed): no badge.
+// A filter that no longer exists, or a category this load order lacks, wears the warning mark instead (its chip warned too).
 function Mark({ p, quiet }) {
-	if (p && !quiet && unresolvedOf(p) && !missingFilter(p)) {
+	if (p && !quiet && matchesNothing(p)) {
 		return html`<span class="icon-slot chip-warn-mark" aria-hidden="true"><${UiIcon} name="warn" /></span>`;
 	}
 	const badged = !!p && !quiet && !!filterOf(p.replace(/\.\*$/, ""));
@@ -455,6 +455,9 @@ function unresolvedOf(pattern) {
 	const map = store.home?.unresolved;
 	return map ? map[pattern.toLowerCase()] ?? null : null;
 }
+
+// A category of a mod that is not installed, an unknown one, or a filter that is gone.
+const matchesNothing = (pattern) => !!unresolvedOf(pattern) || missingFilter(pattern);
 
 function unresolvedTip(pattern) {
 	if (typeof pattern !== "string" || !pattern) return undefined;
@@ -1641,8 +1644,8 @@ function Categories({ patterns, choices, onToggle, onApply, open, setOpen, disab
 				: html`<span key=${pattern} class=${"chip split" + warnCls} data-pattern=${pattern}><button class="chip-open" aria-label=${`Edit ${name}`} data-tip=${warnReason ? `${warnReason} · Click to edit` : "Click to edit"} onClick=${edit}>${content}</button>${x}</span>`;
 		})}
 		${none && !shown && !patterns.length ? html`<span class="chips-none">${none}</span>` : null}
-		${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
-		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</div>`}
+		${(!disabled && !full) || clearable ? html`<span class="chips-tail">${!disabled && !full ? html`<${AddTrigger} buttonRef=${trigger} label="Add category" expanded=${false} onClick=${() => setOpen(true)} />` : null}
+		${clearable ? html`<button ref=${clearButton} class="btn category-trigger clear-categories" aria-label="Clear categories" data-tip="Clear categories" onClick=${() => setClearing(true)}><${UiIcon} name="clear" /></button>` : null}</span>` : null}</div>`}
 		${shown && building ? html`<div key="builder" class="picker"><${FilterBuilder} key=${building.id ?? ""} id=${building.id} patterns=${seed} kept=${builderKept.current} here=${place ?? filterRef}
 			onClose=${closeBuilder} onDone=${(gone, seeded, made) => { setBuilding(null); if (made) expectFilter(made); apply(gone, seeded); }} /></div>`
 		: shown ? html`<${Picker} patterns=${picked} seed=${seed} choices=${choices} learnedBy=${learnedBy} onToggle=${toggleDraft} onClose=${close} onCommit=${apply} filterRef=${filterRef} enableStorage=${enableStorage} edit=${editing} focus=${focusing} exit=${exit}
@@ -2723,7 +2726,7 @@ function SetPicker({ current, currentName, onChoose, onClose }) {
 	const [query, setQuery] = useState("");
 	useLayer(true, onClose);
 	const [every, setEvery] = useState(false);
-	useEffect(() => { if (!store.sets || store.sets.all) send({ t: "refresh", what: "sets", all: false }); }, []);
+	useEffect(() => { send({ t: "refresh", what: "sets", all: false }); }, []);  // each time: what the player owns changes
 	const all = every && !!store.sets?.all;
 	const sets = (store.sets?.sets ?? []).filter((s) => all || s.have > 0 || s.id === current);
 	const q = query.trim().toLowerCase();
@@ -2984,6 +2987,13 @@ function NoMatches({ what }) {
 		<${Btn} icon="close" onClick=${clear}>Clear<//></div></div>`;
 }
 
+// A rail row's marks: its first three categories; those that match nothing here share one warning mark.
+function railMarks(patterns) {
+	const top = patterns.filter((p) => !patterns.some((o) => covers(o, p)));
+	const first = top.find(matchesNothing);
+	return top.filter((p) => p === first || !matchesNothing(p)).slice(0, 3);
+}
+
 function Rail({ groups, sel, onSelect }) {
 	const marks = groups.some((g) => g.items.some((it) => it.dots?.length || it.logo));
 	// The manager's search (§4.5): a container it doesn't find dims, a heading with none it finds too.
@@ -2994,7 +3004,7 @@ function Rail({ groups, sel, onSelect }) {
 			${g.items.map((it) => html`<button key=${it.ref} class=${"item" + (sel === it.ref ? " on" : "") + (it.wrap && it.sub ? " match" : "") + dimUnless("c:" + it.ref, found)} aria-current=${sel === it.ref}
 				onClick=${() => onSelect(it.ref)}><span class="name">${hi(it.name, found)}${it.aimed ? html`<span class="aimed"> · looking at</span>` : null}</span>
 				${it.sub ? html`<span class=${"sub" + (it.warn ? " warn" : "")}>${it.sub}</span>` : null}
-				${marks ? html`<span class=${"mark" + (store.icons?.size ? " icons" : "")}>${it.logo ? html`<span class="tip" data-tip="Master"><span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.png" alt="" /></span></span>` : null}${(it.dots ?? []).map((p) => html`<span key=${p} class="tip" data-tip=${it.sell ? "Sell chest" : patternName(p)}><${Mark} p=${p} /></span>`)}</span>` : null}</button>`)}
+				${marks && (it.logo || it.dots?.length || !it.sub) ? html`<span class=${"mark" + (store.icons?.size ? " icons" : "")}>${it.logo ? html`<span class="tip" data-tip="Master"><span class="icon-slot" aria-hidden="true"><img class="logo-mark" src="img/logo-small.png" alt="" /></span></span>` : null}${(it.dots ?? []).map((p) => html`<span key=${p} class="tip" data-tip=${it.sell ? "Sell chest" : matchesNothing(p) ? `${patternName(p)} · ${unresolvedTip(p)}` : patternName(p)}><${Mark} p=${p} /></span>`)}</span>` : null}</button>`)}
 		</div>`)}</div></div>`;
 }
 
@@ -3106,7 +3116,7 @@ function ContainersTab({ cf }) {
 		// shows the All icon, which no other row shows (an Everything container has no mark), named by its tooltip.
 		const sellIcon = !!store.icons?.has("@sell");
 		const sellMarked = sellIcon || !!iconOf("*");
-		groups.get(area).push({ ref: row.ref, name: canRecover(row) ? recoveryName(row) : row.label, warn, aimed: row.ref === aimed, wrap: row.available ? !!via : row.wasAvailable, logo: role === "master" && row.available, sell: role === "sell", dots: (!via || sellIcon) && row.available && role === "sell" ? [sellIcon ? "@sell" : "*"] : !via && row.available && role === "sorted" && !row.patterns.includes("*") ? row.patterns.filter((p) => !row.patterns.some((o) => covers(o, p))).slice(0, 3) : [],
+		groups.get(area).push({ ref: row.ref, name: canRecover(row) ? recoveryName(row) : row.label, warn, aimed: row.ref === aimed, wrap: row.available ? !!via : row.wasAvailable, logo: role === "master" && row.available, sell: role === "sell", dots: (!via || sellIcon) && row.available && role === "sell" ? [sellIcon ? "@sell" : "*"] : !via && row.available && role === "sorted" && !row.patterns.includes("*") ? railMarks(row.patterns) : [],
 			sub: !row.available ? containerStatus(row)
 				: role === "master" ? "" : role === "off" ? (via ? `Off · ${via.text}` : "Off") : role === "sell" ? [sellMarked ? "" : "Sell", via ? via.text : row.patterns.includes("*") ? "Everything" : ""].filter(Boolean).join(" · ") : role === null ? "Not set up" : via ? via.text : row.patterns.includes("*") ? "Everything" : row.patterns.length || row.forms ? "" : (row.learned ? `${row.learned}\u00a0learned` : "No categories") });
 	}
@@ -3379,8 +3389,8 @@ function DisplaysTab({ df }) {
 	const [folds, setFolds] = usePref("displays.folds", {}, (v) => typeof v === "object" && !Array.isArray(v));  // kind -> open, where the player folded or unfolded it
 	const shown = useRef(null);
 	const track = useRef({ filter: `${filter}|${(store.gs?.show ?? []).join()}|${(store.gs?.kind ?? []).join()}`, sel: store.sel });
-	// No snapshot yet: the plugin is building it (a moment), so the tab waits blank rather than say there are none.
-	if (!displays) return html`<div class="manager-main"><div class="detail"></div></div>`;
+	// No snapshot of this home yet: the plugin is building it (a moment), so the tab waits blank rather than say there are none.
+	if (!displays || displays.cell !== cellId()) return html`<div class="manager-main"><div class="detail"></div></div>`;
 	if (!displays.rows.length) return html`<div class="manager-main"><div class="detail"><div class="empty">No displays</div><${Rescan} /></div></div>`;
 	const q = filter.trim().toLowerCase();
 	// One entry per display; a glass display case once, its rack slots inside it (displayEntries).
@@ -3609,7 +3619,7 @@ function useAdoptFilter(adopt, fits, watch) {
 	return (name) => { pending.current = { name: name.trim().toLowerCase(), at: Date.now() }; look(); };
 }
 
-// A keep chip whose filter is gone or whose category mod is not installed: warned/dimmed with its reason.
+// A keep chip whose filter is gone or whose category mod is not installed: warned with its reason, as a container's chip.
 const missingTip = (sel) => (typeof sel === "string" ? unresolvedTip(sel) : undefined);
 
 // The Never row: things Deposit always takes. `onChange(list, removed)`.
@@ -3631,7 +3641,7 @@ function SelectorList({ label, list, onChange, adding, setAdding, kept = [], win
 	return html`<div class="keep-list"><div class="line"><span class="label" data-tip=${tip}>${label}</span><div class="grow chips" ref=${chips}>
 		${adding ? null : list.map((sel, i) => {
 			const tipText = missingTip(sel);
-			const warnCls = tipText && !missingFilter(sel) ? " chip-warn" : tipText ? " inactive" : "";
+			const warnCls = tipText ? " chip-warn" : "";
 			return html`<span key=${sel} class=${"chip removable" + (keptBy(wins, sel) ? " inactive" : warnCls)} data-tip=${tipText}>
 			<${KeepMark} sel=${sel} />
 			${selectorName(sel)}${keptBy(wins, sel) ? html`<span class="muted"> · Keep wins</span>` : null}<button class="x" aria-label=${`Remove ${selectorName(sel)}`} onClick=${() => removeAt(sel, i)}>×</button></span>`;
@@ -3727,7 +3737,7 @@ function CountChip({ entry, all, editing, onEdit, onCount, onRemove }) {
 		onBlur=${() => finish(true, false)} /><span>${name}</span></span>${x}</span>`;
 	const selKey = entryThing(entry) ?? entry.category;
 	const gone = missingTip(selKey);
-	const warnCls = gone ? (missingFilter(selKey) ? " inactive" : " chip-warn") : "";
+	const warnCls = gone ? " chip-warn" : "";
 	return html`<span class=${"chip split" + warnCls}><button ref=${open} class="chip-open" aria-label=${`${entryText(entry)}: set how many`} data-tip=${gone ?? TIPS.countChip} onClick=${() => onEdit(true)}>
 		<${EntryMark} e=${entry} />${count != null ? html`<span class="num">${grouped(count)}</span>` : null}<span>${name}</span></button>${x}</span>`;
 }
@@ -4241,7 +4251,7 @@ const TIPS = {
 	catalogueAll: "Every template, its home's mods loaded or not.",
 	// Settings › Troubleshooting
 	problems: "What went wrong loading categories, templates and settings, mods that sort homes themselves, and this home's warnings.",
-	logLevel: "How much goes into Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log. Trace logs everything, for a bug report.",
+	logLevel: "How much goes into DovaStash.log (About says where it is). Trace logs everything, for a bug report.",
 	resetSettings: "Puts every setting back to its default. Your hotkeys, quick keys and keep rules stay.",
 	spotLand: "Opens the menu on the row where it is kept",
 	// Home tab
@@ -4250,7 +4260,7 @@ const TIPS = {
 	foldKeep: "What Deposit leaves on you in this home, and what Restock tops you up to.",
 	foldDoors: "Doors you marked to restock when used, or never. Mark one with the hotkey at the door; Automatic takes it off this list.",
 	foldSelling: "Sells what is in the sell chest at a merchant's price, only when you choose Sell or after the auto-sell delay. Stolen, improved, quest and kept items stay.",
-	foldFile: "This home's setup and its last 5 versions, in Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts. Restore one or start over.",
+	foldFile: "This home's setup and its last 5 versions, in the DovaStash/Layouts folder beside the log (About says where). Restore one or start over.",
 	useTemplate: "Sets this home up from this template: master, sell chest and categories. Learned items and keep rules stay; nothing is moved.",
 	reapplyTemplate: "Puts the template's master, sell chest and categories back, undoing your changes to them. Nothing is moved.",
 	hideTemplate: "Stops offering this template in this home. The file stays; Add back undoes it.",
@@ -6202,7 +6212,7 @@ function App() {
 	const padMode = document.body.classList.contains("pad");
 	const padCode = store.global?.settings?.input?.gamepadHotkey ?? banner?.gamepadHotkey ?? store.init?.gamepadHotkey ?? 0;
 	const keyCode = store.global?.settings?.input?.hotkey ?? banner?.hotkey?.code ?? store.init?.hotkey?.code ?? 0;
-	const ackCode = padMode && padCode ? padCode : keyCode;
+	const ackCode = padMode && padCode > 0 ? padCode : keyCode;  // -1: no gamepad hotkey
 	return html`
 		${banner && !drawn ? html`<div class=${"hud-banner" + (bannerLeaving ? " leaving" : "")} role="status" aria-live="polite">
 			<${UiIcon} name="warn" />

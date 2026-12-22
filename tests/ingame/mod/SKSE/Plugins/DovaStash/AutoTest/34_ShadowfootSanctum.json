@@ -73,7 +73,9 @@
         },
         {
           "check": "noErrors"
-        }
+        },
+        {"do": "unbind", "ref": "ccEEJSSE003-Hollow.esl|0x00000D1D", "category": "misc.clutter"},
+        {"do": "bind", "ref": "ccEEJSSE003-Hollow.esl|0x00000E20", "category": "misc.clutter"}
       ]
     },
     {

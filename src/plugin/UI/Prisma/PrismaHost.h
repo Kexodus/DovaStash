@@ -36,6 +36,9 @@ namespace dova::ui::prisma
 		// it when the running world takes over (Guard).
 		void Open(Json a_context);
 		void Close();
+		// kPreLoadGame / kNewGame: closes the page and drops a question still up without an answer (it belonged to the game
+		// being left: "No" would be stored in the new one).
+		void Reset();
 		// Esc while the page is open: Prisma UI's focus menu keeps the key from the page, so the input sink forwards it
 		// and the page runs its Esc (a picker or question first, then the whole menu).
 		void Escape();
@@ -85,6 +88,9 @@ namespace dova::ui::prisma
 		};
 		[[nodiscard]] const Json& LastOpened() const noexcept { return _lastOpen; }
 		[[nodiscard]] Question    LastQuestion() const;
+		// The home (its cell) whose containers and displays the page was last sent; 0: none yet.
+		[[nodiscard]] RE::FormID  HomeSent() const noexcept { return _homeSent; }
+		[[nodiscard]] RE::FormID  DisplaysSent() const noexcept { return _displaysSent; }
 		void                      Inject(const Json& a_message) { Handle(a_message); }
 		void                      Dismiss();
 
@@ -122,6 +128,8 @@ namespace dova::ui::prisma
 		};
 
 		std::uint64_t     _view{ 0 };
+		RE::FormID        _homeSent{ 0 };
+		RE::FormID        _displaysSent{ 0 };
 		bool              _domReady{ false };
 		bool              _visible{ true };
 		std::atomic<bool> _open{ false };  // read by the input sink

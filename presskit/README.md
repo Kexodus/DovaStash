@@ -8,7 +8,7 @@ Art and copy for the **Dova Stash** Nexus page. Everything here is loose files; 
 
 | File | Paste into |
 |---|---|
-| [`nexus-description.bbcode.txt`](nexus-description.bbcode.txt) | Nexus **Description** field (BBCode). Images load from this repo's `main` branch. |
+| [`nexus-description.bbcode.txt`](nexus-description.bbcode.txt) | Nexus **Description** field (BBCode). Images load from this repo's `main` branch, so push before you publish. |
 | [`nexus-summary.txt`](nexus-summary.txt) | Nexus **Brief overview** (350 characters at most) |
 | [`nexus-file-description.txt`](nexus-file-description.txt) | Files tab: the main file's description |
 | [`nexus-sticky-post.bbcode.txt`](nexus-sticky-post.bbcode.txt) | Posts tab: first comment, then pin it |
@@ -29,7 +29,7 @@ for the mod tile in search and browse.
 | [`dovastash-gallery-how-it-works-1920x1080.png`](nexus/dovastash-gallery-how-it-works-1920x1080.png) | 1920×1080 | Gallery: the three steps |
 | [`dovastash-gallery-menu-1920x1080.png`](nexus/dovastash-gallery-menu-1920x1080.png) | 1920×1080 | Gallery: one key, the 2.0 Prisma UI hotkey cards for the home, a container and a display |
 | [`dovastash-gallery-templates-1920x1080.png`](nexus/dovastash-gallery-templates-1920x1080.png) | 1920×1080 | Gallery: a template applied to a home's chests (Breezehome's counts from `dist/`) |
-| [`dovastash-gallery-homes-1920x1080.png`](nexus/dovastash-gallery-homes-1920x1080.png) | 1920×1080 | Gallery: the 32 included templates, one per home (generated from `dist/`) |
+| [`dovastash-gallery-homes-1920x1080.png`](nexus/dovastash-gallery-homes-1920x1080.png) | 1920×1080 | Gallery: the 19 included templates, one per home, and how to set up any other home (generated from `dist/`) |
 | [`dovastash-gallery-displays-1920x1080.png`](nexus/dovastash-gallery-displays-1920x1080.png) | 1920×1080 | Gallery: displays, mannequins and the workbench |
 | [`dovastash-gallery-categories-1920x1080.png`](nexus/dovastash-gallery-categories-1920x1080.png) | 1920×1080 | Gallery: the default categories |
 | [`dovastash-features-1200x700.png`](nexus/dovastash-features-1200x700.png) | 1200×700 | Gallery (optional): the six key features |
@@ -134,7 +134,7 @@ screenshots show; not in the Nexus image order yet.
 
 | Image | Size | Highlights |
 |---|---|---|
-| [`dovastash-ingame-master-1920x1080.png`](in-game-examples/dovastash-ingame-master-1920x1080.png) | 1920×1080 | The master: custom name, its floating icon, "Master" in QuickLoot IE, the **Stash** button |
+| [`dovastash-ingame-master-1920x1080.png`](in-game-examples/dovastash-ingame-master-1920x1080.png) | 1920×1080 | The master: custom name, its floating icon, "Master" in QuickLoot IE, the **Stash** button (from before the master showed the Dova Stash logo: recapture) |
 | [`dovastash-ingame-categories-1920x1080.png`](in-game-examples/dovastash-ingame-categories-1920x1080.png) | 1920×1080 | A bound container: the category icon row and its floating icon (captured before floating icons showed the whole row: recapture) |
 | [`dovastash-ingame-room-1920x1080.png`](in-game-examples/dovastash-ingame-room-1920x1080.png) | 1920×1080 | Floating icons above the wardrobe and the weapon barrel (single icons, from before the icon rows: recapture) |
 
@@ -178,7 +178,8 @@ python -I presskit/src/render.py section-        # only images whose name contai
 ```
 
 Image copy and layout live in `presskit/src/*.html`. The script regenerates `src/data.js` from
-`dist/Data/SKSE/Plugins/DovaStash`, so the homes, templates and categories galleries always match what ships.
+`dist/Data/SKSE/Plugins/DovaStash`, so the homes, templates and categories galleries always match what ships. The features image's template count (`features.html`)
+and the copy in `nexus-*` are typed by hand: change them with it.
 It then screenshots each page with headless Edge and checks size, transparency and color. Change
 the pages, rebuild, and commit the PNGs. Nexus loads the description images from `main`.
 

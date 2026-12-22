@@ -80,7 +80,7 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kPreLoadGame:
 			logger::info("kPreLoadGame");
-			dova::ui::prisma::Host::Get().Close();
+			dova::ui::prisma::Host::Get().Reset();
 			dova::game::ItemMover::Reset();
 			dova::sort::crafting::Reset("loading a game");
 			dova::sort::selling::Reset("loading a game");
@@ -93,7 +93,7 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kNewGame:
 			logger::info("kNewGame");
-			dova::ui::prisma::Host::Get().Close();
+			dova::ui::prisma::Host::Get().Reset();
 			dova::game::ItemMover::Reset();
 			dova::sort::crafting::Reset("new game");
 			dova::sort::selling::Reset("new game");
@@ -149,7 +149,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 		RuntimeName(), REL::Module::get().version().string(), SKSE::GetSKSEVersion());
 	if (!logOk) {
 		// Nothing will reach a file in this case, but keep the call for debugger output.
-		logger::warn("Could not resolve the SKSE log directory");
+		logger::warn("Could not open DovaStash.log in the SKSE log directory");
 	}
 
 	const auto messaging = SKSE::GetMessagingInterface();

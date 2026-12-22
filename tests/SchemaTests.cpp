@@ -203,7 +203,7 @@ TEST_CASE("Shipped templates validate against the layout schema", "[dist][schema
 	Validator   v(ReadJson(kSchemas / "dovastash-layout-1.schema.json"));
 	std::size_t count = 0;
 	ValidateAll(v, std::filesystem::path(DOVA_DIST_DIR) / "Templates", count);
-	CHECK(count > 20);
+	CHECK(count == 19);  // the official homes
 }
 
 TEST_CASE("Shipped categories validate against the categories schema", "[dist][schema]")

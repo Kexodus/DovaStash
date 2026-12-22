@@ -240,9 +240,14 @@ namespace dova::display
 				auto* trigger = Ref(s.display.trigger);
 				auto* root = trigger ? trigger->Get3D() : nullptr;
 				auto* node = root ? root->GetObjectByName(s.pivot) : nullptr;
-				if (!source || !rack || !node || rack->IsDeleted() || rack->IsDisabled() || !Movable(s, source)) {
+				// A disabled activator alone does not mean the rack is taken: a mod can disable an empty rack's, and it was
+				// planned as one that takes a weapon (game::DisplayFull). Something put on it since the plan does.
+				const bool taken = rack && node && !rack->IsDeleted() && game::DisplayFull(s.display);
+				if (!source || !rack || !node || rack->IsDeleted() || taken || !Movable(s, source)) {
 					if (!node && source && rack) {
 						logger::warn("Display skipped: {} has no {} node for {}", game::Describe(rack), s.pivot, s.item);
+					} else if (taken) {
+						logger::info("Display skipped: something is on {} by now, so {} stays in {}", game::Describe(rack), s.item, Holder(s.stack.owner));
 					}
 					s.done = true;
 					++_skipped;
@@ -1245,6 +1250,26 @@ namespace dova::display
 					}
 				}
 			}
+		}
+		// A plain copy beside a tempered, enchanted, renamed or worn one of the same item never goes on a display
+		// (Job::Movable): leave it out of the plan, or the sort would reserve it for a display that then refuses it, and
+		// it would stay where it is on every Deposit.
+		if (a_stacks) {
+			std::set<std::pair<RE::FormID, const RE::TESBoundObject*>> mixed;  // (holder, item) with a special copy
+			for (std::uint32_t id = 1; id <= a_stacks->Size(); ++id) {
+				if (const auto* stack = a_stacks->Find(id); stack && game::IsDistinctExtraList(stack->extra)) {
+					mixed.emplace(stack->owner, stack->object);
+				}
+			}
+			std::erase_if(out.stocks, [&](const core::DisplayStock& a_stock) {
+				const auto* stack = a_stacks->Find(a_stock.item.stackId);
+				if (!stack || stack->extra || !mixed.contains({ stack->owner, stack->object })) {
+					return false;
+				}
+				logger::debug("Display: {} from {} is not offered to displays (a tempered, enchanted, renamed or worn copy shares it)",
+					a_stock.item.name, a_stock.from.ToString());
+				return true;
+			});
 		}
 		const bool needCats = std::ranges::any_of(out.spots, [](const core::DisplaySpot& a_spot) {
 			return !a_spot.categories.empty() || a_spot.kind == core::DisplayKind::Bookshelf;

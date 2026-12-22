@@ -5,19 +5,23 @@
 <script src="data.js"></script>
 <style>
   .cols {
-    position: absolute; top: 330px; left: 0; right: 0;
-    display: flex; justify-content: center; gap: 88px;
+    position: absolute; top: 368px; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 120px;
   }
-  .stack { display: flex; flex-direction: column; gap: 44px; }
   .group { display: flex; flex-direction: column; }
-  .group h2 { font-size: 24px; letter-spacing: 0.3em; margin-right: -0.3em; }
-  .group .rule { height: 1px; background: var(--gray-4); margin: 26px 0 8px; }
-  .group .sub { display: flex; gap: 56px; }
-  .group ol { list-style: none; width: 300px; }
+  .group h2 { font-size: 24px; letter-spacing: 0.3em; margin-right: 0; }
+  .group .rule { height: 1px; background: var(--gray-4); margin: 28px 0 16px; }
+  .group .sub { display: flex; gap: 48px; }
+  .group ol { list-style: none; width: 310px; }
   .group li {
-    font-size: 23px; font-weight: 350; height: 46px; display: flex; align-items: center;
+    font-size: 26px; font-weight: 350; height: 64px; display: flex; align-items: center;
     color: var(--paper); letter-spacing: 0.01em; white-space: nowrap;
   }
+  .other {
+    position: absolute; top: 868px; left: 0; right: 0; text-align: center;
+    font-size: 22px; font-weight: 350; color: var(--gray-2); letter-spacing: 0.02em;
+  }
+  .other b { font-weight: 500; color: var(--gray-1); }
 </style>
 </head>
 <body>
@@ -27,6 +31,7 @@
     <div class="g-sub" id="s"></div>
   </div>
   <div class="cols" id="c"></div>
+  <div class="other">Any other home, mod-added ones too: press <b>K</b> at a chest and set it up.</div>
 </div>
 <script>
   // every shipped template, one row per home (a multi-cell home is one template)
@@ -34,20 +39,19 @@
   document.getElementById("t").textContent = T.length + " homes, ready";
   document.getElementById("s").textContent = "Templates included. Walk in and the home is set up.";
   function item(t) { return "<li>" + t.name + "</li>"; }
-  function group(title, list, split) {
-    var cols = split ? [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))] : [list];
+  // a group is two columns under one rule, filled down the first
+  function group(title, list) {
+    var half = Math.ceil(list.length / 2);
     return '<div class="group"><h2 class="title">' + title + '</h2><div class="rule"></div><div class="sub">' +
-      cols.map(function (c) { return "<ol>" + c.map(item).join("") + "</ol>"; }).join("") + "</div></div>";
+      [list.slice(0, half), list.slice(half)].map(function (c) { return "<ol>" + c.map(item).join("") + "</ol>"; }).join("") +
+      "</div></div>";
   }
   function by(g) { return T.filter(function (t) { return t.group === g; }); }
-  // vanilla: Severin Manor (Dragonborn) last
+  // vanilla first, Severin Manor (Dragonborn) last of them, then the Hearthfire homes
   var v = by("Vanilla").sort(function (a, b) {
     return (a.cellFile === "Dragonborn.esm") - (b.cellFile === "Dragonborn.esm") || a.name.localeCompare(b.name);
   });
-  var mods = by("Mods").sort(function (a, b) { return a.name.localeCompare(b.name); });
   document.getElementById("c").innerHTML =
-    '<div class="stack">' + group("Vanilla", v) + group("Hearthfire", by("Hearthfire")) + "</div>" +
-    group("Creation Club", by("Creation Club")) +
-    group("Mod homes", mods, true);
+    group("Vanilla &amp; DLC", v.concat(by("Hearthfire"))) + group("Creation Club", by("Creation Club"));
 </script>
 </body></html>

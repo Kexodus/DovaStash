@@ -35,7 +35,9 @@
 - Editor `--screenshot` runs never hang: without an interactive desktop (session 0) they draw off-screen at the `--window` size and save the same image (a window without `--screenshot` exits 3 there); errors go to stderr and the log (exit 1) instead of a message box, also a run that asks for a home (`--home`, `--cell`, `--mod`, `--drafts`) with no MO2 instance (`error: no home open (...)`, not a start-panel image); `--timeout <s>` (default 180) saves what is there and exits 4; `--help` says so (a `--screenshot` run without a desktop draws off-screen).
 - The editor's deploy follows the plugin's rules: `DOVASTASH_DEPLOY_DIR` from the environment, and no deploy (nor stray folders) when the default mods folder does not exist.
 
-## [2.0.0] - 2026-12-18
+## [2.0.0] - 2026-12-21
+
+The first release on Nexus Mods.
 
 ### Highlights
 
@@ -47,6 +49,22 @@
 - **Custom filter builder & sell chest:** a new custom filter starts with a blank Category field and a collapsed, searchable category tree matching the normal category picker; marking a container as a sell chest starts blank instead of auto-selecting *Clutter & other misc items*.
 - **Legacy of the Dragonborn protection:** Museum Shipments crates (including player-placed ones), Artificer's Dwarven Spider, Display Drop-off, and LotD sorting/sell containers are never used in any home (`SelfSorting` entries support an optional refusal `reason`).
 - **Retired standalone Learned tab:** per-item *Forget* and *Forget unused* live in each container's *Learned* fold, with *Learned* / *Not learned* filters across Containers, Displays and Everywhere search. Keyboard events are blocked at the front of the input sink while the Prisma UI page has focus.
+
+- **Templates for official homes only:** the download has the 19 vanilla, Hearthfire, Dragonborn and Creation Club templates. The 13 mod-home templates of 1.0.0 are test fixtures now (`tests/ingame/mod`), not in the download; a home already set up from one keeps its setup. Dova Stash still works in any home, mod-added ones included: set it up with the hotkey, or use a template its author or another player made.
+
+### Fixed before release
+
+- Menus opened without their data: the hotkey card was empty on the first open after a launch, and later opens could show another home's containers or displays.
+- The set picker counts what you own now each time it opens, not what you owned the first time.
+- A question left open while you load a save is dropped, not answered *No* in the loaded game.
+- Changing a mannequin's set or outfit while displays are still filling waits for them, instead of leaving it bare.
+- A rule file of another mod with a name your Windows language cannot spell, or a number too large in a JSON file, no longer stops the game at startup. A log file that cannot be written no longer stops the plugin from loading.
+- Using a template no longer lists an area master you set yourself as *Previous area master* too.
+- The missing-mod banner names your keyboard hotkey when no gamepad hotkey is set, and the question before a template is used speaks of that template, not of the active one.
+- A plain item that shares your inventory with a worn, tempered, enchanted or renamed copy goes to storage on Deposit. It was planned for a rack that then refused it, so it stayed on you every time.
+- An empty weapon rack that another mod left switched off takes a weapon again. It was planned for one and then skipped without a word, so the weapon stayed on you.
+- Adding the outdoor cell you stand in to your home works right away. Before, Dova Stash did not see it as part of the home until you left and came back.
+- The menus' warnings, rows and spacing were gone over once more.
 
 ### Prisma UI is required
 
@@ -461,7 +479,7 @@
 
 ## [1.0.0] - 2026-12-01
 
-The first release on Nexus Mods.
+Tagged, not published.
 
 ### Added
 

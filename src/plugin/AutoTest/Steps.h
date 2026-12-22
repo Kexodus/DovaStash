@@ -42,6 +42,9 @@ namespace dova::autotest
 		};
 		using Counts = std::map<std::string, std::int32_t, Less>;
 		std::map<std::string, Counts, Less> holders;  // holder -> item -> count
+		// Books lying in the cell that were put there in play and are on no bookshelf's slot. Not in the totals: the
+		// check `conserved` looks here for a book that left its shelf.
+		Counts looseBooks;
 	};
 
 	// A step that is not finished when it returns: polled every tick until `done` or the deadline.

@@ -369,6 +369,7 @@ namespace dova::home
 					placeholder.cellId = cell->GetFormID();
 					placeholder.here = *cellRef;
 					placeholder.cell = std::move(*cellRef);
+					placeholder.name = game::CellName(cell);
 					placeholder.loaded = false;
 					_home = std::move(placeholder);
 					Publish();
@@ -980,10 +981,13 @@ namespace dova::home
 		}
 		core::SetHomeCellLabel(layout->cells, offer->cell, a_label);  // the entry is there now
 		layout->cell = offer->home;
-		_stale = true;  // the next Current() uses the new membership, including a pending write
-		display::watch::OnCell("add area");
 		pendingAreaEdits[offer->home][offer->cell] = { ui::Notice::Add, _home ? _home->name : ""s };
-		return SaveSetup(offer->home, *layout, offer->homeName);
+		const bool saved = SaveSetup(offer->home, *layout, offer->homeName);
+		// Only now does the store know the new membership, a pending write included: anything that asks for Current()
+		// before the save (display::watch::OnCell does) would load the cell on its own again and use the flag up.
+		_stale = true;
+		display::watch::OnCell("add area");
+		return saved;
 	}
 
 	bool HomeRegistry::RenameArea(Home& a_home, const core::FormRef& a_cell, std::string_view a_label)

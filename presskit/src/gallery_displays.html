@@ -8,7 +8,8 @@
     display: flex; justify-content: center; gap: 110px;
   }
   .col { width: 440px; }
-  .col .ico { margin-bottom: 44px; }
+  /* the art's own left edge inside its 256 box, so the drawing lines up with the text under it */
+  .col .ico { margin: 0 0 44px calc(-1 * var(--ink-left, 0px)); }
   .col h2 { font-size: 23px; letter-spacing: 0.3em; margin-right: -0.3em; }
   .col .d { font-size: 19px; color: var(--gray-2); margin-top: 18px; line-height: 1.5; font-weight: 350; }
   .col .rule { height: 1px; background: var(--gray-4); margin: 26px 0 12px; }
@@ -26,17 +27,17 @@
   <div class="cols" id="c"></div>
 </div>
 <script>
-  // [icon, title, line, items]: what each feature does, as DESIGN §8.4 and the settings page describe it.
+  // [icon, title, line, items, the icon's left inset at 132 px]: what each feature does, as DESIGN §8.4 and the settings page describe it.
   var C = [
     ["displays", "Displays", "Filled automatically by default. Your best gear<br>goes up, one of each, as if placed by hand.",
-      ["Weapon racks, cases &amp; plaques", "Bookshelves &amp; book plaques", "Uniques: masks, claws &amp; scrolls", "Learned when dressed by hand"]],
+      ["Weapon racks, cases &amp; plaques", "Bookshelves &amp; book plaques", "Uniques: masks, claws, artifacts", "Learned when dressed by hand"], 13],
     ["mannequin", "Mannequins", "Each one wears your best matching<br>armor set, a chosen set, or a saved outfit.",
-      ["Best matching set", "Search &amp; pick any set", "Save &amp; restore outfits", "Modded armor included"]],
+      ["Best matching set", "Search &amp; pick any set", "Save &amp; reuse outfits", "Modded armor included"], 29],
     ["workbench", "Workbench", "Craft from what your containers hold.<br>Nothing moves when you sit down.",
-      ["Forge and smelter", "Tanning rack, cooking pot", "Alchemy and enchanting", "Modded stations too"]]
+      ["Forge and smelter", "Tanning rack, cooking pot", "Alchemy and enchanting", "Modded stations too"], 17]
   ];
   document.getElementById("c").innerHTML = C.map(function (c) {
-    return '<div class="col">' + icon(c[0], 132, 2) + '<h2 class="title">' + c[1] + '</h2><div class="d">' + c[2] +
+    return '<div class="col" style="--ink-left:' + c[4] + 'px">' + icon(c[0], 132, 2) + '<h2 class="title">' + c[1] + '</h2><div class="d">' + c[2] +
       '</div><div class="rule"></div><ul>' + c[3].map(function (i) { return "<li>" + i + "</li>"; }).join("") +
       "</ul></div>";
   }).join("");

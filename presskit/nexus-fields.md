@@ -1,8 +1,9 @@
-# Nexus upload form: Dova Stash
+# Nexus page fields: Dova Stash
 
-Values for every field of the Nexus Mods "Add a mod" form for **Skyrim Special Edition**. Every text file
+Values for every field of the mod page, [mod 194856](https://www.nexusmods.com/skyrimspecialedition/mods/194856) for
+**Skyrim Special Edition**. Every text file
 in `presskit/` is ready to paste as it is: the description loads its images from this repository's
-`main` branch. The current release is **2.0.0** (the version in `CMakeLists.txt`, `project(... VERSION x.y.z)`); use
+`main` branch, so push the release to `main` before you publish. The current release is **2.0.0** (the version in `CMakeLists.txt`, `project(... VERSION x.y.z)`); use
 that wherever a version is asked for.
 
 ## 1. Mod details
@@ -10,10 +11,10 @@ that wherever a version is asked for.
 | Field | Value |
 |---|---|
 | Game | Skyrim Special Edition |
-| Mod name | `Dova Stash` |
+| Mod name | `Dova Stash - Item Sorting Framework` |
 | Version | `2.0.0` |
 | Author | your Nexus user name (credited as the creator) |
-| Category | **Player Homes** (see below) |
+| Category | **Gameplay** (see below) |
 | Language | English |
 | Adult content | **No** |
 | Brief overview (summary) | contents of `nexus-summary.txt` (the limit is 350 characters) |
@@ -22,23 +23,25 @@ that wherever a version is asked for.
 | Is this a translation? | No |
 | Uses assets from other mods? | No. The API headers built in (Prisma UI's; QuickLoot IE's, MIT) are code, not assets, and are credited. |
 
-**Optional longer name for search:** `Dova Stash - Auto-Sorting Storage for Any Home`. Name check (DESIGN §15 #8),
-2026-10-30: no mod named "Dova Stash", "DovaStash", "Dova's Stash" or "Dovah Stash" on Nexus for Skyrim, Skyrim SE
-or Skyrim VR. Search once more just before you publish.
+Name check (DESIGN §15 #8), 2026-12-21: no other mod named "Dova Stash", "DovaStash", "Dova's Stash" or "Dovah Stash" on
+Nexus for Skyrim, Skyrim SE or Skyrim VR.
 
-### Category choice: Player Homes
+### Category choice: Gameplay
 
-- Everything the mod does happens in a player home. It works in any home, and it ships 32 home
-  templates. People who want better storage in their home browse **Player Homes**.
-- Community template packs for individual homes will naturally go in the same category, so the main
-  mod and its add-ons sit next to each other.
-- Alternatives considered:
-  - **Utilities** on SSE is mostly external tools such as xEdit and BodySlide. A player-facing
-    in-game feature gets lost there.
-  - **Gameplay** fits, but it is very broad and gives poor visibility.
-  - **User Interface** is wrong: the mod sorts items, and its UI is secondary.
-- Fallback: if a moderator decides Player Homes should hold only actual houses and moves the mod,
-  choose **Gameplay**.
+The mod page uses **Gameplay**: Dova Stash is a gameplay system that works in any home, not a house. **Player Homes**
+was the other candidate; use it if a moderator asks.
+
+### AI declaration
+
+| Field | Value |
+|---|---|
+| Mod content | AI assisted |
+| Media | AI-generated |
+| Describe how AI assisted you | the text below |
+
+```
+The mod's code, home templates, tests and page text were written with AI coding agents (Claude Code and Codex) under my direction. I set the design and decided the features. Page images are laid out in HTML by the same agents and rendered from it.
+```
 
 ## 2. Tags
 
@@ -130,6 +133,9 @@ Fonts: Cinzel, Jost (SIL Open Font License)
 
 ## 5. Files tab: main file
 
+2.0.0 is the mod's first file on Nexus. Earlier versions were GitHub pre-releases and never uploaded here, so there is nothing to
+update, replace or archive.
+
 One file per release: the installable zip, with short notes. No optional, debug-symbol or patch downloads.
 
 | Field | Value |
@@ -137,8 +143,7 @@ One file per release: the installable zip, with short notes. No optional, debug-
 | File name | `Dova Stash` |
 | Version | `2.0.0` |
 | Category | **Main Files** |
-| Update to an existing file? | Yes (updating `1.0.0`) |
-| Remove the previous version? | Move `1.0.0` to Old Files (recommended, since `2.0.0` adds Prisma UI as a requirement) |
+| New version of an existing file? | No (first upload) |
 | Archive | `DovaStash-2.0.0.zip`, built by `cmake --build --preset plugin-release --target DovaStash_package` into `build/release/` (docs/BUILDING.md, Release) |
 | File description | contents of `nexus-file-description.txt` |
 | Requirements popup | On (it shows the requirements tab at download) |
@@ -157,7 +162,6 @@ SKSE/Plugins/DovaStash/Categories/00_Default.json, 50_OCF.json   (50_OCF: only w
 SKSE/Plugins/DovaStash/SelfSorting/00_Default.json
 SKSE/Plugins/DovaStash/Templates/Vanilla/*.json        (10 files: 7 vanilla and Dragonborn, 3 Hearthfire)
 SKSE/Plugins/DovaStash/Templates/CreationClub/*.json   (9 files)
-SKSE/Plugins/DovaStash/Templates/Mods/*.json           (13 files)
 ```
 
 The Dova Stash Editor is not part of this release: the zip has no `Tools/` folder, and no text or image of the

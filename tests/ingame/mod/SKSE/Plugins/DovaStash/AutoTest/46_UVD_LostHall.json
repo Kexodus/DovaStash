@@ -354,6 +354,7 @@
         {
           "do": "enter"
         },
+        {"do": "wait", "seconds": 8, "why": "the racks place what they start with a few seconds after the cell loads"},
         {
           "do": "useTemplate"
         },

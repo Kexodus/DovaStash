@@ -498,6 +498,13 @@ TEST_CASE("Layout document-level validation", "[layout]")
 	}
 }
 
+TEST_CASE("A number no double can hold is a broken file, not an exception", "[layout][diagnostics]")
+{
+	Diagnostics diags;
+	CHECK_FALSE(ParseLayoutText(R"({"cell": "Skyrim.esm|0x000165A7", "priority": 1e999})", "Overflow.json", diags));
+	CHECK(diags.HasErrors());
+}
+
 TEST_CASE("Keep selectors", "[layout][keep]")
 {
 	CHECK(KeepSelector::Parse("Equipped").kind == KeepSelector::Kind::Equipped);

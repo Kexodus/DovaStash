@@ -267,7 +267,7 @@ namespace dova::sort::selling
 		// Removes what `a_plan` sells from `a_chest`, returns what really went. Each stack is checked against the
 		// live inventory first (the same extra-data list, enough copies, not protected); anything doubtful stays.
 		// Because target is nullptr (permanent destruction with no PutBack possible), plain-remainder removals are
-		// skipped whenever a tempered/enchanted/renamed/stolen copy of the same object shares the chest.
+		// skipped whenever a tempered/enchanted/renamed copy of the same object shares the chest.
 		std::vector<Sold> Remove(Chest& a_chest, const cs::Plan& a_plan)
 		{
 			auto              moveLock = game::ItemMover::AcquireMoveLock();
@@ -293,7 +293,7 @@ namespace dova::sort::selling
 					continue;
 				}
 				if (!stack->extra && !game::SpecialStacks(a_chest.object, stack->object).empty()) {
-					logger::info("Sell chest: {} x{} left alone in {} (a tempered, enchanted, renamed or stolen copy shares the chest)",
+					logger::info("Sell chest: {} x{} left alone in {} (a tempered, enchanted or renamed copy shares the chest)",
 						line.name, line.count, a_chest.label);
 					continue;
 				}

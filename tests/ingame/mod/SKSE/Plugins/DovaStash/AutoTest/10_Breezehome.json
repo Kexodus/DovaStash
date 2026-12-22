@@ -62,6 +62,7 @@
     {
       "id": "2.3", "title": "Deposit: everything to the master, keep defaults and protected stacks stay",
       "steps": [
+        {"do": "settings", "set": {"iAutoFillDisplays": 0}},
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
         {"check": "notify", "regex": "Dova Stash: deposited \\d+ items? into 1 container"},
@@ -248,7 +249,8 @@
         {"do": "wait", "seconds": 6},
         {"do": "op", "op": "SortAll"},
         {"check": "count", "in": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x00012EB7", "ge": 5},
-        {"check": "count", "in": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x0005B47D", "eq": 1}
+        {"check": "count", "in": "Skyrim.esm|0x000CB42E", "item": "Skyrim.esm|0x0005B47D", "eq": 1},
+        {"do": "settings", "set": {"iAutoFillDisplays": 63}}
       ]
     },
     {
@@ -903,6 +905,23 @@
         {"check": "log", "regex": "Display: The Lusty Argonian Maid, v1 .* on .*\\(bookshelf\\)", "within": 10},
         {"check": "count", "item": "Skyrim.esm|0x0001ACEF", "eq": 0},
         {"check": "log", "absent": true, "regex": "did not take|had no 3D"},
+        {"check": "noErrors"}
+      ]
+    },
+    {
+      "id": "3.7-worn", "title": "Displays on: a plain copy beside a worn one is stored, not kept back for a rack that would refuse it",
+      "steps": [
+        {"do": "clearInventory"},
+        {"do": "additem", "item": "Skyrim.esm|0x00012EB7", "count": 3},
+        {"do": "equip", "item": "Skyrim.esm|0x00012EB7"},
+        {"do": "snapshot", "name": "worn"},
+        {"do": "op", "op": "Deposit"},
+        {"do": "waitIdle"},
+        {"check": "log", "regex": "Display: Iron Sword from <player> is not offered to displays", "within": 5},
+        {"check": "log", "absent": true, "contains": "Display skipped: Iron Sword"},
+        {"check": "count", "item": "Skyrim.esm|0x00012EB7", "eq": 1},
+        {"check": "count", "item": "Skyrim.esm|0x00012EB7", "filter": "worn", "eq": 1},
+        {"check": "conserved", "snapshot": "worn"},
         {"check": "noErrors"}
       ]
     }

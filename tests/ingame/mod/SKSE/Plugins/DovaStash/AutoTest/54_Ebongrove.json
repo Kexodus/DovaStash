@@ -16,6 +16,7 @@
     {
       "id": "3.6-ebongrove", "title": "Use template, Deposit spreads weapons, potions and soul gems",
       "steps": [
+        {"do": "settings", "set": {"iAutoFillDisplays": 0}},
         {"do": "useTemplate"},
         {"check": "notify", "contains": "Dova Stash: Ebongrove is set up"},
         {"check": "layout", "pointer": "/basedOn", "contains": "Templates/Mods/Ebongrove.json@"},
@@ -31,6 +32,7 @@
         {"check": "count", "in": "Undriel_Ebongrove.esp|0x000C44B5", "item": "Skyrim.esm|0x0003EADD", "from": "dep", "ge": 2},
         {"check": "count", "in": "Undriel_Ebongrove.esp|0x000C9604", "item": "Skyrim.esm|0x0002E4E2", "from": "dep", "ge": 1},
         {"check": "conserved", "snapshot": "dep"},
+        {"do": "settings", "set": {"iAutoFillDisplays": 63}},
         {"check": "noErrors"}
       ]
     },

@@ -42,6 +42,7 @@
       "id": "3.2-bloodchill",
       "title": "Sort on arrival: a sword stored in the master goes to the armory chest",
       "steps": [
+        {"do": "settings", "set": {"iAutoFillDisplays": 0}},
         {
           "check": "displayHolds",
           "ref": "ccEEJSSE005-Cave.esm|0x0008F143",
@@ -113,7 +114,8 @@
         },
         {
           "check": "noErrors"
-        }
+        },
+        {"do": "settings", "set": {"iAutoFillDisplays": 63}}
       ]
     },
     {

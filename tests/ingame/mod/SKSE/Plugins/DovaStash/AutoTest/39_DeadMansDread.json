@@ -98,6 +98,7 @@
       "id": "3.1-dmd",
       "title": "Bind a dresser to weapons; Deposit fills it",
       "steps": [
+        {"do": "settings", "set": {"iAutoFillDisplays": 0}},
         {
           "do": "bind",
           "ref": "ccBGSSSE031-AdvCyrus.esm|0x00000A59",
@@ -193,7 +194,8 @@
         },
         {
           "check": "noErrors"
-        }
+        },
+        {"do": "settings", "set": {"iAutoFillDisplays": 63}}
       ]
     },
     {

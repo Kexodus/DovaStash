@@ -344,7 +344,9 @@ of ours:
   with the stroke doubled (3) so it reads at the icons' weight, in the row's own text colour (a selected row's too):
   a kind of thing, never a warning colour. A chip or choice list that leaves its marks out when they are all alike
   keeps a filter's. A filter that wears the sliders itself (no icon of its own) gets no badge: its mark says it
-  already. A filter that no longer exists keeps its own look, *(missing filter)* dimmed, with no badge.
+  already. A filter that no longer exists, like a category that
+  matches nothing in this load order, wears the amber warning mark instead, its chip warned; a rail row shows one such
+  mark at most, its tooltip giving the reason.
 
 ### 3.3 Adaptive UI skin theming and font
 
@@ -482,7 +484,7 @@ Use as storage?                                ( )
   display's ticks, else its first choice; a new filter is added once the display's choices offer it, core
   `DisplayCategoryChoices`). Saved filters show in each with their icon and pencil (under their group in a tree, after
   their group's categories in a display's list). A rule or chip whose filter is gone reads "Journals (missing
-  filter)", dimmed, its tip `missingFilter`; it stays until the player removes it.
+  filter)" with the warning look, its tip `missingFilter`; it stays until the player removes it.
   It turns the picker into the filter builder in place: the search field becomes the name (a tag icon, the live count
   "3 items" at its right, the first names in its tooltip, following the rows a moment after each change through
   `previewFilter`), and **Back** after it, at the line's right end (tip *Back to categories · Esc*; it replaced the lit

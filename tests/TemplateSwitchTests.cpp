@@ -529,6 +529,15 @@ TEST_CASE("A template that makes a player's container an area master takes it ou
 		REQUIRE(again.FindContainer(Sk(0xCCCCC)));
 		CHECK(again.FindContainer(Sk(0xCCCCC))->label == "Previous area master");
 	}
+
+	SECTION("the player's area master the template says nothing about stays one, and is no plain container too")
+	{
+		Layout withAreaMaster = mine;
+		withAreaMaster.cells = { HomeCell{ .cell = Sk(0xCE11), .label = "Cellar", .master = Sk(0xCCCCC) } };
+		const auto again = ApplyTemplate(Make("Templates/User/NoCells.json", false), &withAreaMaster);
+		CHECK(again.IsAnyMaster(Sk(0xCCCCC)));
+		CHECK_FALSE(again.FindContainer(Sk(0xCCCCC)));
+	}
 }
 
 TEST_CASE("AbsorbableCells: a cellar set up by itself from its template can join a whole-home template", "[templates][cells]")

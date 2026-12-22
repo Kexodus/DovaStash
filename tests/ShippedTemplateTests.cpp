@@ -71,7 +71,7 @@ TEST_CASE("Shipped templates load and behave exactly as released", "[dist][templ
 {
 	const auto dir = std::filesystem::path(DOVA_DIST_DIR) / "Templates";
 	const auto snapshot = Snapshot();
-	REQUIRE(snapshot.size() == 32);
+	REQUIRE(snapshot.size() == 19);
 
 	// The same files: none added, removed or edited.
 	std::map<std::string, std::filesystem::path> files;

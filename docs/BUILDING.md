@@ -121,7 +121,7 @@ python -I tools/esm_dump.py --profile "Dova Stash AutoTest" check dist/Data/SKSE
 
 The MO2 instance comes from `--mo2 <instance folder>`, else `$env:DOVASTASH_MO2`, else the developer's instance
 (`E:\modding\Kexodus Skyrim`), so the command works in a fresh shell there; the profile supplies the home mods
-the `Templates/Mods` files need. Expected output and the OCF set's check: docs/TESTING.md §0; options:
+the test templates need (`tests/ingame/mod/.../Templates/Mods`, not shipped). Expected output and the OCF set's check: docs/TESTING.md §0; options:
 `tools/README.md`.
 
 ## Core logic + unit tests (no CommonLib)

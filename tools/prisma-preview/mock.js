@@ -648,6 +648,31 @@
 		deliver({ t: "open", ctx: fixtures[name] });
 	};
 
+	// A home whose setup uses categories this load order cannot fill (core/CategoryIssues.h), as PrismaJson sends it: the
+	// Home tab's lines, the warned chips and keep rules, the templates' notes and their question, and the banner over the
+	// game (closed menu). Every kind: a missing mod, a missing filter, an unknown category. Call it before previewOpen.
+	window.previewIssues = () => {
+		const ocf = "Object Categorization Framework";
+		const message = (subject, rest) => `The active Dova Stash ${subject} uses ${rest}`;
+		const mod = `${ocf}, which is currently not installed - some items will fall back to broader containers, and some Keep/Restock rules will not apply (items may be deposited instead of kept)!`;
+		home.categoryIssues = [
+			{ kind: "mod", modName: ocf, shortNote: `Uses ${ocf} (not installed)`, message: message("setup", mod) },
+			{ kind: "filter", shortNote: "Uses missing custom filter (heirlooms)", message: message("setup", "a missing custom filter (heirlooms) - not all items will be sorted!") },
+			{ kind: "unknown", shortNote: "Uses unknown category (weapons.lances)", message: message("setup", "an unknown category (weapons.lances) - not all items will be sorted!") },
+		];
+		const needs = { kind: "mod", modName: ocf, reason: `Needs ${ocf} (OCF.esp) — matches nothing until installed` };
+		home.unresolved = {
+			"alchemy.food.alcohol": { ...needs, name: "Alcohol" }, "armor.jewelry.accessories": { ...needs, name: "Earrings, bracelets & brooches" },
+			"user.heirlooms": { kind: "filter", reason: "This custom filter is missing — matches nothing until recreated or restored" },
+			"weapons.lances": { kind: "unknown", reason: "Unknown category — matches nothing in this load order" },
+		};
+		row("Skyrim.esm|0x000A0002").patterns = ["alchemy.potions", "alchemy.food.alcohol", "armor.jewelry.accessories", "user.heirlooms", "weapons.lances"];
+		home.keep = { inherit: true, always: ["alchemy.potions", "alchemy.food.alcohol"], never: ["armor.jewelry.accessories"], restock: [{ category: "alchemy.food.alcohol", count: 5 }] };
+		for (const t of home.templates) Object.assign(t, { warnings: [home.categoryIssues[0].shortNote], warningDetail: message("template", mod) });
+		deliver({ t: "banner", data: { signature: "preview", home: home.name, lines: home.categoryIssues.map((i) => i.message), hotkey: { code: 37, name: "K" }, gamepadHotkey: -1 } });
+		push();
+	};
+
 	let layout = {};
 	try { layout = JSON.parse(localStorage.getItem("dovaLayout") || "{}"); } catch (e) { /* none saved */ }
 	deliver({ t: "init", version: "1.1.0-dev", hotkey: { code: 37, name: "K" }, gamepadHotkey: -1, layout,

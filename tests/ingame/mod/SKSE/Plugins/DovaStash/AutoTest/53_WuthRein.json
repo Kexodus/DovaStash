@@ -89,6 +89,7 @@
       "steps": [
         {"do": "displayUse", "ref": "WuthRein.esp|0x000013C5"},
         {"do": "additem", "item": "Skyrim.esm|0x000F456D", "count": 2},
+        {"do": "waitIdle"},
         {"do": "snapshot", "name": "shelf"},
         {"do": "fill", "ref": "WuthRein.esp|0x000013C5"},
         {"check": "log", "regex": "Display: The Great War .* on .*\\(bookshelf\\)", "within": 10},

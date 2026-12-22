@@ -709,8 +709,9 @@ cellar set up from the old separate template joins when untouched. The template 
 Hall and Windstad Manor, the smelter yard; ingots go to the cellar forge's end table, building materials to the
 grounds chest; v1.2.3), `CreationClub/TundraHomestead.json` (with its cellar; v1.1.1) and
 `CreationClub/Myrwatch.json` (with its gallery, `0x92C`; v1.1.1), all at priority 0. The cellar and gallery
-templates are retired; the data checker fails a cell that is in two shipped templates. Mod homes over several
-cells ship as one template too (Niflholm, Tel Jerdein, Antennaria, Winter Cove). Players can still add areas with
+templates are retired; the data checker fails a cell that is in two shipped templates. Only official homes ship templates
+(vanilla, Hearthfire, Dragonborn, Creation Club: 19). Mod-home templates are test fixtures (`tests/ingame/mod`), one
+per home over its cells too (Niflholm, Tel Jerdein, Antennaria, Winter Cove). Players can still add areas with
 the hotkey (TESTING §3.9). Notices name the setup *Lakeview Manor*; the gallery's containers are called so
 (*Gallery armory cupboard*); the tower's keep their names (Myrwatch 1.1.1).
 

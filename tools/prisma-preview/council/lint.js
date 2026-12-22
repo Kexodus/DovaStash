@@ -385,6 +385,10 @@ function rules() {
 			const asked = w.querySelector(".home-verbs .asked[data-key]")?.dataset.key;
 			const hidden = asked === "0" ? 10 : Number(asked);
 			expected = Object.values(bindings).filter((n) => Number.isInteger(n) && n !== hidden).sort((a, b) => a - b);
+		} else if (w.querySelector(".inline-ask")) {
+			// The same on any other card: one key may be gone with its verb, the rest keep theirs.
+			const gone = expected.find((n) => !keys.includes(n)) ?? keys.length + 1;
+			expected = [...expected, keys.length + 1].filter((n) => n !== gone);
 		}
 		if (keys.length !== expected.length || keys.some((n, i) => n !== expected[i] || n === keys[i - 1])) {
 			add("keys", w, `keys read ${keys.join(" ")} in reading order, expected ${expected.join(" ")} without duplicates`);
@@ -1124,6 +1128,25 @@ async function selftest() {
 		await run("mannequin outfit from set ask", async () => { await s.open("mannequin"); await p.click('.card .dropdown-trigger[aria-label="Dressing"]');
 			await p.locator(".card .dropdown-list [role='option']", { hasText: "Outfit" }).first().click(); await p.waitForTimeout(200);
 			await p.locator(".win .outfit-picker [data-outfit]").first().click(); });
+		// A setup using categories that match nothing here (docs/PRISMA-UI.md §4.3a; mock.js previewIssues): the banner over the
+		// game, the warned chips and keep rules, the Home tab's lines, the templates' notes and the question before one is used.
+		const issues = async (card) => { await s.open(card); await p.evaluate(() => window.previewIssues()); await p.waitForTimeout(250); };
+		await run("issues container", () => issues("container"));
+		await run("issues container 18rem", async () => { await issues("container"); await s.narrow(); });
+		await run("issues setup ways", async () => { await issues("setup"); await p.locator(".win button", { hasText: "Other ways" }).first().click(); });
+		await run("issues setup ask", () => p.locator(".win .setup-ways .btn").first().click());
+		await run("issues manager container", async () => { await issues("manager"); await p.locator(".rail-list button", { hasText: "End Table" }).first().click(); });
+		await run("issues manager Home templates", async () => { await issues("manager"); await p.locator("nav.tabs button", { hasText: "Home" }).first().click(); await p.click('[data-fold="templates"]'); });
+		await run("issues manager template ask", () => p.locator(".win .fold .list-row .btn", { hasText: "Reapply" }).or(p.locator(".win .fold .list-row .btn", { hasText: /^\s*Use\s*$/ })).first().click());
+		await run("issues manager Home keep", async () => { await issues("manager"); await p.locator("nav.tabs button", { hasText: "Home" }).first().click(); await p.click('[data-fold="keep"]'); });
+		await run("issues banner", async () => {
+			await issues("container"); await p.evaluate(() => window.dovaReceive({ t: "escape" })); await p.waitForTimeout(400);
+			const bad = await p.locator(".hud-banner").evaluate((el) => {
+				const b = el.getBoundingClientRect();
+				return b.left < 0 || b.right > innerWidth || b.bottom > innerHeight / 3 || el.scrollWidth > el.clientWidth;
+			});
+			if (bad) throw new Error("The banner must fit the top third of the screen");
+		});
 		// A door marked from its card, then the Home tab's keep rules, whose Doors section shows only with a marked door.
 		await run("manager Home doors", async () => { await s.open("door"); await p.click('.card .dropdown-trigger[aria-label="Restock"]');
 			await p.click(".card .dropdown-list [role='option']:nth-child(2)"); await p.locator("button", { hasText: "Manage home" }).first().click();

@@ -126,6 +126,7 @@
     {
       "id": "3.3a.3", "title": "Item families: an enchanted iron sword is learned as Iron Sword",
       "steps": [
+        {"do": "settings", "set": {"iAutoFillDisplays": 0}},
         {"do": "additem", "item": "Skyrim.esm|0x0005B47E", "count": 1},
         {"do": "openContainer", "ref": "HearthFires.esm|0x00004247"},
         {"do": "store", "to": "HearthFires.esm|0x00004247", "item": "Skyrim.esm|0x0005B47E", "count": 1},
@@ -138,7 +139,8 @@
         {"do": "op", "op": "SortAll"},
         {"check": "count", "in": "HearthFires.esm|0x00004247", "item": "Skyrim.esm|0x00012EB7", "ge": 1, "within": 5},
         {"check": "count", "in": "HearthFires.esm|0x00004247", "item": "Skyrim.esm|0x0005B47E", "eq": 1, "within": 5},
-        {"check": "noErrors"}
+        {"check": "noErrors"},
+        {"do": "settings", "set": {"iAutoFillDisplays": 63}}
       ]
     },
     {

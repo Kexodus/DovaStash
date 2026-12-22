@@ -34,7 +34,7 @@ the single game. Measure before reshaping: compare each round's scores with roun
 ## Standing decisions baked into the script (`DECISIONS`, applied from round 2)
 
 - Displays in templates are optional; shipped templates need not list any.
-- No templates for the Lux-list mod homes for now.
+- Only official homes ship templates (vanilla, Hearthfire, Dragonborn, Creation Club).
 - Multi-cell homes ship as one merged template per home (`cells`, DESIGN §6.7); in-game plans 21–23 and 38
   must pass on the merged files.
 

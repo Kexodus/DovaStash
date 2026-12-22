@@ -78,9 +78,10 @@
     font-size: 16px; color: var(--gray-2); letter-spacing: 0.03em; font-weight: 350;
   }
   .card-foot span { display: inline-flex; align-items: center; gap: 8px; }
+  .card-foot .ico * { stroke: var(--gray-2); }
   .note {
-    margin-top: 24px; font-size: 18px; color: var(--gray-2); font-weight: 350;
-    line-height: 1.55; text-align: center;
+    margin-bottom: 28px; font-size: 18px; color: var(--gray-2); font-weight: 350;
+    line-height: 1.55; text-align: center; min-height: 56px;
   }
   .note b { font-weight: 450; color: var(--gray-1); }
 </style>
@@ -96,7 +97,7 @@
 <script>
   var pencil = '<svg width="15" height="15" viewBox="0 0 16 16" style="stroke:var(--gray-3);fill:none;stroke-width:1.4;stroke-linecap:square">' +
     '<path d="M11 2 L14 5 L5 14 H2 V11 Z"/></svg>';
-  var manage = '<div class="card-foot"><span>' + mark(18, 12, 6) + 'Manage home</span></div>';
+  var manage = '<div class="card-foot"><span>' + icon("any_home", 24, 1.2) + 'Manage home</span></div>';
 
   function cardHead(title, opts) {
     opts = opts || {};
@@ -129,7 +130,7 @@
         verb(2, "Sort all") +
         verb(3, "Restock") +
         verb(4, "Open Chest") +
-        verb(5, "Sell 14 items", false, "862 g") +
+        verb(5, "Sell", false, "14 items &middot; 862 g") +
       '</div>' + manage,
       "<b>K+1&ndash;5</b> run these without opening a menu.<br><b>K+F</b> searches every chest, display &amp; setting."
     ],
@@ -151,16 +152,15 @@
         toggle("Auto-fill", true) +
         chips(["Bows"]) +
         verb(1, "Fill now", true) +
-        toggle("Mark in the world", false) +
       '</div>' + manage,
-      "All displays <b>auto-fill by default</b> &mdash; racks, shelves,<br>mannequins, cases &amp; uniques. Dress by hand to learn."
+      "Racks, shelves, mannequins, cases and uniques<br><b>auto-fill by default</b>. What you place by hand stays."
     ]
   ];
 
   document.getElementById("c").innerHTML = C.map(function (c) {
     return '<div class="col"><div class="k caps">' + c[0] + '</div>' +
-      '<div class="card">' + c[1] + '</div>' +
-      '<div class="note">' + c[2] + '</div></div>';
+      '<div class="note">' + c[2] + '</div>' +
+      '<div class="card">' + c[1] + '</div></div>';
   }).join("");
 </script>
 </body></html>

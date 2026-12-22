@@ -141,6 +141,7 @@
           "do": "enter",
           "coc": "0EEJSSE001HouseBasement"
         },
+        {"do": "wait", "seconds": 8, "why": "the racks place what they start with a few seconds after the cell loads"},
         {
           "do": "additem",
           "item": "Skyrim.esm|0x00013989",

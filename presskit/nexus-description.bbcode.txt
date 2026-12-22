@@ -2,29 +2,31 @@
 
 [size=4][i]Look at a chest, press [b]K[/b], and your haul goes where it belongs.[/i][/size]
 
-Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR — no ESP, safe to uninstall.[/center]
+Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR. No ESP, safe to uninstall.[/center]
 
 [line]
 
 [b]Quick start[/b]
 [list=1]
 [*]Install with your mod manager (no ESP, no load order slot).
-[*]Walk into any supported home — it sets itself up automatically. In any other home, look at a chest, press [b]K[/b], and make it your [b]master[/b].
+[*]Walk into a vanilla, Hearthfire, Dragonborn or Creation Club home: it sets itself up. In a home from a mod, look at a chest, press [b]K[/b], and make it your [b]master[/b].
 [*]Come home with loot, press [b]K[/b], and choose [b]Deposit[/b].
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-01-features.png[/img][/center]
 
 [list]
-[*][b]Works in any player home.[/b] Vanilla, Hearthfire, Creation Club or mod-added. No whitelist: any owned, player-house or unowned safe interior qualifies.
-[*][b]32 ready-made templates (multi-cell included).[/b] Every vanilla, Hearthfire, Dragonborn and Creation Club home plus 13 mod homes come pre-configured — cellars, galleries and exterior grounds included. Add any extra area to a home by walking outside and pressing [b]K[/b].
-[*][b]One-key Deposit, Custom Filters & Restock.[/b] [b]Deposit[/b] routes loot across 39 JSON keyword categories (KID-friendly; 79 finer ones with Object Categorization Framework) plus your own [b]custom filters[/b] built right in the category picker (match by category, name, keyword, plugin, value, weight, enchanted, and more). Unmatched items stay in the master chest, and [b]Retrieve[/b] (in Manage home, on the master) pulls a category or everything back out. Set [b]restock targets[/b] (e.g. 10 health potions, 50 arrows) and Deposit, or leaving the home (including auto-load exterior exits and any door you mark), tops you back up from storage.
+[*][b]Works in any player home.[/b] Vanilla, Hearthfire, Creation Club or mod-added. There is no list of supported homes: any interior that is yours, is tagged as a player house or has no owner qualifies.
+[*][b]19 templates for the official homes.[/b] Every vanilla, Hearthfire, Dragonborn and Creation Club home comes set up, cellars, galleries and grounds included. You set up a home from a mod yourself with [b]K[/b], and can save the result as a template. To add an extra area to a home, walk there from inside and press [b]K[/b].
+[*][b]Deposit, custom filters and Retrieve.[/b] [b]Deposit[/b] sorts your loot by 39 keyword categories (JSON, KID-friendly; 79 finer ones with Object Categorization Framework) and by your own [b]custom filters[/b], built in the category picker: category, name, keyword, plugin, value, weight, enchanted and more. What matches nothing stays in the master chest. [b]Retrieve[/b] (on the master in Manage home) takes a category or everything back out.
+[*][b]Restock.[/b] Set targets such as 10 health potions or 50 arrows. Deposit and leaving the home top you up from storage, and so does any door you mark.
 [*][b]Learns as you go.[/b] Put an item into a container by hand once and Dova Stash remembers where it belongs (enchanted variants follow their base item). Press [b]K[/b] within a few seconds to undo. After 3 items of one kind, it offers to bind the whole category.
-[*][b]Fills displays & dresses mannequins automatically.[/b] All available displays — weapon racks, mannequins, item plaques, display cases, bookshelves and [b]Uniques[/b] (dedicated slots for dragon priest masks, claws, Elder Scrolls, artifacts and custom home plaques) — auto-fill by default during sorting, with per-kind and per-display toggles (or manual-fill only). Bookshelves leave out notes/journals, yield to more specific containers or custom filters, and feed dedicated book plaques; taking books off a shelf never locks it. Mannequins wear your best matching armor set, any set from your load order (modded sets included), or a saved [b]Outfit[/b]. Dress a rack, mannequin or bookshelf by hand and it is [b]learned[/b] (single-item uniques stay on auto-fill): Dova Stash keeps your arrangement, shows each piece, and [b]Put back[/b] restores it. Toggle [b]Mark in the world[/b] to float a display's icon through walls when hunting for a specific slot.
-[*][b]Materials at the workbench.[/b] At a home's forge, smelter, tanning rack, cooking pot or alchemy lab, craft directly from stored materials with zero lag on sit/stand. Enchanters pull your filled soul gems and return the rest. Works with modded recipes.
-[*][b]Sell chest with Buy back.[/b] Mark any container as a sell chest (starts blank — assign categories or custom filters, or drop junk in by hand). Nothing sells until you choose [b]Sell now[/b] and confirm the merchant-price total (or turn on optional timed selling). Stolen, improved, quest, worn, favorited, player-made, gold and kept items never sell, and [b]Buy back[/b] undoes your last sale.
-[*][b]Safe & backed up.[/b] Enchantments, tempering, custom names, stolen flags and soul charges survive every move; respawning containers are refused; dropped/displayed items never pick up spurious stolen tags. Setups, saved templates, filters and outfits live in JSON outside your save and outside [font=Courier New]Data/[/font] with automatic version history, safe from MO2 overwrite wipes.
-[*][b]One menu for everything.[/b] On [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url], tap [b]K[/b] for a card matching what you look at (container, display, door or home) and hold [b]K[/b] (or click [b]Manage home[/b]) for the full home manager: containers, displays, templates, keep rules and live settings. Its colours, font and scale follow your UI skin, and menus don't have to pause the game. QuickLoot IE shows SkyUI category icons, the Dova Stash master icon, and destination tags ([i]Iron Sword > Weapon Rack[/i]).
+[*][b]Fills displays.[/b] Weapon racks, item plaques, display cases, bookshelves and [b]Uniques[/b] (slots made for one item: dragon priest masks, claws, Elder Scrolls, artifacts) fill while sorting. Each kind and each display can be turned off, and a kind can wait for [b]Fill now[/b]. Bookshelves leave out notes and journals and yield to containers that ask for a book more specifically. What you place by hand is [b]learned[/b]: it stays as you arranged it, and [b]Put back[/b] restores it (single-item uniques keep filling by themselves). [b]Mark in the world[/b] shows a display's icon through walls when you look for a slot.
+[*][b]Dresses mannequins.[/b] Each wears your best matching armor set, a set you pick from your whole load order (modded sets included), or a saved [b]Outfit[/b].
+[*][b]Materials at the workbench.[/b] At a home's forge, smelter, tanning rack, cooking pot or alchemy lab, craft from stored materials; nothing moves when you sit down. Enchanters bring your filled soul gems and return the rest. Works with modded recipes. On VR, the materials come to you and the rest goes back.
+[*][b]Sell chest with Buy back.[/b] Make a container the sell chest and give it categories, custom filters or junk by hand. Nothing sells until you choose [b]Sell[/b] and confirm the total at merchant prices (or turn on timed selling). Stolen, improved, quest, worn, favorited, player-made, gold and kept items never sell, and [b]Buy back[/b] undoes your last sale.
+[*][b]Safe.[/b] Enchantments, tempering, custom names, stolen flags and soul charges survive every move, and respawning containers are refused. Setups, templates, filters and outfits are JSON files outside your save and outside [font=Courier New]Data/[/font], with their last 5 versions kept.
+[*][b]One menu for everything.[/b] Tap [b]K[/b] for a card about what you look at (container, display, door or home), or hold it for the home manager: containers, displays, templates, keep rules and live settings. The menus run on [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url], take the colours and font of your UI skin, and don't pause the game unless you want them to. With QuickLoot IE, you see category icons and where each item goes ([i]Iron Sword > Weapon Rack[/i]).
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/dovastash-features-card.png[/img][/center]
@@ -36,20 +38,21 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 [b]Day to day[/b]
 [list]
 [*]Tap [b]K[/b] anywhere in your home (or at the master chest) for [b]Deposit[/b], [b]Sort all[/b], [b]Restock[/b], [b]Open master[/b], [b]Sell[/b] and [b]Manage home[/b]. Hold [b]K[/b] to jump straight into [b]Manage home[/b] (or [b]K+C / D / H / S[/b] for its tabs).
-[*][b]Quick keys[/b]: hold [b]K[/b] in your home and press [b]1[/b] Deposit, [b]2[/b] Sort all, [b]3[/b] Restock, [b]4[/b] Open master, [b]5[/b] Sell — no menu needed, matching the home card's numbers. Rebind any key or modifier in Settings.
-[*][b]Search everything[/b]: [b]K+F[/b] opens a spotlight search bar over the game that suggests as you type: containers, displays (including what they hold or are made for), categories with counts, learned items, keep rules and every setting; [b]Enter[/b] jumps straight to where the result lives. In the manager, one search bar searches the current tab or every tab at once.
-[*]Drop items straight into the master chest and they sort out to their containers automatically.
-[*]Look at any container and press [b]K[/b] to toggle [b]Use as storage?[/b], pick categories or build custom filters, rename in place, open it, or make it the sell chest. Look at any exit door (including auto-load exterior doors) and press [b]K[/b] to set its restock behavior.
+[*][b]Quick keys[/b]: hold [b]K[/b] in your home and press [b]1[/b] Deposit, [b]2[/b] Sort all, [b]3[/b] Restock, [b]4[/b] Open master, [b]5[/b] Sell. They match the home card's numbers and open no menu. Rebind any key or modifier in Settings.
+[*][b]Search everything[/b]: [b]K+F[/b] opens a search bar over the game for containers, displays and what they hold, categories, learned items, keep rules and settings. [b]Enter[/b] goes to the result.
+[*]Drop items into the master chest and they sort out to their containers when you close it.
+[*]Look at a container and press [b]K[/b] to turn on [b]Use as storage?[/b], pick categories or build custom filters, rename it, open it, or make it the sell chest. Press [b]K[/b] at a door to set when it restocks you.
 [*]Activate prompts show each container's role ([i]Chest (Weapons, Armor)[/i]), beside Oblivion Interaction Icons' own icons if you use them; QuickLoot IE shows category icons and a [b]Stash[/b] hotkey button; optional floating container icons are available in Settings (off by default).
 [*]Gamepad users: bind a button under [b]Settings > Hotkey > Gamepad[/b] (unbound by default).
 [/list]
 
-[spoiler=Manual setup & multi-cell homes]
+[b]Setting up a home by hand[/b]
+[spoiler]
 [list]
-[*][b]Disable auto-setup:[/b] untick [b]Set up homes from templates[/b] (Settings > Templates) to be asked first.
-[*][b]Custom home:[/b] look at a chest near the door, press [b]K[/b], and make it the [b]master[/b]. Then toggle [b]Use as storage?[/b] on other containers to assign categories/filters, or just put items away by hand once.
-[*][b]Turn off vs Remove:[/b] turning [b]Use as storage?[/b] off keeps a container out of sorting and learning while keeping its settings; [b]Remove from setup[/b] forgets its bindings.
-[*][b]Extra areas (cellars / grounds):[/b] walk through the door and press [b]K[/b] > [b]Add this area to <home>[/b]. Persistent containers (most Hearthfire chests, wardrobes, safes) work across areas; non-persistent sacks and barrels work while you are in their area.
+[*][b]Any home without a template:[/b] look at a chest near the door, press [b]K[/b], and make it the [b]master[/b]. Then turn on [b]Use as storage?[/b] on other containers and give them categories or filters, or just put items away by hand once.
+[*][b]Turn off vs Remove:[/b] turning [b]Use as storage?[/b] off keeps a container out of sorting and learning and keeps its settings; [b]Remove from setup[/b] forgets them.
+[*][b]Extra areas (cellars, grounds):[/b] walk through the door from inside, press [b]K[/b] and choose [b]Add to[/b] your home. Most Hearthfire chests, wardrobes and safes work across areas; many sacks and barrels only while you are in their area.
+[*][b]Ask before using a template:[/b] turn off [b]Set up homes from templates[/b] (Settings > Templates).
 [/list]
 [/spoiler]
 
@@ -57,42 +60,41 @@ Auto-sorting storage for any Skyrim player home. One SKSE DLL for SE, AE and VR 
 
 [list]
 [*][url=https://skse.silverlock.org/]SKSE64[/url] for your game version (or SKSEVR for VR)
-[*][url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url] (or VR Address Library for SKSEVR)
-[*][url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url] — every Dova Stash menu and setting. Without it, Dova Stash tells you so; quick keys and sorting still work.
-[*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/120075]QuickLoot IE[/url] — category icons, destination tags and Stash button.
-[*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/81469]Object Categorization Framework[/url] — 79 finer categories (spell tomes by school, journals, letters, maps...), already included.
+[*][url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url] (on VR: [url=https://www.nexusmods.com/skyrimspecialedition/mods/58101]VR Address Library for SKSEVR[/url])
+[*][url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url]: draws every Dova Stash menu. Without it, Dova Stash tells you so, and only quick keys and sorting work.
+[*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/120075]QuickLoot IE[/url]: category icons, destination tags and a Stash button.
+[*][i]Optional:[/i] [url=https://www.nexusmods.com/skyrimspecialedition/mods/81469]Object Categorization Framework[/url]: turns on 79 finer categories (spell tomes by school, journals, letters, maps...), already included.
 [/list]
 Not required: PapyrusUtil, KID, or any patch.
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-05-installation.png[/img][/center]
 
 [list]
-[*][b]Install:[/b] install with your mod manager and launch through SKSE. No ESP/ESL/ESM.
-[*][b]MO2 overwrite:[/b] your setups, saved templates, custom filters and outfits live in [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/[/font], with their last 5 versions, so clearing overwrite never loses them. Setups from an older version under [font=Courier New]SKSE/Plugins/DovaStash/[/font] are brought over on the first start.
-[*][b]Update:[/b] install over the old version. Your setups and [font=Courier New]DovaStash.ini[/font] (generated from [font=Courier New]DovaStash.ini.default[/font] on first run, with a copy kept next to your setups) are never overwritten.
+[*][b]Install:[/b] use your mod manager and launch through SKSE. No ESP, ESL or ESM.
+[*][b]Your files:[/b] setups, saved templates, custom filters and outfits live in [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/[/font], with their last 5 versions, so clearing the MO2 overwrite folder never loses them.
+[*][b]Update:[/b] install over the old version. Your setups and [font=Courier New]DovaStash.ini[/font] (made on the first start) are never overwritten.
 [*][b]Uninstall:[/b] remove at any time, mid-playthrough too. Sorted items stay in their containers.
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-03-templates.png[/img][/center]
 
-Applying a template copies it into your own setup, so updates never overwrite your tweaks. You can switch templates or remove one from a home at any time in [b]Manage home > Home > Templates[/b] without moving any items — learned items, keep rules and ignored containers stay intact. All displays in a home (racks, mannequins, bookshelves, cases and uniques) auto-fill by default unless turned off, and templates can pre-assign specific weapons, armor sets or categories to individual displays.
+Applying a template copies it into your own setup, so updates never overwrite your changes. Switch, reapply or hide templates at any time in [b]Manage home > Home > Templates[/b]: no items move, and learned items, keep rules and ignored containers stay.
 
-[spoiler=Included templates (32 homes)]
+[b]Included templates (19 homes)[/b]
 [list]
-[*][b]Vanilla & DLC (10):[/b] Breezehome, Honeyside, Hjerim, Proudspire Manor, Vlindrel Hall, Arch-Mage's Quarters, Severin Manor, plus Lakeview Manor, Heljarchen Hall and Windstad Manor (each with cellar and grounds).
-[*][b]Creation Club (9):[/b] Bloodchill Manor, Dead Man's Dread, Gallows Hall, Goldenhills Plantation, Hendraheim, Myrwatch (with gallery), Nchuanthumz, Shadowfoot Sanctum, Tundra Homestead (with cellar). Offered only if owned.
-[*][b]Mod homes (13):[/b] Pinegrove Lodge, Bal Ruhn, Wuth Rein, Ebongrove, Hydda, Black Fur Refuge, Sicarius' Refuge, Niflholm, Tel Jerdein, Antennaria, Winter Cove, and Unique Vampire Dens' Lost Hall and Secret Cellar. Offered only when that mod is loaded.
+[*][b]Vanilla & DLC (10):[/b] Breezehome, Honeyside, Hjerim, Proudspire Manor, Vlindrel Hall, Arch-Mage's Quarters, Severin Manor, and Lakeview Manor, Heljarchen Hall and Windstad Manor (each with cellar and grounds).
+[*][b]Creation Club (9):[/b] Bloodchill Manor, Dead Man's Dread, Gallows Hall, Goldenhills Plantation, Hendraheim, Myrwatch (with gallery), Nchuanthumz, Shadowfoot Sanctum, Tundra Homestead (with cellar). Offered only if you own them.
 [/list]
-[/spoiler]
+Homes added by mods are set up by hand, or with a template that another player or the home's author shares.
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-06-configuration.png[/img][/center]
 
-Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, [b]K[/b] opens Settings). Every option applies immediately without a restart. Or edit [font=Courier New]Data/SKSE/Plugins/DovaStash.ini[/font].
+Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, [b]K[/b] opens Settings). Settings apply at once, without a restart. They are also in [font=Courier New]Data/SKSE/Plugins/DovaStash.ini[/font].
 [list]
-[*][b]Containers:[/b] every container of the home by area, with its storage switch, categories, custom filters, learned items (with per-item Forget / Forget unused), Retrieve on the master, and Change master.
-[*][b]Displays:[/b] every rack, mannequin, bookshelf, plaque, case and unique in the home, with multi-select Kind & Status filters, per-kind auto-fill / manual-fill controls, Mark in the world, and a searchable armor-set / outfit picker for mannequins.
-[*][b]Home:[/b] templates (use, switch, reapply, save as template), areas, keep on player & restock (equipped, favorited and quest items are always kept; gold, lockpicks and torches by default), sales history, saved backups and reset.
-[*][b]Settings:[/b] hotkey and quick keys, menus (size, skin match, pause), QuickLoot IE, floating icons, sorting, learning, crafting, selling, keep on player & restock for every home, templates and troubleshooting (log detail, problems, about).
+[*][b]Containers:[/b] every container of the home by area, with its storage switch, categories, custom filters, learned items (forget one, all or the unused), Retrieve and Change master.
+[*][b]Displays:[/b] every rack, mannequin, bookshelf, plaque, case and unique in the home, with filters by kind and status, how each kind fills, Mark in the world, and the armor set and outfit pickers for mannequins.
+[*][b]Home:[/b] templates (use, switch, reapply, save as template), areas, keep on player & restock (equipped, favorited and quest items are always kept; gold, lockpicks and torches by default), selling, saved backups and reset.
+[*][b]Settings:[/b] hotkey and quick keys, menus (size, skin match, pause), QuickLoot IE, activate prompt and floating icons, sorting, displays, learning, crafting, selling, keep rules for every home, custom filters, templates and troubleshooting.
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-07-compatibility.png[/img][/center]
@@ -102,21 +104,24 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 [*][b]Skyrim Souls & UI skins:[/b] Skyrim Souls is supported (master sorts while open). Any QuickLoot IE or SkyUI skin works, and the menus take its colours and font (tested with stock menus and Nordic UI on SkyUI 6).
 [*][b]Other mods' hotkeys:[/b] while a Dova Stash menu or search field is open, keyboard input is held by the menu so typing never triggers game or other mod hotkeys.
 [*][b][url=https://www.nexusmods.com/skyrimspecialedition/mods/164851]Typing Mode[/url]:[/b] while it is on, Dova Stash's hotkey and quick keys wait like other mods' hotkeys.
-[*][b]Scripted containers[/b] (bookshelves, display cases) are never learned into as storage containers, and taking books off a shelf never locks it.
-[*][b]Self-sorting & rebuilt homes:[/b] Dova Stash skips homes that already sort themselves, protects Legacy of the Dragonborn museum shipment crates in every home, backs off rebuilt homes whose shipped template no longer fits, and auto-disables its workbench feature if another crafting-from-storage mod is detected.
+[*][b]Scripted containers[/b] (bookshelves, display cases) are filled as displays and never used as storage.
+[*][b]Self-sorting & rebuilt homes:[/b] Dova Stash skips homes that already sort themselves, never uses Legacy of the Dragonborn's museum shipment crates, does not apply a template to a rebuilt home it no longer fits, and turns its workbench feature off beside another crafting-from-storage mod.
 [/list]
 
-[spoiler=Detected home & crafting mods]
+[b]Detected home and crafting mods[/b]
+[spoiler]
 [list]
-[*][b]Self-sorting homes skipped (JSON-configurable):[/b] Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn, LUFTSHIP K747, Skyfall Estate, Riverside Lodge, The Hoarder's Chest - Rebuilt, The Dovah Den, Player houses overhaul, Tundra Homestead - LotD Storage. With Carpenter Storage Chests, only building-supply chests are excluded. Legacy of the Dragonborn's Museum Shipments crates, Artificer's Dwarven Spider, Display Drop-off, sorting and sell containers are never used, in any home: what goes into them leaves for the museum.
-[*][b]Rebuilt homes:[/b] Wynter's Breezehome Redux and Player houses overhaul suppress the conflicting shipped template. For other rebuilds, a template missing most of its containers is never auto-enabled.
-[*][b]Crafting-from-storage mods:[/b] Crafting Pulls Resources From Containers, Skyrim Crafting Inventory Extender, Smart Crafting Storage, Linked Crafting Storage, Workbench Containers (Dova Stash disables its workbench feature automatically; override in Settings if you remove the other mod).
+[*][b]Self-sorting homes skipped (JSON-configurable):[/b] Clockwork, Legacy of the Dragonborn, Mirele Bismath Reborn, LUFTSHIP K747, Skyfall Estate, Riverside Lodge, The Hoarder's Chest - Rebuilt, The Dovah Den, Player houses overhaul, Tundra Homestead - LotD Storage. With Carpenter Storage Chests, only building-supply chests are excluded. Legacy of the Dragonborn's Museum Shipments crates, Artificer's Dwarven Spider, Display Drop-off, sorting and sell containers are never used, in any home: what goes into them leaves for the museum, a display or a buyer.
+[*][b]Rebuilt homes:[/b] Wynter's Breezehome Redux and Player houses overhaul turn off the templates of the homes they rebuild. For other rebuilds, a template with under 60% of its containers still there is only offered, never applied on its own.
+[*][b]Crafting-from-storage mods:[/b] Crafting Pulls Resources From Containers, Skyrim Crafting Inventory Extender, Smart Crafting Storage, Linked Crafting Storage, Workbench Containers (override in Settings > Crafting).
 [/list]
 [/spoiler]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-08-template-authoring.png[/img][/center]
 
-[b]Home authors & players:[/b] set up any home in game and choose [b]Manage home > Home > Templates > Save as template[/b] to export a single zero-dependency JSON file — categories, custom filters, learned items, displays and mannequin sets included. Drop it into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/<YourMod>/[/font] inside your mod archive (no master, no ESP, no scripts needed). For bulk authoring or load-order validation, use [font=Courier New]tools/esm_dump.py[/font] from the [url=https://github.com/Kexodus/DovaStash]GitHub repository[/url] ([url=https://github.com/Kexodus/DovaStash/blob/main/tools/README.md]template guide[/url]). Good templates for popular homes may be bundled, with credit.
+[b]Players:[/b] set up any home in game and choose [b]Manage home > Home > Templates > Save as template[/b]. You get one JSON file with its categories, custom filters, learned items, displays and mannequin sets, ready to share.
+
+[b]Home authors:[/b] ship a template with your own home by putting that file into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/YourMod/[/font] in your archive. It needs no master, ESP or script. To check a template against a load order, use [font=Courier New]tools/esm_dump.py[/font] from the [url=https://github.com/Kexodus/DovaStash]GitHub repository[/url] ([url=https://github.com/Kexodus/DovaStash/blob/main/tools/README.md]template guide[/url]).
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-09-faq.png[/img][/center]
 
@@ -124,9 +129,9 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 [*][b]Why didn't an item move?[/b]
 [list]
 [*]A [b]keep rule[/b] kept it (equipped, favorited, quest, gold, lockpicks, torches, or a number you set, such as 10 arrows).
-[*]It has no destination yet (waits in the master; in a multi-cell home without a reachable master, HUD says [i]"master not here"[/i]).
-[*]Its container is in an unloaded area ([i]"visit <area> first"[/i] or [i]"no container here takes them"[/i]): Deposit in that area or bind a local container.
-[*]A mod script returned it (e.g. Curator's Storage Token), or the engine tried to move a tempered/worn copy instead of a plain one (Dova Stash restores it and skips it for the session).
+[*]It has no destination yet (it waits in the master; in a home over several areas with no master in reach, the HUD says [i]"master not here"[/i]).
+[*]Its container is in an unloaded area ([i]"visit Cellar first"[/i] or [i]"no container here takes them"[/i]): Deposit in that area or bind a local container.
+[*]A mod script returned it (such as the Curators Storage Token), or the engine tried to move a tempered/worn copy instead of a plain one (Dova Stash restores it and skips it for the session).
 [/list]
 [*][b]Do my home setups carry across characters?[/b] Yes. Setups live in [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Layouts/[/font], outside your save, so a home you set up once works for every playthrough.
 [*][b]How do I share a setup without my personal learned items?[/b] In [b]Manage home > Home > Templates > Save as template[/b], turn off [b]Include learned items[/b] and save.
@@ -134,15 +139,14 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-12-changelog.png[/img][/center]
 
-[b]2.0.0[/b] — Full UI rebuild on [b]Prisma UI[/b] (skin-aware hotkey cards, home manager, spotlight search [b]K+F[/b], live menu scaling, custom rule-based filters, saved mannequin outfits, Mark in the world), all displays auto-filled by default (with dedicated [b]Unique[/b] slots, smarter bookshelf specificity & plaque filling), auto-load exit door restock support, LotD museum shipment protection, and player data moved safely outside [font=Courier New]Data/[/font] with automatic backups.
-[b]1.0.0[/b] — Initial release. Full history: [url=https://github.com/Kexodus/DovaStash/blob/main/CHANGELOG.md]CHANGELOG on GitHub[/url].
+[b]2.0.0[/b]: first release on Nexus. The history of its development is in the [url=https://github.com/Kexodus/DovaStash/blob/main/CHANGELOG.md]changelog on GitHub[/url].
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-13-support.png[/img][/center]
 
 Report bugs here or on [url=https://github.com/Kexodus/DovaStash/issues]GitHub Issues[/url] with:
 [list]
 [*]Your Skyrim version (SE, AE or VR) and store (Steam or GOG)
-[*][font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font] (set Log detail to [i]Trace[/i] or [font=Courier New]iLogLevel = 0[/font] and reproduce for sorting issues)
+[*][font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash.log[/font] (for sorting issues, first set [b]Log[/b] to [i]Trace[/i] under Settings > Troubleshooting and reproduce the problem)
 [*]The home, container, and any relevant home or UI mods
 [/list]
 
@@ -153,12 +157,12 @@ Free software under [b]GPL-3.0-or-later[/b] (as CommonLibSSE-NG requires). You m
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-11-credits.png[/img][/center]
 
 [list]
-[*]SKSE team — [url=https://skse.silverlock.org/]SKSE64[/url]
-[*]meh321 — [url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url]
-[*]Ryan McKenzie, CharmedBaryon, alandtse & contributors — [url=https://github.com/alandtse/CommonLibVR]CommonLibSSE-NG[/url]
-[*]PrismaUI-SKSE — [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url], which draws the menus
-[*]The QuickLoot IE team — [url=https://www.nexusmods.com/skyrimspecialedition/mods/120075]QuickLoot IE[/url] and its open API
-[*]Eddoursul — [i]Stash Organizer[/i] for Fallout: New Vegas, which inspired the idea (no shared code)
+[*]SKSE team: [url=https://skse.silverlock.org/]SKSE64[/url]
+[*]meh321: [url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url]
+[*]Ryan McKenzie, CharmedBaryon, alandtse & contributors: [url=https://github.com/alandtse/CommonLibVR]CommonLibSSE-NG[/url]
+[*]PrismaUI-SKSE: [url=https://www.nexusmods.com/skyrimspecialedition/mods/148718]Prisma UI[/url], which draws the menus
+[*]The QuickLoot IE team: [url=https://www.nexusmods.com/skyrimspecialedition/mods/120075]QuickLoot IE[/url] and its open API
+[*]Eddoursul: [i]Stash Organizer[/i] for Fallout: New Vegas, which inspired the idea (no shared code)
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/dovastash-divider-transparent-1200x40.png[/img]

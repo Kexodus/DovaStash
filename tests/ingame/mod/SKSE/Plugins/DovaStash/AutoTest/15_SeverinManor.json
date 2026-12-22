@@ -314,7 +314,7 @@
         },
         {
           "do": "unbind",
-          "ref": "Dragonborn.esm|0x00036EF2",
+          "ref": "Dragonborn.esm|0x00036F41",
           "category": "misc.clutter"
         },
         {
@@ -324,6 +324,11 @@
         {
           "check": "notify",
           "contains": "is now the sell chest"
+        },
+        {
+          "do": "bind",
+          "ref": "Dragonborn.esm|0x00036DB5",
+          "category": "misc.clutter"
         },
         {
           "check": "layout",

@@ -342,17 +342,20 @@ namespace dova::icons
 			rules->SetNoIconColors(a_state.noColor);
 			std::error_code          ec;
 			std::vector<std::filesystem::path> files;
-			for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path("Data") / "SKSE" / "Plugins" / "InventoryInjector", ec)) {
-				if (entry.is_regular_file(ec) && core::IEquals(entry.path().extension().string(), ".json")) {
-					files.push_back(entry.path());
+			// Names as UTF-8 (PathText): path::string() throws for one the system code page cannot hold.
+			std::filesystem::directory_iterator it(std::filesystem::path("Data") / "SKSE" / "Plugins" / "InventoryInjector", ec);
+			for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+				std::error_code fileEc;
+				if (it->is_regular_file(fileEc) && core::IEquals(home::Store::PathText(it->path().extension()), ".json")) {
+					files.push_back(it->path());
 				}
 			}
-			std::ranges::sort(files, [](const auto& a, const auto& b) { return core::ToLower(a.filename().string()) < core::ToLower(b.filename().string()); });
+			std::ranges::sort(files, {}, [](const auto& a_file) { return core::ToLower(home::Store::PathText(a_file.filename())); });
 			for (const auto& f : files) {
 				std::ifstream      in(f, std::ios::binary);
 				std::ostringstream ss;
 				ss << in.rdbuf();
-				rules->AddFileText(ss.str(), f.filename().string(), diags);
+				rules->AddFileText(ss.str(), home::Store::PathText(f.filename()), diags);
 			}
 			logger::info("Icons: {} I4 rules from {} file(s) (for filter icons; {} warnings)", rules->Size(), files.size(), diags.WarningCount() + diags.ErrorCount());
 			ItemRules().store(rules->Size() ? std::shared_ptr<const core::IconRules>(std::move(rules)) : nullptr);

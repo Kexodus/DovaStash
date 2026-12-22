@@ -574,7 +574,7 @@ namespace dova::core
 			} else if (a_raw.tag == 35 && a_decoder.decodeJpeg && a_raw.payload.size() > 8) {  // DefineBitsJPEG3
 				const std::uint32_t alphaOff = static_cast<std::uint32_t>(a_raw.payload[2]) | (static_cast<std::uint32_t>(a_raw.payload[3]) << 8) |
 				                               (static_cast<std::uint32_t>(a_raw.payload[4]) << 16) | (static_cast<std::uint32_t>(a_raw.payload[5]) << 24);
-				if (6 + alphaOff <= a_raw.payload.size()) {
+				if (alphaOff <= a_raw.payload.size() - 6) {  // never 6 + alphaOff: it wraps in 32 bits
 					return a_decoder.decodeJpeg(a_raw.payload.subspan(6, alphaOff), a_raw.payload.subspan(6 + alphaOff));
 				}
 			}

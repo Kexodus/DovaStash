@@ -312,6 +312,41 @@ namespace dova::autotest
 			return held;
 		}
 
+		// The books a bookshelf let go. A shelf holds a book twice: in its container and as the copy its script put on a
+		// marker. When that copy leaves the shelf's trigger, the script takes the book out of the container and off its
+		// slot, and the copy is the book from then on. That also happens to books nobody touched: leaving the cell sends
+		// the trigger's leave events (the fixed book markers' too), and a script engine that lags runs them once the
+		// player is back. Only copies made in play (dynamic references); the cell's own loose books are not the player's.
+		void CollectLooseBooks(Snapshot& a_snap, const std::vector<game::FoundDisplay>& a_displays, RE::TESObjectCELL* a_cell)
+		{
+			std::set<RE::TESBoundObject*> books;
+			a_cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+				if (auto* base = a_ref && a_ref->GetFormID() >= 0xFF000000 ? a_ref->GetBaseObject() : nullptr; base && base->Is(RE::FormType::Book)) {
+					books.insert(base);
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			for (auto* book : books) {
+				std::optional<std::set<RE::FormID>> loose;  // on no shelf's slot
+				for (const auto& d : a_displays) {
+					if (d.kind != core::DisplayKind::Bookshelf) {
+						continue;
+					}
+					auto here = game::LooseBooks(d, book);
+					if (loose) {
+						std::erase_if(*loose, [&](RE::FormID a_id) { return !here.contains(a_id); });
+					} else {
+						loose = std::move(here);
+					}
+				}
+				const auto n = loose ? std::ranges::count_if(*loose, [](RE::FormID a_id) { return a_id >= 0xFF000000; }) : 0;
+				if (n > 0) {
+					const auto ref = game::ToFormRef(book);
+					a_snap.looseBooks[ref ? ref->ToString() : game::Describe(book)] = static_cast<std::int32_t>(n);
+				}
+			}
+		}
+
 		// The player, every container of the player's cell, what its displays hold (a mannequin's worn armor;
 		// a rack's weapon lies in the world: every weapon and shield within a rack's trigger bounds, as "world";
 		// an item plaque made for one item that shows it (its script's placed flag): that item, which the script
@@ -353,6 +388,7 @@ namespace dova::autotest
 						snap.holders["plaque " + game::Describe(object)][item ? item->ToString() : game::Describe(d.items.front())] += 1;
 					}
 				}
+				CollectLooseBooks(snap, displays, cell);
 			}
 			if (auto* home = CurrentHome(); home && home->layout) {
 				auto add = [&](const core::FormRef& a_ref) {
@@ -897,7 +933,8 @@ namespace dova::autotest
 				// The card the Prisma UI page was last told to open (Host::Open's context): "kind" (home, container, setup,
 				// partOf, area, settings, display, mannequin), "ref" (a form ref, or null: the card names no reference),
 				// "name" (its name contains it), "fields" (each key of the context equals this value: {"mayNotFit": false})
-				// and "open" (true by default: the page has the input now; false: it is closed).
+				// and "open" (true by default: the page has the input now; false: it is closed). An open card of a home must
+				// also have been sent that home's containers and displays: a card without its data draws an empty window.
 				return Check(s, c, [s]() {
 					auto&       host = ui::prisma::Host::Get();
 					const auto& ctx = host.LastOpened();
@@ -937,6 +974,18 @@ namespace dova::autotest
 						}
 					}
 					const bool wantOpen = s.value("open", true);
+					if (wantOpen && ctx.is_object()) {
+						const auto kind = ctx.value("kind", ""s);
+						const auto cell = ctx.value("cell", RE::FormID{ 0 });
+						if (cell && (kind == "home" || kind == "container" || kind == "setup" || kind == "display" || kind == "mannequin")) {
+							if (host.HomeSent() != cell) {
+								problem(std::format("the page has the containers of {:08X}, not of {:08X}", host.HomeSent(), cell));
+							}
+							if (host.DisplaysSent() != cell) {
+								problem(std::format("the page has the displays of {:08X}, not of {:08X}", host.DisplaysSent(), cell));
+							}
+						}
+					}
 					if (host.IsOpen() != wantOpen) {
 						problem(wantOpen ? "the page is closed" : "the page is open");
 					}
@@ -1190,7 +1239,8 @@ namespace dova::autotest
 						}
 					}
 					const auto before = Totals(it->second);
-					const auto after = Totals(TakeSnapshot());
+					const auto now = TakeSnapshot();
+					const auto after = Totals(now);
 					std::set<std::string, Snapshot::Less> items;
 					for (const auto& [k, v] : before) {
 						items.insert(k);
@@ -1199,6 +1249,11 @@ namespace dova::autotest
 						items.insert(k);
 					}
 					std::string diffs;
+					std::string offShelf;
+					const auto  loose = [](const Snapshot& a_snap, const std::string& a_item) {
+						const auto found = a_snap.looseBooks.find(a_item);
+						return found == a_snap.looseBooks.end() ? 0 : found->second;
+					};
 					for (const auto& item : items) {
 						if (ignore.contains(item)) {
 							continue;
@@ -1206,12 +1261,17 @@ namespace dova::autotest
 						const auto b = before.contains(item) ? before.at(item) : 0;
 						const auto a = after.contains(item) ? after.at(item) : 0;
 						if (a != b) {
-							auto* form = core::FormRef::Parse(item) ? game::LookupForm(*core::FormRef::Parse(item)) : nullptr;
-							diffs += std::format("{}{} {} -> {}", diffs.empty() ? "" : "; ", form ? Name(form) : item, b, a);
+							auto*      form = core::FormRef::Parse(item) ? game::LookupForm(*core::FormRef::Parse(item)) : nullptr;
+							const auto freed = loose(now, item) - loose(it->second, item);
+							auto&      list = b > a && freed == b - a ? offShelf : diffs;  // every missing one lies loose in the cell
+							list += std::format("{}{} {} -> {}", list.empty() ? "" : "; ", form ? Name(form) : item, b, a);
+							if (freed != 0) {
+								list += std::format(" ({:+} loose in the cell)", freed);
+							}
 						}
 					}
 					r.ok = diffs.empty();
-					r.detail = diffs;
+					r.detail = offShelf.empty() ? diffs : std::format("{}{}off their bookshelf, not lost: {}", diffs, diffs.empty() ? "" : "; ", offShelf);
 					return r;
 				});
 			}
