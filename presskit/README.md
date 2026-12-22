@@ -115,8 +115,9 @@ Dova Stash 2.0.0 in Hendraheim, set up from its included template (Skyrim AE, Pr
 own UI skin and ENB). The root `README.md` and the Nexus gallery show the 1920×1080 pictures. The Nexus description
 embeds the same ones as rounded cards (`dovastash-ingame-<name>-card.png`, 1244×719).
 
-Each is a real capture over a black title plate: a Cinzel title, one Jost line and the emblem. **Nothing is drawn on the
-picture**: no callouts, no shade, no vignette. It is cropped close enough to read on a phone, and only its shadows are
+Each is a real capture over a black title plate: a Cinzel title, one Jost line and the emblem. White annotations point
+at what matters: a line with a dot or a bracket to one short label, large enough to read on a phone. **No shade, tint or
+vignette on the picture.** It is cropped close enough to read on a phone, and only its shadows are
 opened up (`gamma`) and its color lifted slightly. Other mods' startup messages and the mouse cursor must not show. The captures are
 `reference/ingame-<name>.jpg`, with the left 760 px (where those messages appear) already cut off.
 
@@ -146,7 +147,7 @@ opened up (`gamma`) and its color lifted slightly. Other mods' startup messages 
   <img src="in-game-examples/dovastash-ingame-settings-1920x1080.png" width="49%">
 </p>
 
-Crops, copy and tone are in `SHOTS` in `src/ingame.html` (crops in the references' pixels). They are in color, so
+Crops, copy, annotations and tone are in `SHOTS` in `src/ingame.html` (crops in the references' pixels). They are in color, so
 `--check-gray` skips them and the size cap is Nexus's 8 MB instead of 1.5 MB. The plate keeps to the palette below.
 
 ## Not on the page: the editor

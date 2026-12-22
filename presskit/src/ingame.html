@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="common.js"></script>
 <style>
-  /* An in-game screenshot over a black title plate. Nothing is drawn on the picture: no callouts, no shade.
+  /* An in-game screenshot over a black title plate, with white annotations on the picture. No shade or tint on it.
      ?shot=<key> picks one of SHOTS below and ../reference/ingame-<key>.jpg.
 
      view: [x, y, width] of the crop in source pixels (2680x1440); its height follows from the
@@ -11,6 +11,11 @@
      between two rows of a menu, never through one. The references are 3440x1440 captures with the left 760 px
      cut off, where other mods' startup messages were.
      gamma: below 1 opens up the shadows; white stays white and the menus' black stays black.
+     marks: the annotations. `box` is the target's own bounds in reference pixels and `from` the side (t r b l) its
+     line leaves on, at `on` (0..1) along it: with a dot on one thing, with a rail (`rail`) along a group. It runs
+     straight to the label's edge at `to`, or bends once at `turn` first; `shift` slides the label along that edge.
+     to, turn and shift are in 1920x860 picture pixels. One short label each, never over the menu's text, and
+     never a word the menu already says.
      Laid out at 1920x1080 and scaled to the output size, so the description card is the same picture. */
   .g-page { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
   .photo { position: absolute; left: 0; top: 0; width: 1920px; height: 860px; overflow: hidden; }
@@ -20,6 +25,18 @@
   .plate h1 { font-size: 72px; font-weight: 600; letter-spacing: 0.1em; margin-right: 0; }
   .plate .sub { margin-top: 24px; font-size: 42px; line-height: 1; color: var(--gray-1); font-weight: 400; white-space: nowrap; }
   html.framed body { overflow: hidden; }
+
+  svg.lines { position: absolute; inset: 0; }
+  svg.lines * { fill: none; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: miter; }
+  svg.lines .halo { stroke: rgba(0,0,0,0.6); stroke-width: 8px; }
+  svg.lines .dot { fill: var(--paper); stroke: rgba(0,0,0,0.6); stroke-width: 2px; }
+  .chip { position: absolute; padding: 13px 22px 15px; background: #000; border: 2px solid var(--paper); border-radius: 4px;
+    font-size: 36px; line-height: 1; font-weight: 500; white-space: nowrap; }
+  /* named after the edge the line meets */
+  .chip.t { transform: translate(-50%, 0); }
+  .chip.b { transform: translate(-50%, -100%); }
+  .chip.l { transform: translate(0, -50%); }
+  .chip.r { transform: translate(-100%, -50%); }
 </style>
 </head>
 <body>
@@ -30,26 +47,76 @@
 <script>
 var SHOTS = {
   home:      { view: [0, 480, 1880], gamma: 0.65, title: "One chest for everything",
-               sub: "Drop your loot in. It all goes where it belongs." },
+               sub: "Drop your loot in. It all goes where it belongs.",
+               marks: [ { box: [552, 993, 820, 1150], from: "t", rail: true, to: 420, shift: -50, label: "The master chest" } ] },
   menu:      { view: [480, 60, 2010], gamma: 0.6, title: "One key",
-               sub: "Press K anywhere in your home." },
+               sub: "Press K anywhere in your home.",
+               marks: [ { box: [2011, 627, 2134, 650], from: "r", turn: 1780, to: 392, shift: -120, label: "Stores your loot" },
+                       { box: [2212, 877, 2399, 905], from: "l", to: 1390, label: "Everything else" } ] },
   container: { view: [600, 290, 1900], gamma: 0.8, title: "Any container",
-               sub: "Look at it, press K, pick what it holds." },
+               sub: "Look at it, press K, pick what it holds.",
+               marks: [ { box: [739, 778, 1180, 803], from: "b", to: 590, label: "What belongs here" },
+                       { box: [1602, 637, 2291, 692], from: "t", rail: true, on: 0.7, to: 126, label: "Add or remove any" },
+                       { box: [1605, 866, 1807, 889], from: "b", to: 748, label: "Sell everything in it" } ] },
   picker:    { view: [570, 350, 1920], gamma: 0.8, title: "Choose a category",
-               sub: "Tick a whole group, or open it and be exact." },
+               sub: "Tick a whole group, or open it and be exact.",
+               marks: [ { box: [1602, 553, 2289, 611], from: "l", to: 930, label: "Type to narrow the list" },
+                       { box: [1602, 632, 2406, 1186], from: "l", rail: true, to: 930, on: 0.65, label: "Every item category" } ] },
   quickloot: { view: [590, 330, 1650], gamma: 0.85, title: "Works with QuickLoot IE",
-               sub: "See what a container is for without opening it." },
-  manager:   { view: [50, 50, 1830], gamma: 0.85, title: "The whole home",
-               sub: "Every container and what it holds, in one list." },
+               sub: "See what a container is for without opening it.",
+               marks: [ { box: [1621, 895, 1795, 939], from: "r", rail: true, to: 1480, label: "What belongs here" },
+                       { box: [1583, 968, 1712, 1006], from: "r", to: 1480, label: "Your hotkey" } ] },
+  manager:   { view: [50, 65, 1830], gamma: 0.85, title: "The whole home",
+               sub: "Every container and what it holds, in one list.",
+               marks: [ { box: [712, 557, 1520, 611], from: "b", rail: true, on: 0.8, to: 660, label: "Change it from anywhere" },
+                       { box: [524, 825, 633, 853], from: "r", to: 1040, label: "What each one holds" } ] },
   rack:      { view: [240, 158, 2230], gamma: 0.62, title: "Racks and plaques",
-               sub: "Weapons and shields hang themselves up." },
+               sub: "Weapons and shields hang themselves up.",
+               marks: [ { box: [1805, 714, 1992, 738], from: "r", turn: 1780, to: 216, shift: -80, label: "Limit what it takes" },
+                       { box: [1806, 848, 2029, 887], from: "b", to: 750, label: "Filled from your loot" } ] },
   keep:      { view: [110, 100, 1700], gamma: 0.85, title: "Keep and restock",
-               sub: "Keeps what you need, and tops you back up." },
+               sub: "Keeps what you need, and tops you back up.",
+               marks: [ { box: [398, 576, 756, 633], from: "b", rail: true, turn: 626, to: 1320, label: "Never leaves your pack" },
+                       { box: [398, 717, 1109, 773], from: "b", rail: true, turn: 786, to: 1320, label: "Refilled from storage" } ] },
   search:    { view: [140, 305, 1920], gamma: 0.7, title: "Find anything",
-               sub: "Items, containers, displays and settings." },
+               sub: "Items, containers, displays and settings.",
+               marks: [ { box: [449, 456, 1473, 514], from: "r", to: 1410, label: "Enter takes you there" },
+                       { box: [449, 577, 1473, 673], from: "r", rail: true, to: 1410, label: "Still to find" },
+                       { box: [449, 692, 1473, 850], from: "r", rail: true, to: 1410, label: "Which rack it is on" } ] },
   settings:  { view: [70, 100, 1764], gamma: 0.85, title: "Every setting in game",
-               sub: "Changes apply at once. No restart." }
+               sub: "Changes apply at once. No restart.",
+               marks: [ { box: [1244, 382, 1474, 511], from: "l", rail: true, to: 1200, label: "Pick your own keys" },
+                       { box: [1244, 683, 1474, 876], from: "l", rail: true, to: 1200, label: "Hold K and press it" } ] }
 };
+
+function marks(S, s) {
+  var TICK = 14, lines = "", chips = "";
+  function out(x, y) { return [Math.round((x - S.view[0]) * s), Math.round((y - S.view[1]) * s)]; }
+  (S.marks || []).forEach(function (o) {
+    var a = out(o.box[0], o.box[1]), b = out(o.box[2], o.box[3]), on = o.on === undefined ? 0.5 : o.on;
+    var flat = o.from === "l" || o.from === "r";              // the line leaves sideways
+    var i = flat ? 0 : 1, j = 1 - i;                          // i: axis it leaves on, j: along the target's side
+    var dir = o.from === "l" || o.from === "t" ? -1 : 1;
+    function pt(u, v) { return flat ? u + "," + v : v + "," + u; }
+    var u = (dir < 0 ? a[i] : b[i]) + dir * (o.rail ? 12 : 24), v = Math.round(a[j] + (b[j] - a[j]) * on), d = "", end, edge;
+    if (o.rail) d += "M" + pt(u - dir * TICK, a[j]) + "L" + pt(u, a[j]) + "L" + pt(u, b[j]) + "L" + pt(u - dir * TICK, b[j]);
+    d += "M" + pt(u, v);
+    if (o.turn === undefined) {
+      d += "L" + pt(o.to, v);
+      end = flat ? [o.to, v] : [v, o.to];
+      edge = flat ? (dir < 0 ? "r" : "l") : (dir < 0 ? "b" : "t");
+    } else {
+      d += "L" + pt(o.turn, v) + "L" + pt(o.turn, o.to);
+      end = flat ? [o.turn, o.to] : [o.to, o.turn];
+      edge = flat ? (o.to < v ? "b" : "t") : (o.to < v ? "r" : "l");
+    }
+    lines += '<path class="halo" d="' + d + '"/><path d="' + d + '"/>';
+    if (!o.rail) lines += '<circle class="dot" cx="' + (flat ? u : v) + '" cy="' + (flat ? v : u) + '" r="9"/>';
+    end[edge === "l" || edge === "r" ? 1 : 0] += o.shift || 0;
+    chips += '<div class="chip ' + edge + '" style="left:' + end[0] + "px;top:" + end[1] + 'px">' + o.label + "</div>";
+  });
+  return '<svg class="lines" width="1920" height="860">' + lines + "</svg>" + chips;
+}
 
 (function () {
   var key = q("shot", "home"), S = SHOTS[key], s = 1920 / S.view[2];
@@ -60,7 +127,7 @@ var SHOTS = {
   page.style.zoom = +q("w", 1920) / 1920;
   page.innerHTML =
     '<div class="photo"><img src="../reference/ingame-' + key + '.jpg" style="left:' + -S.view[0] * s + "px;top:" +
-    -S.view[1] * s + "px;width:" + 2680 * s + 'px"></div>' +
+    -S.view[1] * s + "px;width:" + 2680 * s + 'px">' + marks(S, s) + "</div>" +
     '<div class="plate"><div><h1 class="title">' + S.title + '</h1><div class="sub">' + S.sub + "</div></div>" +
     mark(104, 9, 4.5) + "</div>";
 })();
