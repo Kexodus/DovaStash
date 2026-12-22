@@ -865,6 +865,8 @@
         {"do": "fill", "ref": "Whitepeak Tower.esp|0x000F5E27"},
         {"check": "log", "contains": "Display watch (fill)", "within": 15},
         {"check": "displayHolds", "ref": "Whitepeak Tower.esp|0x000F5E27", "item": "Skyrim.esm|0x000139B9", "holds": true},
+        {"do": "waitIdle"},
+        {"do": "wait", "seconds": 3},
         {"do": "activate", "ref": "Whitepeak Tower.esp|0x000F5E27", "rackItem": "Skyrim.esm|0x000139B9"},
         {"check": "count", "item": "Skyrim.esm|0x000139B9", "eq": 1, "within": 5},
         {"check": "log", "contains": "Display watch: the player activated", "within": 5},

@@ -957,9 +957,6 @@ plugin's; with neither, only where the default's `mods` folder exists, else the 
 off*). Only the editor build copies them, when the exe relinks; if the editor was running, close it and run
 `cmake --build --preset editor-release --target DovaStashEditor_deploy`.
 
-A players' guide with screenshots (install, every view, controls, FAQ) is `presskit/guide/DovaStashEditor-UserGuide.pdf`
-(sources and how to rebuild it: `presskit/guide/README.md`).
-
 **Add it to MO2:** *Tools > Executables* (the gears icon) > **+** > *Add from file...*:
 
 | Field | Value |

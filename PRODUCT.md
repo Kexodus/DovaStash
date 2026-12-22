@@ -69,7 +69,6 @@ MO2 instance and the plugins itself and shows the real meshes of the home.
 ## Evidence on Hand
 
 - Nexus page copy and images: `presskit/nexus-*.txt`, `presskit/nexus/`, `presskit/logo/`.
-- The user guide and its figures: `presskit/guide/`.
 - Before/after screenshots of the 2026-10-28 design pass: `docs/design-pass/`.
 - No testimonials, download counts or reviews are recorded here; do not invent any.
 

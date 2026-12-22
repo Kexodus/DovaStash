@@ -23,6 +23,7 @@
         {"do": "additem", "item": "Skyrim.esm|0x0001397D", "count": 20},
         {"do": "additem", "item": "Skyrim.esm|0x0005ACE4", "count": 3},
         {"do": "additem", "item": "Skyrim.esm|0x0001ACE6", "count": 1},
+        {"check": "displayHolds", "ref": "Eli_Sicarius' Refuge.esp|0x0016CF7F", "item": "Eli_Sicarius' Refuge.esp|0x0016CC89", "within": 60},
         {"do": "snapshot", "name": "dep"},
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},

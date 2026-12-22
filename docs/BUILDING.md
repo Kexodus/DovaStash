@@ -66,10 +66,11 @@ prints this command; `tools/stress_loot.py` now writes to the "dovastash invento
 `cmake --build --preset plugin-release --target DovaStash_package` stages `build/release/Dova Stash/`
 (`DovaStash.dll`/`.pdb`, `DovaStash.ini.default`, the `dist` data, `Interface`) and zips its contents to
 `build/release/DovaStash-<version>.zip` (`SKSE/` and `Interface/` at the top, no wrapping folder, so it maps onto
-`Data/`). The Dova Stash Editor and its user guide are not part of a release yet: the zip has no `Tools/` folder,
+`Data/`). The Dova Stash Editor is not part of a release: the zip has no `Tools/` folder,
 whatever `build/editor` holds. The zip ships no `DovaStash.ini`: the plugin creates it from `DovaStash.ini.default`
 on the first start, so an update never overwrites the player's settings. The stage is made fresh each time, so
-nothing a test session wrote gets in.
+nothing a test session wrote gets in. The shipped PDB has the builder's Windows user name blanked
+(`tools/scrub_pdb.py`, same length, so crash logs read as before).
 
 After deploying the plugin and six Lakeview console batches, run `python -I tools/package_lakeview.py`
 to refresh `build/Lakeview-Test-Kit.zip` and its embedded `DovaStash-Lakeview-Recovery.zip`.

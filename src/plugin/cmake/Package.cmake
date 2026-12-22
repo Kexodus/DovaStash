@@ -12,7 +12,7 @@
 #   <OUT_DIR>/DovaStash-<VERSION>.zip     that folder's contents, zipped: SKSE/ and Interface/ at the top, with
 #                                         no wrapping folder, so the zip maps onto Data/ (extracted by hand too)
 #
-# The Dova Stash Editor and its user guide are not part of a release yet: nothing of them is staged.
+# The Dova Stash Editor is not part of a release: nothing of them is staged.
 # The stage is made fresh each time: nothing a test session wrote (layouts, backups, root/ files) gets in.
 
 foreach(_var DLL OUT_DIR VERSION DIST_DIR DEFAULT_INI)
@@ -28,6 +28,13 @@ file(MAKE_DIRECTORY "${_stage}/SKSE/Plugins/DovaStash")
 file(COPY_FILE "${DLL}" "${_stage}/SKSE/Plugins/DovaStash.dll")
 if(DEFINED PDB AND EXISTS "${PDB}")
 	file(COPY_FILE "${PDB}" "${_stage}/SKSE/Plugins/DovaStash.pdb")
+	# The linker leaves the builder's user folder in it (temporary files): blank the name in the shipped copy.
+	find_program(_python NAMES python python3 REQUIRED)
+	execute_process(COMMAND "${_python}" -I "${CMAKE_CURRENT_LIST_DIR}/../../../tools/scrub_pdb.py" "${_stage}/SKSE/Plugins/DovaStash.pdb"
+		RESULT_VARIABLE _rc)
+	if(NOT _rc EQUAL 0)
+		message(FATAL_ERROR "Package: scrubbing the PDB failed (${_rc})")
+	endif()
 endif()
 file(COPY_FILE "${DEFAULT_INI}" "${_stage}/SKSE/Plugins/DovaStash.ini.default")
 

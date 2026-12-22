@@ -859,7 +859,7 @@ after its screenshot (EDITOR.md §5.6).
 ## 6. Done means
 
 - Every feature of EDITOR.md reachable in the new layout; the CLI flags and `--screenshot` work.
-- The guide's figures retaken; EDITOR.md §2, the user guide and the Nexus article updated.
+- EDITOR.md §2 updated.
 - A first-time author opens the editor, sees the rail, clicks a home, clicks a chest, picks a category and
   saves without reading anything.
 - The window at 1280 × 720 is still usable (rail and inspector collapse to strips on demand).

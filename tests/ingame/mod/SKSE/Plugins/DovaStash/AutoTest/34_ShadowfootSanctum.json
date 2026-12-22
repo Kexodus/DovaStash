@@ -83,6 +83,12 @@
       "title": "Sell chest: Deposit routes sellable items to it; never-sold items stay out",
       "steps": [
         {
+          "check": "displayHolds",
+          "ref": "ccEEJSSE003-Hollow.esl|0x00000EF6",
+          "item": "Skyrim.esm|0x000214BA",
+          "within": 60
+        },
+        {
           "do": "additem",
           "item": "Skyrim.esm|0x000319E3",
           "count": 5

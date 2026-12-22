@@ -209,7 +209,7 @@ If the form offers a page header or banner image, use `dovastash-header-1920x480
 Post the contents of `nexus-sticky-post.bbcode.txt` as the first comment, then **Pin** it ("Sticky").
 Title, if one is asked for: `Bug reports: please read before posting`.
 
-## 8. Articles / Docs (optional)
+## 8. Articles / Docs: none
 
-The template-authoring guide is its own article: post `nexus-article-templates.bbcode.txt` (title:
-`Making a home template`). The description's *Template authoring* section links to `tools/README.md` on GitHub.
+The page has no article (the old "Template Authoring" one covered the editor; deleted 2026-12-22).
+`nexus-article-templates.bbcode.txt` ("Making a home template") is kept here; post it only when asked. The description's *Template authoring* section links to `tools/README.md` on GitHub.

@@ -2,7 +2,7 @@
 
 The editor checked against the two design skills the repo carries under `.claude/skills/` (`unslop-ui` and
 `impeccable`; the rules they settled are in `docs/EDITOR-UX.md` §3.5). The window at 1600 x 900, 100 % text, taken
-with `--screenshot` the way the guide's figures are (`presskit/guide/README.md`).
+with `--screenshot`.
 
 What changed:
 
@@ -131,7 +131,7 @@ are in `docs/EDITOR-UX.md` §3.5 (*Third pass*). In short:
 | Three selected, a narrow window | | ![](after3/multi-narrow.png) |
 | Colours by category, 34 categories | | ![](after3/colours.png) |
 
-The *before* shots are the user guide's captures of the same commands (the Template one at 1600×1200); the *after*
+The *before* shots are earlier captures of the same commands (the Template one at 1600×1200); the *after*
 ones are `--screenshot` and `--drive` runs on the *Dova Stash Testing* profile.
 
 ## Design judge by use (2026-11-08 onward)

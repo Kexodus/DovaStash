@@ -12,7 +12,7 @@ Art and copy for the **Dova Stash** Nexus page. Everything here is loose files; 
 | [`nexus-summary.txt`](nexus-summary.txt) | Nexus **Brief overview** (350 characters at most) |
 | [`nexus-file-description.txt`](nexus-file-description.txt) | Files tab: the main file's description |
 | [`nexus-sticky-post.bbcode.txt`](nexus-sticky-post.bbcode.txt) | Posts tab: first comment, then pin it |
-| [`nexus-article-templates.bbcode.txt`](nexus-article-templates.bbcode.txt) | Nexus **Articles** tab: "Making a home template" (the description links to `tools/README.md` on GitHub instead) |
+| [`nexus-article-templates.bbcode.txt`](nexus-article-templates.bbcode.txt) | "Making a home template", an article kept for later: not on the page (the description links to `tools/README.md` on GitHub instead) |
 | [`nexus-fields.md`](nexus-fields.md) | Every other field of the upload form: category, tags, requirements, permissions, files, image order |
 
 The changelog is [`../CHANGELOG.md`](../CHANGELOG.md).
@@ -148,11 +148,10 @@ Crops, copy and callout positions are in `SHOTS` in `src/ingame.html` (boxes in 
 source pixels, labels in output pixels). They are in color, so `--check-gray` skips them and the
 size cap is Nexus's 8 MB instead of 1.5 MB. The overlay itself keeps to the palette below.
 
-## Not on the page yet: the editor guide
+## Not on the page: the editor
 
-The Dova Stash Editor is paused and not part of the 2.0.0 release, so nothing on the Nexus page (text, images, the zip)
-mentions it. [`guide/`](guide/README.md) keeps its user guide in this art set's look for a future release if the
-editor resumes; don't upload or link it before then.
+The Dova Stash Editor is paused and not part of the 2.0.0 release, so nothing on the Nexus page (text, images, articles,
+the zip) mentions it.
 
 ## Style
 

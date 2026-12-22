@@ -25,6 +25,7 @@
         {"do": "additem", "item": "Skyrim.esm|0x00012EB7", "count": 2},
         {"do": "additem", "item": "Skyrim.esm|0x0003EADD", "count": 2},
         {"do": "additem", "item": "Skyrim.esm|0x0002E4E2", "count": 1},
+        {"check": "displayHolds", "ref": "Undriel_Ebongrove.esp|0x0011F983", "item": "Skyrim.esm|0x0001399C", "within": 60},
         {"do": "snapshot", "name": "dep"},
         {"do": "op", "op": "Deposit"},
         {"do": "waitIdle"},
