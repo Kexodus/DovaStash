@@ -153,4 +153,4 @@ For a home from a mod, add its plugin before the command: [font=Courier New]pyth
 
 [size=4][b]Sharing[/b][/size]
 
-For a home you made, ship the file with the home, in the folder above. For someone else's home, upload the file as its own mod and list both Dova Stash and the home as requirements.
+For a home you made, ship the file with the home, in the folder above. For someone else's home, zip the file with that folder structure ([font=Courier New]SKSE/Plugins/DovaStash/Templates/YourName/MyHome.json[/font]), so that mod managers can install it. Upload the zip as its own mod and list both Dova Stash and the home as requirements.

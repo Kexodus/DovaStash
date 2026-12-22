@@ -119,7 +119,13 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-08-template-authoring.png[/img][/center]
 
-[b]Players:[/b] set up any home in game and choose [b]Manage home > Home > Templates > Save as template[/b]. You get one JSON file with its categories, custom filters, learned items, displays and mannequin sets, ready to share.
+[b]Players:[/b] set up any home in game and choose [b]Manage home > Home > Templates > Save as template[/b]. You get one JSON file with its categories, custom filters, learned items, displays and mannequin sets.
+
+[b]Share it:[/b] the file is saved in [font=Courier New]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Templates/User/[/font]. Zip it with this folder structure, so that mod managers can install it, and upload the zip as its own mod:
+[code]SKSE/Plugins/DovaStash/Templates/YourName/MyHome.json[/code]
+Use your own name for the folder, so two templates for the same home don't overwrite each other. List Dova Stash as a requirement, and the home's mod if it has one.
+
+[b]Install one:[/b] add it with your mod manager like any other mod, then start the game. A home you haven't set up yet uses it on your first visit. If you already have a setup, yours stays: switch in [b]Manage home > Home > Templates[/b].
 
 [b]Home authors:[/b] ship a template with your own home by putting that file into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/YourMod/[/font] in your archive. It needs no master, ESP or script. To check a template against a load order, use [font=Courier New]tools/esm_dump.py[/font] from the [url=https://github.com/Kexodus/DovaStash]GitHub repository[/url] ([url=https://github.com/Kexodus/DovaStash/blob/main/tools/README.md]template guide[/url]).
 

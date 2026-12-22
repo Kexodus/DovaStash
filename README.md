@@ -132,6 +132,11 @@ Applying a template copies it into your personal setup so future mod updates nev
 
 Homes added by mods have no bundled template: set them up by hand, or use a template shared by another player or the home's author.
 
+### Sharing and installing templates
+
+- **Share:** *Manage home → Home → Templates → Save as template* writes one JSON file to `Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Templates/User/`. Zip it as `SKSE/Plugins/DovaStash/Templates/YourName/MyHome.json`, so that mod managers can install it, and upload the zip as its own mod. Your own folder name keeps two templates for the same home from overwriting each other.
+- **Install:** add it with your mod manager like any other mod, then start the game. A home you haven't set up yet uses it on your first visit. If you already have a setup, yours stays: switch in *Manage home → Home → Templates*.
+
 ### Authoring Templates
 Set up any home in game and choose **Manage home → Home → Templates → Save as template** to export a single standalone JSON file (categories, custom filters, displays, mannequin sets, and optionally learned items). Mod authors can bundle templates inside their own archive at `Data/SKSE/Plugins/DovaStash/Templates/<YourMod>/<Home>.json` with zero dependencies or scripts. For offline authoring and load-order validation, see [`tools/README.md`](tools/README.md) (`tools/esm_dump.py`).
 
