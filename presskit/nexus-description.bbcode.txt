@@ -2,7 +2,7 @@
 
 [size=4][i]Look at a chest, press [b]K[/b], and your haul goes where it belongs.[/i][/size]
 
-An auto-sorting platform for [b]any[/b] Skyrim player home — built to bring full item sorting, display filling, crafting from storage and restocking to modded player homes that don't have sorting of their own, powered by easy-to-share JSON templates. All 19 vanilla, Hearthfire, Dragonborn and Creation Club homes work out of the box too.
+An auto-sorting platform for [b]any[/b] Skyrim player home. Built to bring full item sorting, display filling, crafting from storage and restocking to modded player homes that don't have sorting of their own, powered by easy-to-share JSON templates. All 19 vanilla, Hearthfire, Dragonborn and Creation Club homes work out of the box too.
 
 One SKSE DLL for SE, AE and VR. No ESP, no Papyrus scripts, safe to uninstall. Open source on [url=https://github.com/Kexodus/DovaStash]GitHub[/url].[/center]
 
@@ -11,15 +11,15 @@ One SKSE DLL for SE, AE and VR. No ESP, no Papyrus scripts, safe to uninstall. O
 [b]Quick start[/b]
 [list=1]
 [*]Install with your mod manager (no ESP, no load order slot).
-[*]Walk into a home. All 19 official homes—and any modded home with a community or author template installed—set themselves up automatically. For a modded home without a template yet, look at a chest, press [b]K[/b], make it your [b]master[/b], and save your setup as a shareable template when you're done.
+[*]Walk into a home. All 19 official homes, and any modded home with a community or author template installed, set themselves up automatically. For a modded home without a template yet, look at a chest, press [b]K[/b], make it your [b]master[/b], and save your setup as a shareable template when you're done.
 [*]Come home with loot, press [b]K[/b], and choose [b]Deposit[/b].
 [/list]
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-01-features.png[/img][/center]
 
 [list]
-[*][b]A sorting platform for modded player homes.[/b] Many great house mods don't include built-in item sorting—Dova Stash gives any of them full auto-sorting, display filling, workbench supply and restocking with no ESP patches or scripts. There is no whitelist: any interior that is yours, is tagged as a player house or has no owner qualifies. Set up a modded home in game with [b]K[/b], or drop in a template someone already made.
-[*][b]Easy to build and share templates (19 official homes included).[/b] Once you set up a modded home in game, [b]Save as template[/b] exports one standalone JSON file you can zip and share on Nexus or bundle straight into a house mod—no master dependency, no ESP edit, no scripts. Every vanilla, Hearthfire, Dragonborn and Creation Club home (19 total, cellars, galleries and grounds included) comes ready to use. To add an extra area like a cellar or exterior grounds, walk there from inside and press [b]K[/b].
+[*][b]A sorting platform for modded player homes.[/b] Many great house mods don't include built-in item sorting. Dova Stash gives any of them full auto-sorting, display filling, workbench supply and restocking with no ESP patches or scripts. There is no whitelist: any interior that is yours, is tagged as a player house or has no owner qualifies. Set up a modded home in game with [b]K[/b], or drop in a template someone already made.
+[*][b]Easy to build and share templates (19 official homes included).[/b] Once you set up a modded home in game, [b]Save as template[/b] exports one standalone JSON file you can zip and share on Nexus or bundle straight into a house mod, with no master dependency, no ESP edit, and no scripts. Every vanilla, Hearthfire, Dragonborn and Creation Club home (19 total, cellars, galleries and grounds included) comes ready to use. To add an extra area like a cellar or exterior grounds, walk there from inside and press [b]K[/b].
 [*][b]Deposit, custom filters and Retrieve.[/b] [b]Deposit[/b] sorts your loot by 39 keyword categories (JSON, KID-friendly; 79 finer ones with Object Categorization Framework) and by your own [b]custom filters[/b], built in the category picker: category, name, keyword, plugin, value, weight, enchanted and more. What matches nothing stays in the master chest. [b]Retrieve[/b] (on the master in Manage home) takes a category or everything back out.
 [*][b]Restock.[/b] Set targets such as 10 health potions or 50 arrows. Deposit and leaving the home top you up from storage, and so does any door you mark.
 [*][b]Learns as you go.[/b] Put an item into a container by hand once and Dova Stash remembers where it belongs (enchanted variants follow their base item). Press [b]K[/b] within a few seconds to undo. After 3 items of one kind, it offers to bind the whole category.
@@ -143,7 +143,7 @@ Press [b]K[/b] and choose [b]Manage home[/b], or hold [b]K[/b] (outside a home, 
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-08-template-authoring.png[/img][/center]
 
-Made a great layout for a modded player home? Sharing it takes one JSON file—no Creation Kit, no xEdit, no scripts.
+Made a great layout for a modded player home? Sharing it takes one JSON file: no Creation Kit, no xEdit, no scripts.
 
 [b]Create a template in game:[/b] set up any home as you like, then open [b]Manage home > Home > Templates > Save as template[/b]. Dova Stash exports a single load-order-safe JSON file containing its master, categories, custom filters, displays, mannequin sets, keep rules and (optionally) learned items to:
 [code]Documents/My Games/Skyrim Special Edition/SKSE/DovaStash/Templates/User/[/code]
@@ -152,9 +152,9 @@ Made a great layout for a modded player home? Sharing it takes one JSON file—n
 [code]SKSE/Plugins/DovaStash/Templates/YourName/MyHome.json[/code]
 Using your own folder name ensures multiple templates for the same home never overwrite each other.
 
-[b]Install a shared template:[/b] install the zip with your mod manager like any other mod and launch the game. Any home you haven't set up yet picks it up automatically on your first visit. If you already have a setup, yours stays untouched—switch templates anytime in [b]Manage home > Home > Templates[/b].
+[b]Install a shared template:[/b] install the zip with your mod manager like any other mod and launch the game. Any home you haven't set up yet picks it up automatically on your first visit. If you already have a setup, yours stays untouched: switch templates anytime in [b]Manage home > Home > Templates[/b].
 
-[b]For house mod authors:[/b] give your player home built-in auto-sorting, display filling, crafting from storage and restocking without writing a single script. Drop your template JSON into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/YourMod/[/font] inside your mod archive. It requires no master, no ESP edit and no Papyrus—players who don't use Dova Stash simply ignore the file.
+[b]For house mod authors:[/b] give your player home built-in auto-sorting, display filling, crafting from storage and restocking without writing a single script. Drop your template JSON into [font=Courier New]Data/SKSE/Plugins/DovaStash/Templates/YourMod/[/font] inside your mod archive. It requires no master, no ESP edit and no Papyrus; players who don't use Dova Stash simply ignore the file.
 
 [b]Tools & documentation on GitHub:[/b] the full template format, offline authoring workflow, and [font=Courier New]tools/esm_dump.py[/font] validator (for checking templates against a load order) live on the [url=https://github.com/Kexodus/DovaStash]GitHub repository[/url] ([url=https://github.com/Kexodus/DovaStash/blob/main/tools/README.md]template guide[/url]).
 
@@ -187,7 +187,7 @@ Report bugs here or on [url=https://github.com/Kexodus/DovaStash/issues]GitHub I
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-10-permissions.png[/img][/center]
 
-Free software under [b]GPL-3.0-or-later[/b] (as CommonLibSSE-NG requires). You may share, modify and re-upload it, provided derivatives stay GPL-3.0-or-later, link the source and keep credits. Templates and category files you create yourself are your own work—license and share them however you like.
+Free software under [b]GPL-3.0-or-later[/b] (as CommonLibSSE-NG requires). You may share, modify and re-upload it, provided derivatives stay GPL-3.0-or-later, link the source and keep credits. Templates and category files you create yourself are your own work: license and share them however you like.
 
 [center][img]https://raw.githubusercontent.com/Kexodus/DovaStash/main/presskit/nexus/section-11-credits.png[/img][/center]
 
